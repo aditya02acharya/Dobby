@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from .base import Contract, Money, Timestamp
+from .base import Amount, Contract, Money, Timestamp
 from .enums import MemoryKind, MemoryStatus, Permission, Profile, Provenance, Role, Verb
 from .jobs import Limits
 
@@ -74,8 +74,9 @@ class ModelInfo(Contract):
 
 
 class ModelEdit(Contract):
-    input_usd_per_million: Money | None = None
-    output_usd_per_million: Money | None = None
+    input_usd_per_million: Amount | None = None
+    output_usd_per_million: Amount | None = None
+    cached_usd_per_million: Amount | None = None
     context_tokens: int | None = None
     profile: Profile | None = None
     wire: str | None = None
@@ -109,8 +110,8 @@ class Session(Contract):
 class OrganisationPolicy(Contract):
     """The outer bound. No person, job, document or lesson can widen it."""
 
-    max_job_usd: Money | None
-    max_day_usd: Money | None
+    max_job_usd: Amount | None
+    max_day_usd: Amount | None
     permissions: dict[Verb, Permission]
     allowed_domains: list[str] = []
     blocked_domains: list[str] = []

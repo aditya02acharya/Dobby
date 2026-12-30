@@ -120,6 +120,7 @@ class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> Exe
 - **Work**: the lead loop. Each turn: read the inbox → build context → reserve → call → settle → run tools → append events. Model and tool calls are cancellable asyncio tasks, so *Stop* and *Apply now* interrupt immediately. Commands are recorded as `received` and then `applied` at a step.
 - **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most `max_repairs` (2) times with the failure text.
 - **Done**: `Gate` computes `complete` only if every required check passed or was waived by a person; `partial` when something useful exists; `blocked` when nothing verifiable does; `cancelled` on request. Gaps come from check records.
+- **Finish** (a command) stops the work and goes straight to the checks, for "deliver what you have". While a job runs, `if_stopped_now` is what the gate would decide at that moment.
 - **Revise** reopens a finished job, keeping sources, claims, locked passages and approved material.
 
 **Migrations** ship inside the package (`store/migrations`). The API applies them when it starts and the worker waits for them.
@@ -135,6 +136,7 @@ class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> Exe
 ## Trust
 
 - **Citations.** The worker calls `cite` with a claim, a source id and a verbatim quote, then writes `[^c12]` after the claim. Located (code) and supported (reviewer) are separate states. Differences in numbers, units, dates or negation raise warnings that a fuzzy match cannot hide.
+- **Claim marks.** `ClaimMark` gives the words a claim stands behind, computed by the server from the position of `[^c12]`, as offsets into the text of that version.
 - **Actions.** `fingerprint` = SHA-256 of canonical JSON of tool, definition hash, payload, destination, terms and attached content hashes. The approval card is rendered from the stored row, and execution uses the same bytes. One approval, one execution.
 - **Exposure.** Each job carries three sticky bits: read private material, read untrusted material, can affect the outside. An action that completes all three always asks, whatever the permission says.
 - **Injection.** Text from sources is data. Authority never comes from content; policy is code outside the model.
@@ -174,7 +176,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pages/{p}` | → `image/png` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → HTML preview with a sandboxing CSP |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file |
-| `POST /files` (multipart) · `GET /files/{id}` · `GET /files/{id}/content` | → `FileInfo` · → file |
+| `POST /files` (multipart) · `GET /files/{id}` · `GET /files/{id}/content` · `DELETE /files/{id}` | → `FileInfo` · → file. A file that a job uses is deleted with its last job |
 | `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` | `StandingWrite` → `StandingWork` |
 | `POST /hooks/{token}` | any JSON → 202; one run per delivery id |
 | `GET /gateways/presets` · `GET /gateways` · `POST /gateways` · `PUT /gateways/{id}` · `DELETE /gateways/{id}` · `POST /gateways/{id}/refresh` | `GatewayWrite` → `Gateway` |

@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import Field
 
-from .base import Contract, Money, Timestamp
+from .base import Amount, Contract, Money, Timestamp
 from .enums import (
     ActionStatus,
     CheckMethod,
@@ -18,6 +18,7 @@ from .enums import (
     DeliverableKind,
     JobMode,
     JobStatus,
+    LaneState,
     Located,
     Permission,
     Phase,
@@ -35,7 +36,7 @@ from .enums import (
 class Limits(Contract):
     """The limits in force. Each layer (organisation, person, job) may only narrow the one above."""
 
-    budget_usd: Money | None = None
+    budget_usd: Amount | None = None
     budget_firm: bool = True
     deadline_at: Timestamp | None = None
     working_minutes: int | None = Field(default=None, ge=1)
@@ -55,7 +56,8 @@ class LimitSource(Contract):
     """Names which layer set each limit, so the interface can say why it applies."""
 
     field: str
-    layer: str  # "organisation" | "default" | "job"
+    layer: str  # "organisation" | "default" | "job" | "brief"
+    clause_id: str | None = None  # the line of the brief that set it
 
 
 class EffectiveLimits(Limits):
@@ -136,7 +138,21 @@ class DeliverableContent(Contract):
     version: int
     media_type: str
     text: str | None
+    marks: list["ClaimMark"] = []
     sheet: list["SheetPreview"] = []
+
+
+class ClaimMark(Contract):
+    """The words of a deliverable that a claim stands behind: from the previous marker or the start
+    of the sentence up to the claim's own marker.
+
+    Offsets into `DeliverableContent.text`, in UTF-16 units, which is how JavaScript counts.
+    """
+
+    claim_number: int
+    start: int
+    end: int
+    marker_end: int  # where `[^c12]` itself ends
 
 
 class SheetPreview(Contract):
@@ -190,6 +206,8 @@ class Evidence(Contract):
     locator: str = ""  # page, section, table or cell
     start: int | None = None  # offsets into the stored source text
     end: int | None = None
+    before: str = ""  # a little of the source on each side of the passage
+    after: str = ""
     located: Located
     support: Support = Support.NOT_JUDGED
     support_note: str = ""
@@ -210,13 +228,24 @@ class Claim(Contract):
     evidence: list[Evidence] = []
 
 
+class ConflictPosition(Contract):
+    """What one side of a disagreement says."""
+
+    value: str
+    source_id: str | None = None
+    deliverable_id: str | None = None
+    note: str = ""  # date, authority, definition or scope that may explain the difference
+
+
 class Conflict(Contract):
     id: str
     summary: str
     effect: str = ""  # how it affects the conclusion
     claim_ids: list[str] = []
     source_ids: list[str] = []
+    positions: list[ConflictPosition] = []
     resolved: bool = False
+    resolution: str = ""
 
 
 # --- Checks -------------------------------------------------------------------
@@ -246,6 +275,7 @@ class Check(Contract):
     summary: str = ""
     proofs: list[Proof] = []
     ran_at: Timestamp | None = None
+    attempts: int = 0  # more than one means the work was repaired and checked again
     waived_by: str | None = None
     waived_reason: str | None = None
 
@@ -279,6 +309,7 @@ class Action(Contract):
     verb: Verb
     title: str
     destination: str
+    destination_note: str = ""  # e.g. "outside your organisation"
     terms: str = ""
     payload: dict[str, Any]
     preview: str = ""  # exact content the recipient would see
@@ -293,6 +324,14 @@ class Action(Contract):
     decided_at: Timestamp | None = None
     guidance: str = ""
     receipt: str = ""
+    replaces_id: str | None = None  # an earlier version whose approval no longer counts
+    changes: list["ActionChange"] = []  # how this differs from the one it replaces
+
+
+class ActionChange(Contract):
+    field: str  # "content" | "destination" | "terms" | "attachments"
+    before: str
+    after: str
 
 
 # --- Progress ---------------------------------------------------------------------
@@ -395,6 +434,14 @@ class TimeSummary(Contract):
 # --- Views --------------------------------------------------------------------------
 
 
+class LaneSegment(Contract):
+    """One stretch of a job's history, taken from recorded events and never estimated."""
+
+    state: LaneState
+    start: Timestamp
+    end: Timestamp | None = None  # None means until now
+
+
 class JobCard(Contract):
     id: str
     title: str
@@ -416,6 +463,9 @@ class JobCard(Contract):
     spent_usd: Money
     limit_usd: Money | None = None
     stalled: bool = False
+    failed_checks: int = 0
+    deadline_at: Timestamp | None = None
+    lane: list[LaneSegment] = []  # filled for running jobs
     standing_id: str | None = None
     deliverable_kinds: list[DeliverableKind] = []
 
@@ -440,6 +490,7 @@ class JobDetail(JobCard):
     time: TimeSummary
     stall: Stall | None = None
     outcome: Outcome | None = None
+    if_stopped_now: Outcome | None = None  # what the gate would decide at this moment
     verdict: "Verdict | None" = None
     lessons_used: list[str] = []
     prompt_versions: dict[str, str] = {}

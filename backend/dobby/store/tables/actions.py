@@ -29,6 +29,7 @@ class ActionRow(Base):
     verb: Mapped[Verb]
     title: Mapped[str]
     destination: Mapped[str]
+    destination_note: Mapped[str] = mapped_column(default="")
     terms: Mapped[str] = mapped_column(default="")
     # Canonical JSON of exactly what was approved: tool, definition hash, payload, destination,
     # terms and attached content hashes. `fingerprint` is its SHA-256 and these bytes are what runs.
@@ -42,6 +43,7 @@ class ActionRow(Base):
     reason: Mapped[str] = mapped_column(default="")
     exposure: Mapped[list[str]] = mapped_column(default_factory=list)
     strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), default=None)
+    replaces_id: Mapped[str | None] = mapped_column(refers_to("actions.id"), default=None)
     proposed_at: Mapped[datetime]
     expires_at: Mapped[datetime | None] = mapped_column(default=None)
     decided_by: Mapped[str | None] = mapped_column(default=None)

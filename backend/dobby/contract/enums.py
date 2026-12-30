@@ -131,6 +131,15 @@ class CheckStatus(StrEnum):
     STALE = "stale"  # the thing it checked has changed since
 
 
+class LaneState(StrEnum):
+    """What a stretch of a job's time was spent on."""
+
+    WORKING = "working"
+    NOTHING_NEW = "nothing_new"  # running, but learning nothing
+    WAITING = "waiting"  # on a person
+    PAUSED = "paused"
+
+
 class ActionStatus(StrEnum):
     PROPOSED = "proposed"
     APPROVED = "approved"
@@ -165,6 +174,7 @@ class CommandKind(StrEnum):
     STEER = "steer"
     PAUSE = "pause"
     RESUME = "resume"
+    FINISH = "finish"  # stop working, check what exists and deliver it
     CANCEL = "cancel"
     REVISE = "revise"  # reopen a finished job with a new instruction
 

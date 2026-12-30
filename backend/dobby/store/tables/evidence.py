@@ -81,5 +81,7 @@ class ConflictRow(Base):
     effect: Mapped[str] = mapped_column(default="")
     claim_ids: Mapped[list[str]] = mapped_column(default_factory=list)
     source_ids: Mapped[list[str]] = mapped_column(default_factory=list)
+    positions: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # ConflictPosition
     resolved: Mapped[bool] = mapped_column(default=False)
+    resolution: Mapped[str] = mapped_column(default="")
     created_at: Mapped[datetime]

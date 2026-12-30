@@ -1,9 +1,9 @@
 """Public contract. The web app's types are generated from these models."""
 
-from .base import Contract, ErrorBody, ErrorDetail, Money, Timestamp
+from .base import Amount, Contract, ErrorBody, ErrorDetail, Money, Timestamp
 from .desk import *
 from .enums import *
 from .jobs import *
 from .setup import *
 
-__all__ = ["Contract", "ErrorBody", "ErrorDetail", "Money", "Timestamp"]
+__all__ = ["Amount", "Contract", "ErrorBody", "ErrorDetail", "Money", "Timestamp"]

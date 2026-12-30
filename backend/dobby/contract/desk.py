@@ -2,9 +2,9 @@
 
 from pydantic import Field
 
-from .base import Contract, Timestamp
+from .base import Contract, Money, Timestamp
 from .enums import NotifyWhen, TriggerKind
-from .jobs import JobCard, Limits
+from .jobs import Action, JobCard, Limits, Question
 
 
 class Attention(Contract):
@@ -18,6 +18,9 @@ class Attention(Contract):
     detail: str = ""
     blocking: bool
     since: Timestamp
+    question: Question | None = None  # so that it can be answered in place
+    action: Action | None = None
+    suggested_limit_usd: Money | None = None  # for "limit": enough to finish, if known
 
 
 class Change(Contract):
@@ -83,6 +86,15 @@ class Notice(Contract):
     read: bool
 
 
+class TypicalCost(Contract):
+    """What finished jobs have cost here. Absent until there are enough to say."""
+
+    jobs: int
+    median_usd: Money
+    high_usd: Money  # nine in ten cost less
+    median_minutes: float
+
+
 class Desk(Contract):
     attention: list[Attention]
     changes: list[Change]
@@ -91,5 +103,8 @@ class Desk(Contract):
     finished: list[JobCard]
     standing: list[StandingWork]
     notices: list[Notice]
+    day_spent_usd: Money  # settled and held, all jobs, today
+    day_limit_usd: Money | None = None
+    typical: TypicalCost | None = None
     ready: bool  # a gateway and default model are configured
     demo: bool = False  # the scripted demonstration gateway is in use

@@ -42,6 +42,9 @@ class JobRow(Base):
     model: Mapped[str]
     review_model: Mapped[str | None] = mapped_column(default=None)
     limits: Mapped[JsonDict]  # contract.Limits as asked for by this job, before narrowing
+    brief_limits: Mapped[list[JsonDict]] = mapped_column(
+        default_factory=list
+    )  # stated in the request: [{"field", "value", "clause_id"}]; they can only narrow
     prompt_versions: Mapped[dict[str, str]] = mapped_column(default_factory=dict)
 
     # The name is kept so that history still reads correctly after a person is removed.
