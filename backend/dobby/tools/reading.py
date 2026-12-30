@@ -23,7 +23,7 @@ _LONGEST_SITE, _LONGEST_LAST_PART = 24, 14
 
 
 class SearchWebArguments(Arguments):
-    query: str = Field(min_length=2, max_length=400, description="A few specific words.")
+    query: str = Field(min_length=2, max_length=400, description="The words.")
     count: int = Field(default=8, ge=1, le=20, description="How many results.")
 
 

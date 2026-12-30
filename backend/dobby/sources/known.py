@@ -18,7 +18,7 @@ from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import ClauseOrigin, SourceKind
+from dobby.contract import SourceKind
 from dobby.core.canonical import sha256
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
@@ -35,6 +35,7 @@ from dobby.store.tables import (
 )
 
 from .addresses import AddressRefused, read_target
+from .said import said_by_people
 
 _ADDRESS = re.compile(r"https?://[^\s<>\"'`\\^{}|\[\]]+", re.IGNORECASE)
 _AFTER_AN_ADDRESS = ".,;:!?)*_"  # punctuation of the sentence around it
@@ -93,7 +94,7 @@ class Known:
                 return False
             if await session.get(KnownAddressRow, (job_id, digest)) is not None:
                 return False
-            said = await _said_by_people(session, job)
+            said = await _said(session, job)
         return all(digest_of(address) != digest for text in said for address in addresses_in(text))
 
     async def made_up_words(
@@ -110,7 +111,7 @@ class Known:
             if job is None or not await _has_private_from_elsewhere(session, job, system):
                 return []
             declared = set(_words(schema))
-            said = await _said_by_people(session, job)
+            said = await _said(session, job)
             public = and_(SourceRow.kind == SourceKind.WEB, SourceRow.private.is_(False))
             readable = select(SourceRow.text_sha256).where(
                 SourceRow.job_id == job_id, or_(public, _from_system(system))
@@ -177,22 +178,15 @@ async def _has_private_from_elsewhere(session: AsyncSession, job: JobRow, system
     return False
 
 
-async def _said_by_people(session: AsyncSession, job: JobRow) -> list[str]:
-    """The request and everything people added to it. Lines of the brief that the agent worded
-    are not among them, nor are passages people pointed at: the agent may have written those."""
-    commands = await session.scalars(select(CommandRow.text).where(CommandRow.job_id == job.id))
-    answers = await session.scalars(
-        select(QuestionRow.answer).where(
-            QuestionRow.job_id == job.id, QuestionRow.answer.is_not(None)
-        )
+async def _said(session: AsyncSession, job: JobRow) -> list[str]:
+    """What people typed themselves. Passages they pointed at are not in it: the agent may have
+    written those."""
+    commands = await session.scalars(select(CommandRow).where(CommandRow.job_id == job.id))
+    questions = await session.scalars(select(QuestionRow).where(QuestionRow.job_id == job.id))
+    clauses = await session.scalars(select(ClauseRow).where(ClauseRow.job_id == job.id))
+    return said_by_people(
+        job.request, commands.all(), questions.all(), clauses.all(), confirmed=False
     )
-    amended = await session.scalars(
-        select(ClauseRow.text).where(
-            ClauseRow.job_id == job.id, ClauseRow.origin == ClauseOrigin.AMENDED
-        )
-    )
-    said = [job.request, *commands, *answers, *amended]
-    return [text for text in said if text]
 
 
 def _is_short_number(word: str) -> bool:

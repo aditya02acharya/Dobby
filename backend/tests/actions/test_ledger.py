@@ -48,6 +48,7 @@ async def tell(services, job_id, kind=CommandKind.STEER):
         session.add(
             CommandRow(
                 job_id=job_id,
+                number=1,
                 kind=kind,
                 timing=CommandTiming.NOW,
                 by="Owner",

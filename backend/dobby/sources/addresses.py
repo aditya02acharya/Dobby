@@ -31,8 +31,14 @@ _TRANSLATED = [
 # All IPv6 addresses handed out for the internet. What lies outside, such as the old site-local
 # fec0::/10, may lead anywhere, though Python calls most of it global.
 _IPV6_INTERNET = ip_network("2000::/3")
-# Reachable from inside a cloud's machines only, though it looks public.
-_CLOUD_CONTROL = frozenset({ip_address("168.63.129.16")})
+# Where clouds answer their own machines, with credentials among other things, besides the
+# link-local 169.254.169.254: Azure, Alibaba, Oracle, and AWS and Google by IPv6.
+_CLOUD_CONTROL = frozenset(
+    map(
+        ip_address,
+        ("168.63.129.16", "100.100.100.200", "192.0.0.192", "fd00:ec2::254", "fd20:ce::254"),
+    )
+)
 # Names that mean "here" or "inside", for when a proxy resolves names in our place. So does every
 # name without a dot.
 _INSIDE_ENDINGS = (".localhost", ".local", ".internal", ".intranet", ".lan", ".home.arpa")
@@ -125,7 +131,7 @@ def is_public(address: Address) -> bool:
             return is_public(inner)
         if address not in _IPV6_INTERNET:
             return False
-    return address.is_global and not address.is_multicast and address not in _CLOUD_CONTROL
+    return address.is_global and not address.is_multicast and not hands_out_credentials(address)
 
 
 def _ipv4_inside(address: IPv6Address) -> IPv4Address | None:
@@ -135,14 +141,15 @@ def _ipv4_inside(address: IPv6Address) -> IPv4Address | None:
     return None
 
 
-def really_reached(address: Address) -> Address:
+def _really_reached(address: Address) -> Address:
     """The IPv4 address that an IPv6 one stands for, or the address itself."""
     return (_ipv4_inside(address) if isinstance(address, IPv6Address) else None) or address
 
 
-def is_link_local(address: Address) -> bool:
-    """Where clouds answer with credentials (169.254.169.254). Never needed for a real page."""
-    return really_reached(address).is_link_local
+def hands_out_credentials(address: Address) -> bool:
+    """Every link-local address counts. Nothing that anybody wants to open is at one."""
+    reached = _really_reached(address)
+    return reached.is_link_local or reached in _CLOUD_CONTROL
 
 
 @dataclass(frozen=True)
@@ -182,15 +189,18 @@ def check_name(target: Target) -> None:
 
 def check_addresses(target: Target, addresses: Sequence[Address]) -> None:
     """One private address among several is enough to refuse: which one is used is chance."""
-    check_link_local(target, addresses)
+    check_credentials(target, addresses)
     if not all(is_public(address) for address in addresses):
         raise AddressRefused(_inside(target))
 
 
-def check_link_local(target: Target, addresses: Sequence[Address]) -> None:
+def check_credentials(target: Target, addresses: Sequence[Address]) -> None:
     """Holds even for a host that the administrator has named."""
-    if any(is_link_local(address) for address in addresses):
-        raise AddressRefused(f"{target.host} is a link-local address, which is never opened.")
+    if any(hands_out_credentials(address) for address in addresses):
+        raise AddressRefused(
+            f"{target.host} is a link-local address or one where a cloud hands out credentials, "
+            "which is never opened."
+        )
 
 
 def _inside(target: Target) -> str:

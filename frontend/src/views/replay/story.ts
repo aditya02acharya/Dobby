@@ -100,7 +100,7 @@ function tell({ type, data }: TraceEvent, job: JobDetail, models: readonly Model
     case "question.answered": {
       const question = job.questions.find((each) => each.id === data["question_id"]);
       return type === "question.asked"
-        ? { title: `Asked: ${question?.text ?? "a question"}`, detail: question?.why }
+        ? { title: `${data["asked"] ? "Asked" : "Dobby assumed something about"}: ${text("text")}`, detail: question?.why }
         : { title: `Answered: ${question?.answer ?? ""}`, detail: question?.text, turning: true };
     }
     case "limits.changed":

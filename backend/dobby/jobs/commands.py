@@ -8,7 +8,7 @@ the worker is down. Everything else puts a waiting job back in the queue to be d
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
@@ -39,6 +39,9 @@ _OVERTAKES = {
     CommandKind.FINISH: frozenset({CommandKind.PAUSE, CommandKind.STEER, CommandKind.REVISE}),
     CommandKind.CANCEL: frozenset(CommandKind),
 }
+# In the contract already, and nothing does it yet. Taking such a wish and forgetting it is worse
+# than refusing it. Package R2a of the plan for rounds takes this out.
+_NOT_YET = {"strand_id", "limits", "model", "review_model", "from_round", "keep", "releases"}
 
 
 class Commands:
@@ -62,12 +65,18 @@ class Commands:
         waiting = list(await session.scalars(_inbox(job.id)))
         _require_possible(job, wanted, waiting)
         await _require_targets(session, job.id, wanted)
+        last = await session.scalar(
+            select(func.max(CommandRow.number)).where(CommandRow.job_id == job.id)
+        )
         now = self._clock.now()
         for overtaken in waiting:
             if overtaken.kind in _OVERTAKES.get(wanted.kind, frozenset()):
                 overtaken.status = CommandStatus.SUPERSEDED
         command = CommandRow(
             job_id=job.id,
+            number=(last or 0) + 1,
+            # A revision is only possible after the end, and opens the next round.
+            round=job.round + (wanted.kind == CommandKind.REVISE),
             kind=wanted.kind,
             timing=wanted.timing,
             text=wanted.text.strip(),
@@ -100,6 +109,7 @@ class Commands:
         async def go(status: JobStatus) -> None:
             job.epoch += 1  # a worker that lost the job without noticing must not act on it
             job.lease_owner = job.lease_until = job.wake_at = None
+            job.activity = f"Paused by {by.name}." if status == JobStatus.PAUSED else ""
             await move(session, self._events, job, status, at=now, actor=by.name)
 
         match command.kind:
@@ -151,6 +161,8 @@ def _reopen(job: JobRow) -> None:
 def _require_possible(job: JobRow, wanted: CommandCreate, waiting: Sequence[CommandRow]) -> None:
     kind = wanted.kind
     pending = {command.kind for command in waiting}
+    if unknown := wanted.model_dump(include=_NOT_YET, exclude_defaults=True):
+        raise Invalid(f"Dobby cannot do this yet: {', '.join(unknown)}. Leave it out.")
     if kind in _NEEDS_TEXT and not wanted.text.strip():
         raise Invalid("Say what should change.")
     if kind not in _NEEDS_TEXT and (wanted.materials or wanted.places):

@@ -19,6 +19,7 @@ from dobby.store.tables import (
     CommandRow,
     DeliverableRow,
     JobRow,
+    MessageKind,
     QuestionRow,
     StrandRow,
 )
@@ -45,7 +46,8 @@ async def pass_on(hold: Hold, strand_id: str) -> bool:
         strand.told_seq = events[-1].seq
         if texts:
             text = "\n\n".join(texts)
-            await tell(session, strand, text, step=job.step, at=hold.kit.clock.now())
+            now = hold.kit.clock.now()
+            await tell(session, strand, text, MessageKind.NEWS, step=job.step, at=now)
     return news.changes_work
 
 

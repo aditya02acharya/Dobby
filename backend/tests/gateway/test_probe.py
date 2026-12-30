@@ -87,7 +87,7 @@ async def test_the_real_cost_of_a_broken_answer_is_asked_for_later(
         data: dict[str, Any] = {"total_cost": 0.0021, "provider_name": "P", "tokens_prompt": 10}
         return httpx2.Response(200, json={"data": data})
 
-    transport = Transport(httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
+    transport = Transport(httpx2.MockTransport(respond))
     parts = (services.database, services.events, clock, services.credentials, transport)
     gateways = Gateways(*parts, services.models)
     receipts = Receipts(services.database, transport, gateways, services.budget, clock)

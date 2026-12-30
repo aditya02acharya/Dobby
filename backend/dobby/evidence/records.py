@@ -50,6 +50,7 @@ def as_contract(records: Sequence[ClaimRecord]) -> list[Claim]:
             kind=record.row.kind,
             working=record.row.working,
             inputs=[numbers[each] for each in record.row.input_ids if each in numbers],
+            guesses=record.row.guesses,
             warnings=record.row.warnings,
             deliverable_ids=record.row.deliverable_ids,
             evidence=[_as_shown(row) for row in record.evidence],

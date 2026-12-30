@@ -13,6 +13,7 @@ import type {
   EffectiveLimits,
   Evidence,
   FileInfo,
+  Guess,
   JobCard,
   JobDetail,
   JobStatus,
@@ -20,7 +21,9 @@ import type {
   LimitSource,
   Material,
   Proof,
+  Question,
   Receipt,
+  Round,
   Source,
   SpendSummary,
   Strand,
@@ -57,7 +60,6 @@ export const defaultLimits: Limits = {
   blocked_domains: [],
   permissions: { inspect: "allow", draft: "allow", change: "allow", share: "ask", publish: "ask", spend: "ask" },
   allowed_models: [],
-  model_locked: false,
   allow_unknown_price: false,
   require_no_training: true,
 };
@@ -78,11 +80,17 @@ export function clause(number: number, text: string, more: Partial<Clause> = {})
     id: `cl_${number}`,
     number,
     text,
-    origin: "stated",
+    origin: "read",
     required: true,
     active: true,
     how_checked: "",
     deliverable_ids: [],
+    words: "",
+    command_id: null,
+    round: 1,
+    changed_by: [],
+    changes: null,
+    why: "",
     ...more,
   };
 }
@@ -109,6 +117,10 @@ export function check(id: string, clauseNumber: number | null, name: string, sta
     same_model_review: false,
     shows: "",
     not_tried: [],
+    accepted_in: null,
+    accepted_finding: "",
+    objection: "",
+    judged_again: false,
     ...more,
   };
 }
@@ -168,6 +180,7 @@ export function claim(number: number, text: string, evidence: Evidence[], more: 
     kind,
     working: "",
     inputs: [],
+    guesses: [],
     warnings: [],
     deliverable_ids: [],
     evidence: evidence.map((each) => (each.judged_words ? each : { ...each, judged_words: text })),
@@ -324,6 +337,11 @@ export function strand(id: string, title: string, more: Partial<Strand> = {}): S
     spent_usd: "0.00",
     activity: "",
     result: "",
+    round: 1,
+    lines: [],
+    sources: [],
+    facts: [],
+    claims: [],
     ...more,
   };
 }
@@ -331,6 +349,7 @@ export function strand(id: string, title: string, more: Partial<Strand> = {}): S
 export function command(id: string, text: string, more: Partial<Command> = {}): Command {
   return {
     id,
+    number: 1,
     kind: "steer",
     timing: "after_step",
     text,
@@ -344,6 +363,35 @@ export function command(id: string, text: string, more: Partial<Command> = {}): 
     applied_at_step: 31,
     materials: [],
     places: [],
+    round: 1,
+    strand_id: null,
+    standing: "in_force",
+    lines: [],
+    read_by: [],
+    handed_back: [],
+    releases: [],
+    ...more,
+  };
+}
+
+export function jobRound(number: number, opened: string, more: Partial<Round> = {}): Round {
+  return {
+    number,
+    status: "done",
+    by: ME,
+    opened_at: at(opened),
+    closed_at: null,
+    from_round: null,
+    command_id: null,
+    text: "",
+    instructions: [],
+    lines: [],
+    files: [],
+    materials: [],
+    outcome: null,
+    model: WRITER,
+    spent_usd: "0.00",
+    working_seconds: 0,
     ...more,
   };
 }
@@ -379,6 +427,7 @@ export function action(id: string, title: string, more: Partial<Action>): Action
 export function spend(spent: string, held: string, limit: string | null, more: Partial<SpendSummary> = {}): SpendSummary {
   return {
     spent_usd: spent,
+    round_usd: spent,
     reserved_usd: held,
     limit_usd: limit,
     unknown_calls: 0,
@@ -409,6 +458,38 @@ type Given = Pick<JobDetail, "id" | "title" | "request" | "status" | "spend"> & 
 
 const DONE = new Set<JobStatus>(["complete", "partial", "blocked", "cancelled"]);
 
+/** As `jobs/guesses.py` has them: open points with an assumption, then assumed lines that no point is about. */
+export function guessesOf(clauses: readonly Clause[], questions: readonly Question[]): Guess[] {
+  const points = questions.filter((each) => each.answer === null && each.assumption !== "");
+  const about = new Set(questions.map((each) => each.clause_id));
+  return [
+    ...points.map((each) => ({ ref: `p${each.number}`, text: each.assumption, why: each.why, changes: each.changes, question_id: each.id, clause_id: each.clause_id })),
+    ...clauses
+      .filter((each) => each.origin === "assumed" && each.active && !about.has(each.id))
+      .map((each) => ({ ref: `line ${each.number}`, text: each.text, why: each.why, changes: each.changes ?? "result", question_id: null, clause_id: each.id })),
+  ];
+}
+
+/** An open point that was asked and that nobody has answered. */
+export function question(number: number, text: string, more: Partial<Question> = {}): Question {
+  return {
+    id: `qu_${number}`,
+    number,
+    text,
+    why: "",
+    options: [],
+    assumption: "",
+    changes: "result",
+    clause_id: null,
+    asked: true,
+    answer: null,
+    agreed: false,
+    asked_at: at("09:00"),
+    answered_at: null,
+    ...more,
+  };
+}
+
 /** Fills in a job and works out the counts on its card from its records, so that they always agree. */
 export function job(given: Given): JobDetail {
   const clauses = given.brief?.clauses ?? [];
@@ -419,7 +500,7 @@ export function job(given: Given): JobDetail {
     return own.length > 0 && own.every((one) => one.status === "passed" || one.status === "waived");
   });
   const open = [
-    ...(given.questions ?? []).filter((question) => question.answer === null),
+    ...(given.questions ?? []).filter((each) => each.answer === null && each.asked),
     ...(given.actions ?? []).filter((each) => each.status === "proposed" || each.status === "unknown"),
   ];
   const done = DONE.has(given.status);
@@ -440,15 +521,17 @@ export function job(given: Given): JobDetail {
     needs: open.length,
     spent_usd: given.spend.spent_usd,
     limit_usd: given.spend.limit_usd,
-    stalled: Boolean(given.stall),
     failed_checks: checks.filter((each) => each.status === "failed").length,
     deadline_at: given.limits?.deadline_at ?? null,
-    lane: [],
+    unread: false,
+    nothing_new_since: given.stall?.since ?? null,
     standing_id: null,
     deliverable_kinds: (given.deliverables ?? []).map((each) => each.kind),
     brief: { version: 0, purpose: "", audience: "", success: "", clauses: [] },
     limits: limits({ budget_usd: given.spend.limit_usd }),
     questions: [],
+    guesses: guessesOf(clauses, given.questions ?? []),
+    may_answer: [],
     deliverables: [],
     sources: [],
     claims: [],
@@ -462,7 +545,7 @@ export function job(given: Given): JobDetail {
     commands: [],
     files: given.materials ?? [],
     materials: [],
-    time: { working_seconds: 1_560, waiting_seconds: 0, working_limit_seconds: 10_800, deadline_at: null, unlikely_to_fit: null },
+    time: { working_seconds: 1_560, waiting_seconds: 0, working_limit_seconds: 10_800, deadline_at: null, unlikely_to_fit: null, round_working_seconds: 1_560 },
     stall: null,
     outcome: null,
     if_stopped_now: null,
@@ -471,6 +554,9 @@ export function job(given: Given): JobDetail {
     prompt_versions: { lead: "1", triage: "1", support_review: "1" },
     viewers: [],
     approvers: [],
+    round: 1,
+    rounds: [],
+    said_share: 0,
     ...given,
   };
 }
@@ -497,10 +583,10 @@ export function card(detail: JobDetail): JobCard {
     needs: true,
     spent_usd: true,
     limit_usd: true,
-    stalled: true,
     failed_checks: true,
     deadline_at: true,
-    lane: true,
+    unread: true,
+    nothing_new_since: true,
     standing_id: true,
     deliverable_kinds: true,
   };

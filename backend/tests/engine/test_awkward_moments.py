@@ -39,12 +39,6 @@ from .script import Reply, Script, call, is_met, submits, use, writes
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
-async def use_small_model(engine: Engine, model: str) -> None:
-    settings = await engine.services.preferences.get()
-    settings.small_model = f"{engine.gateway_id}/{model}"
-    await engine.services.preferences.put(settings, engine.owner.name)
-
-
 async def test_an_approval_during_the_last_step_is_carried_out(
     engine: Engine, script: Script, mail: MailServer
 ) -> None:
@@ -99,17 +93,6 @@ async def test_a_mistake_while_taking_over_does_not_spin(
     assert "Trying again" in job.activity
     monkeypatch.undo()
     engine.clock.advance(60)
-    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
-
-
-@pytest.mark.parametrize("small", ["mock/gone", "mock/priceless"])
-async def test_the_model_for_small_tasks_is_not_needed(
-    engine: Engine, script: Script, small: str
-) -> None:
-    script.work = writes_then_submits()
-    await use_small_model(engine, small)
-    engine.start()
-    job_id = await engine.add_job()
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
 
 
@@ -196,11 +179,12 @@ async def test_a_pause_and_a_new_instruction_together(engine: Engine, script: Sc
 
     await engine.until(assistant_at_work)
     async with engine.services.database.session() as session:  # both before the worker looks
-        for kind in (CommandKind.PAUSE, CommandKind.STEER):
+        for number, kind in enumerate((CommandKind.PAUSE, CommandKind.STEER), start=1):
             await asyncio.sleep(0.001)
             session.add(
                 CommandRow(
                     job_id=job_id,
+                    number=number,
                     kind=kind,
                     text="In French" if kind == CommandKind.STEER else "",
                     timing=CommandTiming.NOW,
@@ -554,19 +538,23 @@ async def test_a_long_text_is_not_read_again_for_every_line(
     assert sum(sizes) < 60 * len(text)
 
 
-async def test_a_model_that_asks_too_much_is_held_to_two_questions(
+async def test_a_model_that_asks_too_much_gets_two_answers_and_what_it_cannot_guess(
     engine: Engine, script: Script
 ) -> None:
     asked = [
-        {"text": f"Question {n}?", "why": "", "options": [], "blocking": n == 9, "assumption": "x"}
-        for n in range(10)
+        {"text": f"Question {n}?", "why": "", "options": [], "blocking": n == 7, "assumption": "x"}
+        for n in range(8)
     ]
+    asked.append(asked[0] | {"text": "Question 8?", "assumption": "None"})
     script.triage = substantial(questions=asked)
     engine.start()
     job_id = await engine.add_job()
     await engine.until_status(job_id, JobStatus.WAITING)
-    kept = {each.text for each in await engine.questions(job_id)}
-    assert kept == {"Question 9?", "Question 0?"}
+    points = await engine.questions(job_id)
+    assert len(points) == 8
+    assert {each.text for each in points if each.asked} == {
+        "Question 0?", "Question 1?", "Question 7?", "Question 8?",
+    }  # fmt: skip
 
 
 async def test_what_the_request_says_about_money_holds(engine: Engine, script: Script) -> None:

@@ -7,7 +7,6 @@ import pytest
 from dobby.contract import DeliverableKind
 from dobby.core.errors import NotFound, Unavailable
 from dobby.store.blobs import Blobs
-from dobby.store.garbage import GarbageCollector
 from dobby.store.tables import DeliverableRow, DeliverableVersionRow, FileRow, LookRow
 from tests.support.rows import MOMENT, job_row
 
@@ -65,7 +64,7 @@ async def test_only_old_contents_that_nothing_uses_are_removed(database, service
         os.utime(blobs.path(sha), (old, old))
     os.utime(blobs.path(recent), (clock.now().timestamp(),) * 2)
 
-    collector = GarbageCollector(database, blobs, clock)
+    collector = services.garbage
     assert await collector.run() == 1
     assert _stored(blobs) == {used, page, recent}
 
@@ -85,7 +84,7 @@ async def test_a_look_goes_with_the_last_file_of_its_content(database, services,
     old = (clock.now() - timedelta(days=2)).timestamp()
     for path in blobs.path(base).parent.parent.rglob("*"):
         os.utime(path, (old, old))
-    collector = GarbageCollector(database, blobs, clock)
+    collector = services.garbage
     assert await collector.run() == 0
     async with database.session() as session:
         await session.delete(await session.get_one(FileRow, file.id))

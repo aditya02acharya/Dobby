@@ -5,7 +5,6 @@
 .need h3 { font-size: var(--t-head); max-width: 26em; }
 .need > p, .need > form { max-width: 62ch; }
 .about { display: flex; align-items: center; gap: 10px; font-size: var(--t-small); color: var(--text-2); }
-.need[data-blocking] .about { color: var(--text); }
 .about a { font-weight: 600; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: 6px; }
 .own { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s2); }

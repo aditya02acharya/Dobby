@@ -67,13 +67,53 @@ class UseOrigin(StrEnum):
     DEFAULT = "default"
     GUESSED = "guessed"  # by Dobby, from the type of file and the words around it
     CHOSEN = "chosen"  # by a person
+    INFERRED = "inferred"  # by a model, once the job had started: an assumption like any other
 
 
 class ClauseOrigin(StrEnum):
-    STATED = "stated"  # the person said it
-    ASSUMED = "assumed"  # the agent inferred it
-    CONFIRMED = "confirmed"  # the agent inferred it, and the person agreed to its words
-    AMENDED = "amended"  # changed after work began, by a person
+    """Who worded a line. Whether a person said something is decided in `sources.said`."""
+
+    READ = "read"  # a model worded it, from words of the person that stand beside it
+    WRITTEN = "written"  # a person typed or reworded it
+    CONFIRMED = "confirmed"  # Dobby supplied it, and a person said yes
+    KEPT = "kept"  # from a sentence somebody kept for all jobs
+    ASSUMED = "assumed"  # no words of the person carry it
+
+
+class Effect(StrEnum):
+    """What would come out differently if a guess were wrong, the heaviest first."""
+
+    RECIPIENT = "recipient"
+    COST = "cost"
+    RESULT = "result"
+    LITTLE = "little"
+
+
+class EndedBy(StrEnum):
+    """Why the work stopped, whatever the checks then said about it."""
+
+    HANDED_IN = "handed_in"
+    SILENT = "silent"  # the agent said nothing more
+    STUCK = "stuck"  # the same steps again, after a warning and a fresh start
+    FINISH = "finish"  # a person took what there was
+    LIMIT = "limit"  # money or working time
+    DEADLINE = "deadline"
+    NEXT_RUN = "next_run"  # of standing work: the next occasion had come
+    CANCELLED = "cancelled"
+
+
+class Standing(StrEnum):
+    """Whether what a person said still binds the agents."""
+
+    IN_FORCE = "in_force"
+    COVERED = "covered"  # the lines of the brief say it now
+    WITHDRAWN = "withdrawn"
+
+
+class RoundStatus(StrEnum):
+    OPEN = "open"
+    DONE = "done"
+    SET_ASIDE = "set_aside"  # stopped, and the result of an earlier round was kept
 
 
 class Verb(StrEnum):
@@ -137,7 +177,6 @@ class Support(StrEnum):
 class CheckMethod(StrEnum):
     CODE = "code"
     REVIEW = "review"  # judged by a model
-    PERSON = "person"
 
 
 class CheckStatus(StrEnum):
@@ -148,15 +187,6 @@ class CheckStatus(StrEnum):
     COULD_NOT_RUN = "could_not_run"
     WAIVED = "waived"  # a person accepted the gap; always disclosed
     STALE = "stale"  # the thing it checked has changed since
-
-
-class LaneState(StrEnum):
-    """What a stretch of a job's time was spent on."""
-
-    WORKING = "working"
-    NOTHING_NEW = "nothing_new"  # running, but learning nothing
-    WAITING = "waiting"  # on a person
-    PAUSED = "paused"
 
 
 class ActionStatus(StrEnum):
@@ -186,7 +216,7 @@ class SpendPurpose(StrEnum):
     SUMMARY = "summary"
     PROBE = "probe"
     LEARNING = "learning"
-    ACTION = "action"
+    CLOSING = "closing"  # writing down what there is before the work has to stop
 
 
 class CommandKind(StrEnum):
@@ -207,12 +237,12 @@ class CommandStatus(StrEnum):
     RECEIVED = "received"
     APPLIED = "applied"
     SUPERSEDED = "superseded"
+    WITHDRAWN = "withdrawn"
 
 
 class StrandRole(StrEnum):
     LEAD = "lead"
     ASSISTANT = "assistant"
-    REVIEWER = "reviewer"
 
 
 class TriggerKind(StrEnum):

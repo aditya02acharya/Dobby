@@ -5,7 +5,7 @@ from dobby.core.config import Settings
 from dobby.core.errors import Invalid
 
 from .addresses import host_of, normalise
-from .preset import Helpers, Preset
+from .preset import Preset
 from .providers import PROVIDERS
 
 CUSTOM, DEMO = "custom", "demo"
@@ -112,9 +112,9 @@ PRESETS: dict[str, Preset] = {
             warning="No model runs here. The answers are written in advance and are not real: "
             "every job is the same rehearsed one, about an invented town.",
             first_model="demo/lead",  # its other models are for tests and fail on purpose
+            first_reviewer="demo/reviewer",
             routes_providers=True,
             cache_key_field="session_id",
-            helpers=Helpers(reviewer="demo/reviewer", small="demo/small"),
             sign_ins=_ANY_SIGN_IN,
         ),
     )

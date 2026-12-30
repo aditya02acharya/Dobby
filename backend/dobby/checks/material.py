@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 from dobby.contract import Check, CheckStatus, DeliverableKind
 from dobby.evidence.marks import without_markers
+from dobby.sources.said import answered, in_force, own_lines
 from dobby.store.tables import DeliverableRow
 
 from .context import CannotCheck, CheckContext
@@ -149,11 +150,12 @@ def brief_text(records: JobRecords) -> str:
 
 def later_words(records: JobRecords) -> str:
     """What the person said after the request, which takes precedence over it."""
-    lines = [f"Later instruction: {each.text}" for each in records.instructions if each.text]
+    instructions = in_force(records.instructions)
+    lines = [f"Later instruction: {each.text}" for each in instructions if each.text]
     lines += [
         f"Asked “{each.text}”, the person answered: {each.answer}"
-        for each in records.questions
-        if each.answer
+        for each in answered(records.questions)
     ]
+    lines += [f"Written or confirmed by them: {each.text}" for each in own_lines(records.clauses)]
     lines += [f"No longer wanted: {each.text}" for each in records.clauses if not each.active]
     return "\n".join(lines)

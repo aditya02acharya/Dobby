@@ -37,6 +37,7 @@ from dobby.store.tables import (
     ClauseRow,
     FactRow,
     JobRow,
+    MessageKind,
     MessageRow,
     SourceRow,
     StrandRow,
@@ -54,6 +55,7 @@ class World:
     gateway_id: str
     owner: Person
     job_id: str = ""
+    _calls: int = 0
 
     @property
     def checks(self) -> Checks:
@@ -87,7 +89,7 @@ class World:
             session.add(BriefRow(job_id=row.id, version=1, author="engine", created_at=MOMENT))
             for number, text in enumerate(clauses, start=1):
                 session.add(
-                    ClauseRow(job_id=row.id, number=number, text=text, origin=ClauseOrigin.STATED)
+                    ClauseRow(job_id=row.id, number=number, text=text, origin=ClauseOrigin.READ)
                 )
         return self.job_id
 
@@ -199,12 +201,15 @@ class World:
             strand_id=strand.id,
             position=1,
             role="assistant",
+            kind=MessageKind.SAID,
             raw={},
             created_at=MOMENT,
         )
         await self.add(message)
+        self._calls += 1
         call = ToolCallRow(
             job_id=self.job_id,
+            number=self._calls,
             strand_id=strand.id,
             message_id=message.id,
             call_id="1",

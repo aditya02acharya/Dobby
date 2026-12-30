@@ -66,7 +66,7 @@ async def test_a_page_that_stays_away_pauses_the_work(office, page):
     assert not work.active
     assert "could not be read 8 times in a row" in work.end_reason
     assert len(page.looks) == 8
-    assert len(await office.notices()) == 1
+    assert len(await office.paused()) == 1
 
 
 async def test_another_page_starts_from_the_beginning(office, page):

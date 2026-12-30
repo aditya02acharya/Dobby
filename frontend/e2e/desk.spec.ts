@@ -5,7 +5,7 @@ import { open } from "./scene.ts";
 for (const theme of ["light", "dark"] as const) {
   test(`every kind of decision is accessible and fits, ${theme}`, async ({ page }) => {
     await open(page, "/", { scenario: "decisions", theme });
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Nine things need you/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Ten things need you/);
     await accessible(page);
     await fits(page);
   });
@@ -58,21 +58,14 @@ test("an uncertain delivery has two answers of equal weight", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);
 });
 
-test("the lines of time can be read as a table", async ({ page }) => {
-  await open(page, "/");
-  await page.getByRole("button", { name: "Read it as a table" }).click();
-  await expect(page.getByText("It worked from 08:30 to 10:14 and waited for an answer from 10:14 until now.")).toBeVisible();
-  await accessible(page);
-  await fits(page);
-});
-
-test("what changed can be put away", async ({ page }) => {
-  await open(page, "/");
+test("what ended since the last visit is new until the desk has been looked at", async ({ page }) => {
   const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/desk/seen");
-  await page.getByRole("button", { name: "I have seen these" }).click();
-  // The moment at which the desk was read, so that what came later stays new.
+  await open(page, "/");
+  await expect(page.getByRole("region", { name: "Finished" }).getByRole("link", { name: /^New: / })).not.toHaveCount(0);
+  // The moment at which the desk was read, so that what ends later stays new.
   expect(new URL((await sent).url()).searchParams.get("at")).toBe("2026-12-30T10:40:00Z");
-  await expect(page.getByRole("region", { name: /^Changed since/ })).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Finished" }).getByRole("link", { name: /^New: / })).toHaveCount(0);
 });
 
 test("on a phone, decisions come before the blank sheet", async ({ page }) => {

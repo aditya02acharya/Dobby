@@ -11,7 +11,7 @@ from dobby.tools.browsing import BrowseLocal
 from dobby.tools.evidence import Cite, RecordConflict, RecordFact
 from dobby.tools.files import ListFiles, ReadFile
 from dobby.tools.finishing import Submit
-from dobby.tools.keeping import AskPerson, Recall, RecordProgress, TakeNote
+from dobby.tools.keeping import OpenPoint, Recall, RecordProgress, TakeNote
 from dobby.tools.reading import OpenPage, ReadSource, SearchWeb
 from dobby.tools.registering import RegisterFile
 from dobby.tools.running import RunCode
@@ -64,11 +64,11 @@ def built_in_tools(services: Services) -> tuple[Tool, ...]:
         Cite(services.evidences),
         RecordFact(services.facts),
         RecordConflict(database, services.conflicts),
-        AskPerson(database, events, clock),
+        OpenPoint(database, events, clock),
         RecordProgress(database, events, clock),
         TakeNote(database, events, clock),
         Recall(database),
         ProposeEmail(services.actions, services.mailer),
         ProposeRequest(services.actions),
-        Submit(),
+        Submit(database),
     )

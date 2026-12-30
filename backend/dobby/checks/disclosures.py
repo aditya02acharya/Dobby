@@ -1,5 +1,6 @@
 """What a person must be told with a result, whether or not it is complete."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
 
@@ -7,7 +8,8 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.records import BY_LIMITS
-from dobby.contract import ActionStatus, CheckStatus, StrandRole, Verb
+from dobby.contract import ActionStatus, CheckStatus, Guess, StrandRole, Verb
+from dobby.jobs.guesses import told
 from dobby.store.tables import (
     ActionRow,
     EvidenceRow,
@@ -91,12 +93,14 @@ async def _last_report(session: AsyncSession, job_id: str) -> str:
     return (report or "").strip()
 
 
-def disclosures(records: JobRecords, planned: list[PlannedCheck], seen: Looked) -> list[str]:
+def disclosures(
+    records: JobRecords, planned: list[PlannedCheck], seen: Looked, guesses: Sequence[Guess]
+) -> list[str]:
     return [
         *_waivers(planned),
         *_found(planned),
         *_actions(records),
-        *_assumptions(records),
+        *_assumptions(guesses),
         *_reviews(records, planned),
         *_costs(records),
         *_left_out(records, seen.left_out),
@@ -161,12 +165,9 @@ def _refused(action: ActionRow) -> str:
     return f"{ended(f'{who} refused: {effect(action)}')} {result}"
 
 
-def _assumptions(records: JobRecords) -> list[str]:
-    return [
-        ended(f"Nobody answered {quoted(question.text)}, so Dobby assumed: {question.assumption}")
-        for question in records.questions
-        if question.answer is None and question.assumption
-    ]
+def _assumptions(guesses: Sequence[Guess]) -> list[str]:
+    sentences, more = told(guesses)
+    return [*sentences, *([f"Dobby assumed {count(more, 'other thing')} besides."] if more else [])]
 
 
 def _reviews(records: JobRecords, planned: list[PlannedCheck]) -> list[str]:

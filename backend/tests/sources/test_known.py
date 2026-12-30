@@ -93,6 +93,7 @@ async def test_what_the_job_was_given_is_still_opened_after_private_material(
         session.add(
             CommandRow(
                 job_id=job,
+                number=1,
                 kind=CommandKind.STEER,
                 timing=CommandTiming.NOW,
                 text=f"Also look at {site.url}/said.",
@@ -208,6 +209,7 @@ async def test_a_passage_that_a_person_points_at_is_not_what_they_said(database,
         session.add(
             CommandRow(
                 job_id=job,
+                number=1,
                 kind=CommandKind.STEER,
                 timing=CommandTiming.NOW,
                 text="Shorten this.",

@@ -19,7 +19,7 @@ from dobby.contract import (
 from dobby.jobs.state import move
 from dobby.services import Services
 from dobby.sources.fetched import Fetched, FetchOutcome
-from dobby.store.tables import FactRow, JobRow, NoticeRow, OutcomeRow
+from dobby.store.tables import FactRow, JobRow, OutcomeRow, TriggerDeliveryRow
 from tests.support.company import model, owner, people
 
 __all__ = ["model", "owner", "people"]
@@ -87,11 +87,19 @@ class Office:
             await deliverables.write(job_id, made.id, text.encode())
         return job_id
 
-    async def notices(self, person: Person | None = None) -> list[str]:
-        """The latest first."""
-        query = select(NoticeRow.text).where(NoticeRow.person_id == (person or self.ann).id)
+    async def news(self, standing_id: str) -> list[int]:
+        """Which of its runs had something to say, the first being 1."""
+        delivery = TriggerDeliveryRow
+        query = select(delivery.job_id).where(delivery.standing_id == standing_id, delivery.told)
         async with self.services.database.session() as session:
-            return list(await session.scalars(query.order_by(NoticeRow.at.desc())))
+            told = set(await session.scalars(query))
+        runs = await self.jobs(standing_id)
+        return [number for number, job in enumerate(runs, start=1) if job.id in told]
+
+    async def paused(self, person: Person | None = None) -> list[str]:
+        """What the desk of this person says about work that Dobby stopped."""
+        attention = (await self.services.desks.read(person or self.ann)).attention
+        return [f"{item.text} {item.detail}" for item in attention if item.kind == "standing"]
 
     async def tick(self, seconds: float = 0) -> int:
         """Let time pass, and let the worker look once."""

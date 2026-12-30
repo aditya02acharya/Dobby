@@ -39,12 +39,10 @@ def _is_direct(seen: Seen) -> bool:
 
 
 def _says_what_it_is(seen: Seen) -> Reply | None:
-    if seen.results("record_progress", kind="decision"):
-        return None
-    if not seen.may_try("record_progress", kind="decision"):
+    if seen.results("record_progress") or not seen.may_try("record_progress"):
         return None
     text = story.SCRIPTED if seen.is_rehearsed else story.OTHER_REQUEST
-    return use(seen.request, "record_progress", kind="decision", text=text)
+    return use(seen.request, "record_progress", text=text)
 
 
 def _says_what_it_is_not(seen: Seen) -> Reply | None:

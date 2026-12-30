@@ -1,6 +1,6 @@
 """Jobs: the brief, limits, deliverables, evidence, checks, approvals and spending."""
 
-from typing import Annotated, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any, Self
 
 from pydantic import AfterValidator, Field, model_validator
 from pydantic_core import PydanticCustomError
@@ -17,20 +17,25 @@ from .enums import (
     CommandTiming,
     CostBasis,
     DeliverableKind,
+    Effect,
+    EndedBy,
     JobMode,
     JobStatus,
-    LaneState,
     Located,
     Permission,
     Phase,
     SourceKind,
     SourceMode,
     SpendPurpose,
+    Standing,
     StrandRole,
     Support,
     Verb,
 )
 from .material import FileInfo, Material, MaterialIn, Place, SheetPreview
+
+if TYPE_CHECKING:
+    from .rounds import Round  # which completes `JobDetail`, because it needs what is here
 
 # --- Limits -----------------------------------------------------------------
 
@@ -49,7 +54,6 @@ class Limits(Contract):
     blocked_domains: list[str] = []
     permissions: dict[Verb, Permission] = {}
     allowed_models: list[str] = []  # empty means any configured model
-    model_locked: bool = False  # ask before switching away from the chosen model
     allow_unknown_price: bool = False
     require_no_training: bool = True  # only providers that do not train on the data
 
@@ -69,6 +73,14 @@ class EffectiveLimits(Limits):
 # --- Brief ------------------------------------------------------------------
 
 
+class SaidLater(Contract):
+    """Words of a person that change a line. The line keeps its text; these count more."""
+
+    command_id: str
+    words: str
+    suggestion: str = ""  # how the line could read now; nothing rests on it
+
+
 class Clause(Contract):
     id: str
     number: int
@@ -78,6 +90,13 @@ class Clause(Contract):
     active: bool = True
     how_checked: str = ""
     deliverable_ids: list[str] = []
+    words: str = ""  # those of the person that it was read from
+    command_id: str | None = None  # the instruction they are in; None: the request
+    round: int = 1
+    changed_by: list[SaidLater] = []
+    # Of an assumed line: what a wrong guess would change, and what the guess rests on.
+    changes: Effect | None = None
+    why: str = ""
 
 
 class Brief(Contract):
@@ -89,15 +108,32 @@ class Brief(Contract):
 
 
 class Question(Contract):
+    """An open point: something nobody had said. Without an assumption, the job waits for it."""
+
     id: str
+    number: int  # never changes: "p2"
     text: str
-    why: str
+    why: str  # what the guess rests on, and from which value on a wrong one would matter
     options: list[str] = []
-    blocking: bool
-    assumption: str = ""  # what the agent does meanwhile
+    assumption: str = ""  # what the work goes on with
+    changes: Effect  # what a wrong guess would change
+    clause_id: str | None = None  # the line of the brief it is about
+    asked: bool  # False: only noted, because a wrong guess matters little or enough is open
     answer: str | None = None
+    agreed: bool = False  # the answer was a yes to the assumption
     asked_at: Timestamp
     answered_at: Timestamp | None = None
+
+
+class Guess(Contract):
+    """An assumption that still holds only because nobody has said otherwise."""
+
+    ref: str  # "line 5" | "p2" | "B", as claims name it
+    text: str
+    why: str = ""
+    changes: Effect
+    question_id: str | None = None
+    clause_id: str | None = None
 
 
 # --- Deliverables -------------------------------------------------------------
@@ -245,6 +281,7 @@ class Claim(Contract):
     kind: ClaimKind
     working: str = ""  # how a calculation follows from its inputs
     inputs: list[int] = []  # numbers of the claims it follows from
+    guesses: list[str] = []  # and `Guess.ref` of the assumptions it rests on
     # Figures, units and dates that none of its passages has, and working that does not add up.
     # What one passage says differently is in `Evidence.warnings`; show both.
     warnings: list[str] = []
@@ -270,6 +307,7 @@ class Conflict(Contract):
     positions: list[ConflictPosition] = []
     resolved: bool = False
     resolution: str = ""
+    settled_by: str = ""  # "agent" or a person's name
 
 
 # --- Checks -------------------------------------------------------------------
@@ -306,6 +344,10 @@ class Check(Contract):
     same_model_review: bool = False  # it judged work of the same model
     shows: str = ""  # what it proved about this result, in one sentence
     not_tried: list[str] = []  # what nobody tried
+    accepted_in: int | None = None  # a person accepted this gap in that round, and it failed again
+    accepted_finding: str = ""  # what it said then
+    objection: str = ""  # why the agent left the work as it is, in its own words
+    judged_again: bool = False  # the same work was judged once more, without that reason
 
 
 class Gap(Contract):
@@ -320,8 +362,11 @@ class Gap(Contract):
 class Outcome(Contract):
     status: JobStatus
     headline: str
+    ended_by: EndedBy = EndedBy.HANDED_IN
     summary: str = ""
     gaps: list[Gap] = []
+    guesses: list[Guess] = []  # that the result rests on, the heaviest first
+    sent: list[str] = []  # ids of the actions that have happened
     disclosures: list[str] = []  # waivers, irreversible effects, outstanding costs
     shown: list[str] = []  # what was proved, the most telling first
     not_tried: list[str] = []
@@ -391,15 +436,30 @@ class Strand(Contract):
     title: str
     assignment: str = ""
     model: str
-    status: str  # "running" | "done" | "failed" | "stopped"
+    status: str  # "waiting" | "running" | "done" | "failed" | "stopped"
     steps: int = 0
     spent_usd: Money
     activity: str = ""  # present-tense line about the current step
     result: str = ""
+    round: int = 1
+    # What it was given by number, and the numbers of the claims it has recorded.
+    lines: list[int] = []
+    sources: list[str] = []
+    facts: list[str] = []
+    claims: list[int] = []
+
+
+class ReadBy(Contract):
+    """An agent that has answered with an instruction before it."""
+
+    strand_id: str
+    name: str
+    step: int
 
 
 class Command(Contract):
     id: str
+    number: int  # never changes: "i12"
     kind: CommandKind
     timing: CommandTiming
     text: str = ""
@@ -413,6 +473,13 @@ class Command(Contract):
     applied_at_step: int | None = None
     materials: list[str] = []  # letters of what came with it
     places: list[Place] = []
+    round: int = 1
+    strand_id: str | None = None  # the one agent it is meant for; None: whom it concerns
+    standing: Standing = Standing.IN_FORCE
+    lines: list[int] = []  # of the brief, that were read from it or that it changes
+    read_by: list[ReadBy] = []
+    handed_back: list[str] = []  # names of agents that ended before they read it
+    releases: list[str] = []  # ids of fixed passages it allows to change
 
 
 class Stall(Contract):
@@ -446,7 +513,8 @@ class SpendEntry(Contract):
 class SpendSummary(Contract):
     spent_usd: Money
     reserved_usd: Money
-    limit_usd: Money | None
+    round_usd: Money  # spent in the present round
+    limit_usd: Money | None  # of a round
     unknown_calls: int = 0  # calls whose cost no one reported
     calls: int = 0
     input_tokens: int = 0
@@ -461,17 +529,33 @@ class TimeSummary(Contract):
     working_limit_seconds: int | None
     deadline_at: Timestamp | None
     unlikely_to_fit: str | None = None  # early warning, in words
+    round_working_seconds: int = 0
 
 
 # --- Views --------------------------------------------------------------------------
 
 
-class LaneSegment(Contract):
-    """One stretch of a job's history, taken from recorded events and never estimated."""
+class WhyRest(Contract):
+    """One thing that something rests on, in the exact words."""
 
-    state: LaneState
-    start: Timestamp
-    end: Timestamp | None = None  # None means until now
+    text: str
+    source_id: str | None = None
+    evidence_id: str | None = None
+    ref: str = ""  # what `GET /jobs/{id}/why/{ref}` says more about
+    guess: bool = False  # nobody has confirmed it
+
+
+class Why(Contract):
+    """Why something is so, from the records and never from a model."""
+
+    title: str
+    by: str
+    at: Timestamp | None = None
+    event_seq: int | None = None  # that moment in the record
+    rests_on: list[WhyRest] = []
+    checked: str  # what was checked, by whom and with what result, or "No"
+    if_wrong: str = ""  # empty when nobody recorded it
+    open_ref: str = ""  # what *Open* leads to
 
 
 class JobCard(Contract):
@@ -491,13 +575,13 @@ class JobCard(Contract):
     clauses_met: int = 0
     clauses_total: int = 0
     gaps: int = 0
-    needs: int = 0  # open questions and approvals
+    needs: int = 0  # questions put to a person and approvals
     spent_usd: Money
     limit_usd: Money | None = None
-    stalled: bool = False
     failed_checks: int = 0
     deadline_at: Timestamp | None = None
-    lane: list[LaneSegment] = []  # filled for running jobs
+    unread: bool = False  # it ended after this person last saw their desk
+    nothing_new_since: Timestamp | None = None  # it runs, and learns nothing
     standing_id: str | None = None
     deliverable_kinds: list[DeliverableKind] = []
 
@@ -506,6 +590,8 @@ class JobDetail(JobCard):
     brief: Brief
     limits: EffectiveLimits
     questions: list[Question] = []
+    guesses: list[Guess] = []  # every assumption still open, the heaviest first
+    may_answer: list[str] = []  # names of those who may, when the reader may not
     deliverables: list[Deliverable] = []
     sources: list[Source] = []
     claims: list[Claim] = []
@@ -530,6 +616,9 @@ class JobDetail(JobCard):
     prompt_versions: dict[str, str] = {}
     viewers: list[str] = []
     approvers: list[str] = []
+    round: int = 1
+    rounds: list["Round"] = []
+    said_share: float = 0  # what binds the agents, as a share of what the model can read
 
 
 class Verdict(Contract):
@@ -594,6 +683,21 @@ class CommandCreate(Contract):
     passage: str = Field(default="", max_length=20_000)
     materials: list[MaterialIn] = []
     places: list[Place] = Field(default=[], max_length=20)
+    strand_id: str | None = None  # only with `steer`: the one agent it is for
+    # Only with `revise`: the terms of the new round.
+    limits: Limits | None = None
+    model: str | None = None
+    review_model: str | None = None
+    from_round: int | None = None  # start from the state of that round; the text may be empty then
+    keep: str = "now"  # only with `cancel`: "now" | "earlier", which result stays
+    releases: list[str] = []  # ids of fixed passages that this may change
+
+
+class CommandEdit(Contract):
+    """What became of an instruction. None leaves it as it is."""
+
+    withdrawn: bool | None = None
+    covered: bool | None = None  # the brief says it
 
 
 class ModelChange(Contract):
@@ -604,16 +708,18 @@ class ModelChange(Contract):
 
 
 class ClauseEdit(Contract):
-    """Edit, confirm (an assumption becomes the person's own), add (no id in the path) or withdraw a clause."""
+    """Edit, confirm (say yes to an assumption), add (no id in the path) or withdraw a clause."""
 
     text: str | None = None
     required: bool | None = None
     active: bool | None = None
     confirm: bool = False
+    unchanged_by: str | None = None  # id of an instruction that does not concern this line
 
 
 class QuestionAnswer(Contract):
     answer: Said = Field(min_length=1)
+    for_later_runs: bool = False  # of the same standing work
     materials: list[MaterialIn] = []
 
 

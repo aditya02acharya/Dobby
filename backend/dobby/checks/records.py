@@ -246,7 +246,7 @@ async def load(
         brief=await session.scalar(newest_brief),
         limits=limits_of(job, settings, {each.id for each in clauses if not each.active}),
         clauses=clauses,
-        questions=await all_of(QuestionRow, QuestionRow.asked_at, QuestionRow.id),
+        questions=await all_of(QuestionRow, QuestionRow.number),
         instructions=(await session.scalars(said)).all(),
         deliverables=deliverables,
         versions={row.deliverable_id: row for row in await session.scalars(current)},

@@ -164,6 +164,9 @@ async def test_a_connected_server_may_be_inside_but_never_where_clouds_keep_cred
             f"http://turns.example:{site.port}/",
             "http://169.254.169.254/",
             "http://[fe80::1]/",
+            "http://168.63.129.16/",
+            "http://100.100.100.200/",
+            "http://[::ffff:100.100.100.200]/",
         ):
             with pytest.raises(AddressRefused, match="link-local"):
                 await http.get(inside)

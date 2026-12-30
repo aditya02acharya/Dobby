@@ -43,7 +43,6 @@ export function statedLimits(limits: Limits): LimitsInput {
     blocked_domains: [],
     permissions: {},
     allowed_models: [],
-    model_locked: false,
     allow_unknown_price: false,
     require_no_training: true,
   };

@@ -44,8 +44,8 @@ async def finished_job(services, person, model: str, *, said: str = SAID, **chan
         async with services.database.session() as session:
             session.add(
                 CommandRow(
-                    job_id=job.id, kind=CommandKind.STEER, timing=CommandTiming.AFTER_STEP,
-                    text=said, by=person.name, at=now,
+                    job_id=job.id, number=1, kind=CommandKind.STEER,
+                    timing=CommandTiming.AFTER_STEP, text=said, by=person.name, at=now,
                 )
             )  # fmt: skip
     return job
@@ -209,11 +209,14 @@ async def test_words_of_somebody_else_are_not_the_requesters_preference(services
     """An owner who corrects Ann's job says nothing about what Ann prefers."""
     job = await finished_job(services, people["Ann"], "g/m", said="")
     async with services.database.session() as session:
-        for by, said in (("Ann", "I always want metric units."), ("Olga", "Use my letterhead.")):
+        for number, by, said in (
+            (1, "Ann", "I always want metric units."),
+            (2, "Olga", "Use my letterhead."),
+        ):
             session.add(
                 CommandRow(
-                    job_id=job.id, kind=CommandKind.STEER, timing=CommandTiming.AFTER_STEP,
-                    text=said, by=by, at=services.clock.now(),
+                    job_id=job.id, number=number, kind=CommandKind.STEER,
+                    timing=CommandTiming.AFTER_STEP, text=said, by=by, at=services.clock.now(),
                 )
             )  # fmt: skip
         await session.flush()

@@ -24,6 +24,7 @@ type Respond = Callable[[dict[str, Any]], httpx2.Response]
 class ScriptedGateway:
     client: ModelClient
     transport: Transport
+    gateways: Gateways
     model_ref: str
     job_id: str
     answers: list[httpx2.Response | Respond | Exception] = field(default_factory=list)
@@ -41,8 +42,17 @@ class ScriptedGateway:
 
 
 async def scripted_gateway(
-    services: Services, job_id: str, *, preset: str = "custom", key: str = "", priced: bool = True
+    services: Services,
+    job_id: str,
+    *,
+    preset: str = "custom",
+    key: str = "",
+    priced: bool = True,
+    url: str = "https://gateway.example/v1",
+    carrier: httpx2.AsyncBaseTransport | None = None,
 ) -> ScriptedGateway:
+    """With a `carrier` and its `url`, another gateway is asked and nothing is scripted."""
+
     def respond(request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
         gateway.requests.append(body)
@@ -51,13 +61,11 @@ async def scripted_gateway(
             raise answer
         return answer if isinstance(answer, httpx2.Response) else answer(body)
 
-    transport = Transport(httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
+    transport = Transport(carrier or httpx2.MockTransport(respond))
     parts = (services.database, services.events, services.clock, services.credentials, transport)
     gateways = Gateways(*parts, services.models)
     owner = (await services.people.everyone())[0]
-    write = GatewayWrite(
-        name="Scripted", preset=preset, base_url="https://gateway.example/v1", api_key=key or None
-    )
+    write = GatewayWrite(name="Scripted", preset=preset, base_url=url, api_key=key or None)
     async with services.database.session() as session:
         gateway_id = await gateways.insert(session, write, owner.name)
         ref = await services.models.ensure(session, gateway_id, "maker/model")
@@ -75,7 +83,7 @@ async def scripted_gateway(
         Journal(services.database, services.events),
         services.clock,
     )
-    return (gateway := ScriptedGateway(client, transport, ref, job_id))
+    return (gateway := ScriptedGateway(client, transport, gateways, ref, job_id))
 
 
 def stream(*chunks: object, done: bool = True, **headers: str) -> httpx2.Response:

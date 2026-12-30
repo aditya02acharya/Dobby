@@ -25,7 +25,7 @@ export function traceOf(job: JobDetail): TraceEvent[] {
   }
   for (const conflict of job.conflicts) add("conflict.found", after(foundAt(job, job.claims.find((claim) => conflict.claim_ids.includes(claim.id))), 2), { conflict_id: conflict.id });
   for (const question of job.questions) {
-    add("question.asked", question.asked_at, { question_id: question.id, blocking: question.blocking });
+    add("question.asked", question.asked_at, { question_id: question.id, asked: question.asked, text: question.text });
     add("question.answered", question.answered_at, { question_id: question.id }, job.requested_by);
   }
   for (const { id, text, at, by } of job.decisions) add("decision", at, { id, text }, by);

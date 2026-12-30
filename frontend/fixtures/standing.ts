@@ -26,6 +26,7 @@ function work(id: string, title: string, more: Partial<StandingWork>): StandingW
     run_if_missed: true,
     ends_at: null,
     max_runs: null,
+    answers: [],
     runs: 0,
     active: true,
     end_reason: "",

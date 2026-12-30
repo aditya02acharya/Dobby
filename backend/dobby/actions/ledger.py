@@ -24,7 +24,7 @@ from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import ActionRow, JobRow
+from dobby.store.tables import ActionRow
 
 from .decisions import Decisions
 from .executors import Executors
@@ -148,13 +148,12 @@ class Actions:
             session.add(row)
             await session.flush()
             await self._record.say(session, row, "action.proposed")
-            await self._decide_by_limits(session, job, row, limits, allowed)
+            await self._decide_by_limits(session, row, limits, allowed)
             return await view(session, row)
 
     async def _decide_by_limits(
         self,
         session: AsyncSession,
-        job: JobRow,
         row: ActionRow,
         limits: EffectiveLimits,
         allowed: Permission,
@@ -168,9 +167,7 @@ class Actions:
         elif allowed == Permission.ALLOW and not exposure.must_ask:
             row.status = ActionStatus.APPROVED
             row.expires_at = now + APPROVAL_LASTS
-            job.can_affect_outside = True
         else:
-            job.can_affect_outside = True
             return
         row.decided_by, row.decided_at = BY_LIMITS, now
         row.exposure = exposure.lines()

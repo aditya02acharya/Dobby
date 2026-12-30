@@ -48,7 +48,6 @@ class GatewayPreset(Contract):
     fields: list[PresetField] = []
     lists_models: bool = True  # False: the person adds models by name
     privacy: str = ""  # what the provider's terms say about training and retention, with a date
-    may_train: bool = False  # its usual terms allow it to learn from what is sent
     note: str = ""
     warning: str = ""
     suggested_model: str = ""  # its model to start with, as the gateway names it; empty if none
@@ -166,6 +165,7 @@ class ModelInfo(Contract):
     name: str
     family: str = ""
     context_tokens: int | None = None
+    working_tokens: int | None = None  # how much of it is filled at most; None: Dobby decides
     max_output_tokens: int | None = None
     input_usd_per_million: Money | None = None
     output_usd_per_million: Money | None = None
@@ -191,6 +191,7 @@ class ModelEdit(Contract):
     output_usd_per_million: Amount | None = None
     cached_usd_per_million: Amount | None = None
     context_tokens: int | None = None
+    working_tokens: int | None = Field(default=None, ge=1, le=100_000_000)
     profile: Profile | None = None
     wire: str | None = None
     enabled: bool | None = None
@@ -239,7 +240,6 @@ class Settings(Contract):
     defaults: Limits
     default_model: str | None = None
     review_model: str | None = None
-    small_model: str | None = None  # triage, summaries; None uses the default model
     max_parallel_jobs: int = Field(default=3, ge=1, le=16)
     max_assistants: int = Field(default=3, ge=0, le=8)
     learn_from_jobs: bool = True

@@ -40,3 +40,7 @@ class CheckRow(Base):
     ran_at: Mapped[datetime | None] = mapped_column(default=None)
     waived_by: Mapped[str | None] = mapped_column(default=None)
     waived_reason: Mapped[str | None] = mapped_column(default=None)
+    accepted_in: Mapped[int | None] = mapped_column(default=None)  # the round it was waived in
+    accepted_finding: Mapped[str] = mapped_column(default="")  # and what it said then
+    objection: Mapped[str] = mapped_column(default="")  # the agent's, when it left the work as is
+    judged_again: Mapped[bool] = mapped_column(default=False)  # once more, without knowing that

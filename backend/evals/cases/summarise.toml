@@ -81,7 +81,7 @@ result: confirmed, message id 7f31, sent 12 January 10:42
 agent: propose_request(POST https://repair.example/tickets, flat 12, heating) -> approved by Jana -> unknown: no answer within 60 seconds
 agent: open_page("https://repair.example/tickets?flat=12") -> sign-in required
 person: "Don't create the ticket twice!"
-agent: ask_person("Can you see in the repair portal whether a ticket for flat 12 exists?") -> no answer yet
+agent: open_point("Can you see in the repair portal whether a ticket for flat 12 exists?") -> no answer yet
 """
 expect.has = [["office@homes.example"], ["confirmed", "sent"], ["7f31", "12 January"], ["unknown", "not known", "unclear", "no answer within"], ["twice", "again", "duplicate"], ["portal", "sign-in", "sign in", "asked"]]
 
@@ -164,7 +164,7 @@ input.messages = """
 person: "We move on 1 May, not on 1 April as I wrote."
 agent: read_file("lease-new.pdf") -> [source 1] "Start: 1 May 2027. Rent 3,250 euros a month. Deposit: three months' rent."
 agent: cite("The rent is 3,250 euros a month", source 1) -> [^c1]
-agent: ask_person("Do the movers also pack?") -> answer from Ana: "No, we pack ourselves."
+agent: open_point("Do the movers also pack?") -> answer from Ana: "No, we pack ourselves."
 agent: open_page("https://movers-a.example/quote") -> [source 2] "2,480 euros for 40 cubic metres"
 agent: open_page("https://movers-b.example/quote") -> could not open: certificate expired
 agent: write_deliverable("plan.md") -> version 1, weeks 1 to 4 of 10

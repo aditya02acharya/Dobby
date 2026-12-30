@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from sqlalchemy import ColumnElement, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Limits, Person, Role, StandingWork, Trigger, TriggerKind
+from dobby.contract import KeptAnswer, Limits, Person, Role, StandingWork, Trigger, TriggerKind
 from dobby.core.crypto import SecretBox
 from dobby.core.errors import Forbidden, NotFound
 from dobby.store.tables import JobRow, StandingWorkRow
@@ -94,6 +94,7 @@ class StandingReader:
             last_run_at=row.last_run_at,
             last_job_id=last_job_id,
             last_change=row.last_change,
+            answers=[KeptAnswer.model_validate(each) for each in row.answers],
             created_at=row.created_at,
         )
 

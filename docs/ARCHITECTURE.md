@@ -34,7 +34,7 @@ api/            routers only: validate, call a service, return contract models
 engine/         supervisor, loop, phases, context, stall, inbox, strands; `worker.py` starts it
 
 jobs/           creating, steering, sharing and deleting jobs; the desk
-standing/       schedules, triggers, notices            learning/  memory, trials, prompt versions, report
+standing/       schedules, triggers, comparing runs     learning/  memory, trials, prompt versions, report
 tools/          what the model can call                 checks/    registry, runners, completion gate
 deliverables/   versions, rendering, export, facts      evidence/  claims, matching, guards, support review
 actions/        ledger, policy, executors               connections/  MCP
@@ -65,6 +65,8 @@ class EventLog:  # store/events.py
 class Blobs:     # store/blobs.py
     async def put(self, data: bytes) -> str                       # sha256
     async def get(self, sha: str) -> bytes
+class Pairing:   # store/pairing.py
+    async def problem(self, s: AsyncSession) -> str               # why no stored file may be deleted; empty when they are this database's
 
 # gateway
 @dataclass(frozen=True) class ToolCall:  id: str; name: str; arguments: dict; error: str | None
@@ -128,7 +130,7 @@ class Checks: async def plan(self, job_id) -> list[Check]
               async def list(self, job_id) -> list[Check]                          # a result that something has overtaken shows as stale
               async def waive(self, job_id, check_id, reason, person) -> Check     # holds only while the work stays as it is
               async def rerun(self, job_id, check_id, person) -> Check             # sends a finished job back to its check phase
-class Gate:   async def decide(self, job_id, *, epoch=None) -> Outcome             # the only writer of final statuses
+class Gate:   async def decide(self, job_id, *, epoch=None, ended_by=HANDED_IN) -> Outcome   # the only writer of final statuses
               async def preview(self, job_id) -> Outcome                           # what `decide` would say now; writes nothing
               async def cancel(self, job_id, *, by) -> Outcome
               async def reconsider(self, job_id) -> Outcome | None                 # after a person changed something in a finished job
@@ -139,14 +141,17 @@ class Tool(Protocol): name: str; description: str; schema: type[BaseModel]; verb
     async def __call__(self, ctx: ToolContext, args: BaseModel) -> ToolResult     # .text for the model, .data for the event log
 # jobs
 async def jobs.state.move(session, events, job, status, *, at, waiting_for="", actor="engine")   # the only way to change `status`: it keeps
-                                                                       # the clocks and writes `job.status`, from which lanes are drawn
+                                                                       # the clocks and writes `job.status`
+def jobs.asking.asked(points, *, already, most, short_answer) -> list[bool]   # which open points are put to a person; pure
+def jobs.guesses.open_guesses(clauses, questions, claims, evidence, materials) -> list[Guess]   # every assumption still open, the heaviest first; pure
+async def jobs.guesses.guesses_of(session, job_id) -> list[Guess]      # the same, for whoever has not loaded the records
 class Jobs:     async def create(self, wanted: JobCreate, person: Person, *, standing_id=None, key=None) -> JobRow
-                async def detail(self, job_id) -> JobDetail;  async def card(self, job_id) -> JobCard
+                async def detail(self, job_id, reader=None) -> JobDetail;  async def card(self, job_id) -> JobCard
                 async def delete(self, job_id, person) -> None;  async def expire(self) -> int   # retention
 class Workspaces: async def clear_deleted(self) -> int                 # in the worker: removes the sandbox workspaces of deleted jobs
 # standing
-class Scheduler: async def run_due(self) -> int                        # starts standing work, tells people about its results
-class Notices:   async def tell(self, s, people, text, key, *, at, standing_id=None, job_id=None) -> int   # the same `key` is told once
+class Scheduler: async def run_due(self) -> int                        # starts standing work, and compares its results
+class Endings:   async def pause(self, s, row, reason, at) -> None     # it stands on the desk until a person has looked
 # system
 class Heartbeat: async def beat(self) -> None                          # what the worker sees of the sandbox and of search, for `GET /system`
 # sandbox
@@ -158,13 +163,19 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 `triage → brief → work → check → done`
 
-- **Triage** (small model): direct answer or substantial work; title; kinds of deliverable; clauses with origin; questions. Direct answers skip the brief but not citations. A blocking question sets status `waiting` only when nothing independent can proceed.
+- **Triage**: direct answer or substantial work; title; kinds of deliverable; clauses with origin; open points. Direct answers skip the brief but not citations. A point with nothing to assume sets status `waiting` when nothing independent can proceed.
 - **Brief**: clauses, success and check plan are stored as version 1. The agent has no tool to weaken them. A person's edits create a new version and mark affected checks stale.
 - **Work**: the lead loop. Each turn: read the inbox → build context → reserve → call → settle → run tools → append events. Model and tool calls are cancellable asyncio tasks, so *Stop* and *Apply now* interrupt immediately. Commands are recorded as `received` and then `applied` at a step.
 - **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most `max_repairs` (2) times with the failure text. When the sandbox or the gateway is down, the job waits and runs the missing checks again, three times, before it goes out with a check that could not be made. A brief that a person changes during the last checks is new work.
 - **Done**: `Gate` computes `complete` only if every required check passed or was waived by a person; `partial` when something useful exists; `blocked` when nothing verifiable does; `cancelled` on request. Gaps come from check records.
 - **Finish** (a command) stops the work and goes straight to the checks, for "deliver what you have". While a job runs, `if_stopped_now` is what the gate would decide at that moment.
 - **Revise** reopens a finished job, keeping sources, claims, locked passages and approved material.
+
+**One model** does everything a job needs: it reads the request, works, and writes summaries and handovers. The review model, if one is named, only judges.
+
+**What a person said** is decided in one place, `sources/said.py`: the request, instructions that were not withdrawn, answers, and lines that a person wrote or said yes to. A line has one of five origins: `read` (a model worded it from words of the person, which stand beside it in `words`), `written`, `confirmed`, `kept` (from a sentence somebody kept for all jobs) and `assumed`. `evidence/carried.py` says whether the words carry a line; a figure, date, unit or "not" that they do not have makes it `assumed`, and so does a "not" that it leaves out.
+
+**Open points and guesses.** Something nobody has settled is one row in `questions`, with a number (`p2`), what the work assumes, why, and what a wrong guess would change: `recipient`, `cost`, `result` or `little`. Triage and the tool `open_point` fill the same shape, and `jobs/asking.py` decides whether the person is asked: always without an assumption, otherwise only when a wrong one matters and there is room (two at the start, three open at once later), and never for a short answer. A later point about the same line or with the same question replaces the earlier one, which stays in the record; a guess never replaces a question that waits for an answer. `jobs/guesses.py` is the one list of assumptions that are still open; the outcome, the reviewers, an approval, the agent and the page read it there. A yes to an assumed line, or other words for it, answers the guesses about it. A guess ends when a person says yes, answers or changes the line, or when a claim with its words is found in a source and judged supported.
 
 **Material.** Whatever is handed over is one item of the job, with a letter that never changes and is never given to another item, a name that no other item has, and a use: `facts`, `change`, `look`, `follow` or `background`. The use says whether it may be quoted. It is the default, guessed, or chosen by a person, and a guessed `follow` counts as `facts` until a person chooses it (`Item.use`). Items come with the request, an instruction, an answer or a revision, in the same transaction, or by themselves while the job runs. A removed item keeps its row; one that is cited cannot be removed.
 
@@ -180,7 +191,7 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 **Durability.** The supervisor claims jobs with `FOR UPDATE SKIP LOCKED`, a lease and an `epoch`. Every write checks the epoch, so a worker that lost its lease cannot act. On restart: unfinished model calls are re-sent, tool calls marked `effect=False` are re-run, and any action left `executing` becomes `unknown`.
 
-**When the database is lost.** While it is away the API answers 503, chores try again, and running jobs stop within one lease (45 s); they go on from the last recorded step when it is back. When its volume is gone, everything but the contents in `blobs` and the master key in `keys` is gone with it, and neither is of use alone: names, jobs and which file belongs to what are only in the database. Restore the backup *before* the worker starts on an empty database, because it removes stored contents that no row refers to once they are a day old.
+**When the database is lost.** While it is away the API answers 503, chores try again, and running jobs stop within one lease (45 s); they go on from the last recorded step when it is back. When its volume is gone, everything but the contents in `blobs` and the master key in `keys` is gone with it, and neither is of use alone: names, jobs and which file belongs to what are only in the database. Stored contents that no row refers to are removed once they are a day old, but only beside their own database: both carry the identity of the installation (`installation.identity`, and the file `installation` in `blobs`), and while the two differ or one is missing nothing is removed, Setup, Health says so, and a person restores the right one or accepts the files (`store/pairing.py`). A store without files becomes a pair with whatever database it starts with.
 
 **Context** is a pure function of stored records (`engine/context.py`): instructions and tool specs → the request, word for word → notes → the conversation → how things stand now (brief, limits, decisions, corrections, open questions, locked passages, all verbatim, with money, time and context left). What changes with every step comes last, so that gateways can cache the rest. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %, and only when the older steps take enough room for it to help. A model with a small window gets short tool descriptions like any other, and of the tools as many as fit in about a third of it, the most needed first; the job says which are missing.
 
@@ -198,7 +209,7 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 - **Claim marks.** `ClaimMark` gives the words a claim stands behind, computed by the server from the position of `[^c12]`, as offsets into the text of that version.
 - **Actions.** `fingerprint` = SHA-256 of canonical JSON of tool, definition hash, payload, destination, terms and attached content hashes. The approval card is rendered from the stored row, and execution uses the same bytes. One approval, one execution.
 - **Roles.** An owner may do everything. A member starts jobs and steers their own. An approver also decides on actions of jobs that they requested or that name them. A viewer only reads the jobs that name them: every route that changes something refuses, also for jobs they requested in an earlier role, whose unfinished work stops when somebody becomes a viewer (`organisation/access.py`, `jobs/departure.py`).
-- **Exposure.** Each job carries three sticky bits: read private material, read untrusted material, can affect the outside. An action that completes all three always asks, whatever the permission says.
+- **Exposure.** Each job carries two sticky bits: read private material, read untrusted material. An action is always the third, a way out, so in a job with both it always asks, whatever the permission says.
 - **Injection.** Text from sources is data. Authority never comes from content; policy is code outside the model.
 - **Secrets.** AES-256-GCM, key in the `keys` volume, row id and host as associated data, write-only in the API.
 
@@ -219,7 +230,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | Method and path | Body → Response |
 |---|---|
 | `GET /session` · `POST /session` · `DELETE /session` | → `Session` · `SignIn` → `Session` |
-| `GET /desk` · `POST /desk/seen?at=` · `POST /notices/{id}/read` | → `Desk` |
+| `GET /desk` · `POST /desk/seen?at=` | → `Desk` |
 | `GET /jobs?status=&q=&standing=&before=&limit=` · `POST /jobs` | → `list[JobCard]` · `JobCreate` → `JobDetail` |
 | `GET /jobs/{id}` · `DELETE /jobs/{id}` | → `JobDetail` |
 | `GET /jobs/{id}/trace?after=&limit=` | → `list[TraceEvent]` |

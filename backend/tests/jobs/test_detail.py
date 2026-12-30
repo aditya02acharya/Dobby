@@ -1,7 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from dobby.contract import CostBasis, JobStatus, LaneState, SpendPurpose, StrandRole
+from dobby.contract import CostBasis, JobStatus, SpendPurpose, StrandRole
 from dobby.jobs.state import move
 from dobby.store.tables import JobRow, OutcomeRow, SpendEntryRow, StrandRow
 from tests.jobs.test_desk import busy_job, counted
@@ -27,11 +27,6 @@ async def test_working_and_waiting_are_counted_apart(services, people, model):
     detail = await services.jobs.detail(job.id)
     assert (detail.time.working_seconds, detail.time.waiting_seconds) == (420, 3660)
     assert detail.time.working_limit_seconds == 1800
-    assert [segment.state for segment in detail.lane] == [
-        LaneState.WORKING,
-        LaneState.WAITING,
-        LaneState.WORKING,
-    ]
     await go(services, job.id, JobStatus.PAUSED)
     services.clock.advance(7200)
     paused = await services.jobs.detail(job.id)

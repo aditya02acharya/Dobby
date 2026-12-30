@@ -28,9 +28,9 @@ anything changed in between, the approval no longer fits and the action is not c
 approval allows one execution. If Dobby stops while an action is under way, the action is shown as
 "may or may not have happened" and is never repeated by itself.
 
-**Exposure.** A job remembers whether it has read private material, whether it has read material
-from outside, and whether it can affect the outside. An action in a job where all three are true
-always asks, whatever the permissions say. This is the main defence against an instruction hidden
+**Exposure.** A job remembers whether it has read private material, and whether it has read material
+from outside. In a job that has done both, every action with an effect outside asks, whatever the
+permissions say. This is the main defence against an instruction hidden
 in a web page that tries to send your files somewhere.
 
 **Limits.** The organisation's limits are the outer bound. A job, a brief, a document or a
@@ -41,11 +41,12 @@ so a limit is not found out afterwards.
 and by DNS tricks, unless a host is listed in `DOBBY_ALLOWED_PRIVATE_HOSTS`. It follows
 `robots.txt` and says who it is.
 
-**Gateways** may stand in your own network or on this computer, since people run models there.
-Link-local addresses and those where clouds hand out credentials to their machines
-(`169.254.0.0/16`, `fe80::/10`, `metadata.google.internal` and the like) are refused, however they
-are written. Only what is typed in is looked at: a name of somebody else's that leads to such an
-address is not noticed.
+**Gateways, token servers and connected systems** may stand in your own network or on this
+computer, since people run them there. Link-local addresses and those where clouds hand out
+credentials to their machines (`169.254.0.0/16`, `fe80::/10`, `168.63.129.16`, `100.100.100.200`
+and the like) are refused, however they are written, and also when a name leads to one: the name is
+looked up again for each request, and the request goes to the address that was checked. Behind a
+company proxy that alone can look a name up, the proxy decides.
 
 **The web app.** The API answers only to names it knows (`localhost` and `DOBBY_ALLOWED_HOSTS`),
 and accepts changes only from its own page, so another website open in your browser cannot drive

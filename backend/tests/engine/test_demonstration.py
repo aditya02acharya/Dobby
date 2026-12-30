@@ -77,7 +77,6 @@ async def demo(engine: Engine) -> Engine:
     settings = await services.preferences.get()
     assert settings.default_model == f"{engine.gateway_id}/demo/lead"
     assert settings.review_model == f"{engine.gateway_id}/demo/reviewer"
-    assert settings.small_model == f"{engine.gateway_id}/demo/small"
     return engine
 
 
@@ -126,9 +125,9 @@ async def test_the_demonstration_plays_a_whole_job(demo: Engine, mail: MailServe
     )
     async with engine.services.database.session() as session:
         brief = await read_brief(session, job_id)
-    assert {clause.origin for clause in brief.clauses} == {"stated", "assumed"}
+    assert {clause.origin for clause in brief.clauses} == {"read", "assumed"}
     (question,) = await engine.questions(job_id)
-    assert not question.blocking
+    assert question.asked
     assert question.assumption
 
     assert len(await engine.rows(SourceRow, job_id)) == 5

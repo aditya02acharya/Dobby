@@ -3,12 +3,14 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
+from sqlalchemy import func, select
+
 from dobby.contract import Capability, ModelInfo, Profile, SpendPurpose, StrandRole
 from dobby.gateway.errors import ContextOverflow
 from dobby.gateway.types import ModelCall, ModelTurn
 from dobby.jobs.state import elapsed
 from dobby.prompts.registry import RenderedPrompt
-from dobby.store.tables import JobRow, StrandRow, ToolCallRow
+from dobby.store.tables import JobRow, MessageKind, StrandRow, ToolCallRow
 from dobby.store.tables.base import storable_json
 from dobby.tools.base import Tool, ToolContext
 from dobby.tools.toolbox import Toolbox, spec_tokens
@@ -190,13 +192,24 @@ async def _keep(hold: Hold, agent: Equipped, said: ModelTurn) -> list[ToolCallRo
     async with hold.write() as (session, _):
         now = hold.kit.clock.now()
         message = await add_message(
-            session, agent.strand, said.raw, step=agent.turn.step, at=now, model=agent.strand.model
+            session,
+            agent.strand,
+            said.raw,
+            MessageKind.SAID,
+            step=agent.turn.step,
+            at=now,
+            model=agent.strand.model,
+        )
+        # Over all agents of the job, whose row is locked: two that call at once take turns here.
+        last = await session.scalar(
+            select(func.max(ToolCallRow.number)).where(ToolCallRow.job_id == hold.job_id)
         )
         calls = []
-        for call in said.tool_calls:
+        for number, call in enumerate(said.tool_calls, start=(last or 0) + 1):
             tool = agent.turn.box.by_name.get(call.name)
             row = ToolCallRow(
                 job_id=hold.job_id,
+                number=number,
                 strand_id=agent.strand.id,
                 message_id=message.id,
                 call_id=call.id,

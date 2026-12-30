@@ -22,7 +22,13 @@ from enum import StrEnum
 from dobby.core.errors import Invalid
 
 SETTING = re.compile(r"\s*(type|title|unit|source|note)\s*:\s*(.*)", re.IGNORECASE)
-_NUMBER = re.compile(r"[-−+]?\d[\d\s,.\u00a0\u202f']*")
+_NUMBER = re.compile(r"\d[\d\s,.\u00a0\u202f']*")
+_CURRENCY = r"\s*(?:[A-Z]{3}|[^\w\s(]{1,2})?\s*"
+_MINUS = re.compile(rf"[-−–—]{_CURRENCY}$")  # people and programs write all four
+_BRACKET = re.compile(rf"{_CURRENCY}\({_CURRENCY}")  # as accountants write what is below zero
+# A range, a minus at the end, a power of ten, a fraction or a time.
+_GOES_ON = re.compile(r"\s*[-−–—]\s*(\d|$)|[eE][-−+]?\d|\s*[/:]\s*\d")
+_DECIMAL_COMMA = re.compile(r"^0+,|,(?!\d{3}(?!\d))[^,]*$")
 _MOST_SERIES = 6
 _MOST_POINTS = 60
 
@@ -147,18 +153,28 @@ def _csv(lines: list[str]) -> Iterator[list[str]]:
 
 
 def _number(cell: str, line: int) -> float | None:
-    if cell in {"", "-", "–", "n/a", "N/A"}:
+    if cell in {"", "-", "–", "—", "n/a", "N/A"}:
         return None
     match = _NUMBER.search(cell)
     if match is None:
         raise Invalid(f"“{cell}” in line {line} of the chart data is not a number.")
-    digits = re.sub(r"[\s\u00a0\u202f',]", "", match.group()).replace("−", "-")
+    unclear = Invalid(
+        f"“{cell}” in line {line} of the chart data cannot be read. Write it like 1234.5 or -5."
+    )
+    before, after = cell[: match.start()], cell[match.end() :]
+    minus, in_brackets = _MINUS.search(before), "(" in before
+    if in_brackets:
+        opening = before[: minus.start()] if minus else before
+        if ")" not in after or not _BRACKET.fullmatch(opening):
+            raise unclear
+    digits = match.group().rstrip(" ,")
+    if _GOES_ON.match(after) or _DECIMAL_COMMA.search(digits):
+        raise unclear
     try:
-        return float(digits)
+        size = float(re.sub(r"[\s\u00a0\u202f',]", "", digits))
     except ValueError as error:
-        raise Invalid(
-            f"“{cell}” in line {line} of the chart data cannot be read. Write it like 1234.5."
-        ) from error
+        raise unclear from error
+    return -size if minus or in_brackets else size
 
 
 def _decimals(cell: str) -> int:

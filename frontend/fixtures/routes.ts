@@ -31,7 +31,7 @@ import type {
 } from "../src/api/contract.ts";
 import { compareTexts } from "../src/lib/diff.ts";
 import type { JobFixture } from "./build.ts";
-import { card, clause, content, defaultLimits, file, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
+import { card, clause, command as newCommand, content, defaultLimits, file, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
 import { at } from "./clock.ts";
 import { traceOf, spendOf } from "./history.ts";
 import { newTrial } from "./learning.ts";
@@ -111,7 +111,7 @@ function diff(deliverable: string, before: { version: number; text: string | nul
 }
 
 const statusAfter: Partial<Record<CommandCreate["kind"], [JobFixture["detail"]["status"], string]>> = {
-  pause: ["paused", "Paused by you."],
+  pause: ["paused", `Paused by ${ME}.`],
   resume: ["running", "Carrying on."],
   cancel: ["cancelled", ""],
   finish: ["running", "Checking what exists, to finish."],
@@ -122,22 +122,19 @@ function sendCommand(request: Request): Command {
   const { body, now, tell, later } = request;
   const { detail } = jobIn(request);
   const wanted = body as CommandCreate;
-  const command: Command = {
-    text: "",
-    clause_id: null,
-    deliverable_id: null,
-    passage: "",
-    timing: "after_step",
-    ...wanted,
-    id: newId("cmd"),
+  const command = newCommand(newId("cmd"), wanted.text ?? "", {
+    number: detail.commands.length + 1,
+    round: detail.round,
+    kind: wanted.kind,
+    timing: wanted.timing ?? "after_step",
+    clause_id: wanted.clause_id ?? null,
+    deliverable_id: wanted.deliverable_id ?? null,
+    passage: wanted.passage ?? "",
     status: "received",
-    by: ME,
     at: now,
     applied_at: null,
     applied_at_step: null,
-    materials: [],
-    places: [],
-  };
+  });
   detail.commands.push(command);
   tell("command.received", detail.id);
   later(wanted.timing === "now" ? 400 : 2_500, () => {
@@ -221,6 +218,7 @@ const standingFrom = (wanted: StandingWrite, id: string, now: string): StandingW
   run_if_missed: true,
   ends_at: null,
   max_runs: null,
+  answers: [],
   ...wanted,
   id,
   trigger: {
@@ -266,10 +264,6 @@ export const routes: Record<string, Answer> = {
     world.seen = true;
     return deskIn(world);
   },
-  "POST /notices/:id/read": ({ world, params }) => {
-    world.readNotices.push(params["id"]!);
-    return deskIn(world);
-  },
 
   "GET /jobs": ({ world, query }) => {
     const statuses = query.getAll("status");
@@ -310,7 +304,7 @@ export const routes: Record<string, Answer> = {
     const { brief, id } = jobIn(request).detail;
     const { confirm, ...edit } = request.body as ClauseEdit;
     const target = byId(brief.clauses, request.params["clause"], "clause");
-    Object.assign(target, given(edit), edit.text ? { origin: "amended" } : confirm ? { origin: "confirmed" } : {});
+    Object.assign(target, given(edit), edit.text ? { origin: "written" } : confirm ? { origin: "confirmed" } : {});
     brief.version += 1;
     request.tell("brief.changed", id);
     return brief;

@@ -11,8 +11,10 @@ from dobby.contract import (
     Phase,
 )
 from dobby.core.errors import Conflict, Invalid, NotFound
+from dobby.jobs.guesses import guesses_of
 from dobby.store.tables import BriefRow, CheckRow, ClauseRow, JobRow, QuestionRow
 from tests.support.company import add_job, read_job
+from tests.support.points import point
 
 
 @pytest.fixture
@@ -22,7 +24,7 @@ async def agreed(services, people, model):
     async with services.database.session() as session:
         clauses = [
             ClauseRow(job_id=row.id, number=1, text="Cover 2025", origin=ClauseOrigin.ASSUMED),
-            ClauseRow(job_id=row.id, number=2, text="Two pages", origin=ClauseOrigin.STATED),
+            ClauseRow(job_id=row.id, number=2, text="Two pages", origin=ClauseOrigin.READ),
         ]
         session.add_all(clauses)
         session.add(
@@ -43,7 +45,7 @@ async def test_an_edit_makes_a_new_version_and_keeps_the_old_one(services, peopl
         job_id, first, ClauseEdit(text=" Cover  2026 "), people["Ann"]
     )
     assert (brief.version, brief.purpose) == (2, "Choose")
-    assert (brief.clauses[0].text, brief.clauses[0].origin) == ("Cover 2026", ClauseOrigin.AMENDED)
+    assert (brief.clauses[0].text, brief.clauses[0].origin) == ("Cover 2026", ClauseOrigin.WRITTEN)
     async with services.database.session() as session:
         versions = {
             row.version: row
@@ -102,23 +104,37 @@ async def test_edits_that_make_no_sense_are_refused(services, people, agreed):
         await services.briefs.edit(job_id, "cls_none", ClauseEdit(confirm=True), people["Ann"])
 
 
-async def ask(services, job_id: str, *, blocking: bool = True) -> str:
+async def ask(services, job_id: str, number: int = 1, **values: str) -> str:
     async with services.database.session() as session:
-        row = QuestionRow(
-            job_id=job_id,
-            text="Which year?",
-            why="The prices differ.",
-            blocking=blocking,
-            asked_at=services.clock.now(),
-        )
+        row = point(job_id, services.clock.now(), number, **values)
         session.add(row)
     return row.id
 
 
-async def test_the_last_blocking_answer_lets_the_job_go_on(services, people, model):
+@pytest.mark.parametrize(
+    ("edit", "answer", "agreed_to"),
+    [(ClauseEdit(confirm=True), "Cover 2025", True), (ClauseEdit(text="2026"), "2026", False)],
+)
+async def test_a_word_about_an_assumed_line_settles_what_was_guessed_about_it(
+    services, people, agreed, edit, answer, agreed_to
+):
+    job_id, [first, second] = agreed
+    guessed = await ask(services, job_id, 1, assumption="Cover 2025", clause_id=first)
+    awaited = await ask(services, job_id, 2, clause_id=first)
+    other = await ask(services, job_id, 3, assumption="A4", clause_id=second)
+    await services.briefs.edit(job_id, first, edit, people["Ann"])
+    await services.briefs.edit(job_id, second, ClauseEdit(text="Two sheets"), people["Ann"])
+    async with services.database.session() as session:
+        settled = await session.get_one(QuestionRow, guessed)
+        assert (settled.answer, settled.agreed, settled.answered_by) == (answer, agreed_to, "Ann")
+        assert (await session.get_one(QuestionRow, awaited)).is_awaited
+        assert [each.question_id for each in await guesses_of(session, job_id)] == [other]
+
+
+async def test_the_last_awaited_answer_lets_the_job_go_on(services, people, model):
     row = await add_job(services, people["Ann"], status=JobStatus.WAITING, waiting_for="question")
-    first, second = await ask(services, row.id), await ask(services, row.id)
-    await ask(services, row.id, blocking=False)
+    first, second = await ask(services, row.id), await ask(services, row.id, 2)
+    await ask(services, row.id, 3, assumption="2025")
     answered = await services.briefs.answer(row.id, first, " 2026 ", people["Ann"])
     assert answered.answer == "2026"
     assert (await read_job(services, row.id)).status == JobStatus.WAITING

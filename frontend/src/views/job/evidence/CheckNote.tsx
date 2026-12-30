@@ -28,7 +28,7 @@ export function CheckNote({ check }: { check: Check }) {
           <ProofView key={`${proof.label} ${proof.page}`} proof={proof} />
         ))}
         <p className="quiet">
-          {check.reviewer ? judgeWords(check, models) : check.method === "person" ? "Looked at by a person" : "Run by code"}
+          {check.reviewer ? judgeWords(check, models) : "Run by code"}
           {check.ran_at && (
             <>
               {" "}

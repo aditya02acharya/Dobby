@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select
 from dobby.contract import JobCreate, Limits, Permission, Verb
 from dobby.core.errors import Conflict, Forbidden, Invalid
 from dobby.jobs.creation import title_from
-from dobby.store.tables import FileRow, JobRow, ModelRow
+from dobby.store.tables import FileRow, JobRow, ModelRow, RoundRow
 from tests.support.company import MODEL, OTHER_MODEL, configure
 
 REQUEST = "Compare the two suppliers."
@@ -19,6 +19,9 @@ async def test_a_job_starts_with_what_was_asked_and_nothing_more(services, peopl
     assert (row.model, row.limits, row.status) == (MODEL, {"budget_usd": "3"}, "queued")
     [event] = await services.events.read(job_id=row.id)
     assert (event.type, event.actor) == ("job.created", "Ann")
+    async with services.database.session() as session:
+        [first] = await session.scalars(select(RoundRow).where(RoundRow.job_id == row.id))
+    assert (first.number, first.status, first.by, first.model) == (1, "open", "Ann", MODEL)
 
 
 async def test_the_same_key_starts_one_job_even_at_the_same_moment(services, people, model):

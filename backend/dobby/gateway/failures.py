@@ -14,6 +14,9 @@ import httpx2
 import openai
 
 from dobby.core.errors import DobbyError
+from dobby.sources.addresses import AddressRefused, NameNotFound
+
+from .errors import GatewayAddressRefused
 
 _PASSING_STATUS = {408, 425, 429}
 _PASSING = re.compile(
@@ -97,6 +100,23 @@ class RequestFailed(Exception):
     def as_error(self) -> DobbyError | None:
         """What to raise, when the failure knows that itself."""
         return None
+
+
+class NotSent(RequestFailed):
+    """The address may not be contacted. Trying again would not change that."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(f"Nothing was sent. {why} Check the gateway's address.", status=403)
+
+    @override
+    def as_error(self) -> DobbyError:
+        return GatewayAddressRefused(self.message)
+
+
+def not_contacted(error: AddressRefused | NameNotFound) -> RequestFailed:
+    if isinstance(error, AddressRefused):
+        return NotSent(str(error))
+    return RequestFailed(f"no address is known for {error}", unreachable=True)
 
 
 def from_sdk(error: openai.APIError, *, started: bool) -> RequestFailed:

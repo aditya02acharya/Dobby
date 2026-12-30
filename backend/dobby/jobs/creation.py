@@ -13,7 +13,7 @@ from dobby.organisation.preferences import Preferences
 from dobby.sources.materials import Materials, require_own
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import JobGrantRow, JobRow
+from dobby.store.tables import JobGrantRow, JobRow, RoundRow
 
 from .limits import as_stated, require_allowed
 from .models import ModelChoices
@@ -122,6 +122,16 @@ class JobCreation:
         session.add_all(
             JobGrantRow(job_id=job.id, person_id=person_id, can_approve=can_approve)
             for person_id, can_approve in vetted.grants.items()
+        )
+        session.add(
+            RoundRow(
+                job_id=job.id,
+                number=1,
+                by=person.name,
+                opened_at=now,
+                model=job.model,
+                review_model=job.review_model,
+            )
         )
         data = {"standing_id": standing_id} if standing_id else {}
         await self._events.append(session, job.id, "job.created", data, person.name)

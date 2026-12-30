@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from dobby.contract import Check, CheckStatus, Deliverable, Phase
 from dobby.core.errors import Conflict
-from dobby.store.tables import JobRow, StrandRow, StrandStatus
+from dobby.store.tables import JobRow, MessageKind, StrandRow, StrandStatus
 
 from . import news
 from .agents import end_strands, lead_strand
@@ -79,7 +79,8 @@ async def _send_back(hold: Hold, strand: StrandRow, failed: Sequence[Check]) -> 
                 if not lock.removed
             ),
         )
-        await tell(session, strand, prompt.text, step=job.step, at=hold.kit.clock.now())
+        now = hold.kit.clock.now()
+        await tell(session, strand, prompt.text, MessageKind.NEWS, step=job.step, at=now)
 
 
 def failures_text(failed: Sequence[Check], deliverables: Sequence[Deliverable]) -> str:

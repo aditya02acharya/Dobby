@@ -32,8 +32,7 @@ async def ask(preset: str, base_url: str, answers: Answers) -> tuple[Discovery, 
                 return httpx2.Response(200, json=answer)
         return httpx2.Response(404, text="nothing")
 
-    http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
-    transport = Transport(http)
+    transport = Transport(httpx2.MockTransport(respond))
     connection = Connection(
         id="gtw_1",
         name="Test",

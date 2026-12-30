@@ -190,7 +190,6 @@ _RULES: dict[str, Callable[[Any, Any], Any]] = {
     "allowed_domains": _common_domains,
     "blocked_domains": lambda one, other: sorted({*one, *other}),
     "allowed_models": _common_models,
-    "model_locked": _either,
     "allow_unknown_price": _both,
     "require_no_training": _either,
 }

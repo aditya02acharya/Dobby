@@ -46,7 +46,7 @@ export function ClauseItem({ clause }: { clause: Clause }) {
         </span>
       </button>
       <div className={styles.meta}>
-        <span className={assumed ? "pencil" : "ink"}>{originWords[clause.origin]}</span>
+        {originWords[clause.origin] && <span className={assumed ? "pencil" : "ink"}>{originWords[clause.origin]}</span>}
         {checks.length > 0 ? <PatchStrip checks={checks} ended={ended} /> : <span className="quiet">No check planned yet</span>}
       </div>
 

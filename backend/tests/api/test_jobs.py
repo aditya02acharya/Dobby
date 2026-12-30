@@ -1,5 +1,6 @@
 """What the routes add to the services: headers, paging and the shape of answers."""
 
+from dobby.contract import JobStatus
 from tests.support.company import OTHER_MODEL, add_job, model, owner, people
 
 __all__ = ["model", "owner", "people"]
@@ -91,7 +92,10 @@ async def test_removing_a_person_can_hand_their_work_to_another(services, client
 async def test_the_desk_is_marked_as_seen_up_to_when_it_was_read(services, client, people, model):
     read_at = (await client.get("/desk")).json()["at"]
     services.clock.advance(600)
+    ended = {"status": JobStatus.COMPLETE, "finished_at": services.clock.now()}
+    await add_job(services, people["Ann"], **ended)
     desk = await client.post("/desk/seen", params={"at": read_at})
     assert desk.status_code == 200, desk.text
-    assert desk.json()["since"] == read_at
-    assert desk.json()["at"] != read_at
+    assert [card["unread"] for card in desk.json()["finished"]] == [True]
+    desk = await client.post("/desk/seen", params={"at": desk.json()["at"]})
+    assert [card["unread"] for card in desk.json()["finished"]] == [False]

@@ -17,12 +17,12 @@ from dobby.store.tables import (
     JobBudgetRow,
     MemoryRow,
     OutcomeRow,
-    QuestionRow,
     StrandRow,
     TrialRow,
     VerdictRow,
 )
 from tests.support.company import MODEL, OTHER_MODEL, add_job
+from tests.support.points import point
 from tests.support.rows import MOMENT
 
 
@@ -105,7 +105,7 @@ async def test_interruptions_are_questions_and_decisions(services, people):
         (ActionStatus.CONFIRMED, None),  # allowed by policy, so nobody was asked
     )
     async with services.database.session() as session:
-        session.add(QuestionRow(job_id=job.id, text="?", why="", blocking=True, asked_at=now))
+        session.add(point(job.id, now))
         for number, (status, by) in enumerate(decided):
             session.add(
                 ActionRow(
@@ -131,7 +131,7 @@ async def test_only_what_belongs_to_the_finished_result_counts(services, people)
                 decided_at=now + timedelta(minutes=1),
             )
         )  # fmt: skip
-        session.add(QuestionRow(job_id=running.id, text="?", why="", blocking=True, asked_at=now))
+        session.add(point(running.id, now))
     report = await services.learning_reports.current()
     assert (report.checked_jobs, report.confident_errors) == (0, 0), "nobody judged the new result"
     assert report.interruptions_per_job == 0, "the other job is not finished"

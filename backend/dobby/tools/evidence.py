@@ -25,15 +25,13 @@ class CiteArguments(Arguments):
     statement: str = Field(min_length=3, description="The statement as you will write it.")
     kind: ClaimKind = Field(
         default=ClaimKind.FINDING,
-        description="finding: a source says it. estimate: a source estimates it. calculation or "
-        "interpretation: you derived it. unknown: a point that stays open.",
+        description="finding, estimate: a source says or estimates it. calculation, "
+        "interpretation: you derived it. unknown: it stays open.",
     )
     quotes: list[QuoteIn] = Field(
         default=[], max_length=8, description="Needed for a finding or an estimate."
     )
-    follows_from: list[int] = Field(
-        default=[], description="Claim numbers a calculation or interpretation rests on."
-    )
+    follows_from: list[int] = Field(default=[], description="Numbers of claims it rests on.")
     working: str = Field(default="", description="For a calculation: how it follows, with figures.")
 
 
@@ -139,10 +137,15 @@ class RecordConflict(BuiltIn):
             for position in args.positions
         ]
         conflict = await self._conflicts.record(
-            ctx.job_id, args.summary, positions, claim_numbers=args.claims, effect=args.effect
+            ctx.job_id,
+            args.summary,
+            positions,
+            by="agent",
+            claim_numbers=args.claims,
+            effect=args.effect,
         )
         if args.resolution:
-            await self._conflicts.resolve(ctx.job_id, conflict.id, args.resolution)
+            await self._conflicts.resolve(ctx.job_id, conflict.id, args.resolution, "agent")
         return ToolResult(
             "Recorded. The deliverable must mention the disagreement.", {"conflict_id": conflict.id}
         )

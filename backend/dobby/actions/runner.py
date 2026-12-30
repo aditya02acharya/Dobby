@@ -161,7 +161,6 @@ class Runner:
                 return None
             row.status = ActionStatus.EXECUTING
             row.started_at = now
-            job.can_affect_outside = True
             await self._record.say(session, row, "action.started")
             return order
 

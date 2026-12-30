@@ -8,14 +8,6 @@ from dobby.contract import GatewayPreset, PresetField, SignInMethod
 from .addresses import for_this_machine
 
 
-@dataclass(frozen=True)
-class Helpers:
-    """Models to begin with beside `first_model`, when nobody has chosen any."""
-
-    reviewer: str
-    small: str
-
-
 class Listing(StrEnum):
     """What a gateway's list of models is good for."""
 
@@ -42,10 +34,10 @@ class Preset:
     note: str = ""
     warning: str = ""
     first_model: str = ""  # the one to start with, where a gateway has an obvious one
+    first_reviewer: str = ""  # and the one that then checks its work
     address_example: str = ""
     fields: tuple[PresetField, ...] = ()
     privacy: str = ""
-    may_train: bool = False  # its usual terms allow it to learn from what is sent
 
     sign_ins: tuple[SignInMethod, ...] = (SignInMethod.KEY,)
     key_header: str = ""  # empty: a key is sent as a bearer token
@@ -68,7 +60,6 @@ class Preset:
     cache_key_field: str = ""  # keeps the calls of one conversation on one cache
     streams_arguments: bool = False  # Messages API: understands `eager_input_streaming`
     wants_signatures: bool = False  # refuses tool calls without the thought they came with
-    helpers: Helpers | None = None
 
     def public(self) -> GatewayPreset:
         return GatewayPreset(
@@ -81,7 +72,6 @@ class Preset:
             fields=list(self.fields),
             lists_models=self.listing == Listing.MODELS,
             privacy=self.privacy,
-            may_train=self.may_train,
             note=self.note,
             warning=self.warning,
             suggested_model=self.first_model,

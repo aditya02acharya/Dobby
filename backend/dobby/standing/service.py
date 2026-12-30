@@ -2,7 +2,7 @@
 
 import secrets
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Limits, Person, StandingWork, StandingWrite, Trigger, TriggerKind
@@ -16,9 +16,8 @@ from dobby.jobs.models import ModelChoices
 from dobby.organisation.preferences import Preferences
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import StandingWorkRow, TriggerDeliveryRow
+from dobby.store.tables import PersonRow, StandingWorkRow, TriggerDeliveryRow
 
-from .notices import still_here
 from .records import StandingReader, hook_context, require_standing
 from .runs import Occasion, Runs
 from .schedule import next_run, require_possible
@@ -137,6 +136,7 @@ class StandingWorks:
         row.run_if_missed = write.run_if_missed
         row.ends_at = write.ends_at
         row.max_runs = write.max_runs
+        row.paused_at = None  # a person has looked, also if they leave it off
 
     def _set_out(self, row: StandingWorkRow, write: StandingWrite) -> None:
         """Begin again with this trigger, from now."""
@@ -189,7 +189,8 @@ async def _forget_deliveries(session: AsyncSession, standing_id: str) -> None:
 
 
 async def _require_people(session: AsyncSession, ids: set[str]) -> None:
-    if missing := ids - await still_here(session, ids):
+    here = await session.scalars(select(PersonRow.id).where(PersonRow.id.in_(ids)))
+    if missing := ids - set(here):
         raise Invalid(
             "Someone who should hear about it is no longer here. Choose people from the list.",
             person_ids=sorted(missing),

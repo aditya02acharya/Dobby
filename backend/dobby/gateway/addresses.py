@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from dobby.core.errors import Invalid
-from dobby.sources.addresses import is_link_local, really_reached
+from dobby.sources.addresses import hands_out_credentials
 
 DOCKER_HOST = "host.docker.internal"
 
@@ -16,11 +16,10 @@ _ENDPOINTS = (
     "/chat/completions", "/completions", "/responses", "/embeddings", "/models", "/messages",
 )  # fmt: skip
 _HOST = re.compile(r"[\w.-]+|[0-9a-f:.]+(%\w+)?")  # a name, or an IPv6 address
-# Where the machines of a cloud get their credentials, besides the link-local 169.254.169.254.
+# Where the machines of a cloud get their credentials, by name.
 _CREDENTIAL_HOSTS = frozenset({
     "metadata", "metadata.google.internal", "metadata.goog", "metadata.azure.internal",
-    "instance-data", "instance-data.ec2.internal", "168.63.129.16", "100.100.100.200",
-    "192.0.0.192", "fd00:ec2::254", "fd20:ce::254",
+    "instance-data", "instance-data.ec2.internal",
 })  # fmt: skip
 _SECRET = ("key", "token", "secret", "password", "signature")
 _KNOWN = {  # where the API lives on hosts whose front page people paste
@@ -146,7 +145,7 @@ def _hands_out_credentials(host: str) -> bool:
         address = ipaddress.ip_address(name if ":" in name else socket.inet_aton(name))
     except ValueError, OSError:
         return name in _CREDENTIAL_HOSTS
-    return is_link_local(address) or str(really_reached(address)) in _CREDENTIAL_HOSTS
+    return hands_out_credentials(address)
 
 
 def _is_loopback_host(host: str) -> bool:

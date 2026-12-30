@@ -72,7 +72,6 @@ from dobby.sources.search.search import Search
 from dobby.sources.setup import build_connection_transport, build_fetcher, build_search
 from dobby.standing.ending import Endings
 from dobby.standing.hooks import Hooks
-from dobby.standing.notices import Notices
 from dobby.standing.records import StandingReader
 from dobby.standing.reports import RunReports
 from dobby.standing.runs import Runs
@@ -83,6 +82,7 @@ from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.files import FileStore
 from dobby.store.garbage import GarbageCollector
+from dobby.store.pairing import Pairing
 from dobby.store.session import Database
 from dobby.system.heartbeat import Heartbeat
 from dobby.system.status import SystemReader
@@ -97,6 +97,7 @@ class Services:
     database: Database
     events: EventLog
     blobs: Blobs
+    pairing: Pairing
     garbage: GarbageCollector
     files: Files
     materials: Materials
@@ -153,6 +154,7 @@ class Services:
     async def prepare(self) -> None:
         """What a fresh installation needs before it can answer. Harmless to repeat."""
         self.secrets.prepare()
+        await self.pairing.prepare()
         await self.people.ensure_owner()
         await self.environment_gateways.ensure()
 
@@ -178,14 +180,14 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     database = Database(settings.database_url.get_secret_value())
     events = EventLog(database, clock)
     blobs = Blobs(settings.blob_dir)
+    pairing = Pairing(database, blobs, clock)
     extractor = Extractor(clock)
     fetcher = build_fetcher(settings, clock)
     sources = Sources(database, events, blobs, clock, fetcher, extractor)
     preferences = Preferences(database, events, clock)
     policy = Policy(database, preferences)
     budget = Budget(database, events, clock, preferences, policy)
-    transport = Transport()
-    # Token servers are addresses that owners type in, like those of connected servers.
+    transport = Transport(build_connection_transport(settings))
     tokens = Tokens(httpx2.AsyncClient(transport=build_connection_transport(settings)), clock)
     credentials = Credentials(secrets, tokens, clock)
     models = ModelRegistry(database, events, clock)
@@ -272,11 +274,10 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     )
     commands = Commands(database, events, clock, materials)
     removal = Removal(database, events, clock, preferences, files, budget, commands)
-    notices = Notices(events)
-    endings = Endings(events, notices)
+    endings = Endings(events)
     runs = Runs(database, events, clock, creation, files, endings)
     watch = PageWatch(database, events, clock, preferences, pages, runs, endings)
-    run_reports = RunReports(database, events, clock, preferences, deliverables, notices, endings)
+    run_reports = RunReports(database, events, clock, preferences, deliverables, endings)
     standing_reader = StandingReader(secrets)
     return Services(
         settings=settings,
@@ -286,7 +287,8 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         database=database,
         events=events,
         blobs=blobs,
-        garbage=GarbageCollector(database, blobs, clock),
+        pairing=pairing,
+        garbage=GarbageCollector(database, blobs, clock, pairing),
         files=files,
         materials=materials,
         sandbox=sandbox,
@@ -334,12 +336,12 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         terms=Terms(database, events, clock, preferences, policy, actions, checks, choices),
         verdicts=Verdicts(database, events, clock),
         workspaces=Workspaces(database, clock, sandbox),
-        desks=Desks(database, clock, preferences, standing_reader),
+        desks=Desks(database, clock, preferences),
         standing=StandingWorks(
             database, events, clock, secrets, preferences, choices, standing_reader, runs
         ),
         scheduler=Scheduler(database, clock, runs, watch, run_reports, endings),
         hooks=Hooks(database, clock),
-        system=SystemReader(database, clock, settings),
+        system=SystemReader(database, clock, settings, pairing),
         heartbeat=Heartbeat(database, clock, sandbox, search),
     )

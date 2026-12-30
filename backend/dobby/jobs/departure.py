@@ -53,7 +53,6 @@ class Departures:
                 await self._hand_over(session, job, leaving, successor, by)
         for row in await _recurring(session, leaving):
             row.created_by_id = successor.id if successor else None
-            # First, or the news of the pause would go to the one who leaves, and to nobody else.
             heirs = [successor.id] if successor else []
             others = [each for each in row.recipients if each != leaving.id]
             if len(others) < len(row.recipients):

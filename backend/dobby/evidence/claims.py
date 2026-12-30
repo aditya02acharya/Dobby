@@ -29,10 +29,10 @@ from .review import ReviewResult, SupportReview
 from .working import working_warnings
 
 
+# A comment and not a docstring, because models would be sent that with every call.
+# A passage the agent says supports its claim.
 class QuoteIn(BaseModel):
-    """A passage the agent says supports its claim."""
-
-    source: int = Field(description="Number of the source, as in [source 7].")
+    source: int = Field(description="Its number: 7 for [source 7].")
     quote: str = Field(description="The words of the source, copied exactly.", min_length=1)
 
 

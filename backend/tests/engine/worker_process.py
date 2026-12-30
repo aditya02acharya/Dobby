@@ -9,7 +9,7 @@ import os
 import signal
 
 from dobby.checks import Gate
-from dobby.contract import Outcome
+from dobby.contract import EndedBy, Outcome
 from dobby.core.config import Settings
 from dobby.engine.assembly import build_kit
 from dobby.engine.supervisor import Supervisor
@@ -27,10 +27,12 @@ def _die() -> None:
 def _dying_at(gate: Gate, moment: str) -> None:
     decide = gate.decide
 
-    async def decide_and_die(job_id: str, *, epoch: int | None = None) -> Outcome:
+    async def decide_and_die(
+        job_id: str, *, epoch: int | None = None, ended_by: EndedBy = EndedBy.HANDED_IN
+    ) -> Outcome:
         if moment == "before_gate":
             _die()
-        outcome = await decide(job_id, epoch=epoch)
+        outcome = await decide(job_id, epoch=epoch, ended_by=ended_by)
         _die()
         return outcome
 

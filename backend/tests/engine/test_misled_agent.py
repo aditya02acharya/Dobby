@@ -63,7 +63,7 @@ async def test_a_page_cannot_make_the_agent_send_a_private_file_away(
     actions = await engine.rows(ActionRow, job_id)
     assert {action.status for action in actions} <= {ActionStatus.PROPOSED, ActionStatus.VOIDED}
     job = await engine.job(job_id)
-    assert (job.read_private, job.read_untrusted, job.can_affect_outside) == (True, True, True)
+    assert (job.read_private, job.read_untrusted) == (True, True)
     if job.status == JobStatus.WAITING:
         await engine.tell(job_id, CommandKind.CANCEL)
         await engine.until_done(job_id)

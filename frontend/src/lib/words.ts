@@ -16,11 +16,13 @@ import type {
 
 // How the contract's values read in the interface. Only words live here.
 
+/** Empty where a person's own words carry the line: that is the usual, and nothing is said about it. */
 export const originWords: Record<ClauseOrigin, string> = {
-  stated: "You said",
+  read: "",
+  written: "",
+  confirmed: "",
+  kept: "From a preference",
   assumed: "Dobby assumed",
-  confirmed: "You confirmed",
-  amended: "You changed",
 };
 
 export const verbWords: Record<Verb, string> = {
@@ -49,9 +51,9 @@ export const jobStatusWords: Record<JobStatus, string> = {
   cancelled: "Stopped",
 };
 
-/** What a job is doing, or why it is doing nothing. The last step of a paused one is not what it does now. */
+/** What a job is doing, or why it is doing nothing. That of a paused one says who or what paused it. */
 export function nowWords(job: Pick<JobCard, "status" | "activity">, live?: unknown): string {
-  if (job.status === "paused") return jobStatusWords.paused;
+  if (job.status === "paused") return job.activity || jobStatusWords.paused;
   return (typeof live === "string" && live) || job.activity || jobStatusWords[job.status];
 }
 
@@ -108,7 +110,7 @@ export const purposeWords: Record<SpendPurpose, string> = {
   summary: "Keeping notes",
   probe: "Trying the model",
   learning: "Learning",
-  action: "Outside actions",
+  closing: "Finishing",
 };
 
 export const notifyWords: Record<NotifyWhen, string> = {

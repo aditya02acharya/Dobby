@@ -12,7 +12,7 @@ import styles from "./Brief.module.css";
 /** What only the person can settle, above everything else in the brief. */
 export function Pinned() {
   const { job, ended } = useProof();
-  const questions = job.questions.filter((question) => question.answer === null);
+  const questions = job.questions.filter((question) => question.answer === null && question.asked);
   const undecided = job.actions.filter((action) => action.status === "proposed" || action.status === "unknown");
   if (ended && undecided.length === 0) return null;
   if (questions.length + undecided.length === 0) return null;
@@ -41,7 +41,7 @@ function Asked({ question }: { question: Question }) {
   const give = (words: string) => answer.mutate({ questionId: question.id, answer: words });
   return (
     <section className={styles.question} aria-label={question.text}>
-      {question.blocking && <OnHold />}
+      {!question.assumption && <OnHold />}
       <h3>{question.text}</h3>
       {question.assumption && (
         <p>

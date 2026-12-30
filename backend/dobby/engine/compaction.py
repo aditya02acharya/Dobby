@@ -13,7 +13,6 @@ from dobby.prompts.schemas import Handoff
 from dobby.store.tables import MessageRow, NoteKind, NoteRow, StrandRow
 
 from .context import StoredMessage, recent_start
-from .helper import with_helper
 from .kit import UNKNOWN_WINDOW, Hold
 from .log import supersede
 
@@ -21,7 +20,7 @@ log = logging.getLogger(__name__)
 
 _WORDS = 900
 _WORDS_SHARE = 0.05  # words per token of the agent's window, so that a small one is not filled
-_LOG_SHARE = 0.6  # of the helper's window, for the log it shortens
+_LOG_SHARE = 0.6  # of the window, for the log that is shortened
 _LONGEST_ENTRY = 4_000  # tokens; less when there are many
 
 
@@ -32,33 +31,10 @@ async def summarise(hold: Hold, strand: StrandRow) -> bool:
     if not older:
         return False
     earlier = await _earlier(hold, strand)
-    own_window = (await hold.model(strand.model)).context_tokens or UNKNOWN_WINDOW
-    words = min(_WORDS, int(own_window * _WORDS_SHARE))
-
-    async def ask(model: str, window: int) -> str:
-        prompt = hold.kit.prompts.render(
-            "summarise",
-            model=model,
-            messages=_as_log(earlier, older, int(window * _LOG_SHARE)),
-            words=str(words),
-        )
-        turn = await hold.kit.models.complete(
-            ModelCall(
-                model_ref=model,
-                system=prompt.text,
-                messages=prompt.messages(),
-                purpose=SpendPurpose.SUMMARY,
-                job_id=hold.job_id,
-                strand_id=strand.id,
-                max_output=words * 4,
-            )
-        )
-        if turn.finish != Finish.STOP or not turn.text.strip():
-            raise InvalidAnswer("The summary is missing or cut off.", reason=turn.finish)
-        return turn.text.strip()
-
+    window = (await hold.model(strand.model)).context_tokens or UNKNOWN_WINDOW
+    words = min(_WORDS, int(window * _WORDS_SHARE))
     try:
-        summary = await with_helper(hold, strand.model, ask)
+        summary = await _summary(hold, strand, _as_log(earlier, older, _room(window)), words)
     except ModelError as error:
         # The builder shortens on its own when it has to, so the work can go on without this.
         log.warning("Could not summarise the messages of %s: %s", strand.id, error.message)
@@ -68,30 +44,56 @@ async def summarise(hold: Hold, strand: StrandRow) -> bool:
     return True
 
 
-async def start_afresh(hold: Hold, strand: StrandRow, obstacle: str) -> None:
-    """Forget the conversation, except for what a new agent needs to know."""
-    messages = await _current(hold, strand)
-    earlier = await _earlier(hold, strand)
-
-    async def ask(model: str, window: int) -> Handoff:
-        entries = _as_log(earlier, messages, int(window * _LOG_SHARE))
-        values = {"obstacle": obstacle, "messages": entries}
-        prompt = hold.kit.prompts.render("handoff", model=model, **values)
-        call = ModelCall(
-            model_ref=model,
+async def _summary(hold: Hold, strand: StrandRow, entries: str, words: int) -> str:
+    prompt = hold.kit.prompts.render(
+        "summarise", model=strand.model, messages=entries, words=str(words)
+    )
+    turn = await hold.kit.models.complete(
+        ModelCall(
+            model_ref=strand.model,
             system=prompt.text,
             messages=prompt.messages(),
             purpose=SpendPurpose.SUMMARY,
             job_id=hold.job_id,
             strand_id=strand.id,
+            max_output=words * 4,
         )
-        return await hold.kit.models.structured(call, Handoff)
+    )
+    if turn.finish != Finish.STOP or not turn.text.strip():
+        raise InvalidAnswer("The summary is missing or cut off.", reason=turn.finish)
+    return turn.text.strip()
 
+
+async def start_afresh(hold: Hold, strand: StrandRow, obstacle: str) -> None:
+    """Forget the conversation, except for what a new agent needs to know."""
+    messages = await _current(hold, strand)
+    earlier = await _earlier(hold, strand)
+    window = (await hold.model(strand.model)).context_tokens or UNKNOWN_WINDOW
     try:
-        text = _handover(await with_helper(hold, strand.model, ask))
+        entries = _as_log(earlier, messages, _room(window))
+        text = _handover(await _handoff(hold, strand, entries, obstacle))
     except ModelError:
         text = f"Earlier attempts got stuck and were set aside. {obstacle}"
     await _replace(hold, strand, messages, NoteKind.HANDOFF, text)
+
+
+async def _handoff(hold: Hold, strand: StrandRow, entries: str, obstacle: str) -> Handoff:
+    prompt = hold.kit.prompts.render(
+        "handoff", model=strand.model, obstacle=obstacle, messages=entries
+    )
+    call = ModelCall(
+        model_ref=strand.model,
+        system=prompt.text,
+        messages=prompt.messages(),
+        purpose=SpendPurpose.SUMMARY,
+        job_id=hold.job_id,
+        strand_id=strand.id,
+    )
+    return await hold.kit.models.structured(call, Handoff)
+
+
+def _room(window: int) -> int:
+    return int(window * _LOG_SHARE)
 
 
 def _handover(handoff: Handoff) -> str:

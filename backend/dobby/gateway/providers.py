@@ -62,7 +62,6 @@ PROVIDERS = (
         privacy=f"Its terms say {_READ} that what is sent with a key of a project without billing "
         "may be used to improve Google's products and be read by people. With billing it is not, "
         "and logs against abuse are kept for a limited time.",
-        may_train=True,
         id_prefix="models/",
         maker="google",
         price_lists=("gemini",),
@@ -162,7 +161,6 @@ PROVIDERS = (
         "under Privacy.",
         privacy=f"Its help pages say {_READ} that input and output are used for training unless "
         "you opt out, and its privacy policy that they are kept for 30 days against abuse.",
-        may_train=True,
         maker="mistralai",
         price_lists=("mistral",),
     ),
@@ -174,7 +172,6 @@ PROVIDERS = (
         privacy="No clear statement was found on whether what is sent through the API is used for "
         "training, or how long it is kept. News reports say that it is stored in China. Assume "
         "the worst until you have read the terms.",
-        may_train=True,
         maker="deepseek",
         price_lists=("deepseek",),
     ),

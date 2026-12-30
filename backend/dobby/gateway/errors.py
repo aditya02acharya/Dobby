@@ -40,6 +40,12 @@ class KeyRejected(ModelError):
     code = "key_rejected"
 
 
+class GatewayAddressRefused(ModelError):
+    """The gateway's name leads to where no gateway may be, so nothing was sent."""
+
+    code = "gateway_address_refused"
+
+
 class ClientNotAllowed(ModelError):
     """The gateway admits only programs it has approved. The key may be fine."""
 

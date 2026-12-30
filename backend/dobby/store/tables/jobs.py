@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Index, UniqueConstraint, text
+from sqlalchemy import BigInteger, Index, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dobby.contract import (
@@ -10,6 +10,7 @@ from dobby.contract import (
     CommandKind,
     CommandStatus,
     CommandTiming,
+    Effect,
     JobMode,
     JobStatus,
     Phase,
@@ -78,6 +79,7 @@ class JobRow(Base):
     stall_step: Mapped[int] = mapped_column(default=0)  # the step at which it got there
     failures: Mapped[int] = mapped_column(default=0)  # attempts in a row that ended in an error
     outages: Mapped[int] = mapped_column(default=0)  # and in a neighbour that was down
+    trouble_since: Mapped[datetime | None] = mapped_column(default=None)  # the first of those
 
     # Two clocks. The one named by `clock` has been running since `clock_since`.
     clock: Mapped[str] = mapped_column(default="waiting")  # "working" | "waiting" | "stopped"
@@ -85,11 +87,15 @@ class JobRow(Base):
     working_seconds: Mapped[float] = mapped_column(default=0.0)
     waiting_seconds: Mapped[float] = mapped_column(default=0.0)
     unlikely_to_fit: Mapped[str | None] = mapped_column(default=None)
+    round_worked_from: Mapped[float] = mapped_column(default=0.0)  # working_seconds as it opened
 
-    # Exposure. Once set, a bit is never cleared.
+    # The last event of a person that was passed on to the agents it concerns.
+    routed_seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    closing_steps: Mapped[int | None] = mapped_column(default=None)  # left, once it is closing
+
+    # Exposure. Once set, a bit is never cleared. A way out is the third, and every action is one.
     read_private: Mapped[bool] = mapped_column(default=False)
     read_untrusted: Mapped[bool] = mapped_column(default=False)
-    can_affect_outside: Mapped[bool] = mapped_column(default=False)
 
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
@@ -141,22 +147,47 @@ class ClauseRow(Base):
     active: Mapped[bool] = mapped_column(default=True)
     how_checked: Mapped[str] = mapped_column(default="")
     deliverable_ids: Mapped[list[str]] = mapped_column(default_factory=list)
+    words: Mapped[str] = mapped_column(default="")  # those of the person that it was read from
+    command_id: Mapped[str | None] = mapped_column(default=None)  # None: the request
+    round: Mapped[int] = mapped_column(default=1)
+    changed_by: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.SaidLater
+    # Of an assumed line, as in `questions`.
+    changes: Mapped[Effect | None] = mapped_column(default=None)
+    why: Mapped[str] = mapped_column(default="")
 
 
 class QuestionRow(Base):
+    """An open point, with what the work assumes about it. Without an assumption the job waits."""
+
     __tablename__ = "questions"
+    __table_args__ = (UniqueConstraint("job_id", "number"),)
 
     id: Mapped[str] = id_column("qst")
-    job_id: Mapped[str] = job_column()
+    job_id: Mapped[str] = job_column(index=False)
+    number: Mapped[int]  # "p2" for the agents
     text: Mapped[str]
     why: Mapped[str]
     options: Mapped[list[str]] = mapped_column(default_factory=list)
-    blocking: Mapped[bool]
     assumption: Mapped[str] = mapped_column(default="")
+    changes: Mapped[Effect]
+    clause_id: Mapped[str | None] = mapped_column(default=None)  # the line it is about
+    asked: Mapped[bool]  # False: noted, and shown with the result
+    replaced_by: Mapped[str | None] = mapped_column(default=None)  # a later point about the same
     answer: Mapped[str | None] = mapped_column(default=None)
+    agreed: Mapped[bool] = mapped_column(default=False)  # a yes to the assumption
     answered_by: Mapped[str | None] = mapped_column(default=None)
     asked_at: Mapped[datetime]
     answered_at: Mapped[datetime | None] = mapped_column(default=None)
+    seen_at_step: Mapped[int | None] = mapped_column(default=None)  # an agent has read the answer
+
+    @property
+    def is_open(self) -> bool:
+        return self.answer is None and self.replaced_by is None
+
+    @property
+    def is_awaited(self) -> bool:
+        """The job cannot end well without an answer, because there is nothing to assume."""
+        return self.is_open and not self.assumption
 
 
 class CommandRow(Base):
@@ -164,12 +195,15 @@ class CommandRow(Base):
 
     __tablename__ = "commands"
     __table_args__ = (
+        UniqueConstraint("job_id", "number"),
         Index("ix_commands_job_id_at", "job_id", "at"),
         Index("ix_commands_inbox", "job_id", postgresql_where=text("status = 'received'")),
     )
 
     id: Mapped[str] = id_column("cmd")
     job_id: Mapped[str] = job_column(index=False)
+    number: Mapped[int]  # "i12" for the agents
+    round: Mapped[int] = mapped_column(default=1)
     kind: Mapped[CommandKind]
     timing: Mapped[CommandTiming]
     text: Mapped[str] = mapped_column(default="")
@@ -184,6 +218,14 @@ class CommandRow(Base):
     at: Mapped[datetime]
     applied_at: Mapped[datetime | None] = mapped_column(default=None)
     applied_at_step: Mapped[int | None] = mapped_column(default=None)
+    strand_id: Mapped[str | None] = mapped_column(default=None)  # the one agent it is meant for
+    seen_at_step: Mapped[int | None] = mapped_column(default=None)  # an agent answered with it
+    # When it was read for lines of the brief, also if there was none in it.
+    lines_read_at: Mapped[datetime | None] = mapped_column(default=None)
+    releases: Mapped[list[str]] = mapped_column(default_factory=list)  # ids of locked_passages
+    covered_by: Mapped[str | None] = mapped_column(default=None)  # who said that the brief has it
+    withdrawn_at: Mapped[datetime | None] = mapped_column(default=None)
+    withdrawn_by: Mapped[str | None] = mapped_column(default=None)
 
     @property
     def materials(self) -> list[str]:

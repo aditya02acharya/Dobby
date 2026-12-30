@@ -1,19 +1,23 @@
 """The tools that keep records, read files and write deliverables, on the real services."""
 
+import asyncio
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from dobby.contract import DeliverableKind, SourceKind, VersionCreate
+from dobby.contract import ClauseOrigin, DeliverableKind, SourceKind, VersionCreate
 from dobby.core.canonical import sha256
+from dobby.jobs.guesses import guesses_of
 from dobby.sandbox.errors import SandboxFileMissing, SandboxTooLarge
 from dobby.sandbox.models import ChangedFile, ExecResult, FileList, SandboxFile
 from dobby.sources.library import NewSource
 from dobby.sources.search.results import ProviderError, SearchResult, SearchStatus
 from dobby.store.tables import (
+    ClauseRow,
     DecisionRow,
     JobRow,
+    MessageKind,
     MessageRow,
     NoteRow,
     QuestionRow,
@@ -27,6 +31,7 @@ QUESTION = {
     "question": "Which year do you mean?",
     "why": "The numbers differ",
     "assumption": "2026",
+    "changes": "result",
 }
 
 
@@ -117,20 +122,123 @@ async def test_rewriting_keeps_what_a_person_changed(services, job, use, report)
     assert await report() == "# Buses\n\nThere are 104 buses.\n\nThey are blue."
 
 
-async def test_a_repeated_call_asks_once(services, job, use) -> None:
-    await use("ask_person", call_id="tcl_9", **QUESTION)
-    await use("ask_person", call_id="tcl_9", **QUESTION)
+async def points_of(services) -> list[QuestionRow]:
     async with services.database.session() as session:
-        assert await session.scalar(select(func.count()).select_from(QuestionRow)) == 1
-    with pytest.raises(ToolFailed, match="asked this already"):
-        await use("ask_person", **QUESTION)
+        return list(await session.scalars(select(QuestionRow).order_by(QuestionRow.number)))
 
 
-async def test_no_more_than_five_open_questions(use) -> None:
-    for number in range(5):
-        await use("ask_person", **QUESTION | {"question": f"Question number {number}?"})
-    with pytest.raises(ToolFailed, match="Decide this one yourself"):
-        await use("ask_person", **QUESTION)
+async def test_a_repeated_call_records_one_point(services, job, use) -> None:
+    await use("open_point", call_id="tcl_9", **QUESTION)
+    await use("open_point", call_id="tcl_9", **QUESTION)
+    assert len(await points_of(services)) == 1
+    with pytest.raises(ToolFailed, match="recorded already, as p1"):
+        await use("open_point", **QUESTION)
+
+
+async def test_three_guesses_are_asked_and_whatever_cannot_be_guessed(services, use) -> None:
+    for number in range(4):
+        await use("open_point", **QUESTION | {"question": f"Question number {number}?"})
+    said = await use("open_point", **QUESTION | {"question": "Which outline?", "assumption": ""})
+    assert said.text.startswith("p5: Asked.")
+    little = await use(
+        "open_point", **QUESTION | {"question": "Letter or A4?", "changes": "little"}
+    )
+    assert "the person is not asked" in little.text
+    asked = [(each.number, each.asked) for each in await points_of(services)]
+    assert asked == [(1, True), (2, True), (3, True), (4, False), (5, True), (6, False)]
+
+
+async def test_points_recorded_side_by_side_get_their_own_numbers(services, use) -> None:
+    await asyncio.gather(
+        *(use("open_point", **QUESTION | {"question": f"Question {n}?"}) for n in range(5))
+    )
+    points = await points_of(services)
+    assert [each.number for each in points] == [1, 2, 3, 4, 5]
+    assert sum(each.asked for each in points) == 3
+
+
+async def test_a_better_guess_replaces_the_earlier_one(services, job, use) -> None:
+    async with services.database.session() as session:
+        line = ClauseRow(job_id=job.id, number=4, text="Charge 9 hours", origin=ClauseOrigin.READ)
+        session.add(line)
+    first = QUESTION | {"line": 4}
+    await use("open_point", **first)
+    await use(
+        "open_point", **first | {"question": "How long may they charge?", "assumption": "8 hours"}
+    )
+    early, late = await points_of(services)
+    assert (early.replaced_by, late.clause_id, late.is_open) == (late.id, line.id, True)
+    async with services.database.session() as session:
+        assert [each.text for each in await guesses_of(session, job.id)] == ["8 hours"]
+    with pytest.raises(ToolFailed, match="no line 9"):
+        await use("open_point", **QUESTION | {"line": 9})
+    async with services.database.session() as session:
+        (await session.get_one(ClauseRow, line.id)).active = False
+    with pytest.raises(ToolFailed, match="no line 4"):  # its guess would be told to nobody
+        await use("open_point", **QUESTION | {"question": "By day?", "line": 4})
+
+
+async def test_a_point_about_another_matter_does_not_go_unnoticed(services, job, use) -> None:
+    async with services.database.session() as session:
+        session.add(ClauseRow(job_id=job.id, number=4, text="A list", origin=ClauseOrigin.READ))
+    await use("open_point", **QUESTION | {"question": "Which currency?", "line": 4})
+    said = await use("open_point", **QUESTION | {"question": "Which depots?", "line": 4})
+    assert "This replaces p1, “Which currency?”" in said.text
+
+
+async def test_a_guess_of_none_is_a_question_the_job_waits_for(services, use) -> None:
+    said = await use("open_point", **QUESTION | {"assumption": "None."})
+    assert said.text.startswith("p1: Asked.")
+    [point] = await points_of(services)
+    assert point.is_awaited
+
+
+async def test_a_guess_cannot_take_the_place_of_an_answer_that_is_awaited(services, use) -> None:
+    outline = QUESTION | {"question": "Is this outline right?", "assumption": ""}
+    await use("open_point", **outline)
+    with pytest.raises(ToolFailed, match="p1 waits for a person"):
+        await use("open_point", **outline | {"assumption": "Yes", "changes": "little"})
+    [still] = await points_of(services)
+    assert still.is_awaited
+
+
+async def test_what_a_person_answered_is_not_asked_again(services, job, use) -> None:
+    await use("open_point", **QUESTION)
+    [asked] = await points_of(services)
+    owner = (await services.people.everyone())[0]
+    await services.briefs.answer(job.id, asked.id, "Only 2024", owner)
+    with pytest.raises(ToolFailed, match="has answered this: Only 2024"):
+        await use("open_point", **QUESTION | {"assumption": "2027"})
+
+
+LONG = " ".join(["word"] * 21)
+
+
+async def test_a_long_headline_is_sent_back_once_and_then_left_out(services, job, use) -> None:
+    short = await use("submit", headline="Option B is the only one that arrives in time.")
+    assert short.data["headline"] == "Option B is the only one that arrives in time."
+    with pytest.raises(ToolFailed, match="at most 20 words") as refused:
+        await use("submit", headline=LONG)
+    async with services.database.session() as session:
+        said = MessageRow(
+            job_id=job.id,
+            strand_id="str_1",
+            position=0,
+            role="assistant",
+            kind=MessageKind.SAID,
+            raw={},
+            step=1,
+            created_at=services.clock.now(),
+        )
+        session.add(said)
+        await session.flush()
+        session.add(
+            ToolCallRow(
+                job_id=job.id, number=1, strand_id="str_1", message_id=said.id, call_id="c",
+                step=1, tool="submit", arguments={}, effect=False, result=refused.value.message,
+            )
+        )  # fmt: skip
+    assert (await use("submit", headline=LONG)).data["headline"] == ""
 
 
 async def test_recall_reopens_what_was_shortened(services, job, use) -> None:
@@ -141,6 +249,7 @@ async def test_recall_reopens_what_was_shortened(services, job, use) -> None:
             position=1,
             step=1,
             role="assistant",
+            kind=MessageKind.SAID,
             raw={},
             created_at=services.clock.now(),
         )
@@ -148,6 +257,7 @@ async def test_recall_reopens_what_was_shortened(services, job, use) -> None:
         await session.flush()
         call = ToolCallRow(
             id="tcl_old",
+            number=1,
             job_id=job.id,
             strand_id="str_1",
             message_id=said.id,

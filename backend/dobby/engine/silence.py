@@ -5,7 +5,7 @@ from itertools import takewhile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.store.tables import MessageRow, StrandRow
+from dobby.store.tables import MessageKind, MessageRow, StrandRow
 
 from .kit import Hold
 from .log import tell
@@ -34,4 +34,4 @@ async def remind(
 ) -> None:
     """Say what the prompt `cut_off`, `nudge` or `wrap_up` says."""
     text = hold.kit.prompts.render(prompt, model=strand.model).text
-    await tell(session, strand, text, step=step, at=hold.kit.clock.now())
+    await tell(session, strand, text, MessageKind.REMINDER, step=step, at=hold.kit.clock.now())

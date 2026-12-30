@@ -23,7 +23,7 @@ def offered(services, tools, context):
 
 
 def test_the_lead_has_everything_the_limits_allow(offered) -> None:
-    assert {"search_web", "write_deliverable", "ask_person", "submit", "run_code"} <= offered()
+    assert {"search_web", "write_deliverable", "open_point", "submit", "run_code"} <= offered()
 
 
 def test_only_supplied_files_means_no_web(offered) -> None:
@@ -44,7 +44,7 @@ def test_an_assistant_reads_and_reports_only(offered) -> None:
     names = offered(role=StrandRole.ASSISTANT)
     assert {"search_web", "open_page", "read_source", "cite", "submit"} <= names
     assert not names & {
-        "write_deliverable", "edit_deliverable", "register_file", "ask_person", "propose_email",
+        "write_deliverable", "edit_deliverable", "register_file", "open_point", "propose_email",
         "propose_request", "run_code",
     }  # fmt: skip
 
@@ -52,7 +52,10 @@ def test_an_assistant_reads_and_reports_only(offered) -> None:
 def test_a_small_window_gets_the_tools_it_needs_most(services, tools, context) -> None:
     box = Toolbox.for_agent(tools.values(), context(), services.prompts, "m", 8_192)
     assert sum(map(spec_tokens, box.specs)) <= 0.35 * 8_192
-    assert {"submit", "write_deliverable", "read_file", "search_web", "cite"} <= set(box.by_name)
+    assert {
+        "submit", "recall", "write_deliverable", "read_file", "list_files", "search_web",
+        "open_page", "cite", "read_source", "open_point",
+    } <= set(box.by_name)  # fmt: skip
     assert "browse_local" in box.left_out
 
 

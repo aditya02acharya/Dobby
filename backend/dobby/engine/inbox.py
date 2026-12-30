@@ -85,8 +85,10 @@ async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: Co
     now = hold.kit.clock.now()
     match command.kind:
         case CommandKind.PAUSE if not is_final(job):
+            job.activity = f"Paused by {command.by}."
             await move(session, hold.kit.events, job, JobStatus.PAUSED, at=now, actor=command.by)
         case CommandKind.RESUME if job.status == JobStatus.PAUSED:
+            job.activity = ""
             await move(session, hold.kit.events, job, JobStatus.QUEUED, at=now, actor=command.by)
         case CommandKind.STEER | CommandKind.REVISE:
             if is_final(job):  # it arrived in the moment in which the job ended
@@ -97,6 +99,7 @@ async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: Co
                 await move(
                     session, hold.kit.events, job, JobStatus.QUEUED, at=now, actor=command.by
                 )
+            command.round = job.round  # which one of several that arrived together may have opened
             await _more_work(hold, session, job)
         case CommandKind.FINISH if not is_final(job):
             if job.status == JobStatus.PAUSED:

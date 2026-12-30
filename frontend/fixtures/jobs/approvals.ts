@@ -160,7 +160,6 @@ export const approvals: JobFixture = {
     sources: [source(1, "Winter energy use", { kind: "file", private: true }), source(2, "Northgrid connection portal")],
     actions,
     approvers: [ME, "Tom Braddock"],
-    lane: [{ state: "waiting", start: at("10:22"), end: null }],
   }),
   contents: [],
   overtakes: { [overtaken.id]: overtaking },

@@ -1,4 +1,4 @@
-import { check, clause, job, limits, spend } from "../build.ts";
+import { check, clause, job, limits, question, spend } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -17,11 +17,7 @@ const minutes: JobFixture = {
     limits: limits({ budget_usd: "6.00", working_minutes: 60 }),
     brief: { version: 1, purpose: "", audience: "The committee", success: "", clauses: [clause(1, "Write the minutes of the December safety committee from the recording.")] },
     checks: [check("minutes", 1, "Every decision in the recording is in the minutes", "not_run")],
-    time: { working_seconds: 3_600, waiting_seconds: 2_520, working_limit_seconds: 3_600, deadline_at: null, unlikely_to_fit: null },
-    lane: [
-      { state: "working", start: at("08:55"), end: at("09:58") },
-      { state: "waiting", start: at("09:58"), end: null },
-    ],
+    time: { working_seconds: 3_600, waiting_seconds: 2_520, working_limit_seconds: 3_600, deadline_at: null, unlikely_to_fit: null, round_working_seconds: 3_600 },
   }),
   contents: [],
 };
@@ -38,21 +34,11 @@ const poster: JobFixture = {
     brief: { version: 1, purpose: "", audience: "Drivers at all nine depots", success: "", clauses: [clause(1, "Make an A3 poster for the driver awards on 22 January.")] },
     checks: [check("size", 1, "The poster is A3", "not_run")],
     questions: [
-      {
+      question(1, "Should the poster name the drivers who won?", {
         id: "qu_audience",
-        text: "Should the poster name the drivers who won?",
-        why: "",
-        options: [],
-        blocking: false,
         assumption: "No names, because the awards are a surprise",
-        answer: null,
         asked_at: at("10:02"),
-        answered_at: null,
-      },
-    ],
-    lane: [
-      { state: "working", start: at("09:50"), end: at("10:19") },
-      { state: "waiting", start: at("10:19"), end: null },
+      }),
     ],
   }),
   contents: [],

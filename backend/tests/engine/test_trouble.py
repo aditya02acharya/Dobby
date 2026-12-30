@@ -165,8 +165,8 @@ async def test_used_up_working_time_asks(engine: Engine, script: Script) -> None
 async def test_a_deadline_ends_the_wait_for_an_answer(engine: Engine, script: Script) -> None:
     script.work = lambda request: (
         submits(request)
-        if request.results("ask_person")
-        else use(request, "ask_person", question="Which one?", why="It matters", blocking=True)
+        if request.results("open_point")
+        else use(request, "open_point", question="Which one?", why="It matters", changes="result")
     )
     deadline = engine.clock.now() + timedelta(hours=1)
     job_id = await engine.add_job(limits={"deadline_at": deadline.isoformat()})

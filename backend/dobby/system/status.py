@@ -11,6 +11,7 @@ from dobby import __version__
 from dobby.contract import SystemPart, SystemStatus
 from dobby.core.clock import Clock
 from dobby.core.config import Settings
+from dobby.store.pairing import Pairing
 from dobby.store.session import Database
 from dobby.store.tables import GatewayRow, WorkerRow
 
@@ -22,16 +23,21 @@ _NOT_SEEN = "Not known while no worker reports."
 
 
 class SystemReader:
-    def __init__(self, database: Database, clock: Clock, settings: Settings) -> None:
+    def __init__(
+        self, database: Database, clock: Clock, settings: Settings, pairing: Pairing
+    ) -> None:
         self._database = database
+        self._pairing = pairing
         self._clock = clock
         self._settings = settings
 
     async def read(self) -> SystemStatus:
         """Never raises: when something is broken, this page is where people look."""
+        strangers = ""
         try:
             async with asyncio.timeout(_ANSWER_SECONDS), self._database.session() as session:
                 worker, report = await self._worker(session)
+                strangers = await self._pairing.problem(session)
                 gateways = _gateways(list(await session.scalars(select(GatewayRow))))
             database = SystemPart(name="Database", ok=True)
         except SQLAlchemyError, OSError, TimeoutError:
@@ -40,10 +46,13 @@ class SystemReader:
             worker = SystemPart(name="Worker", ok=False, detail="Not known without the database.")
             gateways = SystemPart(name="Gateways", ok=False, detail=worker.detail)
             report = None
+        parts = [database, worker, gateways, _sandbox(report)]
+        if strangers:  # otherwise there is nothing to say about it
+            parts.append(SystemPart(name="Clean-up", ok=False, detail=strangers))
         isolation, isolation_detail = _isolation(report)
         return SystemStatus(
             version=__version__,
-            parts=[database, worker, gateways, _sandbox(report)],
+            parts=parts,
             isolation=isolation,
             isolation_detail=isolation_detail,
             search=report.search if report else [],

@@ -25,7 +25,6 @@ async def changed_tools(session: AsyncSession) -> list[Attention]:
             job_title="",
             text=_what_happened(connection.name, tool),
             detail=_what_to_do(tool),
-            blocking=False,
             since=tool.seen_at,
         )
         for connection, tool in await session.execute(query)

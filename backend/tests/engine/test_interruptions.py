@@ -61,6 +61,7 @@ async def test_pausing_in_the_middle_of_a_model_call_and_resuming(
     began = time.monotonic()
     await engine.tell(job_id, CommandKind.PAUSE)
     job = await engine.until_status(job_id, JobStatus.PAUSED)
+    assert job.activity.startswith("Paused by ")
     assert time.monotonic() - began < SLOW / 3
     assert job.clock == "stopped"
     script.work = slow
@@ -213,7 +214,7 @@ async def test_a_declined_approval_is_not_carried_out(
 @pytest.mark.parametrize("kind", [CommandKind.CANCEL, CommandKind.PAUSE])
 async def test_stopping_a_job_that_waits(engine: Engine, script: Script, kind) -> None:
     script.work = lambda request: use(
-        request, "ask_person", question="Which one?", why="It matters", blocking=True
+        request, "open_point", question="Which one?", why="It matters", changes="result"
     )
     engine.start()
     job_id = await engine.add_job()

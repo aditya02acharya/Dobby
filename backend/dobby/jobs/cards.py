@@ -17,7 +17,6 @@ from dobby.contract import (
     DeliverableKind,
     EffectiveLimits,
     JobCard,
-    LaneSegment,
     Settings,
 )
 from dobby.store.tables import (
@@ -32,7 +31,6 @@ from dobby.store.tables import (
     QuestionRow,
 )
 
-from .lanes import lanes
 from .state import is_final
 
 _CLOSED = frozenset({CheckStatus.PASSED, CheckStatus.WAIVED})
@@ -48,7 +46,6 @@ class _Tally:
     needs: int = 0
     gaps: int = 0
     spent: Decimal = Decimal(0)
-    lane: list[LaneSegment] = field(default_factory=list)
 
 
 async def cards(session: AsyncSession, jobs: Sequence[JobRow], settings: Settings) -> list[JobCard]:
@@ -80,10 +77,6 @@ async def cards(session: AsyncSession, jobs: Sequence[JobRow], settings: Setting
         tallies[budget.job_id].spent = budget.spent_usd
     for job_id, gaps in await _gaps(session, ids):
         tallies[job_id].gaps = gaps
-    under_way = [job.id for job in jobs if not is_final(job)]
-    if under_way:
-        for job_id, lane in (await lanes(session, under_way)).items():
-            tallies[job_id].lane = lane
     return [_card(job, tallies[job.id], settings) for job in jobs]
 
 
@@ -111,10 +104,9 @@ def _card(job: JobRow, tally: _Tally, settings: Settings) -> JobCard:
         needs=0 if final else tally.needs,
         spent_usd=tally.spent,
         limit_usd=limits.budget_usd,
-        stalled=job.stall is not None and not final,
+        nothing_new_since=job.stall["since"] if job.stall and not final else None,
         failed_checks=tally.failed_checks,
         deadline_at=limits.deadline_at,
-        lane=tally.lane,
         standing_id=job.standing_id,
         deliverable_kinds=list(dict.fromkeys(tally.kinds)),
     )
@@ -169,7 +161,12 @@ def _is_met(checks: Sequence[CheckStatus]) -> bool:
 async def _open_decisions(session: AsyncSession, ids: Sequence[str]) -> list[tuple[str, int]]:
     questions = (
         select(QuestionRow.job_id, func.count())
-        .where(QuestionRow.job_id.in_(ids), QuestionRow.answer.is_(None))
+        .where(
+            QuestionRow.job_id.in_(ids),
+            QuestionRow.asked,
+            QuestionRow.answer.is_(None),
+            QuestionRow.replaced_by.is_(None),
+        )
         .group_by(QuestionRow.job_id)
     )
     approvals = (

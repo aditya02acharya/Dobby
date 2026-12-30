@@ -1,6 +1,10 @@
+import asyncio
+from ipaddress import ip_address
+
 import httpx2
 import pytest
 
+from dobby.contract import GatewayWrite
 from dobby.core.errors import Invalid
 from dobby.gateway import addresses, explanations
 from dobby.gateway.addresses import (
@@ -14,11 +18,18 @@ from dobby.gateway.addresses import (
     without_query,
 )
 from dobby.gateway.discovery import discover, generation_url
+from dobby.gateway.errors import GatewayAddressRefused
 from dobby.gateway.explanations import explain
 from dobby.gateway.failures import RequestFailed
 from dobby.gateway.presets import PRESETS
 from dobby.gateway.sign_in.base import KeySignIn
 from dobby.gateway.transport import Connection, Outgoing, Transport
+from dobby.services import Services
+from dobby.sources.addresses import Address, NameNotFound, PrivateHosts
+from dobby.sources.transport import GuardedTransport
+from dobby.store.tables import JobRow
+
+from .scripted import scripted_gateway
 
 
 @pytest.mark.parametrize(
@@ -122,7 +133,7 @@ async def test_the_query_of_an_address_is_sent_with_every_request() -> None:
         seen.append(str(request.url))
         return httpx2.Response(200, json={"data": [], "choices": []})
 
-    transport = Transport(httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
+    transport = Transport(httpx2.MockTransport(respond))
     base = normalise("https://gateway.example/openai/v1/chat/completions?api-version=2026-10-01")
     connection = Connection(
         "gtw_1", "Azure", PRESETS["custom"], base, KeySignIn("key"), {}, False, False
@@ -162,3 +173,61 @@ def test_localhost_in_a_container_gets_the_right_advice(
     assert "host.docker.internal" not in str(other)
     suggested = addresses.for_this_machine("http://localhost:1234/v1")
     assert ("host.docker.internal" in suggested) is inside
+
+
+@pytest.mark.parametrize("inside", ["169.254.169.254", "168.63.129.16", "100.100.100.200"])
+async def test_a_name_that_later_leads_to_where_clouds_keep_credentials_is_not_asked(
+    services: Services, job: JobRow, mock_url: str, inside: str
+) -> None:
+    """The address is read when it is entered. The name can answer differently afterwards."""
+    answers = [ip_address("127.0.0.1")]
+    asked: list[str] = []
+
+    async def lookup(host: str, _: int) -> list[Address]:
+        asked.append(host)
+        return answers
+
+    guard = GuardedTransport(PrivateHosts.read([]), resolver=lookup, inside_too=True)
+    gateway = await scripted_gateway(services, job.id, carrier=guard, url=named(mock_url))
+    connected = await gateway.gateways.refresh(gateway.model_ref.partition("/")[0])
+    assert connected.status == "ok", connected.status_detail
+    assert set(asked) == {"models.example"}
+
+    answers[:] = [ip_address("127.0.0.1"), ip_address(inside)]
+    asked.clear()
+    with pytest.raises(GatewayAddressRefused, match=r"sent\. models\.example is a link"):
+        await gateway.client.complete(gateway.call())
+    assert len(asked) == 1, "asking again would change nothing"
+    [entry] = await services.budget.entries(job.id)
+    assert (entry.settled, entry.actual_usd) == (True, 0)
+    refreshed = await gateway.gateways.refresh(connected.id)
+    assert refreshed.status == "error"
+    assert "where a cloud hands out credentials" in refreshed.status_detail
+
+
+async def test_a_name_that_nobody_knows_is_a_gateway_that_cannot_be_reached() -> None:
+    async def nobody(host: str, _: int) -> list[Address]:
+        raise NameNotFound(host)
+
+    transport = Transport(GuardedTransport(PrivateHosts.read([]), resolver=nobody, inside_too=True))
+    with pytest.raises(RequestFailed, match=r"no address is known for models\.example") as failed:
+        await transport.get_public("https://models.example/v1/models")
+    assert failed.value.unreachable
+    await transport.close()
+
+
+async def test_dobby_s_own_gateways_have_this_guard(
+    services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def lookup(*_: object, **__: object) -> list[tuple]:
+        return [(0, 0, 0, "", ("100.100.100.200", 80))]
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", lookup)
+    owner = (await services.people.everyone())[0]
+    write = GatewayWrite(name="Elsewhere", base_url="http://models.example/v1")
+    gateway = await services.gateways.add(write, owner)
+    assert "Nothing was sent. models.example is a link-local address" in gateway.status_detail
+
+
+def named(url: str) -> str:
+    return url.replace("127.0.0.1", "models.example").replace("localhost", "models.example")

@@ -13,11 +13,10 @@ from dobby.contract import ClauseOrigin, JobStatus, StandingWrite, Trigger, Trig
 from dobby.store.tables import (
     ClauseRow,
     JobGrantRow,
-    NoticeRow,
     OutcomeRow,
-    QuestionRow,
 )
 from tests.support.company import MODEL, add_job, become, model, need_sign_in, owner, people
+from tests.support.points import point
 from tests.support.rows import job_file
 
 __all__ = ["model", "owner", "people"]
@@ -53,7 +52,6 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("DELETE", "/jobs/{job_id}", None, CHANGES),
     ("GET", "/desk", None, ANYONE),
     ("POST", "/desk/seen", None, ANYONE),
-    ("POST", "/notices/{notice_id}/read", None, {"Ann"}),
     ("GET", "/standing", None, ANYONE),
     ("POST", "/standing", WORK, STARTS),
     ("PUT", "/standing/{standing_id}", WORK, CHANGES),
@@ -74,9 +72,8 @@ async def ids(services, people, model) -> dict[str, str]:
         for name in ("Pat", "Vic")
     ]
     file = await services.files.intake("offer.txt", b"Forty euros.", ann.id)
-    clause = ClauseRow(job_id=job.id, number=1, text="Brief", origin=ClauseOrigin.STATED)
-    question = QuestionRow(job_id=job.id, text="Which?", why="", blocking=True, asked_at=now)
-    notice = NoticeRow(person_id=ann.id, text="News", at=now)
+    clause = ClauseRow(job_id=job.id, number=1, text="Brief", origin=ClauseOrigin.READ)
+    question = point(job.id, now)
     outcome = OutcomeRow(
         job_id=ended.id,
         round=ended.round,
@@ -85,7 +82,7 @@ async def ids(services, people, model) -> dict[str, str]:
         decided_at=now,
     )
     async with services.database.session() as session:
-        session.add_all([*grants, clause, question, notice, outcome, job_file(job.id, file.id)])
+        session.add_all([*grants, clause, question, outcome, job_file(job.id, file.id)])
     write = StandingWrite(title="Fares", request="Look.", trigger=Trigger(kind=TriggerKind.WEBHOOK))
     work = await services.standing.add(write, ann)
     await need_sign_in(services, people["Olga"])
@@ -95,7 +92,6 @@ async def ids(services, people, model) -> dict[str, str]:
         "ended_id": ended.id,
         "clause_id": clause.id,
         "question_id": question.id,
-        "notice_id": notice.id,
         "standing_id": work.id,
     }
 
@@ -125,6 +121,23 @@ async def test_a_stranger_does_not_learn_that_a_job_exists(services, client, peo
     real = await client.get(f"/jobs/{ids['job_id']}")
     made_up = await client.get("/jobs/job_made_up")
     assert (real.status_code, real.json()) == (made_up.status_code, made_up.json())
+
+
+async def test_who_may_not_answer_is_told_who_may(services, client, people, ids):
+    async def names(reader: str) -> list[str]:
+        await become(services, client, people[reader])
+        return (await client.get(f"/jobs/{ids['job_id']}")).json()["may_answer"]
+
+    assert await names("Ann") == await names("Olga") == []
+    assert await names("Vic") == ["Ann", "Owner"]
+
+
+async def test_what_cannot_be_kept_yet_is_refused_and_not_ignored(services, client, people, ids):
+    await become(services, client, people["Ann"])
+    path = f"/jobs/{ids['job_id']}/questions/{ids['question_id']}/answer"
+    refused = await client.post(path, json={"answer": "2026", "for_later_runs": True})
+    assert refused.status_code == 422
+    assert "for_later_runs" in refused.json()["error"]["message"]
 
 
 def test_no_route_is_missing_here():

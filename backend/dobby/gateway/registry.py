@@ -103,6 +103,8 @@ class ModelRegistry:
             row = await self._add(session, ref)
             if edit.enabled is not None:
                 row.enabled = edit.enabled
+            if "working_tokens" in given:
+                row.working_tokens = edit.working_tokens
             await self._note(session, ref, facts, Provenance.PERSON, by.name)
             await self._events.append(session, None, "gateway.changed", {"model": ref}, by.name)
         return await self.get(ref)
@@ -289,6 +291,7 @@ def _info(row: ModelRow, gateway_name: str, preset: str, facts: Facts) -> ModelI
         name=row.name,
         family=row.family,
         context_tokens=facts.get(Field.CONTEXT),
+        working_tokens=row.working_tokens,
         max_output_tokens=facts.get(Field.MAX_OUTPUT),
         input_usd_per_million=_per_million(prices.input) if prices else None,
         output_usd_per_million=_per_million(prices.output) if prices else None,

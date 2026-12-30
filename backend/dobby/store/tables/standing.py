@@ -1,4 +1,4 @@
-"""Work that recurs, what set it off, and what people were told."""
+"""Work that recurs, and what set it off."""
 
 from datetime import datetime
 
@@ -30,9 +30,11 @@ class StandingWorkRow(Base):
     runs: Mapped[int] = mapped_column(default=0)
     active: Mapped[bool] = mapped_column(default=True)
     end_reason: Mapped[str] = mapped_column(default="")
+    paused_at: Mapped[datetime | None] = mapped_column(default=None)  # by Dobby, and nobody looked
     next_run_at: Mapped[datetime | None] = mapped_column(default=None)
     last_run_at: Mapped[datetime | None] = mapped_column(default=None)
     last_change: Mapped[str] = mapped_column(default="")
+    answers: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.KeptAnswer
     failures: Mapped[int] = mapped_column(default=0)  # failed looks at the watched page, in a row
     # Of the watched page: names its stored text, so that a change can be described.
     last_fingerprint: Mapped[BlobRef] = mapped_column(default="")
@@ -63,29 +65,4 @@ class TriggerDeliveryRow(Base):
     at: Mapped[datetime]
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     reported_at: Mapped[datetime | None] = mapped_column(default=None)
-    told: Mapped[bool] = mapped_column(default=False)  # people were given a notice of the result
-
-
-class NoticeRow(Base):
-    """A message to one person."""
-
-    __tablename__ = "notices"
-    __table_args__ = (
-        UniqueConstraint("person_id", "dedupe_key"),
-        Index("ix_notices_person_id_at", "person_id", "at"),
-    )
-
-    id: Mapped[str] = id_column("ntc")
-    person_id: Mapped[str] = mapped_column(owned_by("people.id"))
-    job_id: Mapped[str | None] = mapped_column(owned_by("jobs.id"), index=True, default=None)
-    standing_id: Mapped[str | None] = mapped_column(
-        owned_by("standing_work.id"), index=True, default=None
-    )
-    text: Mapped[str]
-    dedupe_key: Mapped[str | None] = mapped_column(default=None)  # the same news is told once
-    at: Mapped[datetime]
-    read_at: Mapped[datetime | None] = mapped_column(default=None)
-
-    @property
-    def read(self) -> bool:
-        return self.read_at is not None
+    told: Mapped[bool] = mapped_column(default=False)  # its result was news for people

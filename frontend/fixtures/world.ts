@@ -36,20 +36,19 @@ export type World = Omit<typeof usual, "jobs" | "session" | "gateways" | "memori
   memories: Memory[];
   models: ModelInfo[];
   seen: boolean;
-  readNotices: string[];
 };
 
 export function newWorld(scenario: Scenario): World {
-  const world: World = { ...structuredClone({ ...usual, jobs: [...jobs] }), scenario, seen: false, readNotices: [] };
+  const world: World = { ...structuredClone({ ...usual, jobs: [...jobs] }), scenario, seen: false };
   const alone = { people: people.slice(0, 1).map((person) => ({ ...person, has_passcode: false })) };
   const empty = { jobs: [], standing: [], memories: [], report: emptyReport, connections: [], ...alone, session: { person: alone.people[0]!, needs_sign_in: false } };
   switch (scenario) {
     case "quiet":
       return { ...world, ...empty };
     case "first-run":
-      return { ...world, ...empty, gateways: [], models: [], settings: { ...world.settings, default_model: null, review_model: null, small_model: null } };
+      return { ...world, ...empty, gateways: [], models: [], settings: { ...world.settings, default_model: null, review_model: null } };
     case "demo":
-      return { ...world, ...empty, gateways: [demoGateway], models: [demoModel], settings: { ...world.settings, default_model: demoModel.ref, review_model: null, small_model: null } };
+      return { ...world, ...empty, gateways: [demoGateway], models: [demoModel], settings: { ...world.settings, default_model: demoModel.ref, review_model: null } };
     case "company":
       return { ...world, gateways: [...world.gateways.slice(0, 1), ...structuredClone(companyGateways)] };
     case "approvals":
@@ -80,5 +79,5 @@ export function deskIn(world: World): Desk {
   const viewer = world.session.person?.role === "viewer";
   if (!BLANK.has(world.scenario)) return { ...deskOf(world), ...setUp, ...(viewer && { attention: [] }) };
   // Whatever was started here, without the story of the other jobs.
-  return { ...emptyDesk, ...setUp, running: world.jobs.map(({ detail }) => card(detail)), standing: world.standing };
+  return { ...emptyDesk, ...setUp, running: world.jobs.map(({ detail }) => card(detail)) };
 }

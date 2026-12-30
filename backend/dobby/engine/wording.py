@@ -48,10 +48,11 @@ OPEN_ACTIONS = (
 
 _PERMISSIONS = {Permission.ALLOW: "allowed", Permission.ASK: "a person decides"}
 _ORIGINS = {
-    ClauseOrigin.STATED: "stated",
+    ClauseOrigin.READ: "read from their words",
+    ClauseOrigin.WRITTEN: "their words",
+    ClauseOrigin.CONFIRMED: "confirmed by the person",
+    ClauseOrigin.KEPT: "a preference",
     ClauseOrigin.ASSUMED: "assumed",
-    ClauseOrigin.CONFIRMED: "assumed, and confirmed by the person",
-    ClauseOrigin.AMENDED: "changed by the person after work began",
 }
 
 
@@ -186,14 +187,18 @@ def supplied(items: Sequence[Item]) -> str:
 
 
 def questions(rows: Iterable[QuestionRow]) -> str:
+    """Every open point that still counts, by the number under which it can be recorded again."""
     lines = []
     for row in rows:
         if row.answer is not None:
-            lines.append(f"- {row.text} Answer from {row.answered_by}: {row.answer}")
-        else:
-            assumed = f" Until then: {row.assumption}" if row.assumption else ""
-            waits = "not answered yet, and the work cannot be finished without it"
-            lines.append(f"- {row.text} [{waits if row.blocking else 'not answered yet'}]{assumed}")
+            lines.append(f"- p{row.number}. {row.text} Answer from {row.answered_by}: {row.answer}")
+        elif row.is_awaited:
+            lines.append(
+                f"- p{row.number}. {row.text} [asked; the work cannot be finished without it]"
+            )
+        elif row.is_open:
+            state = "asked, not answered yet" if row.asked else "the person has not been asked"
+            lines.append(f"- p{row.number}. {row.text} [{state}] You assume: {row.assumption}")
     return "\n".join(lines)
 
 

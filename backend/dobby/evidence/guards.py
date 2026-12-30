@@ -52,6 +52,17 @@ _CONDITION = re.compile(
 )
 
 
+def negation(text: str) -> str:
+    """The first word in it that denies something, such as "not", or nothing."""
+    found = _NEGATION.search(text)
+    return found.group() if found else ""
+
+
+def clause_before(text: str, position: int) -> str:
+    """What stands between the beginning of the clause and `position`."""
+    return _CLAUSE_STARTS.split(text[:position])[-1]
+
+
 def quote_warnings(quote: str, passage: str, *, elided: bool = False) -> list[str]:
     """What the quote says differently from the passage it was matched with.
 
@@ -138,7 +149,7 @@ def speaks_of_less(text: str) -> bool:
 
 def surrounding_warnings(before: str, passage: str, after: str) -> list[str]:
     """Words next to the quote that turn it round: "It is not true that", "unless"."""
-    ahead = _CLAUSE_STARTS.split(before)[-1]
+    ahead = clause_before(before, len(before))
     if (found := _NEGATION.search(ahead)) and not _NEGATION.search(passage):
         return [f"Left out: the source says “{found.group()}” just before these words."]
     if (found := _UNSETTLED.search(ahead)) and not _UNSETTLED.search(passage):

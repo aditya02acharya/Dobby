@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from dobby.checks.context import CheckContext
+from dobby.checks.later import requirement_words
 from dobby.checks.material import (
     brief_text,
     described,
@@ -85,7 +86,8 @@ class RequirementMet(Checker):
         clause = ctx.subject.clause
         if clause is None:
             raise ValueError("This check needs a clause.")
-        return await _requirement(ctx, ctx.subject.deliverables, clause.text, clause.how_checked)
+        words = requirement_words(clause, ctx.records)
+        return await _requirement(ctx, ctx.subject.deliverables, words, clause.how_checked)
 
 
 class RequestAnswered(Checker):

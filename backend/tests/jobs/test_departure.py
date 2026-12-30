@@ -14,7 +14,7 @@ from dobby.contract import (
     TriggerKind,
 )
 from dobby.core.errors import Conflict, Invalid
-from dobby.store.tables import CommandRow, DecisionRow, JobGrantRow, NoticeRow, StandingWorkRow
+from dobby.store.tables import CommandRow, DecisionRow, JobGrantRow, StandingWorkRow
 from tests.support.company import add_job, read_job
 
 
@@ -41,7 +41,6 @@ async def test_the_unfinished_work_of_a_removed_person_stops(services, people, m
     async with services.database.session() as session:
         commands = list(await session.scalars(select(CommandRow)))
         standing = await session.get_one(StandingWorkRow, standing_id)
-        notices = list(await session.scalars(select(NoticeRow)))
     assert [(c.job_id, c.kind, c.by) for c in commands] == [
         (running.id, CommandKind.CANCEL, "Owner")
     ]
@@ -55,7 +54,8 @@ async def test_the_unfinished_work_of_a_removed_person_stops(services, people, m
     assert (await read_job(services, other.id)).status == JobStatus.WAITING
     assert (standing.active, standing.next_run_at) == (False, None)
     assert standing.end_reason == "Paused: Ann, who set it up, was removed."
-    assert [(n.person_id, n.standing_id) for n in notices] == [(olga.id, standing_id)]
+    [waiting] = (await services.desks.read(olga)).attention
+    assert (waiting.kind, waiting.id) == ("standing", standing_id)
 
 
 async def test_somebody_else_takes_the_work_over(services, people, model):
@@ -124,15 +124,14 @@ async def test_whoever_starts_orphaned_standing_work_again_answers_for_it(servic
     assert job.requested_by == "Owner"
 
 
-async def test_the_news_does_not_leave_with_the_one_who_was_told(services, people, model):
+async def test_the_one_who_leaves_is_no_recipient_any_more(services, people, model):
     """Standing work that only told the person who set it up."""
     ann, max_, olga = people["Ann"], people["Max"], people["Olga"]
     paused = await _standing(services, ann, recipients=[ann.id])
     await services.people.remove(ann.id, olga)
     async with services.database.session() as session:
         row = await session.get_one(StandingWorkRow, paused)
-        told = [n.person_id for n in await session.scalars(select(NoticeRow))]
-    assert (row.recipients, told) == ([], [olga.id])
+    assert row.recipients == []
 
     taken_over = await _standing(services, max_, recipients=[max_.id, olga.id])
     await services.people.remove(max_.id, olga, successor_id=olga.id)

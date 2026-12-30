@@ -21,6 +21,10 @@ and profiles that you start Dobby with. That happens by itself when these are in
 
 Docker names them after the project: `dobby_database` and so on. `.env` belongs to the backup too.
 
+`database` and `blobs` belong together, and both hold the same mark to show it. Always back up and
+restore the two of one installation. While the marks differ, Dobby works and deletes no file: see
+[below](#when-files-and-database-do-not-belong-together).
+
 A database without its `keys` volume still has all jobs, but the keys of gateways, the tokens of
 MCP servers and the addresses of webhooks no longer open, and have to be entered again.
 
@@ -56,14 +60,47 @@ docker compose exec -T db pg_restore -U dobby -d postgres --clean --if-exists --
 docker compose up -d
 ```
 
-If `pg_restore` reports an error, do not start Dobby: solve it and run that line again. The files of
-newer jobs stay in `blobs`, where nothing refers to them.
+If `pg_restore` reports an error, do not start Dobby: solve it and run that line again. Files that
+only jobs newer than the backup had are deleted from `blobs` within an hour of starting, once they
+are a day old, because nothing in the restored database refers to them. If you may still need them,
+copy the volume first.
+
+The order of the two does not matter, and neither does it if Dobby was started in between: it does
+not delete files beside a database that is not theirs. Do not copy files into `blobs` while Dobby
+is running.
 
 A new, empty `database` volume takes its password from `.env`. An old one keeps the password it
 was made with, so `.env` has to hold that one.
 
 Check it under Setup, Health, and refresh a gateway under Setup, Gateways: if it answers, the
 master key matches the database.
+
+## When files and database do not belong together
+
+Setup, Health then shows a line **Clean-up** that says so, and the log of the worker repeats it
+every hour. It happens when the `database` volume was lost or is new, when only one of the two was
+restored, or when `blobs` was copied without the file `installation` that lies in it. Everything
+else works. Only the contents of files are kept, also those of jobs that you delete.
+
+- **You have a backup of the database that belongs to the files.** Restore it, as above. The line
+  disappears, and nothing is lost.
+- **There is no such backup, or you want to start anew and keep these volumes.** Then only you can
+  say that the files may go. This says how many of them nothing in the present database refers to:
+
+  ```sh
+  docker compose exec api python -m dobby.store.accept_files
+  ```
+
+  The same with `--yes` at the end accepts the files as they are. From then on Dobby cleans up as
+  usual: within an hour it **deletes for good** every file older than a day that no job in the
+  present database uses. Copy the volume first if you are not sure.
+
+Two installations must never share one `blobs` volume. The one that the files belong to does not
+know which of them the other needs, and deletes those.
+
+To start anew with nothing at all, remove the volumes instead: `docker compose down -v`. If you
+remove only the `blobs` volume, there is nothing to accept: an empty one is taken as it is, and the
+files of your jobs are gone.
 
 ## Moving to another machine
 
@@ -173,7 +210,8 @@ Logs are one JSON object for each line, and credentials are filtered out of them
 
 `GET /api/health` answers without signing in and says whether the API and its database work.
 Setup, Health shows the database, the worker, the gateways, the sandbox with its isolation, the
-search providers and whether mail is set up.
+search providers and whether mail is set up. If the stored files are not those of the database, it
+says that too.
 
 ## Removing Dobby
 

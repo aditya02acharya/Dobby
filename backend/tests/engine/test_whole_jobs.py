@@ -175,14 +175,14 @@ async def test_a_question_that_does_not_block(engine: Engine, script: Script) ->
     """The work goes on with the assumption, and the agent hears what the answer changes."""
 
     def work(request):
-        if not request.results("ask_person"):
+        if not request.results("open_point"):
             return use(
                 request,
-                "ask_person",
+                "open_point",
                 question="Does this include leased buses?",
                 why="It changes the total",
                 assumption="Leased buses are included.",
-                blocking=False,
+                changes="result",
             )
         if not request.results("write_deliverable"):
             return writes(request, GOOD)
@@ -290,9 +290,7 @@ async def test_going_round_in_circles_ends(engine: Engine, script: Script) -> No
 async def test_saying_the_same_again_is_no_progress(engine: Engine, script: Script) -> None:
     """With a model that costs nothing, a job that only reported its progress went on for ever."""
     script.triage = substantial()
-    script.work = lambda request: use(
-        request, "record_progress", kind="milestone", text="Still working on it."
-    )
+    script.work = lambda request: use(request, "record_progress", text="Still working on it.")
     engine.start()
     job_id = await engine.add_job()
     await engine.until_done(job_id)
@@ -349,7 +347,7 @@ async def test_assistants_report_to_the_lead(engine: Engine, script: Script) -> 
         return writes_then_submits(filename="bus-report.md")(request)
 
     def assistant(request):
-        assert not request.offers("write_deliverable", "ask_person", "delegate")
+        assert not request.offers("write_deliverable", "open_point", "delegate")
         title = "depots" if "about depots" in str(request.messages) else "costs"
         return use(request, "submit", report=f"About {title}: enough.")
 

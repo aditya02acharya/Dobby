@@ -14,7 +14,7 @@ from dobby.store.tables import GatewayRow
 from .presets import preset_named
 from .registry import ModelRegistry
 
-_ROLES = ("default_model", "review_model", "small_model")
+_ROLES = ("default_model", "review_model")
 
 
 class StarterModels:
@@ -39,12 +39,11 @@ class StarterModels:
                 return
             gateway = await session.get(GatewayRow, gateway_id)
             preset = preset_named(gateway.preset if gateway else "")
-            if not (preset.first_model and preset.helpers):
+            if not (preset.first_model and preset.first_reviewer):
                 return
             names = {
                 "default_model": preset.first_model,
-                "review_model": preset.helpers.reviewer,
-                "small_model": preset.helpers.small,
+                "review_model": preset.first_reviewer,
             }
             wanted = {
                 role: await self._registry.ensure(session, gateway_id, name)

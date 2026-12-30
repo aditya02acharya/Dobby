@@ -1,7 +1,7 @@
 """The one way to change what a job is doing.
 
-Lanes on the desk are drawn from `job.status` events and time is counted by the job's clocks. Both
-are only right when every change of status goes through `move`.
+The record tells it by `job.status` events and time is counted by the job's clocks. Both are only
+right when every change of status goes through `move`.
 """
 
 from datetime import datetime

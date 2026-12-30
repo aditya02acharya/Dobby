@@ -9,13 +9,16 @@ from .events import EventRow, WorkerRow
 from .evidence import ClaimRow, ConflictRow, EvidenceRow, KnownAddressRow, SourceRow
 from .files import FileRow, JobFileRow, LookRow, MaterialPartRow, ReproductionRow
 from .gateways import EnvironmentGatewayRow, GatewayRow, ModelFactRow, ModelRow
+from .installation import InstallationRow
 from .jobs import BriefRow, ClauseRow, CommandRow, JobGrantRow, JobRow, QuestionRow
 from .learning import MemoryRow, MemoryUseRow, MemoryVersionRow, PromptVersionRow, TrialRow
 from .people import PersonRow, SessionRow, SettingsRow
 from .progress import DecisionRow, MilestoneRow, OutcomeRow, VerdictRow
+from .rounds import CutRow, RoundRow
 from .spend import DayBudgetRow, JobBudgetRow, SpendEntryRow
-from .standing import NoticeRow, StandingWorkRow, TriggerDeliveryRow
+from .standing import StandingWorkRow, TriggerDeliveryRow
 from .strands import (
+    MessageKind,
     MessageRow,
     NoteKind,
     NoteRow,
@@ -36,6 +39,7 @@ __all__ = [
     "ConflictRow",
     "ConnectionRow",
     "ConnectionToolRow",
+    "CutRow",
     "DayBudgetRow",
     "DecisionRow",
     "DeliverableRow",
@@ -46,6 +50,7 @@ __all__ = [
     "FactRow",
     "FileRow",
     "GatewayRow",
+    "InstallationRow",
     "JobBudgetRow",
     "JobFileRow",
     "JobGrantRow",
@@ -57,18 +62,19 @@ __all__ = [
     "MemoryRow",
     "MemoryUseRow",
     "MemoryVersionRow",
+    "MessageKind",
     "MessageRow",
     "MilestoneRow",
     "ModelFactRow",
     "ModelRow",
     "NoteKind",
     "NoteRow",
-    "NoticeRow",
     "OutcomeRow",
     "PersonRow",
     "PromptVersionRow",
     "QuestionRow",
     "ReproductionRow",
+    "RoundRow",
     "SessionRow",
     "SettingsRow",
     "SourceRow",

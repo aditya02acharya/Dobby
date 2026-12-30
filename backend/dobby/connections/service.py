@@ -21,7 +21,7 @@ from dobby.core.ids import new_id
 from dobby.sources.addresses import (
     AddressRefused,
     NameNotFound,
-    is_link_local,
+    check_credentials,
     read_target,
     resolve,
 )
@@ -164,12 +164,11 @@ async def _check_address(url: str) -> None:
     try:
         target = read_target(url)
         addresses = [target.address] if target.address else await resolve(target.host, target.port)
+        check_credentials(target, addresses)
     except AddressRefused as error:
         raise Invalid(str(error)) from error
     except NameNotFound:
         return  # connecting will say so, and behind a proxy only the proxy may know the name
-    if any(is_link_local(address) for address in addresses):
-        raise Invalid(f"{target.host} is a link-local address, which cannot be connected.")
 
 
 async def _find(session: AsyncSession, connection_id: str) -> ConnectionRow:

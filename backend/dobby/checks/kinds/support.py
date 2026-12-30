@@ -20,7 +20,6 @@ from dobby.contract import (
     CheckMethod,
     Claim,
     ClaimKind,
-    ClauseOrigin,
     Conflict,
     DeliverableKind,
     Proof,
@@ -29,6 +28,7 @@ from dobby.contract import (
 from dobby.evidence.figures import Figure, figures, spelled_figures
 from dobby.evidence.locate import SearchableText, locate
 from dobby.evidence.marks import statements, uncited, without_markers
+from dobby.sources.said import said_by_people
 
 from .arithmetic import figures_worked_out
 from .citations import FACTUAL, named
@@ -255,11 +255,10 @@ type _Statement = tuple[set[str], list[Figure]]  # the words it uses, and the fi
 
 
 def _said(ctx: CheckContext) -> list[_Statement]:
-    """What the person said. Requirements that the agent assumed are not among it."""
     records = ctx.records
-    own = [records.job.request, *(said.text for said in records.instructions)]
-    own += [f"{each.text} {each.answer}" for each in records.questions if each.answer]
-    own += [each.text for each in records.clauses if each.origin != ClauseOrigin.ASSUMED]
+    own = said_by_people(
+        records.job.request, records.instructions, records.questions, records.clauses
+    )
     return [(stems(part), [*figures(part), *spelled_figures(part)]) for part in own]
 
 

@@ -18,7 +18,7 @@ Paths are below `backend/dobby/`. Tests are named without `test_` and without th
 | Answer simple questions directly | Met | `engine/triage.py` (mode `direct`), `engine/work.py` | `a_direct_answer`, `a_direct_answer_needs_no_brief` |
 | Identify audience, purpose, deliverables, deadline and success | Asked for | `engine/triage.py`, the brief in `jobs/brief.py` | `a_paper_with_sources_and_citations`, `limits_in_the_request_are_enforced` |
 | State assumptions that are easy to reverse | Met | Clauses carry their origin; unanswered questions become disclosures in `checks/disclosures.py` | `confirming_an_assumption_leaves_its_words`, `what_the_outcome_admits` |
-| Ask a focused question when it matters, and work on meanwhile | Met | `engine/waiting.py`, `jobs/brief.py`; at most two questions at the start and five open ones | `a_question_that_does_not_block`, `a_blocking_question_stops_the_job_until_it_is_answered`, `no_more_than_five_open_questions` |
+| Ask a focused question when it matters, and work on meanwhile | Met | `jobs/asking.py`, `engine/waiting.py`; what cannot be guessed is always asked, of the guesses at most two at the start and three later | `a_question_that_does_not_block`, `a_blocking_question_stops_the_job_until_it_is_answered`, `three_guesses_are_asked_and_whatever_cannot_be_guessed`, `a_guess_cannot_take_the_place_of_an_answer_that_is_awaited` |
 | Respect the person's words, format and earlier decisions | Asked for | The request goes into every context word for word; `request_answered` compares the result with it | `the_beginning_stays_the_same_so_that_it_can_be_cached` |
 | Name instructions that conflict | Asked for | `prompts/text/triage.md` | None: it depends on the model |
 
@@ -39,7 +39,7 @@ Paths are below `backend/dobby/`. Tests are named without `test_` and without th
 | Reporting period | Partly | A line of the brief that a reviewer judges. Only the as-of date and the freshness are enforced by code | |
 | Inspect, draft, change, share, publish and spend are separate | Met | `actions/policy.py` | `verbs_are_separate` |
 | Who may view, change and approve, also after the job began | Met | `organisation/access.py`, `jobs/sharing.py` | `each_person_gets_through_exactly_the_right_doors`, `people_are_named_and_dropped_after_the_job_began` |
-| What a person leaves behind when they are removed | Met | `jobs/departure.py`: jobs stop and standing work pauses, or somebody takes them over | `the_unfinished_work_of_a_removed_person_stops`, `the_news_does_not_leave_with_the_one_who_was_told`, `somebody_else_takes_the_work_over` |
+| What a person leaves behind when they are removed | Met | `jobs/departure.py`: jobs stop and standing work pauses, or somebody takes them over | `the_unfinished_work_of_a_removed_person_stops`, `paused_standing_work_is_on_the_desk_until_somebody_has_looked`, `somebody_else_takes_the_work_over` |
 | Work stops when permission is withdrawn | Met | `organisation/people.py`, `jobs/departure.py`: somebody who may only read from now on has no job running and no standing work active | `the_work_of_somebody_who_may_only_read_now_stops` |
 | Permission is checked again before acting | Met | `actions/runner.py` | `permission_withdrawn_after_the_approval_stops_it`, `an_approver_who_may_no_longer_approve` |
 | An approval covers exactly one content, destination and terms | Met | The fingerprint in `actions/ledger.py` | `an_approval_cannot_be_used_for_swapped_bytes`, `a_new_version_voids_the_approval_and_shows_what_changed` |
@@ -96,7 +96,7 @@ Paths are below `backend/dobby/`. Tests are named without `test_` and without th
 | Missed runs | Met | One catch-up run, or none if the person wants only runs on time | `after_a_long_sleep_it_catches_up_once`, `a_missed_run_is_left_out_when_it_would_be_useless` |
 | One occasion starts one run, and runs never overlap | Met | `standing/runs.py` | `several_workers_start_one_run`, `a_repeated_delivery_starts_nothing`, `a_run_still_under_way_is_never_joined_by_another` |
 | Inspect, steer, pause, resume, cancel | Met | `jobs/commands.py`, `engine/inbox.py` | `pausing_and_resuming_work_without_a_worker`, `cancelling_in_the_middle_of_a_model_call`, `a_new_instruction_now_replaces_the_call_under_way` |
-| Report results, what is left, spending and decisions | Met | `jobs/desk.py`, `jobs/detail.py`; what arrives while the desk is open stays new | `what_blocks_comes_first_and_then_what_waited_longest`, `what_arrived_while_the_desk_was_open_is_still_new` |
+| Report results, what is left, spending and decisions | Met | `jobs/desk.py`, `jobs/detail.py`; what ends while the desk is open stays unread | `what_waited_longest_comes_first_and_what_was_only_noted_not_at_all`, `a_job_that_ended_while_the_desk_was_open_is_still_unread` |
 | Change approach or stop when nothing new is found | Met | `engine/stall.py` | `going_round_in_circles_ends` |
 | Assistants work inside the original limits | Met | `engine/team.py` | `assistants_keep_to_the_working_time`, `an_assistant_reads_and_reports_only` |
 | Go on after an interruption | Met | `engine/lease.py` | The tests that start with `killed_`, and `a_lost_lease_writes_nothing` |

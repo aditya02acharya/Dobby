@@ -1,5 +1,4 @@
 import type { Gateway, ModelInfo, Settings, SettingsInput } from "@/api/contract";
-import { BlankChoice } from "@/components/Blank";
 import { ModelPicker } from "@/components/ModelPicker";
 import styles from "../Setup.module.css";
 
@@ -10,7 +9,7 @@ export interface RolesProps {
   onChange: (settings: SettingsInput) => void;
 }
 
-type Role = "default_model" | "review_model" | "small_model";
+type Role = "default_model" | "review_model";
 
 /** Which model does what, as a sentence with blanks. */
 export function Roles({ settings, models, gateways, onChange }: RolesProps) {
@@ -37,26 +36,11 @@ export function Roles({ settings, models, gateways, onChange }: RolesProps) {
           {blank("review_model", "Model that judges the evidence", "the same model")}
           {judge === settings.default_model ? "." : ","}
         </span>
-        {judge !== settings.default_model && " judges the evidence."}{" "}
-        {settings.small_model === null ? "Requests are sorted and summaries written by" : ""}{" "}
-        {blank("small_model", "Model that sorts requests and writes summaries", "the model that does the work")}
-        {settings.small_model === null ? "." : " sorts requests and writes summaries."}
+        {judge !== settings.default_model && " judges the evidence."}
       </p>
       <p className="quiet">
         These are the defaults for new jobs, and any job can use others.{" "}
-        {judge === settings.default_model && "A different model finds more of the mistakes that the first one makes. "}
-        If one is unavailable, Dobby{" "}
-        <BlankChoice
-          label="If a model is unavailable"
-          set
-          value={settings.defaults.model_locked ? "ask" : "switch"}
-          options={[
-            { value: "ask", label: "asks before it switches" },
-            { value: "switch", label: "goes on with a similar one" },
-          ]}
-          onChange={(choice) => onChange({ ...settings, defaults: { ...settings.defaults, model_locked: choice === "ask" } })}
-        />
-        .
+        {judge === settings.default_model && "A different model finds more of the mistakes that the first one makes."}
       </p>
     </div>
   );

@@ -61,6 +61,7 @@ class ClaimRow(Base):
     kind: Mapped[ClaimKind]
     working: Mapped[str] = mapped_column(default="")
     input_ids: Mapped[list[str]] = mapped_column(default_factory=list)  # claims it follows from
+    guesses: Mapped[list[str]] = mapped_column(default_factory=list)  # contract.Guess.ref
     warnings: Mapped[list[str]] = mapped_column(default_factory=list)
     deliverable_ids: Mapped[list[str]] = mapped_column(default_factory=list)
     strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), index=True, default=None)
@@ -104,4 +105,5 @@ class ConflictRow(Base):
     positions: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # ConflictPosition
     resolved: Mapped[bool] = mapped_column(default=False)
     resolution: Mapped[str] = mapped_column(default="")
+    settled_by: Mapped[str] = mapped_column(default="")  # "agent" or a person's name
     created_at: Mapped[datetime]

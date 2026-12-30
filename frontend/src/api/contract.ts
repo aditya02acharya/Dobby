@@ -58,7 +58,10 @@ export interface components {
         };
         /** @enum {string} */
         ActionStatus: "proposed" | "approved" | "denied" | "voided" | "expired" | "executing" | "confirmed" | "failed" | "unknown";
-        /** @description One decision only the person can make. Computed from records, never stored. */
+        /**
+         * @description Something that stands still until a person does something. Computed from records, never
+         *     stored.
+         */
         Attention: {
             id: string;
             kind: string;
@@ -67,7 +70,8 @@ export interface components {
             text: string;
             /** @default  */
             detail: string;
-            blocking: boolean;
+            /** @default true */
+            may_answer: boolean;
             /** Format: date-time */
             since: string;
             /** @default null */
@@ -99,14 +103,6 @@ export interface components {
             /** @default  */
             note: string;
         };
-        Change: {
-            job_id: string;
-            job_title: string;
-            text: string;
-            kind: string;
-            /** Format: date-time */
-            at: string;
-        };
         ChangedFile: {
             path: string;
             status: string;
@@ -122,6 +118,18 @@ export interface components {
             before: number | null;
             after: number | null;
             text: string;
+        };
+        /** @description What a round changed in one file. */
+        ChangedPassages: {
+            deliverable_id: string;
+            before: number | null;
+            after: number;
+            /** @default 0 */
+            changed: number;
+            /** @default 0 */
+            of: number;
+            /** @default [] */
+            first: string[];
         };
         Check: {
             id: string;
@@ -158,9 +166,17 @@ export interface components {
             shows: string;
             /** @default [] */
             not_tried: string[];
+            /** @default null */
+            accepted_in: number | null;
+            /** @default  */
+            accepted_finding: string;
+            /** @default  */
+            objection: string;
+            /** @default false */
+            judged_again: boolean;
         };
         /** @enum {string} */
-        CheckMethod: "code" | "review" | "person";
+        CheckMethod: "code" | "review";
         /** @enum {string} */
         CheckStatus: "not_run" | "running" | "passed" | "failed" | "could_not_run" | "waived" | "stale";
         CheckWaiver: {
@@ -176,6 +192,8 @@ export interface components {
             working: string;
             /** @default [] */
             inputs: number[];
+            /** @default [] */
+            guesses: string[];
             /** @default [] */
             warnings: string[];
             /** @default [] */
@@ -210,8 +228,20 @@ export interface components {
             how_checked: string;
             /** @default [] */
             deliverable_ids: string[];
+            /** @default  */
+            words: string;
+            /** @default null */
+            command_id: string | null;
+            /** @default 1 */
+            round: number;
+            /** @default [] */
+            changed_by: components["schemas"]["SaidLater"][];
+            /** @default null */
+            changes: components["schemas"]["Effect"] | null;
+            /** @default  */
+            why: string;
         };
-        /** @description Edit, confirm (an assumption becomes the person's own), add (no id in the path) or withdraw a clause. */
+        /** @description Edit, confirm (say yes to an assumption), add (no id in the path) or withdraw a clause. */
         ClauseEdit: {
             /** @default null */
             text?: string | null;
@@ -221,9 +251,14 @@ export interface components {
             active?: boolean | null;
             /** @default false */
             confirm?: boolean;
+            /** @default null */
+            unchanged_by?: string | null;
         };
-        /** @enum {string} */
-        ClauseOrigin: "stated" | "assumed" | "confirmed" | "amended";
+        /**
+         * @description Who worded a line. Whether a person said something is decided in `sources.said`.
+         * @enum {string}
+         */
+        ClauseOrigin: "read" | "written" | "confirmed" | "kept" | "assumed";
         CodeChanges: {
             against: string;
             files: components["schemas"]["ChangedFile"][];
@@ -232,6 +267,7 @@ export interface components {
         };
         Command: {
             id: string;
+            number: number;
             kind: components["schemas"]["CommandKind"];
             timing: components["schemas"]["CommandTiming"];
             /** @default  */
@@ -254,6 +290,20 @@ export interface components {
             materials: string[];
             /** @default [] */
             places: components["schemas"]["Place"][];
+            /** @default 1 */
+            round: number;
+            /** @default null */
+            strand_id: string | null;
+            /** @default in_force */
+            standing: components["schemas"]["Standing"];
+            /** @default [] */
+            lines: number[];
+            /** @default [] */
+            read_by: components["schemas"]["ReadBy"][];
+            /** @default [] */
+            handed_back: string[];
+            /** @default [] */
+            releases: string[];
         };
         CommandCreate: {
             kind: components["schemas"]["CommandKind"];
@@ -271,11 +321,32 @@ export interface components {
             materials?: components["schemas"]["MaterialIn"][];
             /** @default [] */
             places?: components["schemas"]["PlaceInput"][];
+            /** @default null */
+            strand_id?: string | null;
+            /** @default null */
+            limits?: components["schemas"]["LimitsInput"] | null;
+            /** @default null */
+            model?: string | null;
+            /** @default null */
+            review_model?: string | null;
+            /** @default null */
+            from_round?: number | null;
+            /** @default now */
+            keep?: string;
+            /** @default [] */
+            releases?: string[];
+        };
+        /** @description What became of an instruction. None leaves it as it is. */
+        CommandEdit: {
+            /** @default null */
+            withdrawn?: boolean | null;
+            /** @default null */
+            covered?: boolean | null;
         };
         /** @enum {string} */
         CommandKind: "steer" | "pause" | "resume" | "finish" | "cancel" | "revise";
         /** @enum {string} */
-        CommandStatus: "received" | "applied" | "superseded";
+        CommandStatus: "received" | "applied" | "superseded" | "withdrawn";
         /** @enum {string} */
         CommandTiming: "now" | "after_step";
         Conflict: {
@@ -293,6 +364,8 @@ export interface components {
             resolved: boolean;
             /** @default  */
             resolution: string;
+            /** @default  */
+            settled_by: string;
         };
         /** @description What one side of a disagreement says. */
         ConflictPosition: {
@@ -428,12 +501,10 @@ export interface components {
             /** Format: date-time */
             at: string;
             attention: components["schemas"]["Attention"][];
-            changes: components["schemas"]["Change"][];
-            since: string | null;
             running: components["schemas"]["JobCard"][];
             finished: components["schemas"]["JobCard"][];
-            standing: components["schemas"]["StandingWork"][];
-            notices: components["schemas"]["Notice"][];
+            /** @default null */
+            stopped_since: string | null;
             day_spent_usd: string;
             /** @default null */
             day_limit_usd: string | null;
@@ -451,6 +522,11 @@ export interface components {
             /** @default  */
             after: string;
         };
+        /**
+         * @description What would come out differently if a guess were wrong, the heaviest first.
+         * @enum {string}
+         */
+        Effect: "recipient" | "cost" | "result" | "little";
         EffectiveLimits: {
             /** @default null */
             budget_usd: string | null;
@@ -477,14 +553,17 @@ export interface components {
             /** @default [] */
             allowed_models: string[];
             /** @default false */
-            model_locked: boolean;
-            /** @default false */
             allow_unknown_price: boolean;
             /** @default true */
             require_no_training: boolean;
             /** @default [] */
             sources: components["schemas"]["LimitSource"][];
         };
+        /**
+         * @description Why the work stopped, whatever the checks then said about it.
+         * @enum {string}
+         */
+        EndedBy: "handed_in" | "silent" | "stuck" | "finish" | "limit" | "deadline" | "next_run" | "cancelled";
         /** @enum {string} */
         EntraCloud: "public" | "us_government" | "china";
         /** @description What every failed request returns. */
@@ -655,8 +734,6 @@ export interface components {
             lists_models: boolean;
             /** @default  */
             privacy: string;
-            /** @default false */
-            may_train: boolean;
             /** @default  */
             note: string;
             /** @default  */
@@ -765,6 +842,18 @@ export interface components {
             /** @default false */
             zero_retention?: boolean;
         };
+        /** @description An assumption that still holds only because nobody has said otherwise. */
+        Guess: {
+            ref: string;
+            text: string;
+            /** @default  */
+            why: string;
+            changes: components["schemas"]["Effect"];
+            /** @default null */
+            question_id: string | null;
+            /** @default null */
+            clause_id: string | null;
+        };
         /** @description The API's own condition, for health checks. Readable without signing in. */
         Health: {
             ok: boolean;
@@ -802,14 +891,14 @@ export interface components {
             spent_usd: string;
             /** @default null */
             limit_usd: string | null;
-            /** @default false */
-            stalled: boolean;
             /** @default 0 */
             failed_checks: number;
             /** @default null */
             deadline_at: string | null;
-            /** @default [] */
-            lane: components["schemas"]["LaneSegment"][];
+            /** @default false */
+            unread: boolean;
+            /** @default null */
+            nothing_new_since: string | null;
             /** @default null */
             standing_id: string | null;
             /** @default [] */
@@ -862,14 +951,14 @@ export interface components {
             spent_usd: string;
             /** @default null */
             limit_usd: string | null;
-            /** @default false */
-            stalled: boolean;
             /** @default 0 */
             failed_checks: number;
             /** @default null */
             deadline_at: string | null;
-            /** @default [] */
-            lane: components["schemas"]["LaneSegment"][];
+            /** @default false */
+            unread: boolean;
+            /** @default null */
+            nothing_new_since: string | null;
             /** @default null */
             standing_id: string | null;
             /** @default [] */
@@ -878,6 +967,10 @@ export interface components {
             limits: components["schemas"]["EffectiveLimits"];
             /** @default [] */
             questions: components["schemas"]["Question"][];
+            /** @default [] */
+            guesses: components["schemas"]["Guess"][];
+            /** @default [] */
+            may_answer: string[];
             /** @default [] */
             deliverables: components["schemas"]["Deliverable"][];
             /** @default [] */
@@ -926,6 +1019,12 @@ export interface components {
             viewers: string[];
             /** @default [] */
             approvers: string[];
+            /** @default 1 */
+            round: number;
+            /** @default [] */
+            rounds: components["schemas"]["Round"][];
+            /** @default 0 */
+            said_share: number;
         };
         /** @enum {string} */
         JobMode: "direct" | "substantial";
@@ -941,19 +1040,14 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "waiting" | "paused" | "complete" | "partial" | "blocked" | "cancelled";
-        /** @description One stretch of a job's history, taken from recorded events and never estimated. */
-        LaneSegment: {
-            state: components["schemas"]["LaneState"];
+        /** @description An answer to a run that also holds for later ones. */
+        KeptAnswer: {
+            question: string;
+            answer: string;
+            by: string;
             /** Format: date-time */
-            start: string;
-            /** @default null */
-            end: string | null;
+            at: string;
         };
-        /**
-         * @description What a stretch of a job's time was spent on.
-         * @enum {string}
-         */
-        LaneState: "working" | "nothing_new" | "waiting" | "paused";
         LearningReport: {
             checked_jobs: number;
             verified_completion: components["schemas"]["Rate"][];
@@ -1011,8 +1105,6 @@ export interface components {
             /** @default [] */
             allowed_models: string[];
             /** @default false */
-            model_locked: boolean;
-            /** @default false */
             allow_unknown_price: boolean;
             /** @default true */
             require_no_training: boolean;
@@ -1043,8 +1135,6 @@ export interface components {
             };
             /** @default [] */
             allowed_models?: string[];
-            /** @default false */
-            model_locked?: boolean;
             /** @default false */
             allow_unknown_price?: boolean;
             /** @default true */
@@ -1294,6 +1384,8 @@ export interface components {
             /** @default null */
             context_tokens?: number | null;
             /** @default null */
+            working_tokens?: number | null;
+            /** @default null */
             profile?: components["schemas"]["Profile"] | null;
             /** @default null */
             wire?: string | null;
@@ -1310,6 +1402,8 @@ export interface components {
             family: string;
             /** @default null */
             context_tokens: number | null;
+            /** @default null */
+            working_tokens: number | null;
             /** @default null */
             max_output_tokens: number | null;
             /** @default null */
@@ -1339,15 +1433,6 @@ export interface components {
             probe_notes: string[];
             /** @default true */
             enabled: boolean;
-        };
-        Notice: {
-            id: string;
-            job_id: string | null;
-            standing_id: string | null;
-            text: string;
-            /** Format: date-time */
-            at: string;
-            read: boolean;
         };
         /** @enum {string} */
         NotifyWhen: "always" | "on_change" | "on_problem";
@@ -1394,10 +1479,16 @@ export interface components {
         Outcome: {
             status: components["schemas"]["JobStatus"];
             headline: string;
+            /** @default handed_in */
+            ended_by: components["schemas"]["EndedBy"];
             /** @default  */
             summary: string;
             /** @default [] */
             gaps: components["schemas"]["Gap"][];
+            /** @default [] */
+            guesses: components["schemas"]["Guess"][];
+            /** @default [] */
+            sent: string[];
             /** @default [] */
             disclosures: string[];
             /** @default [] */
@@ -1547,17 +1638,24 @@ export interface components {
          * @enum {string}
          */
         Provenance: "gateway" | "catalog" | "probe" | "learned" | "person" | "unknown";
+        /** @description An open point: something nobody had said. Without an assumption, the job waits for it. */
         Question: {
             id: string;
+            number: number;
             text: string;
             why: string;
             /** @default [] */
             options: string[];
-            blocking: boolean;
             /** @default  */
             assumption: string;
+            changes: components["schemas"]["Effect"];
+            /** @default null */
+            clause_id: string | null;
+            asked: boolean;
             /** @default null */
             answer: string | null;
+            /** @default false */
+            agreed: boolean;
             /** Format: date-time */
             asked_at: string;
             /** @default null */
@@ -1565,6 +1663,8 @@ export interface components {
         };
         QuestionAnswer: {
             answer: string;
+            /** @default false */
+            for_later_runs?: boolean;
             /** @default [] */
             materials?: components["schemas"]["MaterialIn"][];
         };
@@ -1587,6 +1687,12 @@ export interface components {
             high: number | null;
             enough: boolean;
         };
+        /** @description An agent that has answered with an instruction before it. */
+        ReadBy: {
+            strand_id: string;
+            name: string;
+            step: number;
+        };
         /** @description What Dobby found in a file when it arrived. */
         Receipt: {
             /** @default  */
@@ -1604,11 +1710,89 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "approver" | "member" | "viewer";
+        Round: {
+            number: number;
+            status: components["schemas"]["RoundStatus"];
+            by: string;
+            /** Format: date-time */
+            opened_at: string;
+            /** @default null */
+            closed_at: string | null;
+            /** @default null */
+            from_round: number | null;
+            /** @default null */
+            command_id: string | null;
+            /** @default  */
+            text: string;
+            /** @default [] */
+            instructions: string[];
+            /** @default [] */
+            lines: number[];
+            /** @default [] */
+            files: components["schemas"]["ChangedPassages"][];
+            /** @default [] */
+            materials: string[];
+            /** @default null */
+            outcome: components["schemas"]["Outcome"] | null;
+            model: string;
+            spent_usd: string;
+            /** @default 0 */
+            working_seconds: number;
+        };
+        /** @description As it was when it ended. */
+        RoundDetail: {
+            number: number;
+            status: components["schemas"]["RoundStatus"];
+            by: string;
+            /** Format: date-time */
+            opened_at: string;
+            /** @default null */
+            closed_at: string | null;
+            /** @default null */
+            from_round: number | null;
+            /** @default null */
+            command_id: string | null;
+            /** @default  */
+            text: string;
+            /** @default [] */
+            instructions: string[];
+            /** @default [] */
+            lines: number[];
+            /** @default [] */
+            files: components["schemas"]["ChangedPassages"][];
+            /** @default [] */
+            materials: string[];
+            /** @default null */
+            outcome: components["schemas"]["Outcome"] | null;
+            model: string;
+            spent_usd: string;
+            /** @default 0 */
+            working_seconds: number;
+            brief: components["schemas"]["Brief"];
+            limits: components["schemas"]["Limits"];
+            /** @default [] */
+            checks: components["schemas"]["Check"][];
+            /** @default {} */
+            versions: {
+                [key: string]: number;
+            };
+            /** @default [] */
+            sources: number[];
+        };
+        /** @enum {string} */
+        RoundStatus: "open" | "done" | "set_aside";
         Rule: {
             text: string;
             quote: string;
             /** @default  */
             place: string;
+        };
+        /** @description Words of a person that change a line. The line keeps its text; these count more. */
+        SaidLater: {
+            command_id: string;
+            words: string;
+            /** @default  */
+            suggestion: string;
         };
         SearchProvider: {
             key: string;
@@ -1654,8 +1838,6 @@ export interface components {
             default_model: string | null;
             /** @default null */
             review_model: string | null;
-            /** @default null */
-            small_model: string | null;
             /** @default 3 */
             max_parallel_jobs: number;
             /** @default 3 */
@@ -1672,8 +1854,6 @@ export interface components {
             default_model?: string | null;
             /** @default null */
             review_model?: string | null;
-            /** @default null */
-            small_model?: string | null;
             /** @default 3 */
             max_parallel_jobs?: number;
             /** @default 3 */
@@ -1758,10 +1938,11 @@ export interface components {
             at: string;
         };
         /** @enum {string} */
-        SpendPurpose: "triage" | "work" | "delegated" | "review" | "retry" | "summary" | "probe" | "learning" | "action";
+        SpendPurpose: "triage" | "work" | "delegated" | "review" | "retry" | "summary" | "probe" | "learning" | "closing";
         SpendSummary: {
             spent_usd: string;
             reserved_usd: string;
+            round_usd: string;
             limit_usd: string | null;
             /** @default 0 */
             unknown_calls: number;
@@ -1786,6 +1967,11 @@ export interface components {
             obstacle: string;
             response: string;
         };
+        /**
+         * @description Whether what a person said still binds the agents.
+         * @enum {string}
+         */
+        Standing: "in_force" | "covered" | "withdrawn";
         StandingWork: {
             id: string;
             title: string;
@@ -1816,6 +2002,8 @@ export interface components {
             last_job_id: string | null;
             /** @default  */
             last_change: string;
+            /** @default [] */
+            answers: components["schemas"]["KeptAnswer"][];
             /** Format: date-time */
             created_at: string;
         };
@@ -1856,9 +2044,19 @@ export interface components {
             activity: string;
             /** @default  */
             result: string;
+            /** @default 1 */
+            round: number;
+            /** @default [] */
+            lines: number[];
+            /** @default [] */
+            sources: string[];
+            /** @default [] */
+            facts: string[];
+            /** @default [] */
+            claims: number[];
         };
         /** @enum {string} */
-        StrandRole: "lead" | "assistant" | "reviewer";
+        StrandRole: "lead" | "assistant";
         /**
          * @description Does the passage support the claim? Judged by a reviewer that never sees the worker's story.
          * @enum {string}
@@ -1886,6 +2084,8 @@ export interface components {
             deadline_at: string | null;
             /** @default null */
             unlikely_to_fit: string | null;
+            /** @default 0 */
+            round_working_seconds: number;
         };
         TraceEvent: {
             seq: number;
@@ -1964,7 +2164,7 @@ export interface components {
             median_minutes: number;
         };
         /** @enum {string} */
-        UseOrigin: "default" | "guessed" | "chosen";
+        UseOrigin: "default" | "guessed" | "chosen" | "inferred";
         /**
          * @description Kinds of authority. Permission for one never implies another.
          * @enum {string}
@@ -2002,6 +2202,34 @@ export interface components {
             /** @default  */
             note: string;
         };
+        /** @description Why something is so, from the records and never from a model. */
+        Why: {
+            title: string;
+            by: string;
+            /** @default null */
+            at: string | null;
+            /** @default null */
+            event_seq: number | null;
+            /** @default [] */
+            rests_on: components["schemas"]["WhyRest"][];
+            checked: string;
+            /** @default  */
+            if_wrong: string;
+            /** @default  */
+            open_ref: string;
+        };
+        /** @description One thing that something rests on, in the exact words. */
+        WhyRest: {
+            text: string;
+            /** @default null */
+            source_id: string | null;
+            /** @default null */
+            evidence_id: string | null;
+            /** @default  */
+            ref: string;
+            /** @default false */
+            guess: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -2016,9 +2244,9 @@ export type ActionStatus = components['schemas']['ActionStatus'];
 export type Attention = components['schemas']['Attention'];
 export type Brief = components['schemas']['Brief'];
 export type Capability = components['schemas']['Capability'];
-export type Change = components['schemas']['Change'];
 export type ChangedFile = components['schemas']['ChangedFile'];
 export type ChangedLine = components['schemas']['ChangedLine'];
+export type ChangedPassages = components['schemas']['ChangedPassages'];
 export type Check = components['schemas']['Check'];
 export type CheckMethod = components['schemas']['CheckMethod'];
 export type CheckStatus = components['schemas']['CheckStatus'];
@@ -2032,6 +2260,7 @@ export type ClauseOrigin = components['schemas']['ClauseOrigin'];
 export type CodeChanges = components['schemas']['CodeChanges'];
 export type Command = components['schemas']['Command'];
 export type CommandCreate = components['schemas']['CommandCreate'];
+export type CommandEdit = components['schemas']['CommandEdit'];
 export type CommandKind = components['schemas']['CommandKind'];
 export type CommandStatus = components['schemas']['CommandStatus'];
 export type CommandTiming = components['schemas']['CommandTiming'];
@@ -2050,7 +2279,9 @@ export type DeliverableKind = components['schemas']['DeliverableKind'];
 export type DeliverableVersion = components['schemas']['DeliverableVersion'];
 export type Desk = components['schemas']['Desk'];
 export type DiffPart = components['schemas']['DiffPart'];
+export type Effect = components['schemas']['Effect'];
 export type EffectiveLimits = components['schemas']['EffectiveLimits'];
+export type EndedBy = components['schemas']['EndedBy'];
 export type EntraCloud = components['schemas']['EntraCloud'];
 export type ErrorBody = components['schemas']['ErrorBody'];
 export type ErrorDetail = components['schemas']['ErrorDetail'];
@@ -2064,6 +2295,7 @@ export type GatewayPreset = components['schemas']['GatewayPreset'];
 export type GatewaySignIn = components['schemas']['GatewaySignIn'];
 export type GatewaySignInWrite = components['schemas']['GatewaySignInWrite'];
 export type GatewayWrite = components['schemas']['GatewayWrite'];
+export type Guess = components['schemas']['Guess'];
 export type Health = components['schemas']['Health'];
 export type JobCard = components['schemas']['JobCard'];
 export type JobCreate = components['schemas']['JobCreate'];
@@ -2071,8 +2303,7 @@ export type JobDetail = components['schemas']['JobDetail'];
 export type JobMode = components['schemas']['JobMode'];
 export type JobPeople = components['schemas']['JobPeople'];
 export type JobStatus = components['schemas']['JobStatus'];
-export type LaneSegment = components['schemas']['LaneSegment'];
-export type LaneState = components['schemas']['LaneState'];
+export type KeptAnswer = components['schemas']['KeptAnswer'];
 export type LearningReport = components['schemas']['LearningReport'];
 export type Letters = components['schemas']['Letters'];
 export type LimitSource = components['schemas']['LimitSource'];
@@ -2101,7 +2332,6 @@ export type Missing = components['schemas']['Missing'];
 export type ModelChange = components['schemas']['ModelChange'];
 export type ModelEdit = components['schemas']['ModelEdit'];
 export type ModelInfo = components['schemas']['ModelInfo'];
-export type Notice = components['schemas']['Notice'];
 export type NotifyWhen = components['schemas']['NotifyWhen'];
 export type OrganisationPolicy = components['schemas']['OrganisationPolicy'];
 export type OrganisationPolicyInput = components['schemas']['OrganisationPolicyInput'];
@@ -2125,9 +2355,14 @@ export type Provenance = components['schemas']['Provenance'];
 export type Question = components['schemas']['Question'];
 export type QuestionAnswer = components['schemas']['QuestionAnswer'];
 export type Rate = components['schemas']['Rate'];
+export type ReadBy = components['schemas']['ReadBy'];
 export type Receipt = components['schemas']['Receipt'];
 export type Role = components['schemas']['Role'];
+export type Round = components['schemas']['Round'];
+export type RoundDetail = components['schemas']['RoundDetail'];
+export type RoundStatus = components['schemas']['RoundStatus'];
 export type Rule = components['schemas']['Rule'];
+export type SaidLater = components['schemas']['SaidLater'];
 export type SearchProvider = components['schemas']['SearchProvider'];
 export type Secret = components['schemas']['Secret'];
 export type SecretGuess = components['schemas']['SecretGuess'];
@@ -2145,6 +2380,7 @@ export type SpendEntry = components['schemas']['SpendEntry'];
 export type SpendPurpose = components['schemas']['SpendPurpose'];
 export type SpendSummary = components['schemas']['SpendSummary'];
 export type Stall = components['schemas']['Stall'];
+export type Standing = components['schemas']['Standing'];
 export type StandingWork = components['schemas']['StandingWork'];
 export type StandingWrite = components['schemas']['StandingWrite'];
 export type Strand = components['schemas']['Strand'];
@@ -2165,5 +2401,7 @@ export type Verdict = components['schemas']['Verdict'];
 export type VerdictCreate = components['schemas']['VerdictCreate'];
 export type VersionCreate = components['schemas']['VersionCreate'];
 export type VersionDiff = components['schemas']['VersionDiff'];
+export type Why = components['schemas']['Why'];
+export type WhyRest = components['schemas']['WhyRest'];
 export type $defs = Record<string, never>;
 export type operations = Record<string, never>;

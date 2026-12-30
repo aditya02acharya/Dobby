@@ -1,4 +1,4 @@
-"""What happens when a run has ended: comparing, telling people, and noticing repeated failure."""
+"""What happens when a run has ended: comparing it, and noticing repeated failure."""
 
 import asyncio
 from typing import Protocol
@@ -23,7 +23,6 @@ from dobby.store.tables import (
 )
 
 from .ending import Endings
-from .notices import Notices, still_here
 from .results import Result, difference
 
 _PROBLEMS = frozenset({JobStatus.PARTIAL, JobStatus.BLOCKED})
@@ -45,7 +44,6 @@ class RunReports:
         clock: Clock,
         preferences: Preferences,
         deliverables: DeliverableTexts,
-        notices: Notices,
         endings: Endings,
     ) -> None:
         self._database = database
@@ -53,11 +51,10 @@ class RunReports:
         self._clock = clock
         self._preferences = preferences
         self._deliverables = deliverables
-        self._notices = notices
         self._endings = endings
 
     async def waiting(self) -> list[str]:
-        """Runs that ended and that nobody has been told about, oldest first."""
+        """Runs that ended and that have not been compared yet, oldest first."""
         delivery = TriggerDeliveryRow
         query = (
             select(delivery.id)
@@ -86,19 +83,7 @@ class RunReports:
             now = self._clock.now()
             delivery.reported_at = now
             row.last_change = news or NOTHING_NEW
-            if _should_tell(row.notify, job.status, news):
-                creator = {row.created_by_id} if row.created_by_id else set()
-                people = await still_here(session, row.recipients) or creator
-                await self._notices.tell(
-                    session,
-                    people,
-                    f"{row.title}: {news or job.headline or NOTHING_NEW}",
-                    f"run:{job.id}",
-                    at=now,
-                    standing_id=row.id,
-                    job_id=job.id,
-                )
-                delivery.told = job.status != JobStatus.CANCELLED  # that is no result
+            delivery.told = _is_news(row.notify, job.status, news)
             if row.active and await _keeps_failing(session, row.id):
                 reason = (
                     f"The last {_FAILURES_IN_A_ROW} runs ended without a usable result. "
@@ -183,12 +168,12 @@ async def _to_compare_with(session: AsyncSession, delivery: TriggerDeliveryRow) 
     return told or previous
 
 
-def _should_tell(notify: NotifyWhen, status: JobStatus, news: str) -> bool:
+def _is_news(notify: NotifyWhen, status: JobStatus, news: str) -> bool:
     match notify:
+        case _ if status == JobStatus.CANCELLED:
+            return False  # somebody here did that, and it is no result
         case NotifyWhen.ALWAYS:
             return True
-        case _ if status == JobStatus.CANCELLED:
-            return False  # somebody here did that, so it is no news
         case NotifyWhen.ON_CHANGE:
             return bool(news)
         case NotifyWhen.ON_PROBLEM:

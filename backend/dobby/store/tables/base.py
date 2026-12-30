@@ -21,6 +21,7 @@ from sqlalchemy import (
     Dialect,
     Enum,
     ForeignKey,
+    Integer,
     LargeBinary,
     MetaData,
     Numeric,
@@ -89,7 +90,6 @@ class VerbatimJson(CleanJson):
 
 type JsonDict = dict[str, Any]
 Usd = Annotated[Decimal, mapped_column(Numeric(20, 10))]
-UsdPerToken = Annotated[Decimal, mapped_column(Numeric(24, 15))]
 BlobRef = Annotated[str, mapped_column(info={"blob": True})]  # see store/garbage.py
 BlobRefs = Annotated[list[str], mapped_column(info={"blob": True})]
 
@@ -132,6 +132,7 @@ class Base(MappedAsDataclass, DeclarativeBase, kw_only=True, eq=False):
     type_annotation_map = {
         str: CleanText,
         list[str]: ARRAY(CleanText),
+        list[int]: ARRAY(Integer),
         bytes: LargeBinary,
         datetime: DateTime(timezone=True),
         JsonDict: CleanJson,

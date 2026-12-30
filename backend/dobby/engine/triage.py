@@ -21,6 +21,7 @@ from dobby.contract import (
     CommandKind,
     CommandStatus,
     DeliverableKind,
+    Effect,
     JobMode,
     Phase,
     SpendPurpose,
@@ -28,8 +29,10 @@ from dobby.contract import (
 from dobby.core.errors import Invalid
 from dobby.gateway.errors import InvalidAnswer
 from dobby.gateway.types import ModelCall
+from dobby.jobs.asking import AT_START, Point, asked, guess_in
+from dobby.jobs.brief import awaits_answer
 from dobby.jobs.terms import AMOUNTS
-from dobby.prompts.schemas import Triage, WantedClause, WantedDeliverable
+from dobby.prompts.schemas import OpenQuestion, Triage, WantedClause, WantedDeliverable
 from dobby.prompts.stated_limits import ReadLimits, read_limits
 from dobby.sources.material_rows import items_of
 from dobby.store.tables import (
@@ -43,16 +46,16 @@ from dobby.store.tables import (
 from dobby.tools.files import file_line
 
 from . import wording
-from .helper import with_helper
 from .kit import Hold
 from .timekeeping import time_allows
-from .waiting import has_blocking_question, wait_for_decisions
+from .waiting import wait_for_decisions
 
 log = logging.getLogger(__name__)
 
 _ANSWER_FILE = "answer.md"
-_MOST_QUESTIONS = 2
+_MOST_POINTS = 8
 _ENFORCED = "The server enforces this limit."
+_ORIGINS = {"stated": ClauseOrigin.READ, "assumed": ClauseOrigin.ASSUMED}
 
 
 async def triage(hold: Hold, job: JobRow) -> None:
@@ -71,10 +74,10 @@ async def triage(hold: Hold, job: JobRow) -> None:
 
 
 async def agree(hold: Hold) -> None:
-    """Between triage and work: plan the checks, and wait if nothing can start without an answer."""
+    """Between triage and work: plan the checks, and wait where there is nothing to assume."""
     await hold.kit.checks.plan(hold.job_id)
     async with hold.write() as (session, job):
-        blocked = await has_blocking_question(session, job.id)
+        blocked = await awaits_answer(session, job.id)
         if not blocked:
             await hold.enter(session, job, Phase.WORK)
     if blocked and await time_allows(hold, job):
@@ -125,20 +128,18 @@ async def _ask(hold: Hold, job: JobRow, request: str) -> Triage:
         "preferences": await kit.memory.preferences(job.id),
     }
 
-    async def ask(model: str, _: int) -> Triage:
-        prompt = kit.prompts.render("triage", model=model, **values)
-        await kit.prompts.record(job.id, prompt)
-        call = ModelCall(
-            model_ref=model,
-            system=prompt.text,
-            messages=prompt.messages(),
-            purpose=SpendPurpose.TRIAGE,
-            job_id=job.id,
-        )
-        return await kit.models.structured(call, Triage)
-
+    await hold.model(job.model)  # one that is gone or switched off is a matter for a person
+    prompt = kit.prompts.render("triage", model=job.model, **values)
+    await kit.prompts.record(job.id, prompt)
+    call = ModelCall(
+        model_ref=job.model,
+        system=prompt.text,
+        messages=prompt.messages(),
+        purpose=SpendPurpose.TRIAGE,
+        job_id=job.id,
+    )
     try:
-        return await with_helper(hold, job.model, ask)
+        return await kit.models.structured(call, Triage)
     except InvalidAnswer as error:
         # The request itself is the best brief there is then, and the person can correct it.
         log.warning("Triage of %s gave no usable answer: %s", job.id, error.message)
@@ -186,20 +187,7 @@ async def _store(
     await _promise(hold, session, found)
     clauses = await _add_clauses(session, job, found, limits)
     await _add_limits(hold, session, job, request, clauses, limits)
-    # Blocking ones first, if a model asks more than it was told to.
-    for asked in sorted(found.questions, key=lambda each: not each.blocking)[:_MOST_QUESTIONS]:
-        question = QuestionRow(
-            job_id=job.id,
-            text=asked.text,
-            why=asked.why,
-            options=asked.options,
-            blocking=asked.blocking,
-            assumption=asked.assumption,
-            asked_at=now,
-        )
-        session.add(question)
-        data = {"question_id": question.id, "blocking": asked.blocking}
-        await events.append(session, job.id, "question.asked", data)
+    await _add_points(hold, session, job, found)
     if found.mode == JobMode.SUBSTANTIAL:
         version = await session.scalar(
             select(func.max(BriefRow.version)).where(BriefRow.job_id == job.id)
@@ -220,6 +208,37 @@ async def _store(
     await hold.enter(session, job, Phase.BRIEF)
 
 
+async def _add_points(hold: Hold, session: AsyncSession, job: JobRow, found: Triage) -> None:
+    """What is open, and which of it is put to the person."""
+    # Until triage says what a wrong guess would change, all of it might change the result.
+    # Those with nothing to assume come first, so that none of them is cut off.
+    wanted = sorted(found.questions, key=lambda each: bool(_guess(each)))[:_MOST_POINTS]
+    points = [Point(_guess(each), Effect.RESULT) for each in wanted]
+    is_direct = found.mode == JobMode.DIRECT
+    chosen = asked(points, already=0, most=AT_START, short_answer=is_direct)
+    for number, (each, point, is_asked) in enumerate(
+        zip(wanted, points, chosen, strict=True), start=1
+    ):
+        question = QuestionRow(
+            job_id=job.id,
+            number=number,
+            text=each.text,
+            why=each.why,
+            options=each.options,
+            assumption=point.assumption,
+            changes=point.changes,
+            asked=is_asked,
+            asked_at=hold.kit.clock.now(),
+        )
+        session.add(question)
+        data = {"question_id": question.id, "asked": is_asked, "text": each.text}
+        await hold.kit.events.append(session, job.id, "question.asked", data)
+
+
+def _guess(question: OpenQuestion) -> str:
+    return "" if question.blocking else guess_in(question.assumption)
+
+
 async def _add_clauses(
     session: AsyncSession, job: JobRow, found: Triage, limits: ReadLimits
 ) -> list[ClauseRow]:
@@ -229,7 +248,9 @@ async def _add_clauses(
     if found.mode == JobMode.DIRECT:
         return clauses
 
-    def add(text: str, origin: ClauseOrigin, how_checked: str, *, required: bool = True) -> None:
+    def add(
+        text: str, origin: ClauseOrigin, how_checked: str, *, words: str = "", required: bool = True
+    ) -> None:
         clause = ClauseRow(
             job_id=job.id,
             number=max((clause.number for clause in clauses), default=0) + 1,
@@ -237,17 +258,18 @@ async def _add_clauses(
             origin=origin,
             required=required,
             how_checked=how_checked,
+            words=words,
         )
         session.add(clause)
         clauses.append(clause)
 
     for wanted in found.clauses:
         if wanted.text:
-            add(wanted.text, ClauseOrigin(wanted.origin), wanted.how_checked)
+            add(wanted.text, _ORIGINS[wanted.origin], wanted.how_checked)
     for limit, _, _ in limits.kept:
         if _line_with(limit.words, clauses) is None:
             # Nothing in the result could show that it was kept, so no check asks for it.
-            add(limit.words, ClauseOrigin.STATED, _ENFORCED, required=False)
+            add(limit.words, ClauseOrigin.READ, _ENFORCED, words=limit.words, required=False)
     return clauses
 
 

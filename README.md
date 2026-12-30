@@ -14,6 +14,7 @@ It runs on your own computer with Docker, and works with any gateway that speaks
 - [Settings](#settings)
 - [Connecting a gateway](#connecting-a-gateway)
 - [Choosing models](#choosing-models)
+- [When Dobby asks](#when-dobby-asks)
 - [Web search](#web-search)
 - [Data and privacy](#data-and-privacy)
 - [Backup, restore and upgrade](#backup-restore-and-upgrade)
@@ -94,9 +95,9 @@ To stop it: `docker compose down`. Your work is kept. `docker compose down -v` d
 
 ## Trying it without a key
 
-A demonstration gateway is included. **No model runs in it.** Its "models" are scripts: `demo/lead`,
-`demo/reviewer` and `demo/small` play one rehearsed job about the electric buses of Velmora, a
-city that does not exist, against nine invented documents. It shows how the desk, a job, its
+A demonstration gateway is included. **No model runs in it.** Its "models" are scripts: `demo/lead`
+and `demo/reviewer` play one rehearsed job about the electric buses of Velmora, a city that does
+not exist, against nine invented documents. It shows how the desk, a job, its
 evidence, its checks and its outcome look. It says nothing about how well Dobby works with a real
 model.
 
@@ -310,16 +311,17 @@ English, French, German and Russian.
 
 ## Choosing models
 
-Under Setup, Models you choose up to three:
+Under Setup, Models you choose one, and a second if you like:
 
 | | Does | When empty |
 |---|---|---|
-| Default | The work itself | No job can start |
+| Default | Everything: it reads the request, does the work and writes its own summaries | No job can start |
 | Review | Judges whether the sources support each statement, and reviews the result with a clean view | The default model |
-| Small | Sorts requests and writes summaries | The default model |
 
-Each job can also name its own model and review model. A second, different model for the review is
-worth having: it does not share the first one's blind spots.
+One model is enough, and no check is left out then. A second one is worth naming for work that
+others rely on, because it does not share the first one's blind spots. It should be about as
+strong: if it is the stronger of the two, let it do the work. Each job can also name its own, and
+the models of a job can be changed at any time. Dobby never changes the model by itself.
 
 **What Dobby tests about a model.** "Test it" on a model's row asks about five short questions,
 which the gateway charges for, and records what happened rather than what the gateway claims:
@@ -338,6 +340,19 @@ model that cannot call tools through the API is given them as text instead.
 A model for this kind of work should call tools reliably and have a context window of some tens
 of thousands of tokens. No real model has been run through Dobby yet, so there is no list of
 models that do well.
+
+## When Dobby asks
+
+Dobby asks before anything leaves your computer or cannot be undone. While it works, it asks only
+for what a person has: a wish, a fact about your world, money or permission.
+
+- Where no guess is sensible it always asks, and does everything else meanwhile.
+- Where it has a guess it goes on with it. It also asks if a wrong guess would change who receives
+  something, the cost or the result, with at most two such questions at the start and three open at
+  once later. Every guess that is still open stands with the result.
+
+There is no setting for more questions. If you want to see something first, write it into the
+request: "Show me the outline before you write the report." Dobby then waits for your word.
 
 ## Web search
 

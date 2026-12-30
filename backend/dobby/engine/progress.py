@@ -14,6 +14,7 @@ from dobby.store.tables import (
     DecisionRow,
     DeliverableRow,
     DeliverableVersionRow,
+    MessageKind,
     MilestoneRow,
     SourceRow,
     StrandRow,
@@ -93,7 +94,7 @@ async def react(hold: Hold, strand: StrandRow) -> None:
                 tried=_tried(calls),
                 must_change="yes" if level == Level.CHANGE_APPROACH else "",
             )
-            await tell(session, strand, prompt.text, step=job.step, at=now)
+            await tell(session, strand, prompt.text, MessageKind.REMINDER, step=job.step, at=now)
         elif level == Level.STOP:
             text = f"Stopped looking for more: {why}"
             session.add(DecisionRow(job_id=job.id, text=text, rationale="", by="engine", at=now))

@@ -204,6 +204,8 @@ async def test_a_server_that_is_no_mcp_server(services, tracker, owner):
     "write",
     [
         ConnectionWrite(name="Cloud", url="http://169.254.169.254/mcp"),
+        ConnectionWrite(name="Azure", url="http://168.63.129.16/mcp"),
+        ConnectionWrite(name="Alibaba", url="http://100.100.100.200/mcp"),
         ConnectionWrite(name="File", url="file:///etc/passwd"),
         ConnectionWrite(name="Two\nlines", url="http://127.0.0.1:9/mcp"),
         ConnectionWrite(name="Token", url="http://127.0.0.1:9/mcp", token="a\r\nX-B: c"),
@@ -337,5 +339,5 @@ async def test_a_name_that_later_leads_to_a_cloud_s_credentials_is_not_followed(
     await servers.refresh(row.id)
     [connection] = await services.connections.everything()
     assert connection.status == "error"
-    assert "link-local address, which is never opened" in connection.status_detail
+    assert "or one where a cloud hands out credentials" in connection.status_detail
     assert len(tracker.requests) == asked

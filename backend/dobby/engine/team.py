@@ -7,7 +7,6 @@ that call is run again after a crash, each one continues where it was.
 
 import asyncio
 import logging
-from collections.abc import Sequence
 
 from dobby.contract import SpendPurpose, StrandRole
 from dobby.core.errors import DobbyError
@@ -16,7 +15,7 @@ from dobby.jobs.state import elapsed
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import StrandRow, StrandStatus, ToolCallState
 from dobby.tools.base import ToolContext
-from dobby.tools.finishing import Assignment, Submit
+from dobby.tools.finishing import Assignment, CrewNews, Submit
 
 from .calls import run_calls
 from .forecast import time_left
@@ -39,14 +38,15 @@ class Team:
     def __init__(self, hold: Hold) -> None:
         self._hold = hold
 
-    async def work_on(self, ctx: ToolContext, assignments: Sequence[Assignment]) -> list[str]:
+    async def work_on(self, ctx: ToolContext, assignments: list[Assignment]) -> CrewNews:
         settings = await self._hold.kit.preferences.get()
         room = asyncio.Semaphore(max(1, settings.max_assistants))
+        strands = [f"{ctx.record_id('str')}{index}" for index in range(len(assignments))]
         reports = [""] * len(assignments)
 
         async def one(index: int, assignment: Assignment) -> None:
             async with room:
-                strand = await self._strand(f"{ctx.record_id('str')}{index}", assignment)
+                strand = await self._strand(strands[index], assignment)
                 reports[index] = await self._report(strand)
 
         try:
@@ -55,7 +55,11 @@ class Team:
                     tasks.create_task(one(index, assignment))
         except ExceptionGroup as group:
             raise group.exceptions[0] from group
-        return reports
+        parts = [
+            f"## {assignment.title}\n{report}"
+            for assignment, report in zip(assignments, reports, strict=True)
+        ]
+        return CrewNews("\n\n".join(parts), strands)
 
     async def _strand(self, strand_id: str, assignment: Assignment) -> StrandRow:
         async with self._hold.write() as (session, job):
@@ -66,8 +70,12 @@ class Team:
                     job_id=job.id,
                     role=StrandRole.ASSISTANT,
                     title=assignment.title,
-                    assignment=assignment.task,
+                    assignment=_written(assignment),
                     model=job.model,
+                    round=job.round,
+                    lines=assignment.lines,
+                    sources=assignment.sources,
+                    facts=assignment.facts,
                     created_at=self._hold.kit.clock.now(),
                 )
                 session.add(strand)
@@ -145,3 +153,14 @@ class Team:
             prompt = "cut_off" if cut_off else "nudge"
             await remind(self._hold, session, strand, prompt, step=job.step)
         return False
+
+
+def _written(assignment: Assignment) -> str:
+    """The assistant has the brief, the sources and the claims itself, so numbers are enough."""
+    named = (
+        ("Report", assignment.report),
+        ("Lines of the brief it is about", ", ".join(map(str, assignment.lines))),
+        ("Sources to use", ", ".join(assignment.sources)),
+        ("Facts to use", ", ".join(assignment.facts)),
+    )
+    return "\n".join([assignment.task, *(f"{what}: {which}" for what, which in named if which)])

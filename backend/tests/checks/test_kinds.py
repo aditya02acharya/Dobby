@@ -28,10 +28,10 @@ from dobby.store.tables import (
     FileRow,
     JobRow,
     LockedPassageRow,
-    QuestionRow,
     StandingWorkRow,
     ToolCallState,
 )
+from tests.support.points import point
 from tests.support.rows import MOMENT, job_file
 
 from .reviewer import ScriptedReviewer
@@ -549,16 +549,7 @@ async def test_what_the_outcome_admits(world: World) -> None:
     await world.job(clauses=["Gives the price"], limits=as_of)
     await world.deliver("The price is not known.\n")
     await world.tool_call("search_web", {"query": "price"}, data={"dropped": 3})
-    await world.add(
-        QuestionRow(
-            job_id=world.job_id,
-            text="Which currency?",
-            why="Prices depend on it",
-            assumption="Euros.",
-            blocking=False,
-            asked_at=MOMENT,
-        )
-    )
+    await world.add(point(world.job_id, MOMENT, text="Which currency?", assumption="Euros."))
     told = " ".join((await world.decide()).disclosures)
     assert "3 search results published after 1 January 2026 were left out." in told
     assert "assumed: Euros." in told

@@ -61,6 +61,7 @@ class ModelRow(Base):
     raw: Mapped[JsonDict] = mapped_column(default_factory=dict)  # the gateway's own description
     probed_at: Mapped[datetime | None] = mapped_column(default=None)
     probe_notes: Mapped[list[str]] = mapped_column(default_factory=list)
+    working_tokens: Mapped[int | None] = mapped_column(default=None)  # as a person set it
     refreshed_at: Mapped[datetime]
 
 

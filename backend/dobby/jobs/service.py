@@ -43,9 +43,9 @@ class Jobs:
         """Check the request and put the job in the queue. The same `key` never makes two jobs."""
         return await self._creation.create(wanted, person, standing_id=standing_id, key=key)
 
-    async def detail(self, job_id: str) -> JobDetail:
-        """Everything about a job. The caller has checked that the person may see it."""
-        return await self._reader.detail(job_id)
+    async def detail(self, job_id: str, reader: Person | None = None) -> JobDetail:
+        """Everything about a job. The caller has checked that the reader may see it."""
+        return await self._reader.detail(job_id, reader)
 
     async def card(self, job_id: str) -> JobCard:
         return await self._reader.card(job_id)

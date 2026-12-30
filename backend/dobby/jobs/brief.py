@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.checks import Checks
@@ -19,7 +19,6 @@ from dobby.contract import (
     JobStatus,
     MaterialIn,
     Person,
-    Phase,
     Question,
 )
 from dobby.core.clock import Clock
@@ -31,8 +30,6 @@ from dobby.store.session import Database
 from dobby.store.tables import BriefRow, ClauseRow, DecisionRow, JobRow, QuestionRow
 
 from .state import is_final, move
-
-_BEFORE_WORK = frozenset({Phase.TRIAGE, Phase.BRIEF})
 
 
 class Briefs:
@@ -63,8 +60,9 @@ class Briefs:
                 job_id=job_id,
                 number=(last or 0) + 1,
                 text=text,
-                origin=_origin(job),
+                origin=ClauseOrigin.WRITTEN,
                 required=edit.required is not False,
+                round=job.round,
             )
             session.add(clause)
             brief = await self._new_version(session, job, person, clause, ["added"])
@@ -72,6 +70,8 @@ class Briefs:
         return brief
 
     async def edit(self, job_id: str, clause_id: str, edit: ClauseEdit, person: Person) -> Brief:
+        if edit.unchanged_by is not None:  # until instructions are read into lines (R2a)
+            raise Invalid("Dobby cannot do this yet: unchanged_by. Leave it out.")
         text = _wording(edit)
         async with self._database.session() as session:
             job = await self._editable(session, job_id, person)
@@ -80,9 +80,12 @@ class Briefs:
             )
             if clause is None:
                 raise NotFound("That line is no longer part of the brief. Reload the job.")
-            changes = _change(job, clause, edit, text)
+            was_assumed = clause.origin == ClauseOrigin.ASSUMED
+            changes = _change(clause, edit, text)
             if not changes:
                 return await read_brief(session, job_id)
+            if was_assumed and clause.origin != ClauseOrigin.ASSUMED:
+                await self._settle_guesses(session, job, clause, person)
             if {"withdrawn", "restored"} & set(changes):
                 await self._note_its_limits(session, job, clause, person)
             elif "reworded" in changes and _limits_set_by(job, clause):
@@ -121,6 +124,8 @@ class Briefs:
                 raise NotFound("There is no such question.")
             if is_final(job):
                 raise Conflict("This job has ended. Send a revision with what you want to add.")
+            if question.replaced_by is not None:
+                raise Conflict("Dobby has put this question another way since. Reload the job.")
             if question.answer is not None:
                 raise Conflict(
                     f"{question.answered_by} already answered this. Send an instruction to change "
@@ -135,9 +140,26 @@ class Briefs:
             data = {"question_id": question_id}
             await self._events.append(session, job_id, "question.answered", data, person.name)
             await session.flush()
-            if job.waiting_for == "question" and not await _still_blocked(session, job_id):
+            if job.waiting_for == "question" and not await awaits_answer(session, job_id):
                 await move(session, self._events, job, JobStatus.QUEUED, at=now, actor=person.name)
             return Question.model_validate(question)
+
+    async def _settle_guesses(
+        self, session: AsyncSession, job: JobRow, clause: ClauseRow, person: Person
+    ) -> None:
+        """A yes to an assumed line, or other words for it, also answers what was guessed about it.
+        A question with nothing to assume goes on waiting: they may only have mended a word."""
+        points = await session.scalars(
+            select(QuestionRow).where(
+                QuestionRow.job_id == job.id, QuestionRow.clause_id == clause.id
+            )
+        )
+        for point in points:
+            if point.is_open and not point.is_awaited:
+                point.answer, point.agreed = clause.text, clause.text == point.assumption
+                point.answered_by, point.answered_at = person.name, self._clock.now()
+                data = {"question_id": point.id}
+                await self._events.append(session, job.id, "question.answered", data, person.name)
 
     async def _editable(self, session: AsyncSession, job_id: str, person: Person) -> JobRow:
         job = await require_job(session, person, job_id, Authority.CHANGE, lock=True)
@@ -225,15 +247,11 @@ def _wording(edit: ClauseEdit) -> str | None:
     return text
 
 
-def _origin(job: JobRow) -> ClauseOrigin:
-    return ClauseOrigin.STATED if job.phase in _BEFORE_WORK else ClauseOrigin.AMENDED
-
-
-def _change(job: JobRow, clause: ClauseRow, edit: ClauseEdit, text: str | None) -> list[str]:
+def _change(clause: ClauseRow, edit: ClauseEdit, text: str | None) -> list[str]:
     """Apply the edit and name what it did. Empty when everything already was that way."""
     changes = []
     if text is not None and text != clause.text:
-        clause.text, clause.origin = text, _origin(job)
+        clause.text, clause.origin = text, ClauseOrigin.WRITTEN
         changes.append("reworded")
     elif edit.confirm and clause.origin == ClauseOrigin.ASSUMED:
         clause.origin = ClauseOrigin.CONFIRMED
@@ -251,8 +269,9 @@ def _note(clause: ClauseRow, changes: list[str]) -> str:
     return f"Line {clause.number} {' and '.join(changes)}."
 
 
-async def _still_blocked(session: AsyncSession, job_id: str) -> bool:
-    open_question = exists().where(
-        QuestionRow.job_id == job_id, QuestionRow.blocking, QuestionRow.answer.is_(None)
+async def awaits_answer(session: AsyncSession, job_id: str) -> bool:
+    """Whether a point is open about which there is nothing to assume."""
+    questions = await session.scalars(
+        select(QuestionRow).where(QuestionRow.job_id == job_id, QuestionRow.answer.is_(None))
     )
-    return bool(await session.scalar(select(open_question)))
+    return any(question.is_awaited for question in questions)

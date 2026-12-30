@@ -28,7 +28,7 @@ from .cloud_addresses import settle
 from .credentials import Credentials
 from .discovery import Discovery, discover
 from .environment_sign_in import project_of
-from .errors import ClientNotAllowed, KeyRejected, PaymentRequired
+from .errors import ClientNotAllowed, GatewayAddressRefused, KeyRejected, PaymentRequired
 from .explanations import explain
 from .failures import RequestFailed
 from .preset import Listing
@@ -38,6 +38,7 @@ from .sign_in.tokens import Renewal
 from .starter import StarterModels
 from .transport import Connection, Transport
 
+_FOR_ALL_CALLS = (KeyRejected, ClientNotAllowed, PaymentRequired, GatewayAddressRefused)
 _KEEP_FRESH = timedelta(hours=24)
 _PAUSE_AFTER_FAILURE = timedelta(minutes=10)
 _STARTING = timedelta(minutes=10)  # after a gateway was added
@@ -214,7 +215,7 @@ class Gateways:
 
     async def note_failure(self, connection: Connection, error: Exception) -> None:
         """Show it at the gateway when a call failed for a reason that concerns all of them."""
-        if isinstance(error, KeyRejected | ClientNotAllowed | PaymentRequired):
+        if isinstance(error, _FOR_ALL_CALLS):
             await self._set_status(connection.id, "error", error.message)
 
     async def _note_renewal(self, gateway_id: str, renewal: Renewal) -> None:

@@ -1,4 +1,4 @@
-"""What only this person can decide. Worked out from the records each time, and never stored."""
+"""What stands still until somebody acts. Worked out from the records each time, never stored."""
 
 from collections.abc import Sequence
 from datetime import datetime
@@ -24,7 +24,15 @@ from dobby.contract import (
     TypicalCost,
 )
 from dobby.organisation.access import approvable_by, changeable_by
-from dobby.store.tables import ActionRow, JobRow, MemoryRow, QuestionRow, TrialRow
+from dobby.standing.records import may_change, visible_to
+from dobby.store.tables import (
+    ActionRow,
+    JobRow,
+    MemoryRow,
+    QuestionRow,
+    StandingWorkRow,
+    TrialRow,
+)
 
 _DECIDE_LESSONS = frozenset({Role.OWNER, Role.APPROVER})
 _WAITS = {
@@ -48,6 +56,7 @@ async def attention(
             *await _questions(session, person),
             *await _actions(session, person, at),
             *await _waiting(session, person, typical, budgets),
+            *await _paused_work(session, person),
             *await _lessons(session, person),
             *(await changed_tools(session) if person.role == Role.OWNER else []),
         ]
@@ -55,16 +64,19 @@ async def attention(
 
 
 def in_order(items: Sequence[Attention]) -> list[Attention]:
-    """What holds work up comes first, and of that the oldest."""
-    return sorted(items, key=lambda item: (not item.blocking, item.since, item.id))
+    """What has waited longest comes first."""
+    return sorted(items, key=lambda item: (item.since, item.id))
 
 
 async def _questions(session: AsyncSession, person: Person) -> list[Attention]:
+    """Those that were put to a person. What was only noted stands in the job and its result."""
     query = (
         select(QuestionRow, JobRow)
         .join(JobRow, JobRow.id == QuestionRow.job_id)
         .where(
             QuestionRow.answer.is_(None),
+            QuestionRow.replaced_by.is_(None),
+            QuestionRow.asked,
             JobRow.status.not_in(FINAL_STATUSES),
             changeable_by(person),
         )
@@ -77,7 +89,6 @@ async def _questions(session: AsyncSession, person: Person) -> list[Attention]:
             job_title=job.title,
             text=question.text,
             detail=question.why,
-            blocking=question.blocking,
             since=question.asked_at,
             question=Question.model_validate(question),
         )
@@ -116,7 +127,6 @@ def _action(row: ActionRow, job: JobRow, action: Action) -> Attention:
         job_title=job.title,
         text=asked if unknown else row.title,
         detail=row.receipt if unknown else row.reason,
-        blocking=job.waiting_for == "approval",
         since=(row.finished_at or row.started_at or row.proposed_at)
         if unknown
         else row.proposed_at,
@@ -143,13 +153,32 @@ async def _waiting(
             job_title=job.title,
             text=_WAITS[job.waiting_for],
             detail=job.activity,
-            blocking=True,
             since=job.clock_since or job.updated_at,
             suggested_limit_usd=_enough(typical, budgets.get(job.id))
             if job.waiting_for == "limit"
             else None,
         )
         for job in await session.scalars(query)
+    ]
+
+
+async def _paused_work(session: AsyncSession, person: Person) -> list[Attention]:
+    """Standing work that Dobby stopped, until somebody has looked at it."""
+    query = select(StandingWorkRow).where(
+        StandingWorkRow.paused_at.is_not(None), visible_to(person)
+    )
+    return [
+        Attention(
+            id=row.id,
+            kind="standing",
+            job_id=None,
+            job_title=row.title,
+            text=f"{row.title} is paused.",
+            detail=row.end_reason,
+            may_answer=may_change(row, person),
+            since=row.paused_at or row.created_at,
+        )
+        for row in await session.scalars(query)
     ]
 
 
@@ -189,7 +218,6 @@ async def _lessons(session: AsyncSession, person: Person) -> list[Attention]:
             job_title=title or "",
             text=memory.text,
             detail="It did better on unfamiliar tasks. Use it from now on?",
-            blocking=False,
             since=finished_at or memory.updated_at,
         )
         for memory, title, finished_at in await session.execute(query)

@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import select, text
 
 from dobby.contract import GatewayWrite, Limits, ModelEdit, Person, Provenance, SpendPurpose
@@ -119,6 +119,12 @@ async def test_what_a_person_enters_survives_a_refresh(
     assert (after.tools.provenance, after.tools.note) == (Provenance.LEARNED, "an error")
     assert after.wire_provenance == Provenance.UNKNOWN, "nobody said so: it is the usual one"
 
+    working = await services.models.edit(ref, ModelEdit(working_tokens=4_000), owner)
+    assert (working.working_tokens, working.context_tokens) == (4_000, 5_000)
+    working = await services.models.edit(ref, ModelEdit(working_tokens=None), owner)
+    assert working.working_tokens is None
+    with pytest.raises(ValidationError):  # more than the table can hold
+        ModelEdit(working_tokens=10**12)
     undone = ModelEdit(input_usd_per_million=None, output_usd_per_million=None, context_tokens=None)
     back = await services.models.edit(ref, undone, owner)
     assert back.input_usd_per_million == before.input_usd_per_million
@@ -250,10 +256,9 @@ async def test_the_demonstration_from_the_environment_is_ready_at_once(
     [gateway] = await services.gateways.all()
     assert (gateway.is_demo, gateway.base_url, gateway.name) == (True, mock_url, "Demonstration")
     chosen = await services.preferences.get()
-    assert (chosen.default_model, chosen.review_model, chosen.small_model) == (
+    assert (chosen.default_model, chosen.review_model) == (
         f"{gateway.id}/demo/lead",
         f"{gateway.id}/demo/reviewer",
-        f"{gateway.id}/demo/small",
     )
     desk = await services.desks.read(owner)
     assert (desk.ready, desk.demo) == (True, True)
@@ -293,7 +298,7 @@ async def test_a_real_gateway_takes_the_place_of_the_demonstration(
     real = await services.gateways.add(write(elsewhere, name="Real", preset="custom"), owner)
     assert (real.status, real.is_demo) == ("ok", False)
     chosen = await services.preferences.get()
-    assert (chosen.default_model, chosen.review_model, chosen.small_model) == (None, None, None)
+    assert (chosen.default_model, chosen.review_model) == (None, None)
     desk = await services.desks.read(owner)
     assert (desk.ready, desk.demo) == (False, False)
     assert len(await services.gateways.all()) == 3, "the demonstration stays to look at"
@@ -325,7 +330,7 @@ async def test_a_real_gateway_in_the_environment_replaces_the_demonstration(
     assert (gateways["demo"].is_demo, gateways["openrouter"].is_demo) == (True, False)
     chosen = await services.preferences.get()
     assert chosen.default_model == f"{gateways['openrouter'].id}/maker/model"
-    assert (chosen.review_model, chosen.small_model) == (None, None)
+    assert chosen.review_model is None
     assert not (await services.desks.read(owner)).demo
 
 
@@ -584,9 +589,7 @@ async def test_a_redirect_is_not_followed_with_a_key(services: Services, owner: 
         asked.append(str(request.url))
         return httpx2.Response(302, headers={"location": "https://evil.example/v1/models"})
 
-    transport = Transport(
-        httpx2.AsyncClient(transport=httpx2.MockTransport(respond), follow_redirects=False)
-    )
+    transport = Transport(httpx2.MockTransport(respond))
     parts = (services.database, services.events, services.clock, services.credentials, transport)
     gateways = Gateways(*parts, services.models)
     gateway = await gateways.add(write("https://g.example/v1", preset="custom"), owner)

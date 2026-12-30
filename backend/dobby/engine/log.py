@@ -8,7 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.core.tokens import message_tokens
-from dobby.store.tables import MessageRow, StrandRow, ToolCallRow, ToolCallState
+from dobby.store.tables import MessageKind, MessageRow, StrandRow, ToolCallRow, ToolCallState
 
 OPEN_CALLS = (ToolCallState.PENDING, ToolCallState.RUNNING)
 
@@ -17,6 +17,7 @@ async def add_message(
     session: AsyncSession,
     strand: StrandRow,
     raw: dict[str, Any],
+    kind: MessageKind,
     *,
     step: int,
     at: datetime,
@@ -32,6 +33,7 @@ async def add_message(
         position=(last or 0) + 1,
         step=step,
         role=raw["role"],
+        kind=kind,
         raw=raw,
         model=model,
         tokens=message_tokens(raw),
@@ -43,11 +45,17 @@ async def add_message(
 
 
 async def tell(
-    session: AsyncSession, strand: StrandRow, text: str, *, step: int, at: datetime
+    session: AsyncSession,
+    strand: StrandRow,
+    text: str,
+    kind: MessageKind,
+    *,
+    step: int,
+    at: datetime,
 ) -> None:
     """Say something to the agent."""
     raw = {"role": "user", "content": text}
-    await add_message(session, strand, raw, step=step, at=at)
+    await add_message(session, strand, raw, kind, step=step, at=at)
 
 
 async def open_calls(session: AsyncSession, strand_id: str) -> list[ToolCallRow]:
@@ -84,7 +92,7 @@ async def answer_calls(
     """Add the results of a turn to the conversation, all at once: a gateway refuses some."""
     for call, text in answers:
         raw = {"role": "tool", "tool_call_id": call.call_id, "content": text}
-        await add_message(session, strand, raw, step=step, at=at)
+        await add_message(session, strand, raw, MessageKind.RESULT, step=step, at=at)
 
 
 async def supersede(session: AsyncSession, message_ids: Sequence[str]) -> None:

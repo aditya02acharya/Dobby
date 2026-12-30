@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -45,8 +46,10 @@ async def test_pausing_and_resuming_work_without_a_worker(services, people):
     assert paused.status == CommandStatus.APPLIED
     now = await read_job(services, row.id)
     assert (now.status, now.epoch) == (JobStatus.PAUSED, 5)  # an old worker may no longer act
+    assert now.activity == "Paused by Ann."  # others see it too
     await send(services, row.id, people["Ann"], CommandKind.RESUME)
-    assert (await read_job(services, row.id)).status == JobStatus.QUEUED
+    now = await read_job(services, row.id)
+    assert (now.status, now.activity) == (JobStatus.QUEUED, "")
 
 
 async def test_taking_back_a_pause_that_has_not_happened(services, people, running):
@@ -153,3 +156,34 @@ async def test_a_revision_is_not_lost_in_a_cancellation(services, people, runnin
         (await session.get_one(JobRow, running)).status = JobStatus.CANCELLED
     with pytest.raises(Conflict, match="being cancelled"):
         await send(services, running, people["Ann"], CommandKind.REVISE, "Go on, please.")
+
+
+async def test_instructions_are_numbered_and_belong_to_a_round(services, people, running):
+    ann = people["Ann"]
+    said = [await send(services, running, ann, CommandKind.STEER, f"Point {n}") for n in (1, 2)]
+    assert [(each.number, each.round) for each in said] == [(1, 1), (2, 1)]
+    async with services.database.session() as session:
+        job = await session.get_one(JobRow, running)
+        job.status, job.lease_until = JobStatus.COMPLETE, None
+    revision = await send(services, running, ann, CommandKind.REVISE, "In French.")
+    assert (revision.number, revision.round) == (3, 2)
+    assert (await services.jobs.detail(running)).round == 2
+
+
+async def test_two_who_speak_at_once_get_two_numbers(services, people, running):
+    said = await asyncio.gather(
+        *(send(services, running, people[who], CommandKind.STEER, who) for who in ("Ann", "Olga"))
+    )
+    assert {each.number for each in said} == {1, 2}
+
+
+@pytest.mark.parametrize(
+    "wish",
+    [{"strand_id": "str_x"}, {"keep": "earlier"}, {"model": "a/b"}, {"releases": ["lck_x"]}],
+)
+async def test_what_dobby_cannot_do_yet_is_refused_and_not_forgotten(
+    services, people, running, wish
+):
+    with pytest.raises(Invalid, match=f"cannot do this yet: {next(iter(wish))}"):
+        await send(services, running, people["Ann"], CommandKind.STEER, "In French", **wish)
+    assert await statuses(services, running) == []

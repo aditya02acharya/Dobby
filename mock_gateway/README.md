@@ -50,7 +50,7 @@ Any API key works except `invalid`, which always gets a 401.
 
 ## Demonstration models
 
-`demo/lead`, `demo/reviewer` and `demo/small` are what Dobby uses with `DOBBY_GATEWAY_PRESET=demo`.
+`demo/lead` and `demo/reviewer` are what Dobby uses with `DOBBY_GATEWAY_PRESET=demo`.
 No model runs behind them. They play one rehearsed job about the electric buses of Velmora, and all
 three behave alike: each answers whichever part it is asked to play.
 

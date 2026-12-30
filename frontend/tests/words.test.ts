@@ -144,8 +144,9 @@ describe("what a job is doing", () => {
     expect(nowWords({ status: "queued", activity: "" })).toBe("Waiting to start");
   });
 
-  it("is nothing while it is paused, whatever it did before", () => {
-    expect(nowWords({ status: "paused", activity: "Reading the offer" }, "Reading the plan")).toBe("Paused");
+  it("is who or what paused it, and not its last step", () => {
+    expect(nowWords({ status: "paused", activity: "Paused by Ann." }, "Reading the plan")).toBe("Paused by Ann.");
+    expect(nowWords({ status: "paused", activity: "" }, "Reading the plan")).toBe("Paused");
   });
 });
 

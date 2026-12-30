@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import event, select
 
 from dobby.contract import (
@@ -18,28 +17,30 @@ from dobby.contract import (
     JobStatus,
     MemoryKind,
     MemoryStatus,
+    StandingWrite,
+    Trigger,
+    TriggerKind,
     Verb,
 )
-from dobby.core.errors import NotFound
 from dobby.jobs.state import move
+from dobby.standing.ending import Endings
 from dobby.store.tables import (
     ActionRow,
     CheckRow,
     ClauseRow,
     DayBudgetRow,
-    DecisionRow,
     DeliverableRow,
     JobBudgetRow,
     JobGrantRow,
     JobRow,
     MemoryRow,
-    MilestoneRow,
-    NoticeRow,
     OutcomeRow,
     QuestionRow,
+    StandingWorkRow,
     TrialRow,
 )
 from tests.support.company import add_job
+from tests.support.points import point
 
 HOUR = 3600
 
@@ -51,14 +52,8 @@ async def put(services, *rows) -> None:
             await session.flush()
 
 
-def question(services, job: JobRow, *, blocking: bool) -> QuestionRow:
-    return QuestionRow(
-        job_id=job.id,
-        text="Which year?",
-        why="The prices differ.",
-        blocking=blocking,
-        asked_at=services.clock.now(),
-    )
+def question(services, job: JobRow, number: int = 1, **values) -> QuestionRow:
+    return point(job.id, services.clock.now(), number, **values)
 
 
 def action(services, job: JobRow, status: ActionStatus = ActionStatus.PROPOSED) -> ActionRow:
@@ -99,7 +94,7 @@ async def busy_job(services, person) -> JobRow:
         row = await session.get_one(JobRow, job.id)
         await move(session, services.events, row, JobStatus.RUNNING, at=now)
         met, open_ = (
-            ClauseRow(job_id=job.id, number=n, text="Line", origin=ClauseOrigin.STATED)
+            ClauseRow(job_id=job.id, number=n, text="Line", origin=ClauseOrigin.READ)
             for n in (1, 2)
         )
         session.add_all([met, open_])
@@ -127,7 +122,7 @@ async def busy_job(services, person) -> JobRow:
             )
         )
         session.add(JobBudgetRow(job_id=job.id, spent_usd=Decimal("0.25")))
-        session.add(question(services, job, blocking=False))
+        session.add(question(services, job))
     return job
 
 
@@ -137,7 +132,6 @@ async def test_a_card_sums_up_the_records(services, people, model):
     assert (card.clauses_met, card.clauses_total, card.failed_checks) == (1, 2, 1)
     assert (card.needs, card.spent_usd) == (1, Decimal("0.25"))
     assert card.deliverable_kinds == [DeliverableKind.DOCUMENT]
-    assert [segment.state for segment in card.lane] == ["working"]
 
 
 async def test_the_desk_costs_the_same_for_one_job_and_for_many(services, people, model):
@@ -155,23 +149,28 @@ async def test_the_desk_costs_the_same_for_one_job_and_for_many(services, people
     assert len(listed) < 12
 
 
-async def test_what_blocks_comes_first_and_then_what_waited_longest(services, people, model):
+async def test_what_waited_longest_comes_first_and_what_was_only_noted_not_at_all(
+    services, people, model
+):
     ann = people["Ann"]
     waiting = await add_job(services, ann, status=JobStatus.WAITING, waiting_for="question")
-    await put(services, question(services, waiting, blocking=False))
+    await put(services, question(services, waiting, assumption="2025"))
     services.clock.advance(HOUR)
-    await put(services, question(services, waiting, blocking=True))
+    noted = question(services, waiting, 2, assumption="A page", asked=False)
+    replaced = question(services, waiting, 3, assumption="Two", replaced_by=noted.id)
+    await put(services, question(services, waiting, 4), noted, replaced)
     services.clock.advance(HOUR)
     late = await add_job(
         services, ann, status=JobStatus.WAITING, waiting_for="limit", activity="$1 is used up."
     )
     found = (await services.desks.read(ann)).attention
-    assert [(item.kind, item.blocking) for item in found] == [
-        ("question", True),
-        ("limit", True),
-        ("question", False),
+    assert [(item.kind, item.question and item.question.number) for item in found] == [
+        ("question", 1),
+        ("question", 4),
+        ("limit", None),
     ]
-    assert (found[1].job_id, found[1].detail) == (late.id, "$1 is used up.")
+    assert (found[2].job_id, found[2].detail) == (late.id, "$1 is used up.")
+    assert (await services.jobs.card(waiting.id)).needs == 2
 
 
 async def test_everyone_sees_what_only_they_can_decide(services, people, model):
@@ -181,7 +180,7 @@ async def test_everyone_sees_what_only_they_can_decide(services, people, model):
         JobGrantRow(job_id=job.id, person_id=people["Pat"].id, can_approve=True),
         JobGrantRow(job_id=job.id, person_id=people["Vic"].id),
     ]
-    await put(services, *grants, question(services, job, blocking=True), action(services, job))
+    await put(services, *grants, question(services, job), action(services, job))
 
     async def kinds(name: str) -> set[str]:
         return {item.kind for item in (await services.desks.read(people[name])).attention}
@@ -192,7 +191,7 @@ async def test_everyone_sees_what_only_they_can_decide(services, people, model):
     assert await kinds("Vic") == set()
     assert await kinds("Pia") == set()
     [approval] = (await services.desks.read(people["Pat"])).attention
-    assert (approval.action.title, approval.blocking) == ("Send the offer", True)
+    assert approval.action.title == "Send the offer"
 
 
 async def test_an_action_nobody_knows_about_stays_even_after_the_job(services, people, model):
@@ -223,7 +222,7 @@ async def test_a_lesson_is_offered_once_it_proved_itself(services, people, model
         TrialRow(subject=unproven.id, status="done", conclusion="worse", at=now, finished_at=now),
     )
     [item] = (await services.desks.read(people["Olga"])).attention
-    assert (item.kind, item.text, item.blocking) == ("lesson", "Check the date first", False)
+    assert (item.kind, item.text) == ("lesson", "Check the date first")
     assert (await services.desks.read(people["Ann"])).attention == []
 
 
@@ -240,37 +239,46 @@ async def end(services, job: JobRow, status: JobStatus, headline: str) -> None:
         )
 
 
-async def test_changes_are_results_since_the_person_last_looked(services, people, model):
+async def test_a_job_that_ended_is_unread_until_the_desk_was_seen(services, people, model):
     ann = people["Ann"]
-    done, going, blocked = [await add_job(services, ann, title=t) for t in ("A", "B", "C")]
-    await put(services, MilestoneRow(job_id=going.id, text="Too early", at=services.clock.now()))
-    assert (await services.desks.read(ann)).changes == []  # a first visit has nothing to catch up
+    first, second = [await add_job(services, ann, title=title) for title in ("A", "B")]
+    await end(services, first, JobStatus.COMPLETE, "Oslo is cheaper.")
+    assert [card.unread for card in (await services.desks.read(ann)).finished] == [True]
     services.clock.advance(1)
     await services.desks.seen(ann)
     services.clock.advance(HOUR)
-    now = services.clock.now()
-    await put(
-        services,
-        MilestoneRow(job_id=done.id, text="Halfway", at=now),
-        MilestoneRow(job_id=going.id, text="Prices found", at=now),
-        DecisionRow(job_id=going.id, text="Used 2026 prices", rationale="", by="agent", at=now),
-        DecisionRow(job_id=going.id, text="Use another model", rationale="", by="Ann", at=now),
-    )
-    services.clock.advance(HOUR)
-    await end(services, done, JobStatus.COMPLETE, "Oslo is cheaper.")
-    await end(services, blocked, JobStatus.BLOCKED, "The site asks for a password.")
-    desk = await services.desks.read(ann)
-    assert {(c.job_title, c.kind, c.text) for c in desk.changes} == {
-        ("A", "finished", "Oslo is cheaper."),
-        ("C", "problem", "The site asks for a password."),
-        ("B", "milestone", "Prices found"),
-        ("B", "decision", "Used 2026 prices"),
-    }
-    assert desk.changes[0].at >= desk.changes[-1].at
-    assert [card.title for card in desk.finished] == ["C", "A"]
-    await services.desks.seen(ann)
-    assert (await services.desks.read(ann)).changes == []
+    await end(services, second, JobStatus.BLOCKED, "The site asks for a password.")
+    finished = (await services.desks.read(ann)).finished
+    assert [(card.title, card.unread) for card in finished] == [("B", True), ("A", False)]
     assert (await services.desks.read(people["Max"])).finished == []
+
+
+async def test_paused_standing_work_is_on_the_desk_until_somebody_has_looked(
+    services, people, model
+):
+    ann, vic, olga = people["Ann"], people["Vic"], people["Olga"]
+    write = StandingWrite(
+        title="Fares",
+        request="Look up the fares.",
+        trigger=Trigger(kind=TriggerKind.CRON, cron="0 7 * * *"),
+        recipients=[vic.id],
+    )
+    work = await services.standing.add(write, ann)
+    assert (await services.desks.read(ann)).attention == []
+    async with services.database.session() as session:
+        row = await session.get_one(StandingWorkRow, work.id)
+        await Endings(services.events).pause(
+            session, row, "Three runs in a row waited.", services.clock.now()
+        )
+    for person, may_answer in ((ann, True), (olga, True), (vic, False)):
+        [item] = (await services.desks.read(person)).attention
+        assert (item.kind, item.id, item.may_answer) == ("standing", work.id, may_answer)
+        assert (item.text, item.detail) == (
+            "Fares is paused.",
+            "Paused: Three runs in a row waited.",
+        )
+    await services.standing.change(work.id, write.model_copy(update={"active": False}), ann)
+    assert (await services.desks.read(olga)).attention == []
 
 
 async def test_typical_cost_needs_five_finished_jobs(services, people, model):
@@ -305,16 +313,6 @@ async def test_the_day_is_the_one_of_the_organisation(services, people, model):
     assert (await services.desks.read(people["Ann"])).day_spent_usd == 3
 
 
-async def test_notices_are_read_by_the_person_they_are_for(services, people, model):
-    notice = NoticeRow(person_id=people["Ann"].id, text="Fares changed.", at=services.clock.now())
-    await put(services, notice)
-    with pytest.raises(NotFound):
-        await services.desks.read_notice(notice.id, people["Max"])
-    await services.desks.read_notice(notice.id, people["Ann"])
-    [shown] = (await services.desks.read(people["Ann"])).notices
-    assert shown.read
-
-
 async def test_it_says_whether_a_job_could_start(services, people):
     desk = await services.desks.read(people["Ann"])
     assert (desk.ready, desk.demo) == (False, False)
@@ -347,29 +345,31 @@ async def test_only_the_job_itself_carries_a_long_request_in_full(services, peop
     assert (await services.jobs.detail(job.id)).request == job.request
 
 
-async def test_what_arrived_while_the_desk_was_open_is_still_new(services, people, model):
+async def test_a_job_that_ended_while_the_desk_was_open_is_still_unread(services, people, model):
     ann = people["Ann"]
     job = await add_job(services, ann, title="A")
-    services.clock.advance(1)
-    await services.desks.seen(ann)
-    services.clock.advance(HOUR)
-    shown_at = services.clock.now()  # the desk is read, and shows nothing new
+    shown_at = services.clock.now()  # the desk is read, and shows it under way
     services.clock.advance(60)
-    await put(services, MilestoneRow(job_id=job.id, text="Prices found", at=services.clock.now()))
+    await end(services, job, JobStatus.COMPLETE, "Oslo is cheaper.")
     services.clock.advance(60)
-
     await services.desks.seen(ann, up_to=shown_at)
-
-    desk = await services.desks.read(ann)
-    assert [change.text for change in desk.changes] == ["Prices found"]
-    assert desk.since == shown_at
+    assert [card.unread for card in (await services.desks.read(ann)).finished] == [True]
 
 
 async def test_the_mark_never_moves_back_or_ahead_of_now(services, people, model):
     ann = people["Ann"]
+
+    async def unread() -> list[bool]:
+        return [card.unread for card in (await services.desks.read(ann)).finished]
+
     services.clock.advance(HOUR)
     now = services.clock.now()
     await services.desks.seen(ann, up_to=now + timedelta(days=1))
-    assert (await services.desks.read(ann)).since == now
+    services.clock.advance(1)
+    await end(
+        services, await add_job(services, ann, title="A"), JobStatus.COMPLETE, "Oslo is cheaper."
+    )
+    assert await unread() == [True]
+    await services.desks.seen(ann)
     await services.desks.seen(ann, up_to=now - timedelta(days=1))
-    assert (await services.desks.read(ann)).since == now
+    assert await unread() == [False]

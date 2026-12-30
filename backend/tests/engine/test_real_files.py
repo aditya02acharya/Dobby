@@ -27,6 +27,7 @@ sheet.append(["Year", "Buses", "Cost per bus (EUR)", "Total (EUR)"])
 for row, (year, buses) in enumerate([(2025, 40), (2026, 64)], 2):
     sheet.append([year, buses, 410000, f"=B{row}*C{row}"])
 sheet.append(["Total", "=SUM(B2:B3)", None, "=SUM(D2:D3)"])
+sheet.column_dimensions["C"].width = 20
 book.save("bus_costs.xlsx")
 print("rows", sheet.max_row)
 """

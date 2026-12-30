@@ -73,7 +73,7 @@ def _read_card(card: Card) -> ListedModel | None:
 
 
 def family_of(model_id: str) -> str:
-    """The maker, where the id names it. Reviews prefer a model of another family."""
+    """The maker, where the id names it."""
     maker, slash, _ = model_id.partition("/")
     return maker.lstrip("~") if slash else ""
 

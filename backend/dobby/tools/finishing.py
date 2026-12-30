@@ -1,16 +1,28 @@
 """Handing the work over, and sharing it out."""
 
-from typing import Protocol
+from dataclasses import dataclass
+from typing import Annotated, Protocol
 
 from pydantic import Field
+from sqlalchemy import select
 
 from dobby.contract import StrandRole, Verb
+from dobby.store.session import Database
+from dobby.store.tables import ToolCallRow
 
-from .base import ToolContext, ToolResult
+from .base import ToolContext, ToolFailed, ToolResult
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
+
+_LONGEST_HEADLINE = 160  # characters
+_MOST_WORDS = 20
+_TOO_LONG = "The headline is too long. Say it in at most 20 words, and hand in again."
 
 
 class SubmitArguments(Arguments):
+    headline: str = Field(
+        default="",
+        description="The result in one sentence of at most 20 words, as the work has it.",
+    )
     report: str = Field(
         default="",
         max_length=20_000,
@@ -26,9 +38,32 @@ class Submit(BuiltIn):
     verb = Verb.DRAFT
     roles = EVERY_AGENT
 
+    def __init__(self, database: Database) -> None:
+        self._database = database
+
     async def __call__(self, ctx: ToolContext, args: SubmitArguments) -> ToolResult:
-        text = "Handed in for checking." if ctx.role == StrandRole.LEAD else "Reported."
-        return ToolResult(text, {"report": args.report})
+        if ctx.role != StrandRole.LEAD:
+            return ToolResult("Reported.", {"report": args.report})
+        headline = " ".join(args.headline.split())
+        if len(headline) > _LONGEST_HEADLINE or len(headline.split()) > _MOST_WORDS:
+            if not await self._was_told(ctx):
+                raise ToolFailed(_TOO_LONG)
+            headline = ""  # code words the result then: a sentence is not worth another step
+        return ToolResult("Handed in for checking.", {"report": args.report, "headline": headline})
+
+    async def _was_told(self, ctx: ToolContext) -> bool:
+        """Whether this agent has been asked for a shorter one before."""
+        told = select(ToolCallRow.id).where(
+            ToolCallRow.strand_id == ctx.strand_id,
+            ToolCallRow.tool == self.name,
+            ToolCallRow.id != ctx.call_id,
+            ToolCallRow.result.contains(_TOO_LONG),
+        )
+        async with self._database.session() as session:
+            return await session.scalar(told.limit(1)) is not None
+
+
+LineNumber = Annotated[int, Field(ge=1, le=10_000)]
 
 
 class Assignment(Arguments):
@@ -38,14 +73,28 @@ class Assignment(Arguments):
         max_length=6_000,
         description="All the assistant needs: question, period, definitions, what to report.",
     )
+    report: str = Field(
+        default="",
+        max_length=1_000,
+        description="What the report should look like, such as the columns of a table.",
+    )
+    lines: list[LineNumber] = Field(default=[], description="Of the brief. Empty: all.")
+    sources: list[str] = Field(default=[], description="Such as “7” or “7: Costs”.")
+    facts: list[str] = Field(default=[], description="“c12”, or the name of a shared fact.")
+
+
+@dataclass(frozen=True)
+class CrewNews:
+    """What the lead hears about its assistants."""
+
+    text: str
+    reported: list[str]  # ids of those whose reports are in the text
 
 
 class AssistantTeam(Protocol):
     """The engine, which alone can start other agents."""
 
-    async def work_on(self, ctx: ToolContext, assignments: list[Assignment]) -> list[str]:
-        """The report of each assistant, in the order of the assignments."""
-        ...
+    async def work_on(self, ctx: ToolContext, assignments: list[Assignment]) -> CrewNews: ...
 
 
 class DelegateArguments(Arguments):
@@ -62,9 +111,5 @@ class Delegate(BuiltIn):
     async def __call__(self, ctx: ToolContext, args: DelegateArguments) -> ToolResult:
         titles = ", ".join(assignment.title for assignment in args.assignments)
         await ctx.say(f"{len(args.assignments)} assistants are reading: {titles}")
-        reports = await self._team.work_on(ctx, args.assignments)
-        parts = [
-            f"## {assignment.title}\n{report}"
-            for assignment, report in zip(args.assignments, reports, strict=True)
-        ]
-        return ToolResult("\n\n".join(parts), {"assignments": len(reports)})
+        news = await self._team.work_on(ctx, args.assignments)
+        return ToolResult(news.text, {"reported": news.reported})

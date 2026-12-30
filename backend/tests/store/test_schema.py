@@ -31,6 +31,7 @@ from dobby.core.errors import Unavailable
 from dobby.store import tables as t
 from dobby.store.migrate import upgrade, wait_for_schema
 from dobby.store.session import Database
+from tests.support.points import point
 from tests.support.rows import MOMENT, job_file, job_row
 
 
@@ -119,6 +120,7 @@ async def test_values_come_back_as_they_were_stored(database):
         session.add(
             t.MessageRow(
                 job_id=job.id, strand_id=strand.id, position=0, role="assistant",
+                kind=t.MessageKind.SAID,
                 raw={"z": 1, "a": {"y": 2, "b": "NUL \x00 and lone \ud800"}}, created_at=MOMENT,
             )
         )  # fmt: skip
@@ -191,10 +193,11 @@ def _everything_a_job_can_have() -> list[t.Base]:
             job_row(id=job),
             t.JobGrantRow(job_id=job, person_id="per_x"),
             t.BriefRow(job_id=job, version=1, author="agent", created_at=at),
-            t.ClauseRow(id="cls_x", job_id=job, number=1, text="x", origin=ClauseOrigin.STATED),
-            t.QuestionRow(job_id=job, text="x", why="x", blocking=True, asked_at=at),
+            t.ClauseRow(id="cls_x", job_id=job, number=1, text="x", origin=ClauseOrigin.READ),
+            point(job, at),
             t.CommandRow(
-                job_id=job, kind=CommandKind.STEER, timing=CommandTiming.NOW, by="Ann", at=at
+                job_id=job, number=1, kind=CommandKind.STEER, timing=CommandTiming.NOW, by="Ann",
+                at=at,
             ),
             t.MilestoneRow(job_id=job, text="x", at=at),
             t.DecisionRow(job_id=job, text="x", rationale="x", by="agent", at=at),
@@ -215,7 +218,6 @@ def _everything_a_job_can_have() -> list[t.Base]:
             t.ConflictRow(job_id=job, summary="x", created_at=at),
             t.JobBudgetRow(job_id=job),
             t.EventRow(job_id=job, type="x", actor="x", at=at, data={}),
-            t.NoticeRow(person_id="per_x", job_id=job, text="x", at=at),
             t.MemoryRow(
                 id="mem_x", kind=MemoryKind.METHOD, status=MemoryStatus.ACTIVE, text="x",
                 origin="job", job_id=job, created_at=at, updated_at=at,
@@ -251,7 +253,7 @@ def _everything_a_job_can_have() -> list[t.Base]:
             ),
             t.MessageRow(
                 id="msg_x", job_id=job, strand_id="str_x", position=0, role="user", raw={},
-                created_at=at,
+                kind=t.MessageKind.NEWS, created_at=at,
             ),
             t.NoteRow(
                 job_id=job, strand_id="str_x", kind=t.NoteKind.RUNNING, text="x", created_at=at
@@ -266,7 +268,13 @@ def _everything_a_job_can_have() -> list[t.Base]:
                 claim_id="clm_x", source_id="src_x", quote="x", located=Located.EXACT
             ),
             t.ToolCallRow(
-                job_id=job, strand_id="str_x", message_id="msg_x", call_id="x", step=1, tool="x",
-                arguments={}, effect=True, action_id="act_x",
+                job_id=job, number=1, strand_id="str_x", message_id="msg_x", call_id="x", step=1,
+                tool="x", arguments={}, effect=True, action_id="act_x",
+            ),
+            t.RoundRow(job_id=job, number=1, by="Ann", model="m", opened_at=at),
+            t.CutRow(
+                strand_id="str_x", number=1, job_id=job, at_step=1, reason="start", tail_from=0,
+                opening_id="msg_x", result_limit=1, equipment="x", tokens_before=1,
+                tokens_after=1, parts=[], created_at=at,
             ),
     ]  # fmt: skip

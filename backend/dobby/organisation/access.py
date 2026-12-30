@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Person, Role
 from dobby.core.errors import Forbidden, NotFound
-from dobby.store.tables import FileRow, JobFileRow, JobGrantRow, JobRow
+from dobby.store.tables import FileRow, JobFileRow, JobGrantRow, JobRow, PersonRow
 
 
 class Authority(StrEnum):
@@ -47,6 +47,12 @@ def approvable_by(person: Person) -> ColumnElement[bool]:
     return or_(JobRow.requested_by_id == person.id, named)
 
 
+def may_change(person: Person, job: JobRow) -> bool:
+    if person.role == Role.OWNER:
+        return True
+    return job.requested_by_id == person.id and person.role != Role.VIEWER
+
+
 async def require_job(
     session: AsyncSession,
     person: Person,
@@ -69,14 +75,29 @@ async def require_job(
         raise NotFound("There is no such job, or you may not see it.")
     if authority == Authority.VIEW or person.role == Role.OWNER:
         return job
-    requested = job.requested_by_id == person.id
     if authority == Authority.CHANGE:
-        if requested and person.role != Role.VIEWER:
+        if may_change(person, job):
             return job
         raise Forbidden(f"Only {job.requested_by} or an owner may change this job.")
+    requested = job.requested_by_id == person.id
     if person.role == Role.APPROVER and (requested or await _may_approve(session, person, job_id)):
         return job
     raise Forbidden("Only an owner or an approver named for this job may decide this.")
+
+
+async def names_of_changers(session: AsyncSession, job: JobRow) -> list[str]:
+    """Who gets through `Authority.CHANGE`: the requester first, then the owners."""
+    query = (
+        select(PersonRow.name)
+        .where(
+            or_(
+                PersonRow.role == Role.OWNER,
+                (PersonRow.id == job.requested_by_id) & (PersonRow.role != Role.VIEWER),
+            )
+        )
+        .order_by((PersonRow.id == job.requested_by_id).desc().nulls_last(), PersonRow.name)
+    )
+    return list(await session.scalars(query))
 
 
 async def require_file(session: AsyncSession, person: Person, file_id: str) -> FileRow:

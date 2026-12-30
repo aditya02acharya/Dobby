@@ -147,15 +147,20 @@ async def test_a_conflict_keeps_every_position_after_it_is_resolved(desk: Desk) 
     conflicts = desk.services.conflicts
     positions = [ConflictPosition(value="120"), ConflictPosition(value="104")]
 
-    found = await conflicts.record(desk.job.id, "How many buses run", positions, effect="The share")
-    resolved = await conflicts.resolve(desk.job.id, found.id, "104 is what passengers can use.")
+    found = await conflicts.record(
+        desk.job.id, "How many buses run", positions, by="agent", effect="The share"
+    )
+    resolved = await conflicts.resolve(
+        desk.job.id, found.id, "104 is what passengers can use.", "agent"
+    )
 
-    assert resolved.resolution == "104 is what passengers can use."
+    said = (resolved.resolution, resolved.settled_by)
+    assert said == ("104 is what passengers can use.", "agent")
     assert [each.value for each in resolved.positions] == ["120", "104"]
     with pytest.raises(Invalid):
-        await conflicts.record(desk.job.id, "One side only", positions[:1])
+        await conflicts.record(desk.job.id, "One side only", positions[:1], by="agent")
     with pytest.raises(NotFound):
-        await conflicts.resolve(desk.job.id, "cfl_unknown", "x")
+        await conflicts.resolve(desk.job.id, "cfl_unknown", "x", "agent")
 
 
 async def test_citations_of_the_current_version(desk: Desk) -> None:
@@ -179,14 +184,16 @@ async def test_citations_of_the_current_version(desk: Desk) -> None:
 async def test_a_decided_conflict_opens_again_when_the_positions_change(desk: Desk) -> None:
     conflicts, job = desk.services.conflicts, desk.job.id
     sides = [ConflictPosition(value="120"), ConflictPosition(value="104")]
-    first = await conflicts.record(job, "How many buses", sides)
-    await conflicts.resolve(job, first.id, "Follow the audit.")
+    first = await conflicts.record(job, "How many buses", sides, by="agent")
+    await conflicts.resolve(job, first.id, "Follow the audit.", "Ann")
 
-    same = await conflicts.record(job, "How many buses", sides)
-    other = await conflicts.record(job, "How many buses", [*sides, ConflictPosition(value="99")])
+    same = await conflicts.record(job, "How many buses", sides, by="agent")
+    other = await conflicts.record(
+        job, "How many buses", [*sides, ConflictPosition(value="99")], by="agent"
+    )
 
-    assert same.resolved
-    assert not other.resolved
+    assert (same.resolved, same.settled_by) == (True, "Ann")
+    assert (other.resolved, other.settled_by) == (False, "")
 
 
 async def test_the_same_quote_given_twice_is_one_passage(desk: Desk) -> None:

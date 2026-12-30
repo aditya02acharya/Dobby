@@ -37,11 +37,11 @@ def test_a_requirement_and_how_it_is_checked_do_not_run_together() -> None:
         job_id="job_1",
         number=1,
         text="States the figure of the city and of its auditor",
-        origin=ClauseOrigin.STATED,
+        origin=ClauseOrigin.READ,
         how_checked="Both figures appear.",
     )
     assert wording.clause_line(clause).splitlines() == [
-        "1. [stated] States the figure of the city and of its auditor",
+        "1. [read from their words] States the figure of the city and of its auditor",
         "   Checked by: Both figures appear.",
     ]
 
@@ -85,7 +85,12 @@ def test_a_proof_of_several_lines_stays_under_its_failure() -> None:
 
 
 def test_the_money_left_says_that_a_part_is_kept_for_checking() -> None:
-    spend = SpendSummary(spent_usd=Decimal("0.01"), reserved_usd=Decimal(0), limit_usd=Decimal(5))
+    spend = SpendSummary(
+        spent_usd=Decimal("0.01"),
+        round_usd=Decimal("0.01"),
+        reserved_usd=Decimal(0),
+        limit_usd=Decimal(5),
+    )
     left = wording.left(spend, TimeLeft(None, None))
     assert left == "$4.24 of $5.00 for the work (the rest is kept for checking)"
 
@@ -121,6 +126,7 @@ def test_an_instruction_says_what_was_pointed_at() -> None:
     """The words come from a page that may have been written by anybody."""
     command = CommandRow(
         job_id="job_x",
+        number=1,
         kind=CommandKind.STEER,
         timing=CommandTiming.AFTER_STEP,
         text="Make this larger.",

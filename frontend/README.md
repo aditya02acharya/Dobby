@@ -140,6 +140,7 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 | `job_slides`, `job_website` | Slides, and a website to preview |
 | `job_long` | About 60 pages with 150 claims, to see that the page stays quick |
 | `job_fares` | Material for each use: a paste, a look, a PDF with gaps, rules and a project with hidden secrets |
+| `job_chargers` | Its third round, with two assistants at work, a line that later words change, an instruction the brief covers and one that was withdrawn |
 | `job_blocked`, `job_cancelled` | The other ways to end |
 
 To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on

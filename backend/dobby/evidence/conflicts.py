@@ -29,10 +29,11 @@ class Conflicts:
         summary: str,
         positions: Sequence[ConflictPosition],
         *,
+        by: str,
         claim_numbers: Sequence[int] = (),
         effect: str = "",
     ) -> Conflict:
-        """`effect` says how the disagreement affects the conclusion.
+        """`by` is who found it, and `effect` says how it affects the conclusion.
 
         Recording the same disagreement again, by its summary, updates it.
         """
@@ -66,15 +67,17 @@ class Conflicts:
             elif _sides(row.positions) != _sides(
                 each.model_dump(mode="json") for each in positions
             ):
-                row.resolved = False  # somebody decided between other positions than these
+                # Somebody decided between other positions than these.
+                row.resolved, row.settled_by = False, ""
             row.effect = effect or row.effect
             row.positions = [each.model_dump(mode="json") for each in positions]
             row.claim_ids = [ids[number] for number in dict.fromkeys(claim_numbers)]
             row.source_ids = list(dict.fromkeys(p.source_id for p in positions if p.source_id))
-            await self._events.append(session, job_id, "conflict.found", {"conflict_id": row.id})
+            data = {"conflict_id": row.id}
+            await self._events.append(session, job_id, "conflict.found", data, by)
             return Conflict.model_validate(row)
 
-    async def resolve(self, job_id: str, conflict_id: str, resolution: str) -> Conflict:
+    async def resolve(self, job_id: str, conflict_id: str, resolution: str, by: str) -> Conflict:
         """Record which position the work follows and why. The positions stay visible."""
         if not resolution.strip():
             raise Invalid("Say which position the work follows and why.")
@@ -82,9 +85,9 @@ class Conflicts:
             row = await session.get(ConflictRow, conflict_id)
             if row is None or row.job_id != job_id:
                 raise NotFound("There is no such disagreement in this job.")
-            row.resolved, row.resolution = True, resolution.strip()
+            row.resolved, row.resolution, row.settled_by = True, resolution.strip(), by
             data = {"conflict_id": row.id, "resolved": True}
-            await self._events.append(session, job_id, "conflict.found", data)
+            await self._events.append(session, job_id, "conflict.found", data, by)
             return Conflict.model_validate(row)
 
     async def of_job(self, job_id: str) -> list[Conflict]:

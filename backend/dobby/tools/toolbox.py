@@ -12,9 +12,9 @@ from .schema import short_schema
 
 # What a job can least do without comes first. A model that reads little gets as many as fit.
 _MOST_NEEDED = (
-    "submit", "write_deliverable", "read_file", "search_web", "open_page", "cite", "read_source",
-    "ask_person", "edit_deliverable", "recall", "run_code", "register_file", "propose_email",
-    "record_conflict", "propose_request", "list_files", "take_note",
+    "submit", "recall", "write_deliverable", "read_file", "list_files", "search_web", "open_page",
+    "cite", "read_source", "open_point", "edit_deliverable", "run_code", "register_file",
+    "propose_email", "record_conflict", "propose_request", "take_note",
 )  # fmt: skip
 _SHARE = 0.35  # of the window at most, for the descriptions of all tools
 

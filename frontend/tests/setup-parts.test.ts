@@ -58,7 +58,7 @@ describe("what a model can do", () => {
 
   it("lists the models with a role first and those that are switched off last", () => {
     const order = inOrder(models, settings).map((each) => each.ref);
-    expect(order.slice(0, 3)).toEqual([settings.default_model, settings.review_model, settings.small_model]);
+    expect(order.slice(0, 2)).toEqual([settings.default_model, settings.review_model]);
     expect(models.find((each) => each.ref === order.at(-1))!.enabled).toBe(false);
     expect(order).toHaveLength(models.length);
   });

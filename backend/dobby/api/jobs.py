@@ -29,6 +29,7 @@ from dobby.contract import (
     Verdict,
     VerdictCreate,
 )
+from dobby.core.errors import Invalid
 from dobby.organisation.access import require_job
 from dobby.services import Services
 
@@ -67,13 +68,13 @@ async def create_job(
 ) -> JobDetail:
     """The same `Idempotency-Key` returns the same job, so sending twice starts one."""
     job = await services.jobs.create(wanted, person, key=idempotency_key)
-    return await services.jobs.detail(job.id)
+    return await services.jobs.detail(job.id, person)
 
 
 @router.get("/{job_id}")
 async def read_job(job_id: str, services: ServicesDep, person: CurrentPerson) -> JobDetail:
     await _require_visible(services, person, job_id)
-    return await services.jobs.detail(job_id)
+    return await services.jobs.detail(job_id, person)
 
 
 @router.delete("/{job_id}", status_code=204)
@@ -133,7 +134,7 @@ async def share_job(
 ) -> JobDetail:
     """Replaces everyone who was named. Somebody who is left out loses sight of the job."""
     await services.jobs.share(job_id, wanted.viewers, wanted.approvers, person)
-    return await services.jobs.detail(job_id)
+    return await services.jobs.detail(job_id, person)
 
 
 @router.patch("/{job_id}/model")
@@ -143,13 +144,15 @@ async def change_model(
     """At any time: from the next step on, or for the next round of a job that has ended. What the
     change means is among the job's decisions afterwards."""
     await services.terms.change_model(job_id, change.model, change.review_model, person)
-    return await services.jobs.detail(job_id)
+    return await services.jobs.detail(job_id, person)
 
 
 @router.post("/{job_id}/questions/{question_id}/answer")
 async def answer_question(
     job_id: str, question_id: str, wanted: QuestionAnswer, services: ServicesDep, person: Member
 ) -> Question:
+    if wanted.for_later_runs:  # until runs of standing work are given earlier answers (J1b)
+        raise Invalid("Dobby cannot do this yet: for_later_runs. Leave it out.")
     return await services.briefs.answer(
         job_id, question_id, wanted.answer, person, wanted.materials
     )

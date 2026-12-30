@@ -124,6 +124,7 @@ class Sceptic:
                 job_id,
                 _summary(suspect, source, challenge),
                 _positions(suspect, source, quote, challenge, sources),
+                by="engine",
                 claim_numbers=[suspect.number],
             )
             found.conflicts += 1

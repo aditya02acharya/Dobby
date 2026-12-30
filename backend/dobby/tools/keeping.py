@@ -1,16 +1,20 @@
-"""Questions, milestones, decisions and notes: records only the agent itself writes."""
+"""Open points, milestones and notes: records only the agent itself writes."""
 
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import Field
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Verb
+from dobby.contract import Effect, JobMode, Verb
 from dobby.core.clock import Clock
+from dobby.jobs.asking import LATER, Point, asked, guess_in
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import (
     ActionRow,
+    ClauseRow,
     DecisionRow,
     JobRow,
     MemoryUseRow,
@@ -26,7 +30,6 @@ from dobby.store.tables import (
 from .base import ToolContext, ToolFailed, ToolResult, in_one_line
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
-_MOST_OPEN_QUESTIONS = 5
 _RECALL_LENGTH = 12_000
 _LONGEST_LINE = 500  # characters of one decision or its reason
 
@@ -42,57 +45,148 @@ class _Keeper(BuiltIn):
         self._clock = clock
 
 
-class AskPersonArguments(Arguments):
-    question: str = Field(min_length=5, max_length=1_000, description="One question.")
-    why: str = Field(min_length=3, max_length=1_000, description="What depends on the answer.")
-    options: list[str] = Field(default=[], max_length=6, description="Likely answers.")
-    assumption: str = Field(max_length=1_000, description="What you assume until they answer.")
-    blocking: bool = Field(
-        default=False, description="True if the work cannot be finished without the answer."
+class OpenPointArguments(Arguments):
+    question: str = Field(
+        min_length=5, max_length=1_000, description="One question, answered in a few words."
     )
+    assumption: str = Field(
+        default="",
+        max_length=1_000,
+        description="What you go on with until then. Empty if no guess is sensible, or if they "
+        "asked to see something first.",
+    )
+    why: str = Field(
+        min_length=3,
+        max_length=300,
+        description="What the guess rests on, and from which value on a wrong one would change "
+        "something.",
+    )
+    changes: Literal["recipient", "cost", "result", "little"] = Field(
+        description="What a wrong guess would change. cost: here or outside."
+    )
+    options: list[str] = Field(default=[], max_length=4, description="Other likely answers.")
+    line: int = Field(default=0, ge=0, description="Line of the brief it is about.")
 
 
-class AskPerson(_Keeper):
-    name = "ask_person"
-    schema = AskPersonArguments
+class OpenPoint(_Keeper):
+    name = "open_point"
+    schema = OpenPointArguments
 
-    async def __call__(self, ctx: ToolContext, args: AskPersonArguments) -> ToolResult:
+    async def __call__(self, ctx: ToolContext, args: OpenPointArguments) -> ToolResult:
         key = ctx.record_id("qst")
+        assumption = guess_in(args.assumption)
         async with self._database.session() as session:
-            open_questions = (
+            # Calls of one step run side by side. With the job locked, each gets its own number.
+            job = await session.get_one(JobRow, ctx.job_id, with_for_update={"key_share": True})
+            if (known := await session.get(QuestionRow, key)) is not None:
+                return _recorded(known)  # the call is made again after a crash
+            points = (
                 await session.scalars(
-                    select(QuestionRow).where(
-                        QuestionRow.job_id == ctx.job_id,
-                        QuestionRow.answer.is_(None),
-                        QuestionRow.id != key,
-                    )
+                    select(QuestionRow)
+                    .where(QuestionRow.job_id == ctx.job_id, QuestionRow.replaced_by.is_(None))
+                    .order_by(QuestionRow.number)
                 )
             ).all()
-            if any(_same(row.text, args.question) for row in open_questions):
-                raise ToolFailed("You have asked this already. Go on with what does not need it.")
-            if len(open_questions) >= _MOST_OPEN_QUESTIONS:
-                raise ToolFailed(
-                    f"{len(open_questions)} questions are still open. Decide this one yourself and "
-                    "record the assumption with record_progress."
-                )
-            if await session.get(QuestionRow, key) is None:
-                session.add(
-                    QuestionRow(
-                        id=key,
-                        job_id=ctx.job_id,
-                        text=args.question,
-                        why=args.why,
-                        options=args.options,
-                        blocking=args.blocking,
-                        assumption=args.assumption,
-                        asked_at=self._clock.now(),
+            clause_id = await _line(session, ctx.job_id, args.line)
+            earlier = [each for each in points if _is_about(each, args.question, clause_id)]
+            for each in earlier:
+                if each.answer is not None:
+                    raise ToolFailed(
+                        f"{each.answered_by} has answered this: {each.answer} Go by that."
                     )
-                )
-                data = {"question_id": key, "blocking": args.blocking}
-                await self._events.append(session, ctx.job_id, "question.asked", data, "agent")
-        text = "Asked. Go on with everything that does not depend on the answer"
-        text += "; call submit when nothing else is left." if args.blocking else "."
-        return ToolResult(text, {"question_id": key})
+                if each.is_awaited and assumption:
+                    # Otherwise "show me the outline first" could be guessed away.
+                    raise ToolFailed(
+                        f"p{each.number} waits for a person, and a guess cannot take the place of "
+                        "their answer. Go on with what does not rest on it."
+                    )
+                if _says_the_same(each, args, assumption):
+                    raise ToolFailed(
+                        f"This is recorded already, as p{each.number}. Go on with what does not "
+                        "need it."
+                    )
+            waiting = [
+                each
+                for each in points
+                if each.is_open and each.asked and each.assumption and each not in earlier
+            ]
+            [put_to_person] = asked(
+                [Point(assumption, Effect(args.changes))],
+                already=len(waiting),
+                most=LATER,
+                short_answer=job.mode == JobMode.DIRECT,
+            )
+            highest = await session.scalar(
+                select(func.max(QuestionRow.number)).where(QuestionRow.job_id == ctx.job_id)
+            )
+            point = QuestionRow(
+                id=key,
+                job_id=ctx.job_id,
+                number=(highest or 0) + 1,
+                text=args.question,
+                why=args.why,
+                options=args.options,
+                assumption=assumption,
+                changes=Effect(args.changes),
+                clause_id=clause_id,
+                asked=put_to_person,
+                asked_at=self._clock.now(),
+            )
+            session.add(point)
+            for each in earlier:
+                each.replaced_by = key
+            data = {"question_id": key, "asked": put_to_person, "text": args.question}
+            await self._events.append(session, ctx.job_id, "question.asked", data, "agent")
+            return _recorded(point, earlier)
+
+
+def _recorded(point: QuestionRow, earlier: Sequence[QuestionRow] = ()) -> ToolResult:
+    if point.is_awaited:
+        text = (
+            "Asked. Go on with everything that does not rest on it; call submit when nothing else "
+            "is left."
+        )
+    else:
+        done = "and asked" if point.asked else "for the result; the person is not asked now"
+        text = (
+            f"Recorded {done}. Do first what does not rest on it, then go on with your assumption "
+            "and say it in the work."
+        )
+    for each in earlier:
+        if not _same(each.text, point.text):  # about the same line, and perhaps another matter
+            text += (
+                f" This replaces p{each.number}, “{in_one_line(each.text)}” If that is still open "
+                "too, record it again without a line."
+            )
+    return ToolResult(f"p{point.number}: {text}", {"question_id": point.id})
+
+
+async def _line(session: AsyncSession, job_id: str, number: int) -> str | None:
+    if not number:
+        return None
+    clause = await session.scalar(
+        select(ClauseRow).where(ClauseRow.job_id == job_id, ClauseRow.number == number)
+    )
+    if clause is None or not clause.active:  # nobody would hear of a guess about a line that went
+        raise ToolFailed(f"The brief has no line {number}. Leave it out, or use a line it has.")
+    return clause.id
+
+
+def _is_about(point: QuestionRow, question: str, clause_id: str | None) -> bool:
+    """The same question, or one about the same line that nobody has answered. After an answer
+    there may be another question about that line."""
+    if _same(point.text, question):
+        return True
+    return clause_id is not None and point.clause_id == clause_id and point.is_open
+
+
+def _says_the_same(point: QuestionRow, args: OpenPointArguments, assumption: str) -> bool:
+    return (
+        _same(point.text, args.question)
+        and _same(point.assumption, assumption)
+        and _same(point.why, args.why)
+        and point.changes == args.changes
+    )
 
 
 def _same(one: str, other: str) -> bool:
@@ -100,11 +194,7 @@ def _same(one: str, other: str) -> bool:
 
 
 class RecordProgressArguments(Arguments):
-    kind: Literal["milestone", "decision"] = Field(
-        description="milestone: a part of the result exists. decision: a choice you made."
-    )
     text: str = Field(min_length=5, max_length=500, description="One sentence for the person.")
-    reason: str = Field(default="", max_length=1_000, description="For a decision: why.")
 
 
 class RecordProgress(_Keeper):
@@ -112,26 +202,13 @@ class RecordProgress(_Keeper):
     schema = RecordProgressArguments
 
     async def __call__(self, ctx: ToolContext, args: RecordProgressArguments) -> ToolResult:
-        is_milestone = args.kind == "milestone"
-        key = ctx.record_id("mil" if is_milestone else "dec")
-        now = self._clock.now()
+        key = ctx.record_id("mil")
         async with self._database.session() as session:
-            if await session.get(MilestoneRow if is_milestone else DecisionRow, key) is None:
-                session.add(
-                    MilestoneRow(id=key, job_id=ctx.job_id, text=args.text, at=now)
-                    if is_milestone
-                    else DecisionRow(
-                        id=key,
-                        job_id=ctx.job_id,
-                        text=args.text,
-                        rationale=args.reason,
-                        by="agent",
-                        at=now,
-                    )
-                )
-                await self._events.append(
-                    session, ctx.job_id, args.kind, {"id": key, "text": args.text}, "agent"
-                )
+            if await session.get(MilestoneRow, key) is None:
+                now = self._clock.now()
+                session.add(MilestoneRow(id=key, job_id=ctx.job_id, text=args.text, at=now))
+                data = {"id": key, "text": args.text}
+                await self._events.append(session, ctx.job_id, "milestone", data, "agent")
         return ToolResult("Recorded.", {"id": key})
 
 

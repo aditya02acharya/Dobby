@@ -34,7 +34,8 @@ def build_transport(settings: Settings, *, private_hosts: bool = True) -> Guarde
 
 
 def build_connection_transport(settings: Settings) -> GuardedTransport:
-    """For servers an owner connected by address, which may be anywhere but link-local."""
+    """For servers an owner entered by address: gateways, those that give tokens, and connected
+    systems. They may be anywhere but where clouds hand out credentials."""
     proxies = Proxies(
         https=_proxy(settings.https_proxy),
         http=_proxy(settings.http_proxy),

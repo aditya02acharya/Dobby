@@ -25,7 +25,7 @@ from .addresses import (
     Resolve,
     Target,
     check_addresses,
-    check_link_local,
+    check_credentials,
     check_name,
     check_port,
     read_target,
@@ -83,7 +83,7 @@ class GuardedTransport(httpx2.AsyncBaseTransport):
         self._resolve = resolver
         # Connections are never reused: requests for two names at one address would share one,
         # though only the first name's certificate was checked.
-        self._limits = httpx2.Limits(max_connections=50, max_keepalive_connections=0)
+        self._limits = httpx2.Limits(max_connections=200, max_keepalive_connections=0)
         self._direct = httpx2.AsyncHTTPTransport(limits=self._limits)
         self._proxied: dict[str, httpx2.AsyncHTTPTransport] = {}
 
@@ -112,11 +112,11 @@ class GuardedTransport(httpx2.AsyncBaseTransport):
         if not private:
             check_addresses(target, addresses)
         else:
-            check_link_local(target, addresses)
+            check_credentials(target, addresses)
         return addresses
 
     async def _check_if_known(self, target: Target, private: bool) -> None:
-        check = check_link_local if private else check_addresses
+        check = check_credentials if private else check_addresses
         if target.address is not None:
             check(target, [target.address])
             return

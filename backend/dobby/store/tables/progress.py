@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dobby.contract import JobStatus
+from dobby.contract import EndedBy, JobStatus
 
 from .base import Base, JsonDict, id_column, job_column, owned_by
 
@@ -39,8 +39,11 @@ class OutcomeRow(Base):
     round: Mapped[int]
     status: Mapped[JobStatus]
     headline: Mapped[str]
+    ended_by: Mapped[EndedBy] = mapped_column(default=EndedBy.HANDED_IN)
     summary: Mapped[str] = mapped_column(default="")
     gaps: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Gap
+    guesses: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Guess
+    sent: Mapped[list[str]] = mapped_column(default_factory=list)  # ids of actions
     disclosures: Mapped[list[str]] = mapped_column(default_factory=list)
     shown: Mapped[list[str]] = mapped_column(default_factory=list)
     not_tried: Mapped[list[str]] = mapped_column(default_factory=list)

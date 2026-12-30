@@ -25,7 +25,7 @@ async def _existing(deliverables: Deliverables, job_id: str, filename: str) -> D
 
 class WriteDeliverableArguments(Arguments):
     filename: str = _NAME
-    text: str = Field(min_length=1, description="The whole text, with markers such as [^c12].")
+    text: str = Field(min_length=1, description="The whole text.")
     title: str = Field(default="", max_length=200, description="For a new one: its title.")
     kind: DeliverableKind | None = Field(default=None, description="For a new one: its kind.")
     note: str = NOTE

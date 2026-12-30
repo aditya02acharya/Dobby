@@ -35,14 +35,13 @@ export function rolesOf(ref: string, settings: Settings): string {
   const roles = [
     ref === settings.default_model && "Does the work",
     ref === settings.review_model && "Judges the evidence",
-    ref === settings.small_model && "Sorts and summarises",
   ];
   return roles.filter(Boolean).join(". ");
 }
 
 /** The models in use first, then the tested ones, then the rest by name. Switched off is last. */
 export function inOrder(models: readonly ModelInfo[], settings: Settings): ModelInfo[] {
-  const used = [settings.default_model, settings.review_model, settings.small_model];
+  const used = [settings.default_model, settings.review_model];
   const rank = (model: ModelInfo) => {
     if (used.includes(model.ref)) return used.indexOf(model.ref);
     if (!model.enabled) return 9;

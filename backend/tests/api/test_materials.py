@@ -3,8 +3,8 @@
 import pytest
 
 from dobby.contract import JobStatus
-from dobby.store.tables import QuestionRow
 from tests.support.company import add_job, model, owner, people, read_job
+from tests.support.points import point
 
 __all__ = ["model", "owner", "people"]
 
@@ -97,9 +97,7 @@ async def test_nothing_of_an_instruction_stays_when_its_file_is_refused(
 
 async def test_an_answer_can_be_a_file(services, client, people, model, upload):
     job = await add_job(services, people["Olga"], status=JobStatus.WAITING, waiting_for="question")
-    question = QuestionRow(
-        job_id=job.id, text="Which offer?", why="", blocking=True, asked_at=job.created_at
-    )
+    question = point(job.id, job.created_at, text="Which offer?")
     async with services.database.session() as session:
         session.add(question)
     wanted = {"answer": "This one.", "materials": [{"file_id": await upload("offer.txt", b"40")}]}

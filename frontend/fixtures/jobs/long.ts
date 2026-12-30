@@ -44,6 +44,9 @@ export const longReport: JobFixture = {
       disclosures: [],
       shown: [],
       not_tried: [],
+      ended_by: "handed_in",
+      guesses: [],
+      sent: [],
       decided_at: at("2026-12-02 15:20"),
     },
     brief: {

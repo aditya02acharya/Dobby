@@ -107,15 +107,15 @@ async def test_it_stops_when_its_person_may_no_longer_start_jobs(office, people)
     assert await office.tick(HOUR) == 0
     work = await office.read(work.id)
     assert (work.active, work.end_reason) == (False, "Paused: Ann may no longer start jobs.")
-    assert await office.notices() == ["Fares is paused. Ann may no longer start jobs."]
+    assert await office.paused() == ["Fares is paused. Paused: Ann may no longer start jobs."]
 
 
 async def test_it_stops_when_its_person_is_gone(office, people):
     work = await office.add(every_day_at_ten(), recipients=[people["Vic"].id])
     await office.services.people.remove(people["Ann"].id, people["Olga"])
     assert await office.tick(HOUR) == 0
-    [notice] = await office.notices(people["Vic"])
-    assert notice == "Fares is paused. Ann, who set it up, was removed."
+    said = "Fares is paused. Paused: Ann, who set it up, was removed."
+    assert await office.paused(people["Vic"]) == await office.paused(people["Olga"]) == [said]
     [seen] = await office.services.standing.visible(people["Vic"])
     assert (seen.id, seen.active) == (work.id, False)
 
@@ -190,7 +190,7 @@ async def test_it_pauses_after_three_runs_without_a_usable_result(office):
     assert not work.active
     assert "The last 3 runs" in work.end_reason
     assert "asks for a password" in work.end_reason
-    assert sum("is paused" in notice for notice in await office.notices()) == 1
+    assert len(await office.paused()) == 1
 
 
 async def test_cancelled_runs_are_no_failures(office):
@@ -200,15 +200,7 @@ async def test_cancelled_runs_are_no_failures(office):
         await office.finish(work.id, status=JobStatus.CANCELLED, headline="Cancelled.")
     await office.tick()
     assert (await office.read(work.id)).active
-    assert await office.notices() == []
-
-
-async def test_owners_hear_that_it_stopped_when_its_person_is_gone(office, people):
-    await office.add(every_day_at_ten())
-    await office.services.people.remove(office.ann.id, people["Olga"])
-    await office.tick(DAY)
-    [notice] = await office.notices(people["Olga"])
-    assert "Fares is paused" in notice
+    assert await office.paused() == []
 
 
 async def test_an_end_date_that_was_moved_at_the_last_moment_counts(office):

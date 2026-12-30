@@ -61,7 +61,6 @@ def source(limits: EffectiveLimits, field: str) -> list[str]:
         ("as_of", LATER, SOON),
         ("freshness_days", 365, 7),
         ("source_mode", SourceMode.OPEN, SourceMode.SUPPLIED_ONLY),
-        ("model_locked", False, True),
         ("budget_firm", False, True),
         ("allow_unknown_price", True, False),
         ("require_no_training", False, True),
@@ -182,7 +181,7 @@ async def test_a_withdrawn_line_no_longer_limits(services, policy: Policy):
             limits={"working_minutes": 30},
         )
         clause = ClauseRow(
-            id="cls_1", job_id=job.id, number=1, text="Under $1", origin=ClauseOrigin.STATED
+            id="cls_1", job_id=job.id, number=1, text="Under $1", origin=ClauseOrigin.READ
         )
         session.add_all([job, clause])
     limits = await policy.effective(job.id)

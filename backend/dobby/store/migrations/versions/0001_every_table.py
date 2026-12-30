@@ -65,6 +65,28 @@ def upgrade() -> None:
         sa.UniqueConstraint("name", name=op.f("uq_gateways_name")),
     )
     op.create_table(
+        "installation",
+        sa.Column("id", sa.Integer(), autoincrement=False, nullable=False),
+        sa.Column("identity", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("id = 1", name=op.f("ck_installation_single_row")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_installation")),
+    )
+    op.create_table(
+        "looks",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("file_sha256", sa.Text(), nullable=False),
+        sa.Column("reader", sa.Integer(), nullable=False),
+        sa.Column("look", postgresql.JSONB(), nullable=False),
+        sa.Column("base_sha256", sa.Text(), nullable=True),
+        sa.Column("base_name", sa.Text(), nullable=False),
+        sa.Column("pictures", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("problem", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_looks")),
+        sa.UniqueConstraint("file_sha256", "reader", name=op.f("uq_looks_file_sha256_reader")),
+    )
+    op.create_table(
         "people",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
@@ -169,6 +191,20 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("connection_id", "name", name=op.f("pk_connection_tools")),
     )
     op.create_table(
+        "environment_gateways",
+        sa.Column("origin", sa.Text(), nullable=False),
+        sa.Column("gateway_id", sa.Text(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["gateway_id"],
+            ["gateways.id"],
+            name=op.f("fk_environment_gateways_gateway_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("origin", name=op.f("pk_environment_gateways")),
+    )
+    op.create_table(
         "files",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
@@ -201,20 +237,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_files_uploaded_by_id"), "files", ["uploaded_by_id"], unique=False)
     op.create_table(
-        "environment_gateways",
-        sa.Column("origin", sa.Text(), nullable=False),
-        sa.Column("gateway_id", sa.Text(), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["gateway_id"],
-            ["gateways.id"],
-            name=op.f("fk_environment_gateways_gateway_id"),
-            ondelete="SET NULL",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.PrimaryKeyConstraint("origin", name=op.f("pk_environment_gateways")),
-    )
-    op.create_table(
         "models",
         sa.Column("ref", sa.Text(), nullable=False),
         sa.Column("gateway_id", sa.Text(), nullable=False),
@@ -226,6 +248,7 @@ def upgrade() -> None:
         sa.Column("raw", postgresql.JSONB(), nullable=False),
         sa.Column("probed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("probe_notes", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("working_tokens", sa.Integer(), nullable=True),
         sa.Column("refreshed_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["gateway_id"],
@@ -271,9 +294,11 @@ def upgrade() -> None:
         sa.Column("runs", sa.Integer(), nullable=False),
         sa.Column("active", sa.Boolean(), nullable=False),
         sa.Column("end_reason", sa.Text(), nullable=False),
+        sa.Column("paused_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_run_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_change", sa.Text(), nullable=False),
+        sa.Column("answers", postgresql.JSONB(), nullable=False),
         sa.Column("failures", sa.Integer(), nullable=False),
         sa.Column("last_fingerprint", sa.Text(), nullable=False),
         sa.Column("hook_token_hash", sa.Text(), nullable=True),
@@ -332,14 +357,17 @@ def upgrade() -> None:
         sa.Column("stall_step", sa.Integer(), nullable=False),
         sa.Column("failures", sa.Integer(), nullable=False),
         sa.Column("outages", sa.Integer(), nullable=False),
+        sa.Column("trouble_since", sa.DateTime(timezone=True), nullable=True),
         sa.Column("clock", sa.Text(), nullable=False),
         sa.Column("clock_since", sa.DateTime(timezone=True), nullable=True),
         sa.Column("working_seconds", sa.Double(), nullable=False),
         sa.Column("waiting_seconds", sa.Double(), nullable=False),
         sa.Column("unlikely_to_fit", sa.Text(), nullable=True),
+        sa.Column("round_worked_from", sa.Double(), nullable=False),
+        sa.Column("routed_seq", sa.BigInteger(), nullable=False),
+        sa.Column("closing_steps", sa.Integer(), nullable=True),
         sa.Column("read_private", sa.Boolean(), nullable=False),
         sa.Column("read_untrusted", sa.Boolean(), nullable=False),
-        sa.Column("can_affect_outside", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
@@ -429,6 +457,12 @@ def upgrade() -> None:
         sa.Column("active", sa.Boolean(), nullable=False),
         sa.Column("how_checked", sa.Text(), nullable=False),
         sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("words", sa.Text(), nullable=False),
+        sa.Column("command_id", sa.Text(), nullable=True),
+        sa.Column("round", sa.Integer(), nullable=False),
+        sa.Column("changed_by", postgresql.JSONB(), nullable=False),
+        sa.Column("changes", sa.String(40), nullable=True),
+        sa.Column("why", sa.Text(), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
@@ -444,6 +478,8 @@ def upgrade() -> None:
         "commands",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("round", sa.Integer(), nullable=False),
         sa.Column("kind", sa.String(40), nullable=False),
         sa.Column("timing", sa.String(40), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
@@ -458,6 +494,13 @@ def upgrade() -> None:
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("applied_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("applied_at_step", sa.Integer(), nullable=True),
+        sa.Column("strand_id", sa.Text(), nullable=True),
+        sa.Column("seen_at_step", sa.Integer(), nullable=True),
+        sa.Column("lines_read_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("releases", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("covered_by", sa.Text(), nullable=True),
+        sa.Column("withdrawn_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("withdrawn_by", sa.Text(), nullable=True),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
@@ -475,6 +518,7 @@ def upgrade() -> None:
             deferrable=True,
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_commands")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_commands_job_id_number")),
     )
     op.create_index(
         "ix_commands_inbox",
@@ -495,6 +539,7 @@ def upgrade() -> None:
         sa.Column("positions", postgresql.JSONB(), nullable=False),
         sa.Column("resolved", sa.Boolean(), nullable=False),
         sa.Column("resolution", sa.Text(), nullable=False),
+        sa.Column("settled_by", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
@@ -542,18 +587,18 @@ def upgrade() -> None:
         sa.Column("covers_file_ids", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
-            ["job_id"],
-            ["jobs.id"],
-            name=op.f("fk_deliverables_job_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
             ["base_file_id"],
             ["files.id"],
             name=op.f("fk_deliverables_base_file_id"),
             ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_deliverables_job_id"),
+            ondelete="CASCADE",
             initially="DEFERRED",
             deferrable=True,
         ),
@@ -594,6 +639,9 @@ def upgrade() -> None:
         sa.Column("reserved_usd", sa.Numeric(precision=20, scale=10), nullable=False),
         sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
         sa.Column("unknown_calls", sa.Integer(), nullable=False),
+        sa.Column("round_from_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("round_started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("closing_usd", sa.Numeric(precision=20, scale=10), nullable=False),
         sa.CheckConstraint("reserved_usd >= 0", name=op.f("ck_job_budgets_reserved_not_negative")),
         sa.ForeignKeyConstraint(
             ["job_id"],
@@ -605,53 +653,6 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("job_id", name=op.f("pk_job_budgets")),
     )
-    op.create_table(
-        "job_files",
-        sa.Column("job_id", sa.Text(), nullable=False),
-        sa.Column("file_id", sa.Text(), nullable=False),
-        sa.Column("letter", sa.Text(), nullable=False),
-        sa.Column("path", sa.Text(), nullable=False),
-        sa.Column("group", sa.Text(), nullable=False),
-        sa.Column("use", sa.String(40), nullable=False),
-        sa.Column("use_origin", sa.String(40), nullable=False),
-        sa.Column("quotable", sa.Boolean(), nullable=False),
-        sa.Column("show_secrets", sa.Boolean(), nullable=False),
-        sa.Column("rules", postgresql.JSONB(), nullable=False),
-        sa.Column("rules_read_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("added_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("command_id", sa.Text(), nullable=True),
-        sa.Column("replaced_by", sa.Text(), nullable=True),
-        sa.Column("removed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("work_patch_sha256", sa.Text(), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["file_id"],
-            ["files.id"],
-            name=op.f("fk_job_files_file_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["job_id"],
-            ["jobs.id"],
-            name=op.f("fk_job_files_job_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["command_id"],
-            ["commands.id"],
-            name=op.f("fk_job_files_command_id"),
-            ondelete="SET NULL",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.PrimaryKeyConstraint("job_id", "file_id", name=op.f("pk_job_files")),
-        sa.UniqueConstraint("job_id", "letter", name=op.f("uq_job_files_job_id_letter")),
-        sa.UniqueConstraint("job_id", "path", name=op.f("uq_job_files_job_id_path")),
-    )
-    op.create_index(op.f("ix_job_files_file_id"), "job_files", ["file_id"], unique=False)
     op.create_table(
         "job_grants",
         sa.Column("job_id", sa.Text(), nullable=False),
@@ -745,56 +746,17 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_milestones_job_id"), "milestones", ["job_id"], unique=False)
     op.create_table(
-        "notices",
-        sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("person_id", sa.Text(), nullable=False),
-        sa.Column("job_id", sa.Text(), nullable=True),
-        sa.Column("standing_id", sa.Text(), nullable=True),
-        sa.Column("text", sa.Text(), nullable=False),
-        sa.Column("dedupe_key", sa.Text(), nullable=True),
-        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["job_id"],
-            ["jobs.id"],
-            name=op.f("fk_notices_job_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["person_id"],
-            ["people.id"],
-            name=op.f("fk_notices_person_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["standing_id"],
-            ["standing_work.id"],
-            name=op.f("fk_notices_standing_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_notices")),
-        sa.UniqueConstraint(
-            "person_id", "dedupe_key", name=op.f("uq_notices_person_id_dedupe_key")
-        ),
-    )
-    op.create_index(op.f("ix_notices_job_id"), "notices", ["job_id"], unique=False)
-    op.create_index("ix_notices_person_id_at", "notices", ["person_id", "at"], unique=False)
-    op.create_index(op.f("ix_notices_standing_id"), "notices", ["standing_id"], unique=False)
-    op.create_table(
         "outcomes",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=False),
         sa.Column("round", sa.Integer(), nullable=False),
         sa.Column("status", sa.String(40), nullable=False),
         sa.Column("headline", sa.Text(), nullable=False),
+        sa.Column("ended_by", sa.String(40), nullable=False),
         sa.Column("summary", sa.Text(), nullable=False),
         sa.Column("gaps", postgresql.JSONB(), nullable=False),
+        sa.Column("guesses", postgresql.JSONB(), nullable=False),
+        sa.Column("sent", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("disclosures", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("shown", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("not_tried", postgresql.ARRAY(sa.Text()), nullable=False),
@@ -814,15 +776,21 @@ def upgrade() -> None:
         "questions",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
         sa.Column("why", sa.Text(), nullable=False),
         sa.Column("options", postgresql.ARRAY(sa.Text()), nullable=False),
-        sa.Column("blocking", sa.Boolean(), nullable=False),
         sa.Column("assumption", sa.Text(), nullable=False),
+        sa.Column("changes", sa.String(40), nullable=False),
+        sa.Column("clause_id", sa.Text(), nullable=True),
+        sa.Column("asked", sa.Boolean(), nullable=False),
+        sa.Column("replaced_by", sa.Text(), nullable=True),
         sa.Column("answer", sa.Text(), nullable=True),
+        sa.Column("agreed", sa.Boolean(), nullable=False),
         sa.Column("answered_by", sa.Text(), nullable=True),
         sa.Column("asked_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("answered_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("seen_at_step", sa.Integer(), nullable=True),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
@@ -832,8 +800,74 @@ def upgrade() -> None:
             deferrable=True,
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_questions")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_questions_job_id_number")),
     )
-    op.create_index(op.f("ix_questions_job_id"), "questions", ["job_id"], unique=False)
+    op.create_table(
+        "reproductions",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("file_id", sa.Text(), nullable=False),
+        sa.Column("command", sa.Text(), nullable=False),
+        sa.Column("files", postgresql.JSONB(), nullable=False),
+        sa.Column("failed", sa.Boolean(), nullable=False),
+        sa.Column("exception", sa.Text(), nullable=False),
+        sa.Column("message", sa.Text(), nullable=False),
+        sa.Column("place", sa.Text(), nullable=False),
+        sa.Column("output", sa.Text(), nullable=False),
+        sa.Column("own_assertion", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["file_id"],
+            ["files.id"],
+            name=op.f("fk_reproductions_file_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_reproductions_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_reproductions")),
+    )
+    op.create_index(op.f("ix_reproductions_file_id"), "reproductions", ["file_id"], unique=False)
+    op.create_index(op.f("ix_reproductions_job_id"), "reproductions", ["job_id"], unique=False)
+    op.create_table(
+        "rounds",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("command_id", sa.Text(), nullable=True),
+        sa.Column("from_round", sa.Integer(), nullable=True),
+        sa.Column("by", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("opened_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("review_model", sa.Text(), nullable=True),
+        sa.Column("limits", postgresql.JSONB(), nullable=False),
+        sa.Column("first_step", sa.Integer(), nullable=False),
+        sa.Column("versions_before", postgresql.JSONB(), nullable=False),
+        sa.Column("versions_after", postgresql.JSONB(), nullable=False),
+        sa.Column("clauses", postgresql.JSONB(), nullable=False),
+        sa.Column("answers", postgresql.JSONB(), nullable=False),
+        sa.Column("locks", postgresql.JSONB(), nullable=False),
+        sa.Column("checks", postgresql.JSONB(), nullable=False),
+        sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("working_seconds", sa.Double(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_rounds_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", "number", name=op.f("pk_rounds")),
+    )
     op.create_table(
         "sources",
         sa.Column("id", sa.Text(), nullable=False),
@@ -888,6 +922,14 @@ def upgrade() -> None:
         sa.Column("result", sa.Text(), nullable=False),
         sa.Column("told_seq", sa.BigInteger(), nullable=False),
         sa.Column("told_brief", sa.Integer(), nullable=False),
+        sa.Column("round", sa.Integer(), nullable=False),
+        sa.Column("lines", postgresql.ARRAY(sa.Integer()), nullable=False),
+        sa.Column("sources", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("facts", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("materials", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("given_at_step", sa.Integer(), nullable=True),
+        sa.Column("kept", postgresql.JSONB(), nullable=False),
+        sa.Column("let_go", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(
@@ -975,14 +1017,6 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("receipt", sa.Text(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["replaces_id"],
-            ["actions.id"],
-            name=op.f("fk_actions_replaces_id"),
-            ondelete="SET NULL",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
             ["decided_by_id"],
             ["people.id"],
             name=op.f("fk_actions_decided_by_id"),
@@ -999,6 +1033,14 @@ def upgrade() -> None:
             deferrable=True,
         ),
         sa.ForeignKeyConstraint(
+            ["replaces_id"],
+            ["actions.id"],
+            name=op.f("fk_actions_replaces_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
             ["strand_id"],
             ["strands.id"],
             name=op.f("fk_actions_strand_id"),
@@ -1008,8 +1050,6 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_actions")),
     )
-    op.create_index(op.f("ix_actions_replaces_id"), "actions", ["replaces_id"], unique=False)
-    op.create_index(op.f("ix_actions_strand_id"), "actions", ["strand_id"], unique=False)
     op.create_index(
         "ix_actions_job_id_proposed_at", "actions", ["job_id", "proposed_at"], unique=False
     )
@@ -1020,6 +1060,8 @@ def upgrade() -> None:
         unique=False,
         postgresql_where=sa.text("status IN ('proposed', 'approved', 'executing', 'unknown')"),
     )
+    op.create_index(op.f("ix_actions_replaces_id"), "actions", ["replaces_id"], unique=False)
+    op.create_index(op.f("ix_actions_strand_id"), "actions", ["strand_id"], unique=False)
     op.create_table(
         "checks",
         sa.Column("id", sa.Text(), nullable=False),
@@ -1046,6 +1088,10 @@ def upgrade() -> None:
         sa.Column("ran_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("waived_by", sa.Text(), nullable=True),
         sa.Column("waived_reason", sa.Text(), nullable=True),
+        sa.Column("accepted_in", sa.Integer(), nullable=True),
+        sa.Column("accepted_finding", sa.Text(), nullable=False),
+        sa.Column("objection", sa.Text(), nullable=False),
+        sa.Column("judged_again", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
             ["clause_id"],
             ["clauses.id"],
@@ -1072,8 +1118,8 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_checks")),
     )
-    op.create_index(op.f("ix_checks_deliverable_id"), "checks", ["deliverable_id"], unique=False)
     op.create_index(op.f("ix_checks_clause_id"), "checks", ["clause_id"], unique=False)
+    op.create_index(op.f("ix_checks_deliverable_id"), "checks", ["deliverable_id"], unique=False)
     op.create_index("ix_checks_job_id_status", "checks", ["job_id", "status"], unique=False)
     op.create_table(
         "claims",
@@ -1084,6 +1130,7 @@ def upgrade() -> None:
         sa.Column("kind", sa.String(40), nullable=False),
         sa.Column("working", sa.Text(), nullable=False),
         sa.Column("input_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("guesses", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("warnings", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("strand_id", sa.Text(), nullable=True),
@@ -1141,6 +1188,53 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("deliverable_id", "number", name=op.f("pk_deliverable_versions")),
     )
     op.create_table(
+        "job_files",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("file_id", sa.Text(), nullable=False),
+        sa.Column("letter", sa.Text(), nullable=False),
+        sa.Column("path", sa.Text(), nullable=False),
+        sa.Column("group", sa.Text(), nullable=False),
+        sa.Column("use", sa.String(40), nullable=False),
+        sa.Column("use_origin", sa.String(40), nullable=False),
+        sa.Column("quotable", sa.Boolean(), nullable=False),
+        sa.Column("show_secrets", sa.Boolean(), nullable=False),
+        sa.Column("rules", postgresql.JSONB(), nullable=False),
+        sa.Column("rules_read_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("added_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("command_id", sa.Text(), nullable=True),
+        sa.Column("replaced_by", sa.Text(), nullable=True),
+        sa.Column("removed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("work_patch_sha256", sa.Text(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["command_id"],
+            ["commands.id"],
+            name=op.f("fk_job_files_command_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["file_id"],
+            ["files.id"],
+            name=op.f("fk_job_files_file_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_job_files_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", "file_id", name=op.f("pk_job_files")),
+        sa.UniqueConstraint("job_id", "letter", name=op.f("uq_job_files_job_id_letter")),
+        sa.UniqueConstraint("job_id", "path", name=op.f("uq_job_files_job_id_path")),
+    )
+    op.create_index(op.f("ix_job_files_file_id"), "job_files", ["file_id"], unique=False)
+    op.create_table(
         "locked_passages",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("deliverable_id", sa.Text(), nullable=False),
@@ -1165,6 +1259,45 @@ def upgrade() -> None:
         ["deliverable_id"],
         unique=False,
     )
+    op.create_table(
+        "material_parts",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("file_id", sa.Text(), nullable=False),
+        sa.Column("member", sa.Text(), nullable=False),
+        sa.Column("start", sa.Integer(), nullable=False),
+        sa.Column("end", sa.Integer(), nullable=False),
+        sa.Column("how", sa.Text(), nullable=False),
+        sa.Column("strand_id", sa.Text(), nullable=True),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["file_id"],
+            ["files.id"],
+            name=op.f("fk_material_parts_file_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_material_parts_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_material_parts_strand_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_material_parts")),
+    )
+    op.create_index(op.f("ix_material_parts_file_id"), "material_parts", ["file_id"], unique=False)
+    op.create_index(op.f("ix_material_parts_job_id"), "material_parts", ["job_id"], unique=False)
     op.create_table(
         "memory_uses",
         sa.Column("memory_id", sa.Text(), nullable=False),
@@ -1218,6 +1351,7 @@ def upgrade() -> None:
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("step", sa.Integer(), nullable=False),
         sa.Column("role", sa.Text(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
         sa.Column("raw", postgresql.JSON(), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
         sa.Column("tokens", sa.Integer(), nullable=False),
@@ -1251,6 +1385,9 @@ def upgrade() -> None:
         sa.Column("kind", sa.String(40), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
         sa.Column("through_position", sa.Integer(), nullable=True),
+        sa.Column("round", sa.Integer(), nullable=False),
+        sa.Column("refs", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
@@ -1353,6 +1490,48 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_verdicts_outcome_id"), "verdicts", ["outcome_id"], unique=False)
     op.create_table(
+        "cuts",
+        sa.Column("strand_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("at_step", sa.Integer(), nullable=False),
+        sa.Column("reason", sa.Text(), nullable=False),
+        sa.Column("tail_from", sa.Integer(), nullable=False),
+        sa.Column("opening_id", sa.Text(), nullable=False),
+        sa.Column("result_limit", sa.Integer(), nullable=False),
+        sa.Column("equipment", sa.Text(), nullable=False),
+        sa.Column("tokens_before", sa.Integer(), nullable=False),
+        sa.Column("tokens_after", sa.Integer(), nullable=False),
+        sa.Column("parts", postgresql.JSONB(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_cuts_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["opening_id"],
+            ["messages.id"],
+            name=op.f("fk_cuts_opening_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_cuts_strand_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("strand_id", "number", name=op.f("pk_cuts")),
+    )
+    op.create_index(op.f("ix_cuts_job_id"), "cuts", ["job_id"], unique=False)
+    op.create_table(
         "evidence",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("claim_id", sa.Text(), nullable=False),
@@ -1427,6 +1606,7 @@ def upgrade() -> None:
         "tool_calls",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("strand_id", sa.Text(), nullable=False),
         sa.Column("message_id", sa.Text(), nullable=False),
         sa.Column("call_id", sa.Text(), nullable=False),
@@ -1475,108 +1655,15 @@ def upgrade() -> None:
             deferrable=True,
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_tool_calls")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_tool_calls_job_id_number")),
         sa.UniqueConstraint("message_id", "call_id", name=op.f("uq_tool_calls_message_id_call_id")),
     )
     op.create_index(op.f("ix_tool_calls_action_id"), "tool_calls", ["action_id"], unique=False)
     op.create_index("ix_tool_calls_job_id_state", "tool_calls", ["job_id", "state"], unique=False)
     op.create_index(op.f("ix_tool_calls_strand_id"), "tool_calls", ["strand_id"], unique=False)
-    op.create_table(
-        "looks",
-        sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("file_sha256", sa.Text(), nullable=False),
-        sa.Column("reader", sa.Integer(), nullable=False),
-        sa.Column("look", postgresql.JSONB(), nullable=False),
-        sa.Column("base_sha256", sa.Text(), nullable=True),
-        sa.Column("base_name", sa.Text(), nullable=False),
-        sa.Column("pictures", postgresql.ARRAY(sa.Text()), nullable=False),
-        sa.Column("problem", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_looks")),
-        sa.UniqueConstraint("file_sha256", "reader", name=op.f("uq_looks_file_sha256_reader")),
-    )
-    op.create_table(
-        "material_parts",
-        sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("job_id", sa.Text(), nullable=False),
-        sa.Column("file_id", sa.Text(), nullable=False),
-        sa.Column("member", sa.Text(), nullable=False),
-        sa.Column("start", sa.Integer(), nullable=False),
-        sa.Column("end", sa.Integer(), nullable=False),
-        sa.Column("how", sa.Text(), nullable=False),
-        sa.Column("strand_id", sa.Text(), nullable=True),
-        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["file_id"],
-            ["files.id"],
-            name=op.f("fk_material_parts_file_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["job_id"],
-            ["jobs.id"],
-            name=op.f("fk_material_parts_job_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["strand_id"],
-            ["strands.id"],
-            name=op.f("fk_material_parts_strand_id"),
-            ondelete="SET NULL",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_material_parts")),
-    )
-    op.create_index(op.f("ix_material_parts_file_id"), "material_parts", ["file_id"], unique=False)
-    op.create_index(op.f("ix_material_parts_job_id"), "material_parts", ["job_id"], unique=False)
-    op.create_table(
-        "reproductions",
-        sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("job_id", sa.Text(), nullable=False),
-        sa.Column("file_id", sa.Text(), nullable=False),
-        sa.Column("command", sa.Text(), nullable=False),
-        sa.Column("files", postgresql.JSONB(), nullable=False),
-        sa.Column("failed", sa.Boolean(), nullable=False),
-        sa.Column("exception", sa.Text(), nullable=False),
-        sa.Column("message", sa.Text(), nullable=False),
-        sa.Column("place", sa.Text(), nullable=False),
-        sa.Column("output", sa.Text(), nullable=False),
-        sa.Column("own_assertion", sa.Boolean(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["file_id"],
-            ["files.id"],
-            name=op.f("fk_reproductions_file_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["job_id"],
-            ["jobs.id"],
-            name=op.f("fk_reproductions_job_id"),
-            ondelete="CASCADE",
-            initially="DEFERRED",
-            deferrable=True,
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_reproductions")),
-    )
-    op.create_index(op.f("ix_reproductions_file_id"), "reproductions", ["file_id"], unique=False)
-    op.create_index(op.f("ix_reproductions_job_id"), "reproductions", ["job_id"], unique=False)
 
 
 def downgrade() -> None:
-    op.drop_index(op.f("ix_reproductions_job_id"), table_name="reproductions")
-    op.drop_index(op.f("ix_reproductions_file_id"), table_name="reproductions")
-    op.drop_table("reproductions")
-    op.drop_index(op.f("ix_material_parts_job_id"), table_name="material_parts")
-    op.drop_index(op.f("ix_material_parts_file_id"), table_name="material_parts")
-    op.drop_table("material_parts")
-    op.drop_table("looks")
     op.drop_index(op.f("ix_tool_calls_strand_id"), table_name="tool_calls")
     op.drop_index("ix_tool_calls_job_id_state", table_name="tool_calls")
     op.drop_index(op.f("ix_tool_calls_action_id"), table_name="tool_calls")
@@ -1586,6 +1673,8 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_evidence_source_id"), table_name="evidence")
     op.drop_index(op.f("ix_evidence_claim_id"), table_name="evidence")
     op.drop_table("evidence")
+    op.drop_index(op.f("ix_cuts_job_id"), table_name="cuts")
+    op.drop_table("cuts")
     op.drop_index(op.f("ix_verdicts_outcome_id"), table_name="verdicts")
     op.drop_table("verdicts")
     op.drop_index(
@@ -1604,23 +1693,28 @@ def downgrade() -> None:
     op.drop_table("memory_versions")
     op.drop_index(op.f("ix_memory_uses_job_id"), table_name="memory_uses")
     op.drop_table("memory_uses")
+    op.drop_index(op.f("ix_material_parts_job_id"), table_name="material_parts")
+    op.drop_index(op.f("ix_material_parts_file_id"), table_name="material_parts")
+    op.drop_table("material_parts")
     op.drop_index(op.f("ix_locked_passages_deliverable_id"), table_name="locked_passages")
     op.drop_table("locked_passages")
+    op.drop_index(op.f("ix_job_files_file_id"), table_name="job_files")
+    op.drop_table("job_files")
     op.drop_table("deliverable_versions")
     op.drop_index(op.f("ix_claims_strand_id"), table_name="claims")
     op.drop_table("claims")
     op.drop_index("ix_checks_job_id_status", table_name="checks")
-    op.drop_index(op.f("ix_checks_clause_id"), table_name="checks")
     op.drop_index(op.f("ix_checks_deliverable_id"), table_name="checks")
+    op.drop_index(op.f("ix_checks_clause_id"), table_name="checks")
     op.drop_table("checks")
+    op.drop_index(op.f("ix_actions_strand_id"), table_name="actions")
+    op.drop_index(op.f("ix_actions_replaces_id"), table_name="actions")
     op.drop_index(
         "ix_actions_open",
         table_name="actions",
         postgresql_where=sa.text("status IN ('proposed', 'approved', 'executing', 'unknown')"),
     )
     op.drop_index("ix_actions_job_id_proposed_at", table_name="actions")
-    op.drop_index(op.f("ix_actions_strand_id"), table_name="actions")
-    op.drop_index(op.f("ix_actions_replaces_id"), table_name="actions")
     op.drop_table("actions")
     op.drop_index(
         "ix_trigger_deliveries_open",
@@ -1633,14 +1727,13 @@ def downgrade() -> None:
     op.drop_table("strands")
     op.drop_index(op.f("ix_sources_file_id"), table_name="sources")
     op.drop_table("sources")
-    op.drop_index(op.f("ix_questions_job_id"), table_name="questions")
+    op.drop_table("rounds")
+    op.drop_index(op.f("ix_reproductions_job_id"), table_name="reproductions")
+    op.drop_index(op.f("ix_reproductions_file_id"), table_name="reproductions")
+    op.drop_table("reproductions")
     op.drop_table("questions")
     op.drop_index(op.f("ix_outcomes_job_id"), table_name="outcomes")
     op.drop_table("outcomes")
-    op.drop_index(op.f("ix_notices_standing_id"), table_name="notices")
-    op.drop_index("ix_notices_person_id_at", table_name="notices")
-    op.drop_index(op.f("ix_notices_job_id"), table_name="notices")
-    op.drop_table("notices")
     op.drop_index(op.f("ix_milestones_job_id"), table_name="milestones")
     op.drop_table("milestones")
     op.drop_index("ix_memories_status_kind", table_name="memories")
@@ -1650,8 +1743,6 @@ def downgrade() -> None:
     op.drop_table("known_addresses")
     op.drop_index(op.f("ix_job_grants_person_id"), table_name="job_grants")
     op.drop_table("job_grants")
-    op.drop_index(op.f("ix_job_files_file_id"), table_name="job_files")
-    op.drop_table("job_files")
     op.drop_table("job_budgets")
     op.drop_index("ix_events_job_id_type_seq", table_name="events")
     op.drop_index("ix_events_job_id_seq", table_name="events")
@@ -1686,9 +1777,9 @@ def downgrade() -> None:
     op.drop_table("sessions")
     op.drop_index(op.f("ix_models_gateway_id"), table_name="models")
     op.drop_table("models")
-    op.drop_table("environment_gateways")
     op.drop_index(op.f("ix_files_uploaded_by_id"), table_name="files")
     op.drop_table("files")
+    op.drop_table("environment_gateways")
     op.drop_table("connection_tools")
     op.drop_table("workers")
     op.drop_index(op.f("ix_trials_subject"), table_name="trials")
@@ -1702,6 +1793,8 @@ def downgrade() -> None:
     op.drop_table("prompt_versions")
     op.drop_index("uq_people_name", table_name="people")
     op.drop_table("people")
+    op.drop_table("looks")
+    op.drop_table("installation")
     op.drop_table("gateways")
     op.drop_table("day_budgets")
     op.drop_table("connections")

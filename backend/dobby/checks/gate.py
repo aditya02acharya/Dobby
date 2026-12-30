@@ -14,6 +14,7 @@ from dobby.contract import (
     FINAL_STATUSES,
     ActionStatus,
     CheckStatus,
+    EndedBy,
     Gap,
     JobStatus,
     Outcome,
@@ -21,6 +22,7 @@ from dobby.contract import (
 )
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict
+from dobby.jobs.guesses import open_guesses
 from dobby.jobs.state import move
 from dobby.organisation.preferences import Preferences
 from dobby.store.events import EventLog
@@ -58,18 +60,21 @@ class Gate:
         async with self._database.session() as session:
             return await self._judge(session, await load(session, settings, job_id))
 
-    async def decide(self, job_id: str, *, epoch: int | None = None) -> Outcome:
+    async def decide(
+        self, job_id: str, *, epoch: int | None = None, ended_by: EndedBy = EndedBy.HANDED_IN
+    ) -> Outcome:
         """Decide, record the outcome of this round and finish the job.
 
-        `epoch` is the caller's claim on the job; a worker that lost its lease gets `Conflict`.
-        Read the inbox first: an instruction that was not applied is a gap.
+        `ended_by` says why the work stopped, which only the engine knows. `epoch` is the caller's
+        claim on the job; a worker that lost its lease gets `Conflict`. Read the inbox first: an
+        instruction that was not applied is a gap.
         """
         settings = await self._preferences.get()
         async with self._database.session() as session:
             records = await load(session, settings, job_id, lock=True)
             if epoch is not None and records.job.epoch != epoch:
                 raise Conflict("Another worker has taken over this job.")
-            outcome = await self._judge(session, records)
+            outcome = await self._judge(session, records, ended_by)
             await self._write(session, records.job, outcome)
         return outcome
 
@@ -78,7 +83,7 @@ class Gate:
         settings = await self._preferences.get()
         async with self._database.session() as session:
             records = await load(session, settings, job_id, lock=True)
-            outcome = await self._judge(session, records, cancelled=True)
+            outcome = await self._judge(session, records, EndedBy.CANCELLED)
             await self._write(session, records.job, outcome, by)
         return outcome
 
@@ -91,26 +96,29 @@ class Gate:
             job = records.job
             if job.status not in FINAL_STATUSES or job.status == JobStatus.CANCELLED:
                 return None
-            outcome = await self._judge(session, records)
+            before = await _outcome_of(session, job)
+            ended_by = before.ended_by if before else EndedBy.HANDED_IN
+            outcome = await self._judge(session, records, ended_by)
             finished_at = job.finished_at
             await self._write(session, job, outcome)
             job.finished_at = finished_at  # the work ended then, whatever is decided about it now
         return outcome
 
     async def _judge(
-        self, session: AsyncSession, records: JobRecords, *, cancelled: bool = False
+        self,
+        session: AsyncSession,
+        records: JobRecords,
+        ended_by: EndedBy = EndedBy.HANDED_IN,
     ) -> Outcome:
         planned = planned_checks(self._registry, records)
         seen = await looked(session, records.job.id)
-        return judge(records, planned, at=self._clock.now(), seen=seen, cancelled=cancelled)
+        return judge(records, planned, at=self._clock.now(), seen=seen, ended_by=ended_by)
 
     async def _write(
         self, session: AsyncSession, job: JobRow, outcome: Outcome, actor: str = "engine"
     ) -> None:
-        values = outcome.model_dump(mode="json", include={"gaps"})
-        row = await session.scalar(
-            select(OutcomeRow).where(OutcomeRow.job_id == job.id, OutcomeRow.round == job.round)
-        )
+        values = outcome.model_dump(mode="json", include={"gaps", "guesses"})
+        row = await _outcome_of(session, job)
         if row is None:
             row = OutcomeRow(
                 job_id=job.id,
@@ -121,7 +129,9 @@ class Gate:
             )
             session.add(row)
         row.status, row.headline, row.summary = outcome.status, outcome.headline, outcome.summary
-        row.gaps, row.disclosures = values["gaps"], outcome.disclosures
+        row.ended_by, row.sent = outcome.ended_by, outcome.sent
+        row.gaps, row.guesses = values["gaps"], values["guesses"]
+        row.disclosures = outcome.disclosures
         row.shown, row.not_tried = outcome.shown, outcome.not_tried
         row.decided_at = outcome.decided_at
 
@@ -140,31 +150,43 @@ class Gate:
         await self._events.append(session, job.id, "outcome", data, actor)
 
 
+async def _outcome_of(session: AsyncSession, job: JobRow) -> OutcomeRow | None:
+    return await session.scalar(
+        select(OutcomeRow).where(OutcomeRow.job_id == job.id, OutcomeRow.round == job.round)
+    )
+
+
 def judge(
     records: JobRecords,
     planned: list[PlannedCheck],
     *,
     at: datetime,
     seen: Looked = _ALL_SEEN,
-    cancelled: bool = False,
+    ended_by: EndedBy = EndedBy.HANDED_IN,
 ) -> Outcome:
     """The decision, as a function of the records."""
     open_checks = worst_first(each for each in planned if not each.is_closed)
     matters = _open_matters(records)
-    if cancelled:
+    if ended_by == EndedBy.CANCELLED:
         status = JobStatus.CANCELLED
     elif planned and not open_checks and not matters and _useful(records, planned):
         status = JobStatus.COMPLETE
     else:
         status = JobStatus.PARTIAL if _useful(records, planned) else JobStatus.BLOCKED
     proved = shown(planned)
+    guesses = open_guesses(
+        records.clauses, records.questions, records.claims, records.evidence, records.material
+    )
     waived = sum(each.status == CheckStatus.WAIVED for each in planned)
     return Outcome(
         status=status,
         headline=headline(status, open_checks, len(matters), waived),
+        ended_by=ended_by,
         summary=summary(records, planned, proved),
         gaps=[*matters, *(gap(each) for each in open_checks)],
-        disclosures=disclosures(records, planned, seen),
+        guesses=guesses,
+        sent=[each.id for each in records.actions if each.status == ActionStatus.CONFIRMED],
+        disclosures=disclosures(records, planned, seen, guesses),
         shown=proved,
         not_tried=not_tried(planned),
         decided_at=at,
@@ -215,7 +237,7 @@ def _questions(records: JobRecords) -> list[Gap]:
     return [
         Gap(text=f"This question is still open: {quoted(row.text)}", resolution="it is answered")
         for row in records.questions
-        if row.blocking and row.answer is None
+        if row.is_awaited
     ]
 
 

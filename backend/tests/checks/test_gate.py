@@ -12,6 +12,7 @@ from dobby.contract import (
     CommandKind,
     CommandStatus,
     CommandTiming,
+    EndedBy,
     JobMode,
     JobStatus,
     Phase,
@@ -28,6 +29,7 @@ from dobby.store.tables import (
     QuestionRow,
 )
 from tests.support.clock import FakeClock
+from tests.support.points import point
 from tests.support.rows import MOMENT
 
 from .reviewer import ScriptedReviewer, reject
@@ -181,9 +183,7 @@ async def test_an_unanswered_question_blocks_complete(
     world: World, reviewer: ScriptedReviewer
 ) -> None:
     await _finished(world, reviewer)
-    question = QuestionRow(
-        job_id=world.job_id, text="Which country?", why="Tax", blocking=True, asked_at=MOMENT
-    )
+    question = point(world.job_id, MOMENT, text="Which country?")
     await world.add(question)
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
@@ -192,12 +192,40 @@ async def test_an_unanswered_question_blocks_complete(
     assert (await world.decide()).status == JobStatus.COMPLETE
 
 
+async def test_a_guess_does_not_block_and_reaches_the_outcome(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await _finished(world, reviewer)
+    why = "With another country the tax differs."
+    guess = point(world.job_id, MOMENT, assumption="Portugal", why=why, asked=False)
+    replaced = point(world.job_id, MOMENT, 2, assumption="Spain", replaced_by=guess.id)
+    await world.add(guess, replaced)
+    sent = await world.action(status=ActionStatus.CONFIRMED)
+    outcome = await world.decide()
+    assert outcome.status == JobStatus.COMPLETE
+    assert [(each.ref, each.text) for each in outcome.guesses] == [("p1", "Portugal")]
+    assert f"Dobby assumed: Portugal. {why}" in outcome.disclosures
+    assert not any("Spain" in each for each in outcome.disclosures)
+    assert outcome.sent == [sent.id]
+
+
+async def test_why_the_work_ended_stays_when_the_outcome_is_renewed(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await _finished(world, reviewer)
+    ended = await world.gate.decide(world.job_id, ended_by=EndedBy.DEADLINE)
+    renewed = await world.gate.reconsider(world.job_id)
+    assert renewed is not None
+    assert (ended.ended_by, renewed.ended_by) == (EndedBy.DEADLINE, EndedBy.DEADLINE)
+
+
 async def test_an_unread_instruction_blocks_complete(
     world: World, reviewer: ScriptedReviewer
 ) -> None:
     await _finished(world, reviewer)
     command = CommandRow(
         job_id=world.job_id,
+        number=1,
         kind=CommandKind.STEER,
         timing=CommandTiming.AFTER_STEP,
         text="Mention delivery times",

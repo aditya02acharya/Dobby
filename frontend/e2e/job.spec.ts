@@ -180,7 +180,7 @@ test("pause and stop are always on the screen", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport();
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Go on" })).toBeInViewport();
-  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Paused by Mara/)).toBeVisible();
   await expect(page.getByText(/^Writing section 4/)).toHaveCount(0);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop this job" }).click();

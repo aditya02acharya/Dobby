@@ -109,12 +109,6 @@ export const letters: JobFixture = {
     actions: [earlier, current],
     files: [file("file_bid", "Voltaro bid.pdf"), file("file_schedule", "Site load schedule.pdf")],
     approvers: [ME],
-    lane: [
-      { state: "working", start: at("2026-12-29 14:20"), end: at("2026-12-29 16:05") },
-      { state: "waiting", start: at("2026-12-29 16:05"), end: at("2026-12-29 16:12") },
-      { state: "working", start: at("10:22"), end: at("10:36") },
-      { state: "waiting", start: at("10:36"), end: null },
-    ],
   }),
   contents: [content("del_letter", 2, after)],
 };
@@ -153,7 +147,6 @@ export const unconfirmed: JobFixture = {
         receipt: "The mail server dropped the connection at 09:41. The message may or may not have gone, so Dobby has not sent it again.",
       }),
     ],
-    lane: [{ state: "waiting", start: at("09:41"), end: null }],
   }),
   contents: [],
 };
@@ -192,10 +185,6 @@ export const stocktake: JobFixture = {
     claims: [
       claim(1, "The count and the ledger differ by £4,118 in all", [passage(1, "Net difference 4,118.20", { locator: "Row 212" })]),
       claim(2, "Most of the difference is in brake parts at Tollgate", [passage(1, "Tollgate, brake parts, 2,960.00", { locator: "Row 88" })]),
-    ],
-    lane: [
-      { state: "working", start: at("08:30"), end: at("10:14") },
-      { state: "waiting", start: at("10:14"), end: null },
     ],
   }),
   contents: [content("del_stock", 2, stocktakeText)],

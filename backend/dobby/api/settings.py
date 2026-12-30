@@ -14,7 +14,6 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 _ROLES = {
     "default_model": "usual model",
     "review_model": "review model",
-    "small_model": "model for small tasks",
 }
 
 

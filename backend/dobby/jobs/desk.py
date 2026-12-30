@@ -1,4 +1,4 @@
-"""The first page: what needs this person, what changed, what runs and what recurs."""
+"""The first page: what needs this person, what is under way and what has ended."""
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -9,29 +9,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import (
     FINAL_STATUSES,
     Desk,
+    JobCard,
     JobStatus,
-    Notice,
     Person,
     Settings,
 )
 from dobby.core.clock import Clock
-from dobby.core.errors import NotFound
 from dobby.organisation.access import visible_to
 from dobby.organisation.preferences import Preferences
-from dobby.standing.records import StandingReader
 from dobby.store.session import Database
-from dobby.store.tables import DayBudgetRow, GatewayRow, JobRow, ModelRow, NoticeRow, PersonRow
+from dobby.store.tables import DayBudgetRow, GatewayRow, JobRow, ModelRow, PersonRow
 
 from .attention import attention
 from .cards import cards
-from .changes import changes_since
 from .search import find_jobs
 from .typical import typical_cost
 
 _UNDER_WAY = tuple(status for status in JobStatus if status not in FINAL_STATUSES)
 _MOST_RUNNING = 50
 _MOST_FINISHED = 10
-_MOST_NOTICES = 20
 
 
 class Desks:
@@ -40,12 +36,10 @@ class Desks:
         database: Database,
         clock: Clock,
         preferences: Preferences,
-        standing: StandingReader,
     ) -> None:
         self._database = database
         self._clock = clock
         self._preferences = preferences
-        self._standing = standing
 
     async def read(self, person: Person) -> Desk:
         now = self._clock.now()
@@ -65,12 +59,8 @@ class Desks:
             return Desk(
                 at=now,
                 attention=await attention(session, person, now, typical, budgets),
-                changes=await changes_since(session, person, seen_at) if seen_at else [],
-                since=seen_at,
                 running=running,
-                finished=finished,
-                standing=await self._standing.visible(session, person),
-                notices=await _notices(session, person),
+                finished=[_as_seen(card, seen_at) for card in finished],
                 day_spent_usd=day.spent_usd + day.reserved_usd if day else 0,
                 day_limit_usd=settings.organisation.max_day_usd,
                 typical=typical,
@@ -79,10 +69,10 @@ class Desks:
             )
 
     async def seen(self, person: Person, up_to: datetime | None = None) -> None:
-        """What changes after `up_to` is new to them.
+        """Jobs that end after `up_to` are unread.
 
         `up_to` is the moment the desk they looked at was read. Without it, whatever arrived
-        between reading and marking would count as seen without ever having been shown. It is
+        between reading and marking would count as read without ever having been shown. It is
         never taken to be later than now, and never moves the mark back.
         """
         now = self._clock.now()
@@ -98,12 +88,10 @@ class Desks:
                 )
             )
 
-    async def read_notice(self, notice_id: str, person: Person) -> None:
-        async with self._database.session() as session:
-            row = await session.get(NoticeRow, notice_id)
-            if row is None or row.person_id != person.id:
-                raise NotFound("There is no such notice.")
-            row.read_at = row.read_at or self._clock.now()
+
+def _as_seen(card: JobCard, seen_at: datetime | None) -> JobCard:
+    unread = card.finished_at is not None and (seen_at is None or card.finished_at > seen_at)
+    return card.model_copy(update={"unread": unread})
 
 
 def _zone(settings: Settings) -> ZoneInfo:
@@ -129,14 +117,3 @@ async def _readiness(session: AsyncSession, settings: Settings) -> tuple[bool, b
     )
     demo = await session.scalar(query)
     return demo is not None, bool(demo)
-
-
-async def _notices(session: AsyncSession, person: Person) -> list[Notice]:
-    """Unread ones first, then the latest."""
-    query = (
-        select(NoticeRow)
-        .where(NoticeRow.person_id == person.id)
-        .order_by(NoticeRow.read_at.is_not(None), NoticeRow.at.desc(), NoticeRow.id.desc())
-        .limit(_MOST_NOTICES)
-    )
-    return [Notice.model_validate(row) for row in await session.scalars(query)]

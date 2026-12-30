@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { Attention, JobCard } from "@/api/contract";
 import { ButtonLink } from "@/components/Button";
-import { Hatching } from "@/components/Gauge";
 import { When } from "@/components/When";
 import { sameTitles } from "@/lib/titles";
 import { LimitNeed } from "./LimitNeed";
@@ -55,7 +54,7 @@ export function Needs({ items, jobs }: { items: readonly Attention[]; jobs: read
 
 function Need({ item, askedAt, onSettled }: NeedProps & { askedAt: string | undefined }) {
   return (
-    <li className={styles.need} data-blocking={item.blocking || undefined}>
+    <li className={styles.need}>
       <Holding item={item} askedAt={askedAt} />
       <h3>{headingOf(item)}</h3>
       <Decision item={item} onSettled={onSettled} />
@@ -63,7 +62,7 @@ function Need({ item, askedAt, onSettled }: NeedProps & { askedAt: string | unde
   );
 }
 
-/** Which job it is about, and whether that job has stopped for it. */
+/** Which job it is about. */
 function Holding({ item, askedAt }: { item: Attention; askedAt: string | undefined }) {
   if (item.job_id === null) return null;
   const job = (
@@ -74,16 +73,12 @@ function Holding({ item, askedAt }: { item: Attention; askedAt: string | undefin
   if (item.kind === "lesson") return <p className={styles.about}>Learnt from {job}</p>;
   return (
     <p className={styles.about}>
-      {item.blocking && <Hatching />}
-      <span>
-        {job}
-        {askedAt && (
-          <>
-            , asked for <When at={askedAt} as="afterVerb" />,
-          </>
-        )}{" "}
-        {item.blocking ? "has stopped until you decide" : "goes on meanwhile"}
-      </span>
+      {job}
+      {askedAt && (
+        <>
+          , asked for <When at={askedAt} as="afterVerb" />
+        </>
+      )}
     </p>
   );
 }
@@ -130,6 +125,10 @@ function Elsewhere({ item }: { item: Attention }) {
         {item.action && item.job_id !== null ? (
           <ButtonLink look="ink" to="/jobs/$id/approve/$actionId" params={{ id: item.job_id, actionId: item.action.id }}>
             Read it and decide
+          </ButtonLink>
+        ) : item.kind === "standing" ? (
+          <ButtonLink to="/standing" search={{ work: item.id }}>
+            Look at it
           </ButtonLink>
         ) : item.kind === "tool_change" ? (
           <ButtonLink to="/setup" search={{ part: "connections" }}>

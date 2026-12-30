@@ -20,6 +20,7 @@ from dobby.contract import (
     MemoryKind,
     Milestone,
     Outcome,
+    Person,
     Question,
     Source,
     Stall,
@@ -32,6 +33,7 @@ from dobby.core.clock import Clock
 from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables, Facts
 from dobby.evidence import Conflicts, Evidences
+from dobby.organisation.access import may_change, names_of_changers
 from dobby.organisation.preferences import Preferences
 from dobby.sources.materials import Materials
 from dobby.store.session import Database
@@ -55,6 +57,7 @@ from dobby.store.tables import (
 
 from .brief import read_brief
 from .cards import cards
+from .guesses import guesses_of
 from .state import elapsed, is_final
 
 
@@ -101,8 +104,9 @@ class JobReader:
             [card] = await cards(session, [await _job(session, job_id)], settings)
             return card
 
-    async def detail(self, job_id: str) -> JobDetail:
-        """The caller has checked that the person may see the job."""
+    async def detail(self, job_id: str, reader: Person | None = None) -> JobDetail:
+        """The caller has checked that the reader may see the job. They are told who can answer in
+        it if they cannot."""
         settings = await self._preferences.get()
         limits = await self._policy.effective(job_id)
         async with self._database.session() as session:
@@ -114,6 +118,7 @@ class JobReader:
             own = {
                 "brief": await read_brief(session, job_id),
                 "questions": await _questions(session, job_id),
+                "guesses": await guesses_of(session, job_id),
                 "sources": await _sources(session, job_id),
                 "milestones": await _milestones(session, job_id),
                 "decisions": await _decisions(session, job_id),
@@ -124,6 +129,8 @@ class JobReader:
                 "lessons_used": await _lessons(session, job_id),
                 "stall": Stall.model_validate(job.stall) if job.stall and not final else None,
             }
+            if reader is not None and not may_change(reader, job):
+                own["may_answer"] = await names_of_changers(session, job)
             viewers, approvers = await _grants(session, job_id)
         materials = await self._materials.of_job(job_id)
         return JobDetail(
@@ -145,6 +152,7 @@ class JobReader:
             prompt_versions=job.prompt_versions,
             viewers=viewers,
             approvers=approvers,
+            round=job.round,
         )
 
 
@@ -161,6 +169,7 @@ def _time(job: JobRow, limits: EffectiveLimits, at: datetime) -> TimeSummary:
     return TimeSummary(
         working_seconds=round(working),
         waiting_seconds=round(waiting),
+        round_working_seconds=round(working - job.round_worked_from),
         working_limit_seconds=None if minutes is None else minutes * 60,
         deadline_at=limits.deadline_at,
         unlikely_to_fit=None if is_final(job) else job.unlikely_to_fit,
@@ -183,8 +192,11 @@ async def _verdict(session: AsyncSession, outcome: OutcomeRow) -> Verdict | None
 
 
 async def _questions(session: AsyncSession, job_id: str) -> list[Question]:
-    query = select(QuestionRow).where(QuestionRow.job_id == job_id)
-    rows = await session.scalars(query.order_by(QuestionRow.asked_at, QuestionRow.id))
+    """Without those that a later one replaced. They stay in the record."""
+    query = select(QuestionRow).where(
+        QuestionRow.job_id == job_id, QuestionRow.replaced_by.is_(None)
+    )
+    rows = await session.scalars(query.order_by(QuestionRow.number))
     return [Question.model_validate(row) for row in rows]
 
 
@@ -231,6 +243,10 @@ async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:
             spent_usd=spent.get(row.id) or Decimal(0),
             activity=row.activity,
             result=row.result,
+            round=row.round,
+            lines=row.lines,
+            sources=row.sources,
+            facts=row.facts,
         )
         for row in await session.scalars(query.order_by(StrandRow.created_at, StrandRow.id))
     ]

@@ -53,6 +53,9 @@ class JobBudgetRow(Base):
     reserved_usd: Mapped[Usd] = mapped_column(default=Decimal(0))
     spent_usd: Mapped[Usd] = mapped_column(default=Decimal(0))
     unknown_calls: Mapped[int] = mapped_column(default=0)
+    round_from_usd: Mapped[Usd] = mapped_column(default=Decimal(0))  # spent before this round
+    round_started_at: Mapped[datetime | None] = mapped_column(default=None)
+    closing_usd: Mapped[Usd] = mapped_column(default=Decimal(0))  # kept for the closing steps
 
 
 class DayBudgetRow(Base):

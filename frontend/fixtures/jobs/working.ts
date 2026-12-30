@@ -1,4 +1,4 @@
-import { check, clause, deliverable, job, limits, source, spend, strand, version, content, claim, passage } from "../build.ts";
+import { check, clause, deliverable, job, limits, source, spend, strand, version, content, claim, passage, ME } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -66,7 +66,7 @@ export const handbook: JobFixture = {
     sources: [source(1, "Driver handbook 2024", { kind: "file", private: true, size_chars: 142_000 })],
     claims: [claim(1, "You must not drive for more than 5 hours 30 minutes without a break", [passage(1, "no more than 5.5 hours’ driving without a break", { locator: "Section 4.2" })])],
     strands: [strand("st_lead", "Handbook", { steps: 88, spent_usd: "2.22", activity: "Checking page 31 of 48" })],
-    time: { working_seconds: 7_500, waiting_seconds: 0, working_limit_seconds: 21_600, deadline_at: "2027-01-08T17:00:00Z", unlikely_to_fit: null },
+    time: { working_seconds: 7_500, waiting_seconds: 0, working_limit_seconds: 21_600, deadline_at: "2027-01-08T17:00:00Z", unlikely_to_fit: null, round_working_seconds: 7_500 },
     if_stopped_now: {
       status: "partial",
       headline: "Written in full, and checked as far as page 31.",
@@ -75,9 +75,11 @@ export const handbook: JobFixture = {
       disclosures: [],
       shown: [],
       not_tried: [],
+      ended_by: "handed_in",
+      guesses: [],
+      sent: [],
       decided_at: at("10:38"),
     },
-    lane: [{ state: "working", start: at("07:45"), end: null }],
   }),
   contents: [
     content(
@@ -116,11 +118,7 @@ export const survey: JobFixture = {
       obstacle: "The council archive refuses the search.",
       response: "Trying the planning register instead. Dobby stops after 12 steps without anything new.",
     },
-    time: { working_seconds: 1_560, waiting_seconds: 0, working_limit_seconds: 3_600, deadline_at: null, unlikely_to_fit: null },
-    lane: [
-      { state: "working", start: at("10:02"), end: at("10:21") },
-      { state: "nothing_new", start: at("10:21"), end: null },
-    ],
+    time: { working_seconds: 1_560, waiting_seconds: 0, working_limit_seconds: 3_600, deadline_at: null, unlikely_to_fit: null, round_working_seconds: 1_560 },
   }),
   contents: [],
 };
@@ -131,7 +129,7 @@ export const paused: JobFixture = {
     title: "Tyre suppliers compared",
     request: "Compare the four tyre tenders.\nUse only the attached files.",
     status: "paused",
-    activity: "Paused by you. Three of four tenders are read.",
+    activity: `Paused by ${ME}.`,
     created_at: at("09:10"),
     spend: spend("1.10", "0", "3.00"),
     brief: {
@@ -142,10 +140,6 @@ export const paused: JobFixture = {
       clauses: [clause(1, "Compare the four tyre tenders."), clause(2, "Use only the attached files.")],
     },
     checks: [check("tenders", 1, "All four tenders are compared", "not_run"), check("files", 2, "Every source is an attached file", "passed")],
-    lane: [
-      { state: "working", start: at("09:10"), end: at("09:36") },
-      { state: "paused", start: at("09:36"), end: null },
-    ],
   }),
   contents: [],
 };
@@ -160,7 +154,7 @@ export const queued: JobFixture = {
     activity: "Three jobs are running, which is the most at one time.",
     created_at: at("10:39"),
     spend: spend("0", "0", "12.00", { calls: 0 }),
-    time: { working_seconds: 0, waiting_seconds: 0, working_limit_seconds: 10_800, deadline_at: null, unlikely_to_fit: null },
+    time: { working_seconds: 0, waiting_seconds: 0, working_limit_seconds: 10_800, deadline_at: null, unlikely_to_fit: null, round_working_seconds: 0 },
   }),
   contents: [],
 };

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import CostBasis, SpendEntry, SpendSummary
-from dobby.store.tables import SpendEntryRow
+from dobby.store.tables import JobBudgetRow, SpendEntryRow
 
 _NOTHING = Decimal(0)
 
@@ -39,8 +39,11 @@ async def summary(session: AsyncSession, job_id: str, limit: Decimal | None) -> 
         .group_by(row.purpose)
     )
     parts: Sequence = (await session.execute(query)).all()
+    earlier = select(JobBudgetRow.round_from_usd).where(JobBudgetRow.job_id == job_id)
+    spent = sum((part.spent for part in parts), _NOTHING)
     return SpendSummary(
-        spent_usd=sum((part.spent for part in parts), _NOTHING),
+        spent_usd=spent,
+        round_usd=spent - (await session.scalar(earlier) or _NOTHING),
         reserved_usd=sum((part.reserved for part in parts), _NOTHING),
         limit_usd=limit,
         unknown_calls=sum(part.unknown for part in parts),

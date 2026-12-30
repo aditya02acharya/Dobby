@@ -1,0 +1,43 @@
+import pytest
+
+from dobby.evidence.carried import carried_by
+
+REQUEST = (
+    "Which buses fit our fleet budget? Two pages in German by 12 January, within 2 hours, and do "
+    "not name the suppliers. Do not search the web\nInclude a map"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("Say which buses fit the fleet budget", "Which buses fit our\nfleet budget"),
+        ("2 pages, in German", "Two pages in German"),
+        ("Deliver by 12 January", "by 12 January"),
+        ("Do not name suppliers", "do not name the suppliers"),
+        ("One table of the buses", "Which buses"),
+        ("Leave the web alone, do not search it", "search the web"),
+        ("Include a map", "Include a map"),
+    ],
+)
+def test_words_that_carry_the_line(text: str, words: str):
+    assert carried_by(text, words, REQUEST)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("Use the approved fleet budget of $4.2 million", "fleet budget"),
+        ("Three pages in German", "Two pages in German"),
+        ("Deliver by 12 February", "by 12 January"),
+        ("Take at most 2 days", "within 2 hours"),
+        ("Do not include old buses", "Which buses"),
+        ("In German", "in Swedish"),  # which nobody wrote
+        ("In German", ""),
+        ("Name the suppliers", "do not name the suppliers"),
+        ("Search the web", "search the web"),  # the "not" was left behind
+        ("Say which", "hich bus"),
+    ],
+)
+def test_lines_that_say_more_are_guesses(text: str, words: str):
+    assert not carried_by(text, words, REQUEST)

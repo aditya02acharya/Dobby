@@ -10,7 +10,7 @@ from tests.support.company import OTHER_MODEL, model, owner, people
 __all__ = ["model", "owner", "people"]
 
 
-@pytest.mark.parametrize("role", ["default_model", "review_model", "small_model"])
+@pytest.mark.parametrize("role", ["default_model", "review_model"])
 async def test_a_model_that_is_not_there_is_refused(client: httpx2.AsyncClient, role: str) -> None:
     settings = (await client.get("/settings")).json()
     refused = await client.put("/settings", json=settings | {role: "gw_none/ghost"})
@@ -23,7 +23,7 @@ async def test_a_model_that_is_not_there_is_refused(client: httpx2.AsyncClient, 
 async def test_a_model_that_is_switched_off(
     client: httpx2.AsyncClient, services: Services, model: str, owner: Person
 ) -> None:
-    chosen = (await client.get("/settings")).json() | {"small_model": OTHER_MODEL}
+    chosen = (await client.get("/settings")).json() | {"review_model": OTHER_MODEL}
     assert (await client.put("/settings", json=chosen)).status_code == 200
     await services.models.edit(model, ModelEdit(enabled=False), owner)
     refused = await client.put("/settings", json=chosen | {"review_model": model})

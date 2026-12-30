@@ -28,7 +28,7 @@ export function Brief() {
   // While it works, a check that has yet to run is no news. Once it has ended, it is a gap, unless somebody stopped it.
   const missed = ended && job.status !== "cancelled";
   const quiet = (check: Check) => check.status === "passed" || (check.status === "not_run" && !missed);
-  const questions = job.questions.filter((question) => question.answer === null).length;
+  const questions = job.questions.filter((question) => question.answer === null && question.asked).length;
   const waiting = ended ? 0 : toConfirm(active, questions);
 
   const showFirst = () => {

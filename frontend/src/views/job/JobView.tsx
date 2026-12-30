@@ -108,7 +108,7 @@ function Job({ job }: { job: JobDetail }) {
 /** At the thumb, on a phone. */
 function Bar() {
   const { job, search, open, ended, mayAct } = useProof();
-  const waiting = ended ? 0 : toConfirm(job.brief.clauses, job.questions.filter((question) => question.answer === null).length);
+  const waiting = ended ? 0 : toConfirm(job.brief.clauses, job.questions.filter((question) => question.answer === null && question.asked).length);
   const { spent_usd: spent, limit_usd: limit } = job.spend;
   return (
     <PanelBar

@@ -72,6 +72,8 @@ function becameWords({ state, appliedAtStep, problem, command }: LedgerEntry): s
       return appliedAtStep === null ? "Applied" : `Applied at step ${appliedAtStep}`;
     case "superseded":
       return "Overtaken by a later instruction";
+    case "withdrawn":
+      return "Withdrawn";
   }
 }
 

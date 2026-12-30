@@ -1,4 +1,5 @@
 import {
+  ME,
   check,
   claim,
   clause,
@@ -8,8 +9,8 @@ import {
   file,
   job,
   limits,
-  ME,
   passage,
+  question,
   quoted,
   source,
   spend,
@@ -149,17 +150,14 @@ const detail = job({
     [{ field: "deadline_at", layer: "job", clause_id: null }],
   ),
   questions: [
-    {
+    question(1, "Is the charging window 9 hours, 21:30 to 06:30?", {
       id: "qu_window",
-      text: "Is the charging window 9 hours, 21:30 to 06:30?",
       why: "Taken from the summer rota. At 7.5 hours, option B would need 1,332 kW and its connection gives 1,200.",
       options: ["Yes, 9 hours", "No, it is shorter in winter"],
-      blocking: false,
       assumption: "9 hours, 21:30 to 06:30",
-      answer: null,
+      clause_id: "cl_5",
       asked_at: at("09:14"),
-      answered_at: null,
-    },
+    }),
   ],
   deliverables: [
     deliverable(
@@ -284,6 +282,7 @@ const detail = job({
       ],
       resolved: true,
       resolution: "The offer of 18 December says that it replaces the letter of 2 November.",
+      settled_by: "agent",
     },
   ],
   facts: [
@@ -361,6 +360,7 @@ const detail = job({
     working_limit_seconds: 10_800,
     deadline_at: "2027-01-07T12:00:00Z",
     unlikely_to_fit: null,
+    round_working_seconds: 6_480,
   },
   if_stopped_now: {
     status: "partial",
@@ -376,16 +376,12 @@ const detail = job({
     disclosures: ["One model call has no reported cost."],
     shown: [],
     not_tried: [],
+    ended_by: "handed_in",
+    guesses: [],
+    sent: [],
     decided_at: at("10:38"),
   },
   lessons_used: ["Board papers here put the decision first."],
-  lane: [
-    { state: "working", start: at("08:52"), end: at("09:14") },
-    { state: "waiting", start: at("09:14"), end: at("09:22") },
-    { state: "working", start: at("09:22"), end: at("09:58") },
-    { state: "nothing_new", start: at("09:58"), end: at("10:06") },
-    { state: "working", start: at("10:06"), end: null },
-  ],
 });
 
 export const depot: JobFixture = {

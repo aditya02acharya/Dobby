@@ -206,9 +206,9 @@ BRIEFING = (
 
 
 def test_a_request_is_read_as_a_question_or_as_a_job(client: Client) -> None:
-    question = form(client, "demo/small", QUESTION, **TRIAGE)
+    question = form(client, "demo/lead", QUESTION, **TRIAGE)
     assert (question["mode"], question["clauses"]) == ("direct", [])
-    job = form(client, "demo/small", JOB, **TRIAGE)
+    job = form(client, "demo/lead", JOB, **TRIAGE)
     assert job["mode"] == "substantial" and "demonstration" in job["title"]
     assert [each["kind"] for each in job["deliverables"]] == ["document", "spreadsheet"]
     origins = [clause["origin"] for clause in job["clauses"]]
@@ -219,7 +219,7 @@ def test_a_request_is_read_as_a_question_or_as_a_job(client: Client) -> None:
 
 def test_a_request_about_something_else_is_told_so_at_once(client: Client) -> None:
     other = "<request>\nReport how many penguins there are, with sources and a cost.\n</request>"
-    job = form(client, "demo/small", other, **TRIAGE)
+    job = form(client, "demo/lead", other, **TRIAGE)
     assert job["title"].startswith("Not your request: this demonstration knows only")
     assert {clause["origin"] for clause in job["clauses"]} == {"assumed"}, "nobody said any of it"
 
@@ -310,7 +310,7 @@ def test_tools_of_somebody_else_are_called_as_asked(client: Client) -> None:
 
 def test_the_three_models_are_listed_as_what_they_are(client: Client) -> None:
     cards = {card["id"]: card for card in client.http.get("/v1/models").json()["data"]}
-    for name in ("demo/lead", "demo/reviewer", "demo/small"):
+    for name in ("demo/lead", "demo/reviewer"):
         assert "Scripted, not a model" in cards[name]["description"]
         assert "tools" in cards[name]["supported_parameters"]
         assert float(cards[name]["pricing"]["prompt"]) > 0

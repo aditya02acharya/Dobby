@@ -24,7 +24,7 @@ from tests.support.rows import MOMENT, job_row
 _SITES = ["example.com", "docs.example.com", "other.example", "news.example"]
 _MODELS = ["gw/a", "gw/b", "gw/c"]
 _SMALLER_IS_STRICTER = ("budget_usd", "working_minutes", "freshness_days", "deadline_at", "as_of")
-_TRUE_IS_STRICTER = ("budget_firm", "model_locked", "require_no_training")
+_TRUE_IS_STRICTER = ("budget_firm", "require_no_training")
 
 
 def _some[T](chance: random.Random, values: list[T]) -> list[T]:
@@ -49,7 +49,6 @@ def _limits(chance: random.Random) -> dict[str, Any]:
         "blocked_domains": _some(chance, _SITES),
         "permissions": _permissions(chance),
         "allowed_models": _some(chance, _MODELS),
-        "model_locked": chance.random() < 0.5,
         "allow_unknown_price": chance.random() < 0.5,
         "require_no_training": chance.random() < 0.5,
     }

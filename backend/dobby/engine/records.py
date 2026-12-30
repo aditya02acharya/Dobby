@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import CommandStatus, Deliverable, EffectiveLimits, StrandRole
@@ -39,7 +39,7 @@ class StrandRecords:
     clauses: Sequence[ClauseRow]
     questions: Sequence[QuestionRow]
     decisions: Sequence[DecisionRow]
-    commands: Sequence[CommandRow]
+    commands: Sequence[CommandRow]  # not those meant for another agent
     sources: Sequence[SourceRow]
     actions: Sequence[ActionRow]
     notes: Sequence[NoteRow]  # running ones, newest first
@@ -68,7 +68,11 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
     calls = await session.scalars(select(ToolCallRow).where(ToolCallRow.strand_id == strand.id))
     commands = await session.scalars(
         select(CommandRow)
-        .where(CommandRow.job_id == job.id, CommandRow.status == CommandStatus.APPLIED)
+        .where(
+            CommandRow.job_id == job.id,
+            CommandRow.status == CommandStatus.APPLIED,
+            or_(CommandRow.strand_id.is_(None), CommandRow.strand_id == strand.id),
+        )
         .order_by(CommandRow.at)
     )
     return StrandRecords(
@@ -81,7 +85,7 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
             .limit(1)
         ),
         clauses=await rows(ClauseRow, ClauseRow.number),
-        questions=await rows(QuestionRow, QuestionRow.asked_at),
+        questions=await rows(QuestionRow, QuestionRow.number),
         decisions=await rows(DecisionRow, DecisionRow.at),
         commands=commands.all(),
         sources=await rows(SourceRow, SourceRow.number),
