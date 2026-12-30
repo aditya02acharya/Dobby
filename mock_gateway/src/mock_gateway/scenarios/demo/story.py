@@ -10,6 +10,8 @@ from dataclasses import dataclass
 # Other towns have buses too, and the script knows nothing about those.
 _SUBJECT = re.compile(r"\b(velmora|demo|demonstration)\b", re.IGNORECASE)
 
+_REQUEST = re.compile(r"<request>\n?(.*?)\n?</request>", re.DOTALL)
+
 FIRST_SEARCH = "Velmora electric buses in passenger service"
 SECOND_SEARCH = "Harrow Lane depot charging grid connection"
 
@@ -99,7 +101,12 @@ CONFLICT = "The city and its auditor give different numbers of electric buses fo
 CONFLICT_EFFECT = "The briefing gives both and leads with the auditor's, which says what it counts."
 
 TITLE = "Electric buses in Velmora (demonstration)"
-OTHER_TITLE = f"Not what you asked: {TITLE[0].lower()}{TITLE[1:]}"
+OTHER_TITLE = "Not your request: this demonstration knows only electric buses in Velmora"
+OTHER_REQUEST = (
+    "This demonstration cannot do what you asked. A script plays the model, and all it knows is "
+    "one rehearsed job about electric buses in Velmora, a town that does not exist. It plays that "
+    "job now. For your own request, connect a real model under Setup."
+)
 RECEIVER_QUESTION = "Who should receive the briefing by email when it is ready?"
 NO_RECEIVER = "Nobody: do not prepare an email"
 BRIEFING, WORKBOOK, ANSWER = "bus-briefing.md", "fleet-workbook.xlsx", "answer.md"
@@ -115,6 +122,12 @@ RECEIVER_ASSUMED = f"The committee clerk, {CLERK}. Nothing is sent before you ap
 def is_rehearsed(request: str) -> bool:
     """Whether the request is about the one thing the script can do."""
     return _SUBJECT.search(request) is not None
+
+
+def asked_in(prompt: str) -> str:
+    """The person's own words, which Dobby hands over between marks."""
+    found = _REQUEST.search(prompt)
+    return (found[1] if found else prompt).strip()
 
 
 @dataclass(frozen=True)

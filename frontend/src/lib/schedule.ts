@@ -64,7 +64,7 @@ export function readTime(text: string): string | null {
 }
 
 /** Weeks start on Monday when read aloud: "Mondays and Thursdays". */
-export function weekdayWords(days: readonly number[]): string {
+function weekdayWords(days: readonly number[]): string {
   const inOrder = days.toSorted((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
   return list(inOrder.map((each) => `${WEEKDAY_NAMES[each] ?? ""}s`));
 }

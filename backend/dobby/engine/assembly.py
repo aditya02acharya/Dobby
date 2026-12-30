@@ -7,14 +7,16 @@ from dobby.actions.tools import ProposeEmail, ProposeRequest
 from dobby.core.ids import new_id
 from dobby.services import Services
 from dobby.tools.base import Tool
+from dobby.tools.browsing import BrowseLocal
 from dobby.tools.evidence import Cite, RecordConflict, RecordFact
 from dobby.tools.files import ListFiles, ReadFile
 from dobby.tools.finishing import Submit
 from dobby.tools.keeping import AskPerson, Recall, RecordProgress, TakeNote
 from dobby.tools.reading import OpenPage, ReadSource, SearchWeb
-from dobby.tools.running import BrowseLocal, RunCode
+from dobby.tools.registering import RegisterFile
+from dobby.tools.running import RunCode
 from dobby.tools.workspace import Workspace
-from dobby.tools.writing import EditDeliverable, RegisterFile, WriteDeliverable
+from dobby.tools.writing import EditDeliverable, WriteDeliverable
 
 from .kit import Kit
 from .lease import Leases

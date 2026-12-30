@@ -9,11 +9,10 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from .browser_models import BrowseRequest, BrowseResult
 from .confinement import AGENT_PYTHON, WORKERS, Program
 from .errors import CouldNotProcess, NotAllowed, SandboxError
 from .models import (
-    BrowseRequest,
-    BrowseResult,
     RecalculateRequest,
     RecalculateResult,
     RenderRequest,

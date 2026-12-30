@@ -2,8 +2,8 @@ import httpx2
 import pytest
 
 from dobby.contract import PersonWrite, Role
-from dobby.store.tables import JobFileRow, PersonRow
-from tests.support.rows import MOMENT, job_row
+from dobby.store.tables import PersonRow
+from tests.support.rows import MOMENT, job_file, job_row
 from tests.support.sign_in import use_session
 
 
@@ -92,7 +92,7 @@ async def test_a_file_is_visible_to_its_uploader_and_to_people_on_the_job(client
     async with services.database.session() as session:
         job = job_row(requested_by="Ben", requested_by_id=ben.id)
         session.add(job)
-        session.add(JobFileRow(job_id=job.id, file_id=file["id"]))
+        session.add(job_file(job.id, file["id"]))
     assert (await client.get(f"/files/{file['id']}/content")).status_code == 200
 
 

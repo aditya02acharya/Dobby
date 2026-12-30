@@ -7,13 +7,13 @@ only go when nothing else uses them.
 import asyncio
 from datetime import datetime, timedelta
 
-from sqlalchemy import ARRAY, Select, func, select, union
+from sqlalchemy import ARRAY, Select, delete, func, select, union
 
 from dobby.core.clock import Clock
 
 from .blobs import Blobs
 from .session import Database
-from .tables import Base
+from .tables import Base, FileRow, LookRow
 
 _GRACE = timedelta(hours=24)  # contents are stored before the row that refers to them
 
@@ -30,6 +30,10 @@ class GarbageCollector:
         # List first, then ask what is used: anything stored from now on is not on the list.
         candidates = await asyncio.to_thread(lambda: set(self._blobs.stored_before(cutoff)))
         async with self._database.session() as session:
+            # A look is shared by every file of the same content, and goes with the last of them.
+            await session.execute(
+                delete(LookRow).where(LookRow.file_sha256.not_in(select(FileRow.sha256)))
+            )
             used = set(await session.scalars(union(*_references())))
         unused = candidates - used
         await asyncio.to_thread(self._delete, unused, cutoff)

@@ -23,7 +23,7 @@ from dobby.checks.words import count, listed, quoted
 from dobby.contract import CheckMethod, DeliverableKind, SpendPurpose
 from dobby.gateway.types import ModelCall
 from dobby.prompts.schemas import Interactions
-from dobby.sandbox.models import BrowseResult, Step, StepResult
+from dobby.sandbox.browser_models import BrowseRequest, BrowseResult, Step, StepResult
 
 from .every_file import text_proof
 
@@ -70,7 +70,9 @@ async def _visit(ctx: CheckContext, steps: tuple[Step, ...] = ()) -> BrowseResul
         async with ctx.workspace() as space:
             for path, data in site.files.items():
                 await space.put(path, data)
-            return await space.sandbox.browse(space.id, site.start_page, steps=steps)
+            return await space.sandbox.browse(
+                space.id, BrowseRequest(path=site.start_page, steps=steps)
+            )
 
     return await ctx.round.once(("visit", ctx.deliverable.id, steps), open_it)
 
@@ -283,7 +285,7 @@ m.onerror=()=>s.textContent='error '+m.error.code;</script>"""
                 Step(do="read_text", target="#state"),
             ]
             result = await space.sandbox.browse(
-                space.id, "index.html", steps=steps, accessibility=False
+                space.id, BrowseRequest(path="index.html", steps=steps, accessibility=False)
             )
         said = result.visits[0].steps[-1].text if result.visits and result.visits[0].steps else ""
         if said.startswith("plays") and not said.startswith(("plays 0.0", "plays NaN")):

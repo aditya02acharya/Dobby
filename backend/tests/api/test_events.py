@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 
-from dobby.contract import PersonWrite, Role
+from dobby.contract import Person, PersonWrite, Role
 from tests.support.rows import job_row
 
 
@@ -95,6 +95,66 @@ async def test_a_person_hears_only_about_jobs_they_may_see(services, server_url)
         await asyncio.sleep(0.3)
         seq = await append(services, own.id)
         assert (await next_(messages))["id"] == str(seq)
+
+
+async def _signed_in_as_member(services) -> tuple[Person, str]:
+    [owner] = await services.people.everyone()
+    write = PersonWrite(name="Owner", role=Role.OWNER, passcode="correct horse")
+    await services.people.change(owner.id, write, owner)
+    ben = await services.people.add(
+        PersonWrite(name="Ben", role=Role.MEMBER, passcode="member passcode"), owner
+    )
+    return ben, await services.sessions.start(ben.id)
+
+
+async def test_nothing_is_told_after_signing_out(services, server_url):
+    ben, token = await _signed_in_as_member(services)
+    async with services.database.session() as session:
+        own = job_row(requested_by_id=ben.id)
+        session.add(own)
+    async with stream(server_url, headers={"Cookie": f"dobby_session={token}"}) as messages:
+        await next_(messages)
+        await append(services, own.id)
+        assert json.loads((await next_(messages))["data"])["job_id"] == own.id
+        await services.sessions.end(token)
+        await append(services, own.id)
+        async with asyncio.timeout(3):
+            assert [message async for message in messages] == []
+
+
+async def test_signing_out_ends_every_tab_of_that_browser_and_no_other(services, server_url):
+    ben, token = await _signed_in_as_member(services)
+    elsewhere = await services.sessions.start(ben.id)
+
+    def tab(session: str):
+        return stream(server_url, headers={"Cookie": f"dobby_session={session}"})
+
+    async with tab(token) as one, tab(token) as two, tab(elsewhere) as phone:
+        for messages in (one, two, phone):
+            await next_(messages)
+        await services.sessions.end(token)
+        seq = await append(services)
+        assert (await next_(phone))["id"] == str(seq)
+        async with asyncio.timeout(3):
+            assert [[each async for each in messages] for messages in (one, two)] == [[], []]
+
+
+async def test_who_changed_something_for_everybody_is_told_to_owners_only(services, server_url):
+    _, token = await _signed_in_as_member(services)
+    async with stream(server_url, headers={"Cookie": f"dobby_session={token}"}) as messages:
+        await next_(messages)
+        await services.preferences.put(await services.preferences.get(), "Owner")
+        event = json.loads((await next_(messages))["data"])
+        assert (event["type"], event["actor"]) == ("settings.changed", "")
+    async with stream(server_url, headers=await _as_owner(services)) as messages:
+        await next_(messages)
+        await services.preferences.put(await services.preferences.get(), "Owner")
+        assert json.loads((await next_(messages))["data"])["actor"] == "Owner"
+
+
+async def _as_owner(services) -> dict[str, str]:
+    owner = next(each for each in await services.people.everyone() if each.role == Role.OWNER)
+    return {"Cookie": f"dobby_session={await services.sessions.start(owner.id)}"}
 
 
 async def test_a_long_stream_ends_so_that_the_person_is_checked_again(

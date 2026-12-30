@@ -17,6 +17,8 @@ from dobby.contract import (
 
 from .base import Base, JsonDict, id_column, job_column, owned_by, refers_to
 
+RULES_VERSION = 2  # of the checks that a new job gets: see `checks.registry.Checker.since`
+
 
 class JobRow(Base):
     __tablename__ = "jobs"
@@ -47,6 +49,8 @@ class JobRow(Base):
     brief_limits: Mapped[list[JsonDict]] = mapped_column(
         default_factory=list
     )  # stated in the request: [{"field", "value", "clause_id"}]; they can only narrow
+    # Which checks it needs. An ended job keeps those it was judged by until it is revised.
+    rules_version: Mapped[int] = mapped_column(default=RULES_VERSION)
     prompt_versions: Mapped[dict[str, str]] = mapped_column(default_factory=dict)
 
     # The name is kept so that history still reads correctly after a person is removed.
@@ -172,9 +176,16 @@ class CommandRow(Base):
     clause_id: Mapped[str | None] = mapped_column(default=None)
     deliverable_id: Mapped[str | None] = mapped_column(default=None)
     passage: Mapped[str] = mapped_column(default="")
+    materials_added: Mapped[list[str]] = mapped_column(default_factory=list)  # letters
+    places: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Place
     status: Mapped[CommandStatus] = mapped_column(default=CommandStatus.RECEIVED)
     by: Mapped[str]
     person_id: Mapped[str | None] = mapped_column(refers_to("people.id"), default=None)
     at: Mapped[datetime]
     applied_at: Mapped[datetime | None] = mapped_column(default=None)
     applied_at_step: Mapped[int | None] = mapped_column(default=None)
+
+    @property
+    def materials(self) -> list[str]:
+        """As the contract calls them."""
+        return self.materials_added

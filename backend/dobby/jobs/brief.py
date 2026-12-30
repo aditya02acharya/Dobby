@@ -3,6 +3,7 @@
 The agent has no way to do any of this, which is why a line it dislikes cannot disappear.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -16,6 +17,7 @@ from dobby.contract import (
     ClauseEdit,
     ClauseOrigin,
     JobStatus,
+    MaterialIn,
     Person,
     Phase,
     Question,
@@ -23,6 +25,7 @@ from dobby.contract import (
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.organisation.access import Authority, require_job
+from dobby.sources.materials import Materials
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import BriefRow, ClauseRow, DecisionRow, JobRow, QuestionRow
@@ -33,11 +36,19 @@ _BEFORE_WORK = frozenset({Phase.TRIAGE, Phase.BRIEF})
 
 
 class Briefs:
-    def __init__(self, database: Database, events: EventLog, clock: Clock, checks: Checks) -> None:
+    def __init__(
+        self,
+        database: Database,
+        events: EventLog,
+        clock: Clock,
+        checks: Checks,
+        materials: Materials,
+    ) -> None:
         self._database = database
         self._events = events
         self._clock = clock
         self._checks = checks
+        self._materials = materials
 
     async def add(self, job_id: str, edit: ClauseEdit, person: Person) -> Brief:
         text = _wording(edit)
@@ -88,7 +99,14 @@ class Briefs:
             await self._checks.plan(job_id)
         return brief
 
-    async def answer(self, job_id: str, question_id: str, answer: str, person: Person) -> Question:
+    async def answer(
+        self,
+        job_id: str,
+        question_id: str,
+        answer: str,
+        person: Person,
+        materials: Sequence[MaterialIn] = (),
+    ) -> Question:
         text = answer.strip()
         if not text:
             raise Invalid("The answer is empty.")
@@ -113,6 +131,7 @@ class Briefs:
             question.answer = text
             question.answered_by, question.answered_at = person.name, now
             job.updated_at = now
+            await self._materials.add(session, job, materials, person)
             data = {"question_id": question_id}
             await self._events.append(session, job_id, "question.answered", data, person.name)
             await session.flush()

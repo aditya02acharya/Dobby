@@ -8,8 +8,8 @@ from dobby.contract import DeliverableKind
 from dobby.core.errors import NotFound, Unavailable
 from dobby.store.blobs import Blobs
 from dobby.store.garbage import GarbageCollector
-from dobby.store.tables import DeliverableRow, DeliverableVersionRow
-from tests.support.rows import job_row
+from dobby.store.tables import DeliverableRow, DeliverableVersionRow, FileRow, LookRow
+from tests.support.rows import MOMENT, job_row
 
 
 @pytest.fixture
@@ -73,6 +73,25 @@ async def test_only_old_contents_that_nothing_uses_are_removed(database, service
         await session.delete(await session.get_one(type(job), job.id))
     assert await collector.run() == 2
     assert _stored(blobs) == {recent}
+
+
+async def test_a_look_goes_with_the_last_file_of_its_content(database, services, clock):
+    blobs = services.blobs
+    file = await services.files.intake("deck.pptx", b"a deck")
+    base = await blobs.put(b"its base")
+    look = LookRow(file_sha256=file.sha256, reader=1, look={}, base_sha256=base, created_at=MOMENT)
+    async with database.session() as session:
+        session.add(look)
+    old = (clock.now() - timedelta(days=2)).timestamp()
+    for path in blobs.path(base).parent.parent.rglob("*"):
+        os.utime(path, (old, old))
+    collector = GarbageCollector(database, blobs, clock)
+    assert await collector.run() == 0
+    async with database.session() as session:
+        await session.delete(await session.get_one(FileRow, file.id))
+    assert await collector.run() >= 2
+    with pytest.raises(NotFound):
+        await blobs.get(base)
 
 
 def _stored(blobs: Blobs) -> set[str]:

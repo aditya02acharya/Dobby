@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from dobby import __version__
 from dobby.api import ROUTERS
 from dobby.api.body_limit import BodyLimit
-from dobby.api.errors import install_error_handlers
+from dobby.api.errors import UnexpectedErrors, install_error_handlers
 from dobby.api.origin import SameOriginOnly
 from dobby.contract import ErrorBody
 from dobby.core.config import Settings
@@ -59,6 +59,7 @@ def create_app(services: Services) -> FastAPI:
     app.state.services = services
     app.add_middleware(BodyLimit, max_mb=services.settings.max_upload_mb)
     app.add_middleware(SameOriginOnly, allowed_hosts=services.settings.allowed_hosts)
+    app.add_middleware(UnexpectedErrors)  # the last one is the outermost
     install_error_handlers(app)
     for router in ROUTERS:
         app.include_router(router, prefix="/api")

@@ -45,7 +45,7 @@ async function request<T>(method: string, parts: readonly (string | number)[], o
   const init: RequestInit = { method, headers };
   if (signal) init.signal = signal;
   if (idempotencyKey) headers.set("idempotency-key", idempotencyKey);
-  if (body instanceof FormData) init.body = body;
+  if (body instanceof FormData || body instanceof Blob) init.body = body;
   else if (body !== undefined) {
     init.body = JSON.stringify(body);
     headers.set("content-type", "application/json");
@@ -108,7 +108,8 @@ export const api = {
   get: <T>(parts: readonly (string | number)[], options?: RequestOptions) => request<T>("GET", parts, options),
   post: <T>(parts: readonly (string | number)[], body?: unknown, options?: RequestOptions) =>
     request<T>("POST", parts, { ...options, body }),
-  put: <T>(parts: readonly (string | number)[], body: unknown) => request<T>("PUT", parts, { body }),
+  put: <T>(parts: readonly (string | number)[], body: unknown, options?: RequestOptions) =>
+    request<T>("PUT", parts, { ...options, body }),
   patch: <T>(parts: readonly (string | number)[], body: unknown, options?: RequestOptions) =>
     request<T>("PATCH", parts, { ...options, body }),
   delete: <T = void>(parts: readonly (string | number)[], options?: RequestOptions) => request<T>("DELETE", parts, options),

@@ -31,7 +31,7 @@ from dobby.core.errors import Unavailable
 from dobby.store import tables as t
 from dobby.store.migrate import upgrade, wait_for_schema
 from dobby.store.session import Database
-from tests.support.rows import MOMENT, job_row
+from tests.support.rows import MOMENT, job_file, job_row
 
 
 async def test_migrations_produce_exactly_the_tables_in_the_code(database):
@@ -226,7 +226,11 @@ def _everything_a_job_can_have() -> list[t.Base]:
                 created_at=at,
             ),
             t.LockedPassageRow(deliverable_id="dlv_x", text="x", by="Ann", created_at=at),
-            t.JobFileRow(job_id=job, file_id="fil_x"),
+            job_file(job, "fil_x"),
+            t.MaterialPartRow(job_id=job, file_id="fil_x", start=0, end=1, how="shown", at=at),
+            t.ReproductionRow(
+                job_id=job, file_id="fil_x", command="x", failed=True, created_at=at
+            ),
             t.SourceRow(
                 id="src_x", job_id=job, number=1, kind=SourceKind.FILE, title="x", file_id="fil_x",
                 retrieved_at=at, sha256="x", text_sha256="x",

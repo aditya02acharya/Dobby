@@ -7,7 +7,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.records import BY_LIMITS
-from dobby.contract import ActionStatus, CheckStatus, StrandRole
+from dobby.contract import ActionStatus, CheckStatus, StrandRole, Verb
 from dobby.store.tables import (
     ActionRow,
     EvidenceRow,
@@ -20,7 +20,7 @@ from dobby.store.tables import (
 
 from .plan import PlannedCheck
 from .records import JobRecords
-from .words import count, effect, listed, quoted
+from .words import count, effect, ended, listed, quoted
 
 _SEARCH, _OPEN = "search_web", "open_page"
 _LOOKING = (_SEARCH, _OPEN)
@@ -130,38 +130,40 @@ def _found(planned: list[PlannedCheck]) -> list[str]:
 
 def _actions(records: JobRecords) -> list[str]:
     said = [
-        f"This was proposed and not done: {effect(action)}. {action.receipt}".strip()
+        f"{ended(f'This was proposed and not done: {effect(action)}')} {action.receipt}".strip()
         for action in records.abandoned_actions
         if not records.cut_short(action)  # which is a gap
     ]
     said += dict.fromkeys(  # the same one can have been proposed and refused again
-        f"{_who_refused(action)}, so it was not done: {effect(action)}."
-        for action in records.refused_actions
+        _refused(action) for action in records.refused_actions
     )
     for action in records.actions:
         where = effect(action)
         match action.status:
             case ActionStatus.CONFIRMED if not action.reversible:
-                said.append(f"This was done and cannot be undone: {where}.")
+                said.append(ended(f"This was done and cannot be undone: {where}"))
             case ActionStatus.UNKNOWN:
-                said.append(f"This may or may not have happened: {where}. It was not repeated.")
+                unknown = ended(f"This may or may not have happened: {where}")
+                said.append(f"{unknown} It was not repeated.")
             case ActionStatus.EXECUTING:
-                said.append(f"This was still under way: {where}.")
+                said.append(ended(f"This was still under way: {where}"))
             case ActionStatus.FAILED:
-                said.append(f"This was attempted and did not happen: {where}.")
+                said.append(ended(f"This was attempted and did not happen: {where}"))
             case _:
                 pass
     return said
 
 
-def _who_refused(action: ActionRow) -> str:
+def _refused(action: ActionRow) -> str:
     by = action.decided_by
-    return f"{by} refused this" if by and by != BY_LIMITS else "The limits of this job forbid this"
+    who = "The limits of this job" if not by or by == BY_LIMITS else by
+    result = "Nothing was sent." if action.verb == Verb.SHARE else "It was not done."
+    return f"{ended(f'{who} refused: {effect(action)}')} {result}"
 
 
 def _assumptions(records: JobRecords) -> list[str]:
     return [
-        f"Nobody answered {quoted(question.text)}, so Dobby assumed: {question.assumption}"
+        ended(f"Nobody answered {quoted(question.text)}, so Dobby assumed: {question.assumption}")
         for question in records.questions
         if question.answer is None and question.assumption
     ]

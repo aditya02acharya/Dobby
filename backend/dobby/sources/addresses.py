@@ -135,10 +135,14 @@ def _ipv4_inside(address: IPv6Address) -> IPv4Address | None:
     return None
 
 
+def really_reached(address: Address) -> Address:
+    """The IPv4 address that an IPv6 one stands for, or the address itself."""
+    return (_ipv4_inside(address) if isinstance(address, IPv6Address) else None) or address
+
+
 def is_link_local(address: Address) -> bool:
     """Where clouds answer with credentials (169.254.169.254). Never needed for a real page."""
-    inner = _ipv4_inside(address) if isinstance(address, IPv6Address) else None
-    return (inner or address).is_link_local
+    return really_reached(address).is_link_local
 
 
 @dataclass(frozen=True)

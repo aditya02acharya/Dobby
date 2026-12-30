@@ -62,7 +62,7 @@ async def test_a_requirement_not_met_is_partial(world: World, reviewer: Scripted
     first = outcome.gaps[0]
     assert "Requirement 1, “Compares prices per unit”" in first.text
     assert first.clause_id
-    assert first.resolution == "It has to be there."
+    assert first.resolution == "this is put right: It has to be there."
 
 
 async def test_nothing_delivered_is_blocked(world: World) -> None:
@@ -355,10 +355,7 @@ async def test_a_refused_action_is_told_although_every_check_passed(world: World
     await world.action(status=ActionStatus.DENIED, decided_by="Ann")  # proposed again, in vain
     outcome = await world.gate.preview(world.job_id)
     [told] = [each for each in outcome.disclosures if "refused" in each]
-    assert told.startswith("Ann refused this, so it was not done: ")
-    assert row.title in told
+    assert told == f"Ann refused: “{row.title}” to {row.destination}. Nothing was sent."
     await world.change(ActionRow, row.id, decided_by="your limits")
     preview = await world.gate.preview(world.job_id)
-    assert any(
-        each.startswith("The limits of this job forbid this") for each in preview.disclosures
-    )
+    assert any(each.startswith("The limits of this job refused: ") for each in preview.disclosures)

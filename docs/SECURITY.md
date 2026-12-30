@@ -41,6 +41,12 @@ so a limit is not found out afterwards.
 and by DNS tricks, unless a host is listed in `DOBBY_ALLOWED_PRIVATE_HOSTS`. It follows
 `robots.txt` and says who it is.
 
+**Gateways** may stand in your own network or on this computer, since people run models there.
+Link-local addresses and those where clouds hand out credentials to their machines
+(`169.254.0.0/16`, `fe80::/10`, `metadata.google.internal` and the like) are refused, however they
+are written. Only what is typed in is looked at: a name of somebody else's that leads to such an
+address is not noticed.
+
 **The web app.** The API answers only to names it knows (`localhost` and `DOBBY_ALLOWED_HOSTS`),
 and accepts changes only from its own page, so another website open in your browser cannot drive
 it. The page loads nothing from other hosts. Websites and HTML that a job made are shown in a
@@ -109,6 +115,15 @@ What it does not protect against:
   supports them, which catches much of it, not all.
 - **A wrong approval.** What you approve is carried out. The approval page shows exactly what will
   leave and where to; read it.
+- **Several small questions to a connected system.** Once a job has read private material, a
+  question to a connected system goes to a person first if the agent chose words for it that are
+  not in the request, on a public page it read or in that system. Known words and short numbers are
+  let through, or nothing could be looked up. Many such questions together can still say a little
+  about what the job has read.
+- **Names and titles of the files you supply.** The agent is told them with the request, before it
+  opens any file, and a job counts as having read private material only once it has opened one. A
+  file name that is itself a secret can therefore leave the job without that extra question.
+  Rename such a file first.
 - **MCP servers you accept.** A tool you accepted runs on somebody else's server with the
   arguments the model gives it.
 

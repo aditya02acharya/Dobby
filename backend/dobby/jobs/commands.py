@@ -23,9 +23,11 @@ from dobby.contract import (
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid
 from dobby.organisation.access import Authority, require_job
+from dobby.sources.materials import Materials
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import ClauseRow, CommandRow, DeliverableRow, JobRow
+from dobby.store.tables.jobs import RULES_VERSION
 
 from .state import held_by_worker, is_final, move
 
@@ -40,10 +42,13 @@ _OVERTAKES = {
 
 
 class Commands:
-    def __init__(self, database: Database, events: EventLog, clock: Clock) -> None:
+    def __init__(
+        self, database: Database, events: EventLog, clock: Clock, materials: Materials
+    ) -> None:
         self._database = database
         self._events = events
         self._clock = clock
+        self._materials = materials
 
     async def send(self, job_id: str, wanted: CommandCreate, person: Person) -> Command:
         async with self._database.session() as session:
@@ -69,11 +74,15 @@ class Commands:
             clause_id=wanted.clause_id,
             deliverable_id=wanted.deliverable_id,
             passage=wanted.passage,
+            places=[place.model_dump(mode="json") for place in wanted.places],
             by=person.name,
             person_id=person.id,
             at=now,
         )
         session.add(command)
+        command.materials_added = await self._materials.add(
+            session, job, wanted.materials, person, command_id=command.id
+        )
         job.updated_at = now
         data = {"command_id": command.id, "kind": command.kind}
         await self._events.append(session, job.id, "command.received", data, person.name)
@@ -128,9 +137,10 @@ def _inbox(job_id: str) -> Select[CommandRow]:
 
 
 def _reopen(job: JobRow) -> None:
-    """Back to work, with everything found so far. The instruction itself is read by the engine."""
+    """Another round, with everything found so far. The instruction itself is read by the engine."""
     job.phase = Phase.WORK
     job.round += 1
+    job.rules_version = RULES_VERSION
     job.repairs = 0
     job.stall = None
     job.progress_step = job.step
@@ -143,6 +153,8 @@ def _require_possible(job: JobRow, wanted: CommandCreate, waiting: Sequence[Comm
     pending = {command.kind for command in waiting}
     if kind in _NEEDS_TEXT and not wanted.text.strip():
         raise Invalid("Say what should change.")
+    if kind not in _NEEDS_TEXT and (wanted.materials or wanted.places):
+        raise Invalid("Only an instruction or a revision can bring files or point at something.")
     if CommandKind.CANCEL in pending:  # also in the moment between the end and its last record
         raise Conflict("This job is being cancelled. Try again in a moment.")
     if is_final(job):

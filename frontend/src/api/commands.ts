@@ -6,7 +6,7 @@ import { keys } from "./keys";
 /** One line of the ledger under the brief: something the person told Dobby, and what became of it. */
 export interface LedgerEntry {
   id: string;
-  command: CommandCreate;
+  command: Pick<CommandCreate, "kind" | "timing" | "text" | "clause_id" | "deliverable_id" | "passage">;
   /** `sending` and `not_sent` are this page's own; the others are the server's. */
   state: "sending" | "not_sent" | Command["status"];
   at: string | number;

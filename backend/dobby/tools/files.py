@@ -10,14 +10,14 @@ from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables
 from dobby.sandbox.errors import SandboxUnavailable
 from dobby.sources.library import Sources
+from dobby.sources.material_rows import Item, named
 from dobby.store.session import Database
-from dobby.store.tables import FileRow
 
 from .base import ToolContext, ToolFailed, ToolResult, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
+from .delivering import find_deliverable
 from .reading import describe_source
-from .workspace import SUPPLIED, Workspace, source_number, supplied_files
-from .writing import find_deliverable
+from .workspace import Workspace, source_number, supplied_items
 
 _LENGTH = 12_000
 _LARGEST_TEXT = 2_000_000  # bytes
@@ -39,9 +39,9 @@ class ListFiles(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: ListFilesArguments) -> ToolResult:  # noqa: ARG002
         await ctx.say("Looking at the files")
-        supplied = await supplied_files(self._database, ctx.job_id)
+        supplied = await supplied_items(self._database, ctx.job_id)
         lines = ["Supplied by the person:"]
-        lines += [file_line(file) for file in supplied] or ["- none"]
+        lines += [file_line(item) for item in supplied] or ["- none"]
         lines += ["", "In your workspace:", *await self._workspace_files(ctx.job_id)]
         return ToolResult("\n".join(lines), {"supplied": len(supplied)})
 
@@ -56,9 +56,10 @@ class ListFiles(BuiltIn):
         return shown or ["- empty"]
 
 
-def file_line(file: FileRow) -> str:
+def file_line(item: Item) -> str:
+    file = item.file
     note = f". {file.note}" if file.note else ""
-    return f"- {file.name} ({file.media_type}, {file.size_bytes:,} bytes){note}"
+    return f"- {item.name} ({file.media_type}, {file.size_bytes:,} bytes){note}"
 
 
 class ReadFileArguments(Arguments):
@@ -87,11 +88,10 @@ class ReadFile(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: ReadFileArguments) -> ToolResult:
         name = args.name.strip()
-        files = await supplied_files(self._database, ctx.job_id)
-        wanted = name.removeprefix(f"{SUPPLIED}/").casefold()
-        file = next((file for file in files if file.name.casefold() == wanted), None)
-        if file is not None:
-            return await self._read_supplied(ctx, file, args.start)
+        items = await supplied_items(self._database, ctx.job_id)
+        found = named(items, name)
+        if found is not None:
+            return await self._read_supplied(ctx, found[0], args.start)
         number = source_number(name)
         if number is not None:
             with suppress(NotFound):  # then it may be a file that the agent made itself
@@ -99,15 +99,15 @@ class ReadFile(BuiltIn):
         deliverable = await find_deliverable(self._deliverables, ctx.job_id, name)
         if deliverable is not None and deliverable.current_version:
             return await self._read_deliverable(ctx, deliverable, args.start)
-        return await self._read_workspace(ctx, name, args.start, [file.name for file in files])
+        return await self._read_workspace(ctx, name, args.start, [item.name for item in items])
 
-    async def _read_supplied(self, ctx: ToolContext, file: FileRow, start: int) -> ToolResult:
-        await ctx.say(f"Reading {file.name}")
+    async def _read_supplied(self, ctx: ToolContext, item: Item, start: int) -> ToolResult:
+        await ctx.say(f"Reading {item.name}")
         opened = await self._sources.add_file(
-            ctx.job_id, file.id, limits=ctx.limits, epoch=ctx.epoch
+            ctx.job_id, item.file.id, limits=ctx.limits, epoch=ctx.epoch
         )
         if opened.source is None:
-            raise ToolFailed(f"{file.name} has no text to read. {opened.message}")
+            raise ToolFailed(f"{item.name} has no text to read. {opened.message}")
         return await self._read_opened(ctx, opened.source.number, start)
 
     async def _read_opened(self, ctx: ToolContext, number: int, start: int) -> ToolResult:

@@ -1,5 +1,6 @@
 """The pages people read first say what the compose files and the code really do."""
 
+import ast
 import re
 from pathlib import Path
 
@@ -84,6 +85,31 @@ def test_the_architecture_names_no_volume_that_does_not_exist() -> None:
     named = re.findall(r"`([\w-]+)`", sentence.split(". A backup is")[0])
 
     assert set(named) == set(_volumes())
+
+
+def test_packages_import_only_from_their_own_group_and_those_below() -> None:
+    drawing = _read("docs/ARCHITECTURE.md").split("## Backend packages")[1].split("```")[1]
+    groups = [re.findall(r"(\w+)/ ", group) for group in drawing.strip().split("\n\n")]
+    height = {name: -number for number, group in enumerate(groups) for name in group}
+    package = ROOT / "backend" / "dobby"
+
+    upwards = [
+        f"{file.relative_to(package)} imports {used}"
+        for name in height
+        for file in (package / name).rglob("*.py")
+        for used in _packages_used(file)
+        if height.get(used, 0) > height[name]
+    ]
+
+    assert set(height) == {file.parent.name for file in package.glob("*/__init__.py")}
+    # A command of its own, which starts everything as the API and the worker do.
+    assert upwards == ["gateway/check.py imports services"]
+
+
+def _packages_used(file: Path) -> set[str]:
+    nodes = ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+    modules = [node.module or "" for node in nodes if isinstance(node, ast.ImportFrom)]
+    return {module.split(".")[1] for module in modules if module.startswith("dobby.")}
 
 
 def test_the_readme_says_what_a_new_installation_may_spend() -> None:

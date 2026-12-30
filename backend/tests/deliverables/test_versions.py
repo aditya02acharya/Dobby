@@ -4,7 +4,15 @@ import asyncio
 
 import pytest
 
-from dobby.contract import Deliverable, DeliverableKind, Person, PersonWrite, Role, VersionCreate
+from dobby.contract import (
+    Deliverable,
+    DeliverableKind,
+    MaterialIn,
+    Person,
+    PersonWrite,
+    Role,
+    VersionCreate,
+)
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.deliverables import LockedPassageMissing
 from dobby.store.tables import JobRow
@@ -261,3 +269,24 @@ async def test_settled_wording_has_to_stand_there_itself(desk: Desk, dodge: str)
 
     with pytest.raises(LockedPassageMissing):
         await desk.deliver(f"# Buses\n\n{dodge}\n")
+
+
+async def test_what_a_deliverable_promises_is_told_by_letter(desk: Desk) -> None:
+    services, job, owner = desk.services, desk.job, await _person(desk)
+    async with services.database.session() as session:
+        row = await session.get_one(JobRow, job.id)
+        files = [
+            await services.files.intake(name, name.encode(), owner.id)
+            for name in ("old.docx", "look.docx", "facts.txt")
+        ]
+        wanted = [MaterialIn(file_id=file.id) for file in files]
+        await services.materials.add(session, row, wanted, owner)
+        contract = await services.deliverables.add(
+            session, job.id, DeliverableKind.DOCUMENT, "Contract", "contract.docx",
+            base_file_id=files[0].id, repairs=True, covers_file_ids=[files[2].id],
+        )  # fmt: skip
+    await services.deliverables.promise(job.id, contract.id, look_file_id=files[1].id)
+    [now] = await services.deliverables.of_job(job.id)
+    assert (now.base, now.look, now.repairs, now.covers) == ("A", "B", True, ["C"])
+    with pytest.raises(NotFound):
+        await services.deliverables.promise("job_other", contract.id, look_file_id=files[1].id)

@@ -227,6 +227,7 @@ class Checks:
             row.version = looked_at.subject.version
             row.summary = result.summary
             row.proofs = [proof.model_dump(mode="json") for proof in result.proofs]
+            row.shows, row.not_tried = result.shows, list(result.not_tried)
             row.resolution = result.resolution
             row.reviewer = result.reviewer
             row.same_model_review = result.same_model_review

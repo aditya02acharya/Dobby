@@ -13,13 +13,23 @@ from dobby.actions import tools as effects
 from dobby.contract import StrandRole
 from dobby.prompts.files import PromptFile
 from dobby.prompts.registry import render
-from dobby.tools import evidence, files, finishing, keeping, reading, running, writing
+from dobby.tools import (
+    browsing,
+    evidence,
+    files,
+    finishing,
+    keeping,
+    reading,
+    registering,
+    running,
+    writing,
+)
 from dobby.tools.builtin import LEAD
 
 from .cases import Case, load
 
 _MODULES: tuple[ModuleType, ...] = (
-    effects, evidence, files, finishing, keeping, reading, running, writing,
+    browsing, effects, evidence, files, finishing, keeping, reading, registering, running, writing,
 )  # fmt: skip
 _ROLES = {
     "lead": StrandRole.LEAD,

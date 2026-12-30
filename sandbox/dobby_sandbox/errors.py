@@ -41,3 +41,10 @@ class CouldNotProcess(SandboxError):
 class NoSpace(SandboxError):
     status = 507
     code = "no_space"
+
+
+class CallerLeft(SandboxError):
+    """Nobody reads this answer. It is one so that no traceback of it fills the log."""
+
+    status = 499
+    code = "caller_left"

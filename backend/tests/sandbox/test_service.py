@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator, Generator
 
 import pytest
 
+from dobby.sandbox.browser_models import BrowseRequest, Step, Viewport
 from dobby.sandbox.client import Sandbox
 from dobby.sandbox.errors import (
     CouldNotProcess,
@@ -13,7 +14,6 @@ from dobby.sandbox.errors import (
     SandboxTooLarge,
     SandboxUnavailable,
 )
-from dobby.sandbox.models import Step, Viewport
 from tests.support import documents
 from tests.support.sandbox import available, running_sandbox
 
@@ -127,9 +127,11 @@ async def test_a_page_is_used_like_a_person_would(sandbox):
     await sandbox.put(JOB, "index.html", page)
     seen = await sandbox.browse(
         JOB,
-        "index.html",
-        steps=[Step(do="click", target="button"), Step(do="expect_text", value="Done")],
-        viewports=[Viewport(name="phone", width=390, height=844)],
+        BrowseRequest(
+            path="index.html",
+            steps=[Step(do="click", target="button"), Step(do="expect_text", value="Done")],
+            viewports=[Viewport(name="phone", width=390, height=844)],
+        ),
     )
     [visit] = seen.visits
     assert (visit.title, visit.viewport.name) == ("Tool", "phone")

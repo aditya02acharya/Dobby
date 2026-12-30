@@ -10,9 +10,11 @@ Dobby is four parts in one repository. Each has a README that says how to run an
 
 - Somebody other than its author reviews every change. With coding agents, that is the `reviewer` in
   `.claude/agents/`.
-- Run the checks of the part you touched. They are listed in [README.md](README.md#working-on-dobby).
+- Run the tests of the part you touched and `./check.sh quick`; before a larger change goes in,
+  `./check.sh`. [README.md](README.md#working-on-dobby) has the single commands.
 - A fix comes with a test that fails without it.
-- If you changed `backend/dobby/contract/`, run `npm run codegen` in `frontend/`.
+- If you changed `backend/dobby/contract/` or the gateway presets, run `npm run codegen` in
+  `frontend/`.
 - If you changed a table, add it to the migration as described in the backend's README.
 - If you changed what a person has to set or do, change `README.md`, `.env.example` and the pages
   in `docs/` with it. `backend/tests/docs/` compares them with the compose files and fails when

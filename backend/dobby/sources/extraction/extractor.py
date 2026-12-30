@@ -1,10 +1,7 @@
 """Runs the parsers in a child process. The package's docstring says why."""
 
-import asyncio
 import json
 import logging
-import sys
-import tempfile
 from datetime import timedelta
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -12,6 +9,7 @@ from urllib.parse import unquote, urlsplit
 from pydantic import ValidationError
 
 from dobby.core.clock import Clock
+from dobby.core.limited import LimitedProcess
 from dobby.sources.fetched import Fetched
 
 from .document import Extracted
@@ -19,9 +17,7 @@ from .document import Extracted
 log = logging.getLogger(__name__)
 
 _MEGABYTE = 1024 * 1024
-_CHILD = ("-I", "-m", "dobby.sources.extraction.child")
-_LONGEST_ANSWER = 64 * _MEGABYTE
-_AT_ONCE = 2
+_CHILD = "dobby.sources.extraction.child"
 
 
 class Extractor:
@@ -31,21 +27,14 @@ class Extractor:
         self, clock: Clock, *, seconds: int = 60, memory_bytes: int = 1536 * _MEGABYTE
     ) -> None:
         self._clock = clock
-        self._seconds = seconds
-        self._memory_bytes = memory_bytes
-        self._turns = asyncio.Semaphore(_AT_ONCE)
+        self._process = LimitedProcess(seconds=seconds, memory_bytes=memory_bytes)
 
     async def extract(
         self, data: bytes, *, name: str = "", media_type: str = "", charset: str = "", url: str = ""
     ) -> Extracted:
         """`url` is where a page came from, which its links are relative to."""
-        settings = {
-            "seconds": self._seconds,
-            "memory_bytes": self._memory_bytes,
-            "given": {"name": name, "media_type": media_type, "charset": charset, "url": url},
-        }
-        async with self._turns:
-            answer = await self._run(json.dumps(settings).encode() + b"\n" + data)
+        about = {"name": name, "media_type": media_type, "charset": charset, "url": url}
+        answer = await self._process.run(_CHILD, json.dumps(about).encode() + b"\n" + data)
         if answer is None:
             return Extracted.unreadable("This file takes too much time or memory to read.")
         try:
@@ -67,28 +56,3 @@ class Extractor:
             charset=fetched.charset,
             url=fetched.final_url,
         )
-
-    async def _run(self, request: bytes) -> bytes | None:
-        """The child's answer, or None when it did not manage to give one."""
-        process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            *_CHILD,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env={"PYTHONWARNINGS": "ignore"},  # above all without our keys and passwords
-            cwd=tempfile.gettempdir(),
-        )
-        try:
-            async with asyncio.timeout(self._seconds * 1.5):  # processor time has its own limit
-                answer, complaints = await process.communicate(request)
-        except TimeoutError:
-            return None
-        finally:
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
-        if complaints:
-            log.info("Extraction: %s", complaints[-500:].decode("utf-8", "replace"))
-        too_long = len(answer) > _LONGEST_ANSWER
-        return None if process.returncode != 0 or too_long else answer

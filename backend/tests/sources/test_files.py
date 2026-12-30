@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 from dobby.contract import PersonWrite, Role
 from dobby.store.tables import FileRow, JobFileRow, JobRow
 from tests.support import documents
-from tests.support.rows import job_row
+from tests.support.rows import job_file, job_row
 from tests.support.sign_in import use_session
 
 
@@ -16,7 +16,10 @@ async def job_with(services, *file_ids: str) -> str:
     async with services.database.session() as session:
         job = job_row()
         session.add(job)
-        session.add_all(JobFileRow(job_id=job.id, file_id=file_id) for file_id in file_ids)
+        session.add_all(
+            job_file(job.id, file_id, letter=letter)
+            for file_id, letter in zip(file_ids, "ABCDEFGH", strict=False)
+        )
     return job.id
 
 
@@ -128,7 +131,7 @@ async def test_a_job_that_is_given_a_file_just_then_keeps_it(services):
         new = job_row()
         session.add(new)
         await session.flush()
-        session.add(JobFileRow(job_id=new.id, file_id=file))
+        session.add(job_file(new.id, file))
         await session.flush()
         await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))  # as when it commits
 

@@ -1,5 +1,6 @@
 """Saying what the records say. Every sentence of an outcome is written here, by code."""
 
+import re
 from collections.abc import Iterable, Sequence
 
 from dobby.contract import Check, CheckStatus, Gap, JobStatus
@@ -16,12 +17,17 @@ _WORST_FIRST = (
     CheckStatus.NOT_RUN,
     CheckStatus.RUNNING,
 )
+_ADDRESS_AT_END = re.compile(r" (?:to|on) (?P<address>\S+)(?: and \d+ more)?$")
+_INNER_QUOTES = str.maketrans("“”„", "‘’‚")
 _CHANGED = {
     Watch.FILE: "the file",
     Watch.CLAUSE: "the requirement",
     Watch.CLAIMS: "a claim in it",
     Watch.FACTS: "a shared figure",
     Watch.ACTIONS: "an action",
+    Watch.USES: "the use of the material",
+    Watch.PROMISES: "what it promises",
+    Watch.RULES: "the rules to follow",
 }
 
 
@@ -92,11 +98,12 @@ def headline(
             start = "Blocked"
         case _:
             start = "Partial"
+    requirements = _requirements(open_checks)
     parts = [
         f"{count(number, noun)} {rest}"
         for number, noun, rest in (
-            (_requirements(open_checks), "requirement", "not met"),
-            (_failed(open_checks), "other check", "failed"),
+            (requirements, "requirement", "not met"),
+            (_failed(open_checks), "other check" if requirements else "check", "failed"),
             (_unlooked(open_checks), "check", "not made"),
             (other_gaps, "open matter", "to settle"),
         )
@@ -117,14 +124,15 @@ def _unlooked(checks: Sequence[PlannedCheck]) -> int:
     return sum(c.status != CheckStatus.FAILED for c in checks)
 
 
-def summary(records: JobRecords, planned: Sequence[PlannedCheck]) -> str:
+def summary(records: JobRecords, planned: Sequence[PlannedCheck], shown: Sequence[str] = ()) -> str:
+    """How many checks passed says little, so it is left out where there is something `shown`."""
     written = [each for each in records.deliverables if records.version(each)]
     sentences = []
     if written:
         sentences.append(f"Delivered: {listed(_file(records, each) for each in written)}.")
     else:
         sentences.append("No file was delivered.")
-    if planned:
+    if planned and not shown:
         passed = sum(each.status == CheckStatus.PASSED for each in planned)
         sentences.append(f"{passed} of {count(len(planned), 'check')} passed.")
     return " ".join(sentences)
@@ -136,7 +144,13 @@ def _file(records: JobRecords, deliverable: DeliverableRow) -> str:
 
 
 def effect(action: ActionRow) -> str:
-    return f"“{action.title}” to {action.destination}" if action.destination else action.title
+    """What it is and where to. Many titles end with the address, which is not said twice."""
+    if not action.destination:
+        return action.title
+    title, found = action.title, _ADDRESS_AT_END.search(action.title)
+    if found and found["address"] in re.split(r"[,;:/\s]+", action.destination):
+        title = title[: found.start()]
+    return f"{quoted(title)} to {action.destination}"
 
 
 def count(number: int, noun: str, plural: str = "") -> str:
@@ -154,5 +168,11 @@ def listed(items: Iterable[str], *, most: int = 5) -> str:
 
 
 def quoted(text: str, *, most: int = 160) -> str:
-    text = " ".join(text.split())
+    """In quotation marks, with single ones for a quotation inside it."""
+    text = re.sub(r'"([^"]*)"', r"‘\1’", " ".join(text.split())).translate(_INNER_QUOTES)
     return f"“{text if len(text) <= most else text[: most - 1].rstrip() + '…'}”"
+
+
+def ended(sentence: str) -> str:
+    """With a full stop, unless a quotation at the end of it has one already."""
+    return sentence if re.search(r"[.!?…][”’\"')]*$", sentence) else f"{sentence}."

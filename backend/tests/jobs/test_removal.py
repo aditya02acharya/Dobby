@@ -14,8 +14,9 @@ from dobby.contract import (
 )
 from dobby.core.errors import Conflict, Forbidden, NotFound
 from dobby.jobs.removal import EVIDENCE_GONE
-from dobby.store.tables import ActionRow, CommandRow, FileRow, JobFileRow, JobRow, MemoryRow
+from dobby.store.tables import ActionRow, CommandRow, FileRow, JobRow, MemoryRow
 from tests.support.company import add_job, configure
+from tests.support.rows import job_file
 
 
 async def count(services, row: type) -> int:
@@ -26,7 +27,7 @@ async def count(services, row: type) -> int:
 async def attach(services, person, job_id: str, name: str) -> str:
     file = await services.files.intake(name, name.encode(), person.id)
     async with services.database.session() as session:
-        session.add(JobFileRow(job_id=job_id, file_id=file.id))
+        session.add(job_file(job_id, file.id, file.name, letter=name[0].upper()))
     return file.id
 
 
@@ -53,7 +54,7 @@ async def test_a_job_goes_with_its_files_unless_another_job_has_them(services, p
     await attach(services, ann, row.id, "own.txt")
     shared = await attach(services, ann, row.id, "shared.txt")
     async with services.database.session() as session:
-        session.add(JobFileRow(job_id=other.id, file_id=shared))
+        session.add(job_file(other.id, shared))
     await services.jobs.delete(row.id, ann)
     async with services.database.session() as session:
         assert list(await session.scalars(select(FileRow.id))) == [shared]

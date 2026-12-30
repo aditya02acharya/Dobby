@@ -37,7 +37,8 @@ class JobMode(StrEnum):
 
 
 class DeliverableKind(StrEnum):
-    """One value per row of the specification's deliverable table (section 7)."""
+    """The rows of the specification's deliverable table (section 7). Its row on design, media and
+    interactive work has two."""
 
     ANSWER = "answer"
     DOCUMENT = "document"
@@ -49,6 +50,23 @@ class DeliverableKind(StrEnum):
     DESIGN = "design"
     EXPERIMENT = "experiment"
     MONITORING = "monitoring"
+    INTERACTIVE = "interactive"  # one page to learn from or to use
+
+
+class MaterialUse(StrEnum):
+    """What a person handed something over for. Code enforces each of them."""
+
+    FACTS = "facts"  # its statements may be quoted
+    CHANGE = "change"  # the result is a changed copy of it
+    LOOK = "look"  # its colours, letters and layouts are taken; its words stay out
+    FOLLOW = "follow"  # the result is judged against its rules
+    BACKGROUND = "background"  # read, and never quoted
+
+
+class UseOrigin(StrEnum):
+    DEFAULT = "default"
+    GUESSED = "guessed"  # by Dobby, from the type of file and the words around it
+    CHOSEN = "chosen"  # by a person
 
 
 class ClauseOrigin(StrEnum):

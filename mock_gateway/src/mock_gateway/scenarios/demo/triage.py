@@ -7,7 +7,6 @@ from ...request import ModelRequest
 from ...scripting import answer
 from . import story
 
-_REQUEST = re.compile(r"<request>\n?(.*?)\n?</request>", re.DOTALL)
 _WORK_WORDS = re.compile(
     r"\b(report|paper|brief\w*|memo|write|draft|workbook|spreadsheet|excel|email|compare|analy\w+"
     r"|slides|plan)\b",
@@ -17,7 +16,7 @@ _LONGEST_QUESTION = 160
 
 
 def read_request(request: ModelRequest) -> Reply:
-    asked = _asked(request.last_user)
+    asked = story.asked_in(request.last_user)
     is_question = len(asked) <= _LONGEST_QUESTION and asked.rstrip().endswith("?")
     title = story.TITLE if story.is_rehearsed(asked) else story.OTHER_TITLE
     if is_question and not _WORK_WORDS.search(asked):
@@ -46,11 +45,6 @@ def read_request(request: ModelRequest) -> Reply:
             }
         ],
     )
-
-
-def _asked(prompt: str) -> str:
-    found = _REQUEST.search(prompt)
-    return (found[1] if found else prompt).strip()
 
 
 def _clauses(asked: str) -> list[dict[str, str]]:

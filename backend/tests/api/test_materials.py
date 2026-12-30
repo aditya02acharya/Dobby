@@ -1,0 +1,123 @@
+"""Material over the API: with a new job, a command and an answer, and while a job runs."""
+
+import pytest
+
+from dobby.contract import JobStatus
+from dobby.store.tables import QuestionRow
+from tests.support.company import add_job, model, owner, people, read_job
+
+__all__ = ["model", "owner", "people"]
+
+
+@pytest.fixture
+def upload(client):
+    async def send(name: str, content: bytes) -> str:
+        answer = await client.post("/files", files={"file": (name, content)})
+        return answer.json()["id"]
+
+    return send
+
+
+async def test_two_files_of_one_name_are_two_items(client, model, upload):
+    files = [await upload("contract.docx", content) for content in (b"first", b"second")]
+    wanted = {"request": "Compare.", "materials": [{"file_id": each} for each in files]}
+    job = (await client.post("/jobs", json=wanted)).json()
+    listed = [(each["letter"], each["path"]) for each in job["materials"]]
+    assert listed == [("A", "contract.docx"), ("B", "contract (2).docx")]
+    assert [each["id"] for each in job["files"]] == files
+
+    path = f"/jobs/{job['id']}/materials"
+    assert (await client.patch(f"{path}/A", json={"removed": True})).status_code == 200
+    [third] = (await client.post(path, json=[{"file_id": await upload("c.txt", b"c")}])).json()
+    assert third["letter"] == "C"
+    job = (await client.get(f"/jobs/{job['id']}")).json()
+    assert [each["letter"] for each in job["materials"]] == ["B", "C"]
+
+
+async def test_files_are_named_in_one_way_only(client, model, upload):
+    file = await upload("a.txt", b"a")
+    both = {"request": "Read.", "file_ids": [file], "materials": [{"file_id": file}]}
+    answer = await client.post("/jobs", json=both)
+    assert answer.status_code == 422
+    assert "not in both" in answer.json()["error"]["message"]
+
+
+async def test_a_file_comes_with_an_instruction(services, client, people, model, upload):
+    job = await add_job(services, people["Olga"], status=JobStatus.RUNNING)
+    place = {"kind": "element", "words": "The Check button", "selector": "#check"}
+    wanted = {
+        "kind": "steer",
+        "text": "Use this.",
+        "materials": [{"file_id": await upload("error.log", b"KeyError"), "use": "facts"}],
+        "places": [place],
+    }
+    command = (await client.post(f"/jobs/{job.id}/commands", json=wanted)).json()
+    assert command["materials"] == ["A"]
+    assert {**command["places"][0], **place} == command["places"][0]
+    [item] = (await client.get(f"/jobs/{job.id}")).json()["materials"]
+    assert (item["command_id"], item["use_origin"]) == (command["id"], "chosen")
+    pause = await client.post(f"/jobs/{job.id}/commands", json=wanted | {"kind": "pause"})
+    assert pause.status_code == 422
+
+
+async def test_a_place_is_a_few_words(services, client, people):
+    """The agent has them in view at every step, and a page can have written them."""
+    job = await add_job(services, people["Olga"], status=JobStatus.RUNNING)
+    for place in ({"kind": "x" * 21}, {"kind": "element", "steps": ["x" * 201]}):
+        wanted = {"kind": "steer", "text": "Fix this.", "places": [place]}
+        answer = await client.post(f"/jobs/{job.id}/commands", json=wanted)
+        assert answer.status_code == 422
+
+
+async def test_a_revision_brings_files_to_a_job_that_has_ended(
+    services, client, people, model, upload
+):
+    job = await add_job(services, people["Olga"], status=JobStatus.COMPLETE, rules_version=1)
+    file = {"file_id": await upload("june.csv", b"a,b")}
+    alone = await client.post(f"/jobs/{job.id}/materials", json=[file])
+    assert (alone.status_code, alone.json()["error"]["message"]) == (
+        409,
+        "This job has ended. Add it with a revision.",
+    )
+    wanted = {"kind": "revise", "text": "With June.", "materials": [file]}
+    assert (await client.post(f"/jobs/{job.id}/commands", json=wanted)).status_code == 201
+    now = await read_job(services, job.id)
+    assert (now.status, now.rules_version) == (JobStatus.QUEUED, 2)
+    assert len(await services.materials.of_job(job.id)) == 1
+
+
+async def test_nothing_of_an_instruction_stays_when_its_file_is_refused(
+    services, client, people, model
+):
+    job = await add_job(services, people["Olga"], status=JobStatus.RUNNING)
+    wanted = {"kind": "steer", "text": "Use this.", "materials": [{"file_id": "fil_none"}]}
+    assert (await client.post(f"/jobs/{job.id}/commands", json=wanted)).status_code == 422
+    assert (await client.get(f"/jobs/{job.id}")).json()["commands"] == []
+
+
+async def test_an_answer_can_be_a_file(services, client, people, model, upload):
+    job = await add_job(services, people["Olga"], status=JobStatus.WAITING, waiting_for="question")
+    question = QuestionRow(
+        job_id=job.id, text="Which offer?", why="", blocking=True, asked_at=job.created_at
+    )
+    async with services.database.session() as session:
+        session.add(question)
+    wanted = {"answer": "This one.", "materials": [{"file_id": await upload("offer.txt", b"40")}]}
+    path = f"/jobs/{job.id}/questions/{question.id}/answer"
+    assert (await client.post(path, json=wanted)).status_code == 200
+    assert [each.letter for each in await services.materials.of_job(job.id)] == ["A"]
+
+
+@pytest.mark.parametrize(
+    ("path", "field"), [("commands", "text"), ("questions/x/answer", "answer")]
+)
+async def test_a_long_text_has_to_be_a_file(services, client, people, path, field):
+    job = await add_job(services, people["Olga"])
+    answer = await client.post(
+        f"/jobs/{job.id}/{path}", json={"kind": "steer", field: "x" * 20_001}
+    )
+    assert answer.status_code == 422
+    problems = answer.json()["error"]["detail"]["problems"]
+    assert "This is too long for an instruction. Send it as a file and name it in materials." in [
+        each["problem"] for each in problems
+    ]

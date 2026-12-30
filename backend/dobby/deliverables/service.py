@@ -1,6 +1,7 @@
 """Deliverables and their versions: what the agent writes and what people change in it."""
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -85,8 +86,15 @@ class Deliverables:
         kind: DeliverableKind,
         title: str,
         filename: str = "",
+        *,
+        base_file_id: str | None = None,
+        look_file_id: str | None = None,
+        repairs: bool = False,
+        covers_file_ids: Sequence[str] = (),
     ) -> DeliverableRow:
-        """The same in the caller's transaction."""
+        """The same in the caller's transaction, with what it promises about the material: to be a
+        changed copy of one item, to look like another, to repair what was broken, or to deal with
+        all of `covers_file_ids`."""
         title = " ".join(title.split()) or "Untitled"
         name = safe_filename(filename or title, kind)
         await lock_job(session, job_id)
@@ -96,12 +104,32 @@ class Deliverables:
             title=title,
             filename=await free_name(session, job_id, name),
             media_type=media_type(name),
+            base_file_id=base_file_id,
+            look_file_id=look_file_id,
+            repairs=repairs,
+            covers_file_ids=list(covers_file_ids),
             created_at=self._clock.now(),
         )
         session.add(row)
         data = {"deliverable_id": row.id, "kind": kind, "title": title, "filename": row.filename}
         await self._events.append(session, job_id, "deliverable.added", data)
         return row
+
+    async def promise(
+        self,
+        job_id: str,
+        deliverable_id: str,
+        *,
+        base_file_id: str | None = None,
+        look_file_id: str | None = None,
+    ) -> None:
+        """What only turns out during the work. None leaves that promise as it is."""
+        async with self._database.session() as session:
+            row = (await load_record(session, deliverable_id, job_id=job_id, lock=True)).row
+            row.base_file_id = base_file_id or row.base_file_id
+            row.look_file_id = look_file_id or row.look_file_id
+            data = {"deliverable_id": row.id}
+            await self._events.append(session, job_id, "deliverable.promised", data)
 
     async def write(
         self,
@@ -111,14 +139,18 @@ class Deliverables:
         author: str = AGENT,
         note: str = "",
         base_version: int | None = None,
+        filename: str = "",
     ) -> DeliverableVersion:
-        """Store a version, which never changes afterwards.
+        """Store a version, which never changes afterwards. A `filename` given with the first one
+        replaces the name it was promised under.
 
         `base_version` is the one the writer started from. When a person changed the deliverable
         since, both changes are merged and theirs wins. Raises `LockedPassageMissing` when the
         agent dropped wording a person locked. The same content again is not a new version.
         """
         record = await self._record(job_id, deliverable_id)
+        if filename and not record.versions:
+            await self._rename(record, safe_filename(filename, record.row.kind))
         kept = await self._versions.pictures(record)
         draft = await self._intake.draft(job_id, record.row.filename, data, kept)
         return await self._versions.write(record, Writing(author, note, base_version, draft))

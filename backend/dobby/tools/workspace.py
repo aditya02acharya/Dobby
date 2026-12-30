@@ -1,6 +1,6 @@
 """The job's folder in the sandbox, filled with the files that belong there.
 
-    supplied/<name>        files the person gave, as they are
+    supplied/<name>        what the person gave, as it is, under its name in the job
     sources/<number>.txt   the text of each source that was opened; data files keep their ending
     deliverables/<name>    the current version of each deliverable
 
@@ -26,13 +26,12 @@ from dobby.sandbox.errors import (
 )
 from dobby.sandbox.models import FileList
 from dobby.sources.library import Sources
+from dobby.sources.material_rows import Item, items_of
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import (
     DeliverableRow,
     DeliverableVersionRow,
-    FileRow,
-    JobFileRow,
     SourceRow,
 )
 
@@ -45,12 +44,9 @@ DELIVERABLES = "deliverables"
 _DATA = (".csv", ".tsv", ".json", ".xml")  # kept as they were written, so programs can parse them
 
 
-async def supplied_files(database: Database, job_id: str) -> list[FileRow]:
+async def supplied_items(database: Database, job_id: str) -> list[Item]:
     async with database.session() as session:
-        rows = await session.scalars(
-            select(FileRow).join(JobFileRow).where(JobFileRow.job_id == job_id).order_by(FileRow.id)
-        )
-        return list(rows)
+        return await items_of(session, job_id)
 
 
 class Workspace:
@@ -69,11 +65,11 @@ class Workspace:
         Returns in words what could not be put there. Programs may still run then, because in a
         full workspace only they can make room.
         """
-        supplied = await supplied_files(self._database, job_id)
+        supplied = await supplied_items(self._database, job_id)
         if supplied:
-            private = any(file.private for file in supplied)
+            private = any(item.file.private for item in supplied)
             await self._sources.mark_read(job_id, private=private, untrusted=True, epoch=epoch)
-        wanted = [(f"{SUPPLIED}/{file.name}", file.sha256, set[str]()) for file in supplied]
+        wanted = [(f"{SUPPLIED}/{item.name}", item.file.sha256, set[str]()) for item in supplied]
         wanted += await self._opened_sources(job_id)
         wanted += await self._deliverables(job_id)
         listed = await self._listing(job_id)

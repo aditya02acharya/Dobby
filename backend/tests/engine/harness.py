@@ -74,7 +74,7 @@ def with_few_checks(s: Services) -> Services:
         s,
         gate=gate,
         checks=checks,
-        briefs=Briefs(s.database, s.events, s.clock, checks),
+        briefs=Briefs(s.database, s.events, s.clock, checks, s.materials),
         terms=Terms(
             s.database, s.events, s.clock, s.preferences, s.policy, s.actions, checks, choices
         ),

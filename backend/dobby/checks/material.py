@@ -28,6 +28,8 @@ _FOCUS = {
     DeliverableKind.EXPERIMENT: "whether what was observed is kept apart from how it is explained",
     DeliverableKind.MONITORING: "what triggers a notice, who gets it, how repeats are avoided and "
     "when it ends",
+    DeliverableKind.INTERACTIVE: "whether it suits the people it is for, what they learn or do "
+    "with it, and whether its explanations are right",
 }
 _OTHERS = 20_000  # characters of the other files
 _LINK = re.compile(r"\[([^\]\n]*)\]\([^)\s]*\)")  # in Markdown; no reader sees the address

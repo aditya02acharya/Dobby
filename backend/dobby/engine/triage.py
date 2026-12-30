@@ -31,16 +31,16 @@ from dobby.gateway.types import ModelCall
 from dobby.jobs.terms import AMOUNTS
 from dobby.prompts.schemas import Triage, WantedClause, WantedDeliverable
 from dobby.prompts.stated_limits import ReadLimits, read_limits
+from dobby.sources.material_rows import items_of
 from dobby.store.tables import (
     BriefRow,
     ClauseRow,
     CommandRow,
     DecisionRow,
-    FileRow,
-    JobFileRow,
     JobRow,
     QuestionRow,
 )
+from dobby.tools.files import file_line
 
 from . import wording
 from .helper import with_helper
@@ -152,12 +152,7 @@ async def _ask(hold: Hold, job: JobRow, request: str) -> Triage:
 
 async def _files(hold: Hold) -> str:
     async with hold.kit.database.session() as session:
-        files = await session.scalars(
-            select(FileRow).join(JobFileRow).where(JobFileRow.job_id == hold.job_id)
-        )
-        return "\n".join(
-            f"- {file.name} ({file.media_type}, {file.size_bytes:,} bytes)" for file in files
-        )
+        return "\n".join(map(file_line, await items_of(session, hold.job_id)))
 
 
 async def _promise(hold: Hold, session: AsyncSession, found: Triage) -> None:

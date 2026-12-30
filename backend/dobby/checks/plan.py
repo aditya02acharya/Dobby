@@ -64,6 +64,7 @@ def planned_checks(registry: Registry, records: JobRecords) -> list[PlannedCheck
     return [
         PlannedCheck(checker, subject, basis(checker, subject), rows.get(_key(checker, subject)))
         for checker in registry
+        if checker.is_asked_for(records.job.rules_version)
         for subject in _subjects(checker, records)
         if checker.applies(subject)
     ]

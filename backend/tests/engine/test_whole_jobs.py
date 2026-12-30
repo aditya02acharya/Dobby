@@ -12,7 +12,8 @@ from dobby.contract import (
     Trigger,
     TriggerKind,
 )
-from dobby.store.tables import JobFileRow, SourceRow
+from dobby.store.tables import SourceRow
+from tests.support.rows import job_file
 
 from .harness import Engine
 from .script import Reply, Script, submits, use, writes
@@ -304,7 +305,7 @@ async def test_the_agent_is_told_what_was_attached(engine: Engine, script: Scrip
     script.work = writes_then_submits()
     job_id = await engine.add_job("Summarise this.")
     async with engine.services.database.session() as session:
-        session.add(JobFileRow(job_id=job_id, file_id=file.id))
+        session.add(job_file(job_id, file.id, file.name))
     engine.start()
     await engine.until_done(job_id)
     first = script.work_requests[0].last_user

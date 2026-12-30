@@ -120,6 +120,7 @@ class Sources:
                 select(FileRow)
                 .join(JobFileRow, JobFileRow.file_id == FileRow.id)
                 .where(FileRow.id == file_id, JobFileRow.job_id == job_id)
+                .where(JobFileRow.removed_at.is_(None))
             )
         if file is None:
             raise NotFound("This job has no such file.")

@@ -25,7 +25,7 @@ function present<T extends Raw>(search: T): { [K in keyof T]?: Exclude<T[K], und
   return Object.fromEntries(Object.entries(search).filter(([, value]) => value !== undefined)) as never;
 }
 
-export const JOB_PANELS = ["brief", "evidence", "limits", "instruct"] as const;
+const JOB_PANELS = ["brief", "evidence", "limits", "instruct"] as const;
 export type JobPanel = (typeof JOB_PANELS)[number];
 
 export interface JobSearch {
@@ -65,7 +65,7 @@ export const jobSearch = (raw: Raw): JobSearch =>
     panel: oneOf(JOB_PANELS, raw["panel"]),
   });
 
-export const APPROVAL_PANELS = ["terms", "changes", "decide"] as const;
+const APPROVAL_PANELS = ["terms", "changes", "decide"] as const;
 export type ApprovalPanel = (typeof APPROVAL_PANELS)[number];
 
 export interface ApprovalSearch {
@@ -122,7 +122,7 @@ export interface StandingSearch {
 
 export const standingSearch = (raw: Raw): StandingSearch => present({ work: text(raw["work"]) });
 
-export const SETUP_PARTS = ["gateways", "models", "limits", "people", "connections", "system"] as const;
+const SETUP_PARTS = ["gateways", "models", "limits", "people", "connections", "system"] as const;
 export type SetupPart = (typeof SETUP_PARTS)[number];
 
 export interface SetupSearch {
@@ -135,7 +135,7 @@ export interface SetupSearch {
 export const setupSearch = (raw: Raw): SetupSearch =>
   present({ part: oneOf(SETUP_PARTS, raw["part"]), model: text(raw["model"]), q: text(raw["q"]) });
 
-export const LEARNING_PARTS = ["memory", "lessons", "prompts", "record"] as const;
+const LEARNING_PARTS = ["memory", "lessons", "prompts", "record"] as const;
 export type LearningPart = (typeof LEARNING_PARTS)[number];
 
 export interface LearningSearch {

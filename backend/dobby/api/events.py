@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterable
 from contextlib import aclosing
-from typing import Annotated
+from typing import Annotated, TypeIs
 
 from fastapi import APIRouter, Header
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -14,7 +14,7 @@ from dobby.organisation.access import visible_to
 from dobby.services import Services
 from dobby.store.tables import JobRow
 
-from .dependencies import CurrentPerson, ServicesDep
+from .dependencies import CurrentPerson, ServicesDep, SessionToken
 
 router = APIRouter(tags=["events"])
 
@@ -29,6 +29,7 @@ _LONGEST_STREAM = 300.0  # seconds; reconnecting checks again who the person is
 async def events(
     services: ServicesDep,
     person: CurrentPerson,
+    token: SessionToken = None,
     after: int | None = None,
     last_event_id: Annotated[int | None, Header()] = None,
 ) -> AsyncIterable[ServerSentEvent]:
@@ -36,6 +37,8 @@ async def events(
 
     The stream begins with `ready`, whose id is the starting point. Without it, a connection lost
     before the first event would resume from a later moment and miss what came between.
+
+    It ends when the person signs out, or when people change, and the page then asks again.
     """
     head = await services.events.head()
     asked = last_event_id if last_event_id is not None else after
@@ -45,14 +48,32 @@ async def events(
     ends_at = asyncio.get_running_loop().time() + _LONGEST_STREAM
     async with aclosing(services.events.stream(start)) as stream:
         while event := await _next(stream, ends_at):
+            if _people_changed(event):  # this person's role or sessions may be what changed
+                yield _stored(event, person)
+                return
+            if (await services.sessions.resolve(token)).person != person:
+                return
             if not await _may_see(services, person, event.job_id):
                 continue
             if isinstance(event, LiveEvent):
                 yield ServerSentEvent(data=event, event="live")
-                continue
-            yield ServerSentEvent(data=event, id=str(event.seq))
-            if event.type == "settings.changed" and event.data.get("part") == "people":
-                return  # this person's role or sessions may be what changed
+            else:
+                yield _stored(event, person)
+
+
+def _people_changed(event: TraceEvent | LiveEvent) -> TypeIs[TraceEvent]:
+    return (
+        isinstance(event, TraceEvent)
+        and event.type == "settings.changed"
+        and event.data.get("part") == "people"
+    )
+
+
+def _stored(event: TraceEvent, person: Person) -> ServerSentEvent:
+    """What concerns no job goes to everybody. Who did it is for owners to know."""
+    if event.job_id is None and person.role != Role.OWNER:
+        event = event.model_copy(update={"actor": ""})
+    return ServerSentEvent(data=event, id=str(event.seq))
 
 
 async def _next(

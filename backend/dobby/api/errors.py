@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as NoFreeConnection
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from dobby.contract import ErrorBody, ErrorDetail
 from dobby.core.errors import DobbyError
@@ -31,7 +32,6 @@ def install_error_handlers(app: FastAPI) -> None:
     app.exception_handler(HTTPException)(_http_error)
     app.exception_handler(OperationalError)(_no_database)
     app.exception_handler(NoFreeConnection)(_no_database)
-    app.exception_handler(Exception)(_unexpected)
 
 
 async def _dobby_error(request: Request, error: DobbyError) -> JSONResponse:
@@ -71,11 +71,35 @@ async def _http_error(_: Request, error: HTTPException) -> JSONResponse:
     return error_response(status, code, str(error.detail))
 
 
-async def _unexpected(request: Request, error: Exception) -> JSONResponse:
+class UnexpectedErrors:
+    """Answers when something breaks that nobody foresaw.
+
+    As an exception handler, FastAPI would run it and raise the error again. The server then closes
+    the connection without a word, and the next request that a proxy sends over it is lost.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        started = False
+
+        async def noticing_send(message: Message) -> None:
+            nonlocal started
+            started = True
+            await send(message)
+
+        try:
+            await self._app(scope, receive, noticing_send)
+        except Exception as error:
+            if scope["type"] != "http" or started:
+                raise  # half an answer is out, and only a closed connection tells that it is one
+            await _unexpected(scope["path"], error)(scope, receive, send)
+
+
+def _unexpected(path: str, error: Exception) -> JSONResponse:
     reference = new_id("err")
-    log.error(
-        "Unexpected error", exc_info=error, extra={"ref": reference, "path": request.url.path}
-    )
+    log.error("Unexpected error", exc_info=error, extra={"ref": reference, "path": path})
     return error_response(
         500,
         "internal",

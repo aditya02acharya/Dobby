@@ -168,6 +168,10 @@ async def test_a_request_about_something_else_is_not_called_complete(demo: Engin
     outcome = await engine.until_done(job_id)
     assert outcome.status == JobStatus.PARTIAL, f"{outcome}\n{await about(engine, job_id)}"
     assert any("rehearsed" in gap.text for gap in outcome.gaps), outcome.gaps
+    assert (await engine.job(job_id)).title.startswith("Not your request: this demonstration")
+    (first, *_) = await engine.rows(ToolCallRow, job_id)
+    assert first.tool == "record_progress"
+    assert "cannot do what you asked" in first.arguments["text"]
 
 
 async def test_an_instruction_the_script_cannot_follow_is_not_called_done(demo: Engine) -> None:

@@ -18,6 +18,7 @@ from dobby.contract import (
 )
 from dobby.jobs.state import is_final, move
 from dobby.store.tables import CommandRow, JobRow, StrandStatus
+from dobby.store.tables.jobs import RULES_VERSION
 
 from . import news
 from .agents import end_strands, lead_strand, set_aside
@@ -90,6 +91,7 @@ async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: Co
         case CommandKind.STEER | CommandKind.REVISE:
             if is_final(job):  # it arrived in the moment in which the job ended
                 job.round += 1
+                job.rules_version = RULES_VERSION
                 job.headline = ""
                 job.unlikely_to_fit = None
                 await move(

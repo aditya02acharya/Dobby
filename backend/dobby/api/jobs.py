@@ -140,7 +140,8 @@ async def share_job(
 async def change_model(
     job_id: str, change: ModelChange, services: ServicesDep, person: Member
 ) -> JobDetail:
-    """What the change means is among the job's decisions afterwards."""
+    """At any time: from the next step on, or for the next round of a job that has ended. What the
+    change means is among the job's decisions afterwards."""
     await services.terms.change_model(job_id, change.model, change.review_model, person)
     return await services.jobs.detail(job_id)
 
@@ -149,7 +150,9 @@ async def change_model(
 async def answer_question(
     job_id: str, question_id: str, wanted: QuestionAnswer, services: ServicesDep, person: Member
 ) -> Question:
-    return await services.briefs.answer(job_id, question_id, wanted.answer, person)
+    return await services.briefs.answer(
+        job_id, question_id, wanted.answer, person, wanted.materials
+    )
 
 
 @router.put("/{job_id}/verdict")

@@ -13,7 +13,6 @@ from dobby.sources.library import NewSource
 from dobby.sources.search.results import ProviderError, SearchResult, SearchStatus
 from dobby.store.tables import (
     DecisionRow,
-    JobFileRow,
     JobRow,
     MessageRow,
     NoteRow,
@@ -22,6 +21,7 @@ from dobby.store.tables import (
 )
 from dobby.tools.base import ToolFailed
 from tests.support.limits import limits
+from tests.support.rows import job_file
 
 QUESTION = {
     "question": "Which year do you mean?",
@@ -46,8 +46,36 @@ async def test_a_promised_file_is_found_under_a_similar_name(services, job, use,
     assert len(await services.deliverables.of_job(job.id)) == 1
 
 
+async def test_the_one_promised_file_of_a_kind_takes_whatever_name_it_gets(
+    services, job, use, report
+) -> None:
+    result = await use("write_deliverable", filename="fleet.md", text="104 buses.")
+    assert result.text == "Stored fleet.md as version 1."
+    assert len(await services.deliverables.of_job(job.id)) == 1
+    await use("write_deliverable", filename="annex.md", text="More.")
+    assert len(await services.deliverables.of_job(job.id)) == 2, "nothing is promised any more"
+
+
+@pytest.mark.parametrize("kind", [None, "design", "interactive"])
+async def test_a_promised_page_is_not_delivered_twice(services, job, use, kind) -> None:
+    title = "What sets the swing?"
+    await services.deliverables.create(job.id, DeliverableKind.INTERACTIVE, title)
+    page = "<!doctype html><title>Swing</title>"
+    await use("write_deliverable", filename="lesson.html", text=page, kind=kind)
+    [page] = await services.deliverables.of_job(job.id)
+    found = (page.kind, page.filename, page.media_type, page.current_version)
+    assert found == (DeliverableKind.INTERACTIVE, "lesson.html", "text/html", 1)
+
+
+async def test_a_page_does_not_take_the_place_of_the_promised_report(services, job, use, report):
+    await services.deliverables.create(job.id, DeliverableKind.INTERACTIVE, "Bus quiz")
+    await use("write_deliverable", filename="quiz-buses.html", text="<title>Quiz</title>")
+    found = {each.kind: each.current_version for each in await services.deliverables.of_job(job.id)}
+    assert found == {DeliverableKind.DOCUMENT: 0, DeliverableKind.INTERACTIVE: 1}
+
+
 async def test_what_is_still_missing_is_named(use, report) -> None:
-    result = await use("write_deliverable", filename="summary.md", text="104 buses.")
+    result = await use("write_deliverable", filename="deck.md", text="# Buses", kind="slides")
     assert "Not written yet: Bus report.md" in result.text
 
 
@@ -151,7 +179,7 @@ async def test_a_note_belongs_to_the_agent(services, job, use) -> None:
 async def test_a_supplied_file_becomes_a_source(services, job, use) -> None:
     file = await services.files.intake("fleet.csv", b"depot,buses\nHarrow Lane,16\n")
     async with services.database.session() as session:
-        session.add(JobFileRow(job_id=job.id, file_id=file.id))
+        session.add(job_file(job.id, file.id, file.name))
     result = await use("read_file", name="supplied/fleet.csv")
     assert "Harrow Lane" in result.text
     assert '<outside from="source 1">' in result.text
@@ -169,7 +197,7 @@ async def test_programs_can_read_private_files_so_the_job_counts_as_having_read_
     """What a job has read decides whether an action needs a person, whatever is permitted."""
     file = await services.files.intake("salaries.csv", b"name,salary\nAnn,1\n")
     async with services.database.session() as session:
-        session.add(JobFileRow(job_id=job.id, file_id=file.id))
+        session.add(job_file(job.id, file.id, file.name))
 
     async def nothing_yet(_: str) -> FileList:
         return FileList(files=[], total_bytes=0)
@@ -223,7 +251,7 @@ async def test_a_file_the_agent_changed_survives_a_listing_that_was_cut(
     still be there, changed by the agent, and must not be put back as it was."""
     file = await services.files.intake("costs.csv", b"item,cost\nbuses,167.7\n")
     async with services.database.session() as session:
-        session.add(JobFileRow(job_id=job.id, file_id=file.id))
+        session.add(job_file(job.id, file.id, file.name))
     changed = b"item,cost\nbuses,167.7\nchargers,36.0\n"
     stored = {"supplied/costs.csv": changed}
     written: list[str] = []

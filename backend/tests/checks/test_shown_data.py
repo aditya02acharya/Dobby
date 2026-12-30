@@ -95,3 +95,52 @@ async def test_a_chart_that_differs_from_its_source_fails(world: World) -> None:
     check = (await world.run())["figures_match_sources"]
     assert check.status == CheckStatus.FAILED
     assert "The chart “Electric buses by depot” shows 14" in check.summary
+
+
+CHANGE = """```chart
+type: column
+title: {title}
+source: Fleet report [^c1]
+Depot, {column}
+Harrow Lane, {value}
+Elm Street, 9
+```
+"""
+
+
+@pytest.mark.parametrize(
+    ("value", "sources", "wrong"),
+    [
+        ("5", "Harrow Lane: -5. Elm Street: 9.", True),
+        ("-5", "Harrow Lane: 5. Elm Street: 9.", True),
+        ("-5", "Harrow Lane: -5. Elm Street: 9.", False),
+        ("-5", "Harrow Lane fell by 5.\nElm Street rose by 9.", False),
+        ("-5", "Harrow Lane | (5) |\nElm Street | 9 |", False),
+        ("-5", "Harrow Lane: \u20135. Elm Street: 9.", False),
+        ("-5", "Harrow Lane: 4\u20135. Elm Street: 9.", True),
+    ],
+)
+def test_a_changed_sign(value: str, sources: str, wrong: bool) -> None:
+    chart = CHANGE.format(title="Balance", column="Buses", value=value)
+    assert bool(_strange(chart, sources)) == wrong
+
+
+@pytest.mark.parametrize(("value", "wrong"), [("(5)", False), ("\u20135", False), ("5", True)])
+def test_a_table_may_write_a_minus_as_accounts_do(value: str, wrong: bool) -> None:
+    table = f"| Depot | Balance |\n|---|---|\n| North | {value} |\n\nSource: report [^c1]\n"
+    assert bool(_strange(table, "North had a balance of -5.")) == wrong
+
+
+def test_a_loss_is_shown_without_its_minus() -> None:
+    chart = CHANGE.format(title="Losses", column="Buses", value="5")
+    assert _strange(chart, "Harrow Lane: -5. Elm Street: 9.") == []
+
+
+async def test_a_chart_from_a_csv_file(world: World) -> None:
+    """The check shared the blind spot of the warnings: it found none of these numbers."""
+    await world.job(clauses=["Compares the depots"])
+    row = "2026-Q3,Harrow Lane,41,16"
+    source = await world.source(f"quarter,depot,running,parked\n{row}\n2026-Q3,Elm Street,63,0")
+    await world.claim("Harrow Lane ran 41 buses and parked 16.", source, row)
+    await world.deliver(CHART.format(first=41))
+    assert (await world.run())["figures_match_sources"].status == CheckStatus.PASSED

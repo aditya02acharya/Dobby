@@ -135,6 +135,8 @@ function sendCommand(request: Request): Command {
     at: now,
     applied_at: null,
     applied_at_step: null,
+    materials: [],
+    places: [],
   };
   detail.commands.push(command);
   tell("command.received", detail.id);

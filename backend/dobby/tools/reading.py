@@ -1,5 +1,7 @@
 """Finding and opening material. What is opened becomes a numbered source of the job."""
 
+from urllib.parse import urlsplit
+
 from pydantic import Field
 
 from dobby.actions.ledger import Actions
@@ -17,6 +19,7 @@ from .workspace import holds_data, source_path
 _FIRST_READ = 12_000  # characters
 _MOST_SECTIONS = 40
 _MOST_LINKS = 25
+_LONGEST_SITE, _LONGEST_LAST_PART = 24, 14
 
 
 class SearchWebArguments(Arguments):
@@ -201,5 +204,18 @@ def _hits(result: SearchResult) -> str:
 
 
 def _short_address(url: str) -> str:
-    plain = url.partition("://")[2] or url
-    return plain if len(plain) <= 80 else f"{plain[:79]}…"
+    """The site and the last part of the path. This stands in the head of the job, in one line."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        parts = None
+    if parts is None or not parts.netloc:  # it will not open either
+        return url[: _LONGEST_SITE + _LONGEST_LAST_PART]
+    last = parts.path.rstrip("/").rpartition("/")[2]
+    if len(last) > _LONGEST_LAST_PART:
+        last = f"{last[: _LONGEST_LAST_PART - 1]}…"
+    host = parts.netloc.rpartition("@")[2].removeprefix("www.")
+    if len(host) > _LONGEST_SITE:
+        host = f"…{host[1 - _LONGEST_SITE :]}"  # its end says whose it is
+    between = "/…/" if parts.path.strip("/").count("/") else "/"
+    return f"{host}{between}{last}" if last else host

@@ -3,7 +3,10 @@ from decimal import Decimal
 import pytest
 
 from dobby.contract import (
+    FINAL_STATUSES,
     ActionStatus,
+    CommandCreate,
+    CommandKind,
     JobStatus,
     Limits,
     Permission,
@@ -94,8 +97,25 @@ async def test_an_ended_job_keeps_its_terms(services, people, model):
     row = await add_job(services, people["Ann"], status=JobStatus.COMPLETE)
     with pytest.raises(Conflict):
         await services.terms.change_limits(row.id, Limits(working_minutes=5), people["Ann"])
-    with pytest.raises(Conflict):
-        await services.terms.change_model(row.id, OTHER_MODEL, None, people["Ann"])
+
+
+@pytest.mark.parametrize(
+    "status",
+    [JobStatus.RUNNING, JobStatus.WAITING, JobStatus.PAUSED, *sorted(FINAL_STATUSES)],
+)
+async def test_both_models_can_be_changed_at_any_time(services, people, model, status):
+    """Of a job that has ended, for its next round: nothing starts, and the result stands."""
+    ann = people["Ann"]
+    row = await add_job(services, ann, status=status, headline="As it was")
+    await services.terms.change_model(row.id, OTHER_MODEL, OTHER_MODEL, ann)
+    now = await read_job(services, row.id)
+    assert (now.model, now.review_model) == (OTHER_MODEL, OTHER_MODEL)
+    assert (now.status, now.round, now.headline) == (status, 1, "As it was")
+    if status in FINAL_STATUSES:
+        revise = CommandCreate(kind=CommandKind.REVISE, text="Shorter, please.")
+        await services.commands.send(row.id, revise, ann)
+        now = await read_job(services, row.id)
+        assert (now.model, now.status, now.round) == (OTHER_MODEL, JobStatus.QUEUED, 2)
 
 
 async def test_a_verdict_is_about_the_result_there_is_now(services, people, model):

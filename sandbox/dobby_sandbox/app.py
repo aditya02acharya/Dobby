@@ -1,6 +1,7 @@
 """Puts the service together: routes, start and stop, and one shape for every error."""
 
 import contextlib
+import logging
 from collections.abc import AsyncGenerator
 from http import HTTPStatus
 
@@ -8,11 +9,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 from .api import health_routes, job_routes
-from .errors import SandboxError
+from .errors import CallerLeft, SandboxError
 from .service import Service
 from .settings import Settings
+
+_log = logging.getLogger("dobby.sandbox")
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -28,6 +32,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(health_routes)
     app.include_router(job_routes)
     app.add_exception_handler(SandboxError, _explain)
+    app.add_exception_handler(CallerLeft, _note_departure)
+    app.add_exception_handler(ClientDisconnect, _note_departure)  # in the middle of an upload
     app.add_exception_handler(RequestValidationError, _explain_invalid)
     app.add_exception_handler(HTTPException, _explain_http)
     app.add_exception_handler(Exception, _explain_crash)
@@ -37,6 +43,11 @@ def create_app(settings: Settings) -> FastAPI:
 def _explain(_: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, SandboxError)
     return _error(error.status, error.code, error.message, error.detail)
+
+
+def _note_departure(request: Request, _: Exception) -> JSONResponse:
+    _log.info("The caller of %s hung up, so it was ended", request.url.path)
+    return _error(CallerLeft.status, CallerLeft.code, "The caller hung up.", {})
 
 
 def _explain_invalid(_: Request, error: Exception) -> JSONResponse:

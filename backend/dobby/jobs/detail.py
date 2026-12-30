@@ -15,7 +15,6 @@ from dobby.contract import (
     Command,
     Decision,
     EffectiveLimits,
-    FileInfo,
     JobCard,
     JobDetail,
     MemoryKind,
@@ -34,12 +33,11 @@ from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables, Facts
 from dobby.evidence import Conflicts, Evidences
 from dobby.organisation.preferences import Preferences
+from dobby.sources.materials import Materials
 from dobby.store.session import Database
 from dobby.store.tables import (
     CommandRow,
     DecisionRow,
-    FileRow,
-    JobFileRow,
     JobGrantRow,
     JobRow,
     MemoryRow,
@@ -81,6 +79,7 @@ class JobReader:
         conflicts: Conflicts,
         deliverables: Deliverables,
         facts: Facts,
+        materials: Materials,
     ) -> None:
         self._database = database
         self._clock = clock
@@ -94,6 +93,7 @@ class JobReader:
         self._conflicts = conflicts
         self._deliverables = deliverables
         self._facts = facts
+        self._materials = materials
 
     async def card(self, job_id: str) -> JobCard:
         settings = await self._preferences.get()
@@ -119,13 +119,13 @@ class JobReader:
                 "decisions": await _decisions(session, job_id),
                 "strands": await _strands(session, job),
                 "commands": await _commands(session, job_id),
-                "files": await _files(session, job_id),
                 "outcome": Outcome.model_validate(outcome) if outcome else None,
                 "verdict": await _verdict(session, outcome) if outcome else None,
                 "lessons_used": await _lessons(session, job_id),
                 "stall": Stall.model_validate(job.stall) if job.stall and not final else None,
             }
             viewers, approvers = await _grants(session, job_id)
+        materials = await self._materials.of_job(job_id)
         return JobDetail(
             **dict(card),
             **own,
@@ -138,6 +138,8 @@ class JobReader:
             conflicts=await self._conflicts.of_job(job_id),
             deliverables=await self._deliverables.of_job(job_id),
             facts=await self._facts.of_job(job_id),
+            files=list(materials),
+            materials=materials,
             if_stopped_now=None if final else await self._gate.preview(job_id),
             review_model=job.review_model or settings.review_model or job.model,
             prompt_versions=job.prompt_versions,
@@ -207,16 +209,6 @@ async def _commands(session: AsyncSession, job_id: str) -> list[Command]:
     query = select(CommandRow).where(CommandRow.job_id == job_id)
     rows = await session.scalars(query.order_by(CommandRow.at, CommandRow.id))
     return [Command.model_validate(row) for row in rows]
-
-
-async def _files(session: AsyncSession, job_id: str) -> list[FileInfo]:
-    query = (
-        select(FileRow)
-        .join(JobFileRow, JobFileRow.file_id == FileRow.id)
-        .where(JobFileRow.job_id == job_id)
-        .order_by(FileRow.uploaded_at, FileRow.id)
-    )
-    return [FileInfo.model_validate(row) for row in await session.scalars(query)]
 
 
 async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:

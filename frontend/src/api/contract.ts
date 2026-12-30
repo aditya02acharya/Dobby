@@ -107,6 +107,22 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        ChangedFile: {
+            path: string;
+            status: string;
+            added: number;
+            removed: number;
+            /** @default [] */
+            lines: components["schemas"]["ChangedLine"][];
+            /** @default false */
+            runs_by_itself: boolean;
+        };
+        ChangedLine: {
+            kind: string;
+            before: number | null;
+            after: number | null;
+            text: string;
+        };
         Check: {
             id: string;
             name: string;
@@ -138,6 +154,10 @@ export interface components {
             reviewer: string;
             /** @default false */
             same_model_review: boolean;
+            /** @default  */
+            shows: string;
+            /** @default [] */
+            not_tried: string[];
         };
         /** @enum {string} */
         CheckMethod: "code" | "review" | "person";
@@ -204,6 +224,12 @@ export interface components {
         };
         /** @enum {string} */
         ClauseOrigin: "stated" | "assumed" | "confirmed" | "amended";
+        CodeChanges: {
+            against: string;
+            files: components["schemas"]["ChangedFile"][];
+            /** @default false */
+            shortened: boolean;
+        };
         Command: {
             id: string;
             kind: components["schemas"]["CommandKind"];
@@ -224,6 +250,10 @@ export interface components {
             applied_at: string | null;
             /** @default null */
             applied_at_step: number | null;
+            /** @default [] */
+            materials: string[];
+            /** @default [] */
+            places: components["schemas"]["Place"][];
         };
         CommandCreate: {
             kind: components["schemas"]["CommandKind"];
@@ -237,6 +267,10 @@ export interface components {
             deliverable_id?: string | null;
             /** @default  */
             passage?: string;
+            /** @default [] */
+            materials?: components["schemas"]["MaterialIn"][];
+            /** @default [] */
+            places?: components["schemas"]["PlaceInput"][];
         };
         /** @enum {string} */
         CommandKind: "steer" | "pause" | "resume" | "finish" | "cancel" | "revise";
@@ -315,6 +349,17 @@ export interface components {
         };
         /** @enum {string} */
         CostBasis: "reported" | "computed" | "unknown";
+        /** @description How much of an item was read, counted from the records. */
+        Coverage: {
+            /** @default  */
+            words: string;
+            /** @default 0 */
+            shown: number;
+            /** @default 0 */
+            of: number;
+            /** @default false */
+            by_program: boolean;
+        };
         Decision: {
             id: string;
             text: string;
@@ -339,6 +384,14 @@ export interface components {
             stale_reason: string | null;
             /** @default [] */
             formats: string[];
+            /** @default null */
+            base: string | null;
+            /** @default null */
+            look: string | null;
+            /** @default false */
+            repairs: boolean;
+            /** @default [] */
+            covers: string[];
         };
         /** @description Text of one version, when it has any. Binary files are viewed through rendered pages. */
         DeliverableContent: {
@@ -352,10 +405,11 @@ export interface components {
             sheet: components["schemas"]["SheetPreview"][];
         };
         /**
-         * @description One value per row of the specification's deliverable table (section 7).
+         * @description The rows of the specification's deliverable table (section 7). Its row on design, media and
+         *     interactive work has two.
          * @enum {string}
          */
-        DeliverableKind: "answer" | "document" | "slides" | "spreadsheet" | "analysis" | "software" | "process" | "design" | "experiment" | "monitoring";
+        DeliverableKind: "answer" | "document" | "slides" | "spreadsheet" | "analysis" | "software" | "process" | "design" | "experiment" | "monitoring" | "interactive";
         DeliverableVersion: {
             number: number;
             author: string;
@@ -501,6 +555,46 @@ export interface components {
             note: string;
             /** Format: date-time */
             uploaded_at: string;
+            /**
+             * @default {
+             *       "what": "",
+             *       "unit": "",
+             *       "total": 0,
+             *       "missing": [],
+             *       "not_runnable": [],
+             *       "secrets": []
+             *     }
+             */
+            receipt: components["schemas"]["Receipt"];
+            /**
+             * @default {
+             *       "how": "uploaded",
+             *       "job_id": null,
+             *       "job_title": "",
+             *       "deliverable_id": null,
+             *       "version": null,
+             *       "partial": false
+             *     }
+             */
+            origin: components["schemas"]["FileOrigin"];
+            /** @default false */
+            has_look: boolean;
+            /** @default [] */
+            with_it: components["schemas"]["FileInfo"][];
+        };
+        FileOrigin: {
+            /** @default uploaded */
+            how: string;
+            /** @default null */
+            job_id: string | null;
+            /** @default  */
+            job_title: string;
+            /** @default null */
+            deliverable_id: string | null;
+            /** @default null */
+            version: number | null;
+            /** @default false */
+            partial: boolean;
         };
         /** @description Why a job is not complete, in words a reader can act on. */
         Gap: {
@@ -725,6 +819,8 @@ export interface components {
             request: string;
             /** @default [] */
             file_ids?: string[];
+            /** @default [] */
+            materials?: components["schemas"]["MaterialIn"][];
             /** @default null */
             model?: string | null;
             /** @default null */
@@ -806,6 +902,8 @@ export interface components {
             commands: components["schemas"]["Command"][];
             /** @default [] */
             files: components["schemas"]["FileInfo"][];
+            /** @default [] */
+            materials: components["schemas"]["Material"][];
             spend: components["schemas"]["SpendSummary"];
             time: components["schemas"]["TimeSummary"];
             /** @default null */
@@ -873,6 +971,11 @@ export interface components {
             improver: components["schemas"]["Rate"][];
             /** @default [] */
             notes: string[];
+        };
+        Letters: {
+            face: string;
+            /** @default true */
+            installed: boolean;
         };
         /** @description Names which layer set each limit, so the interface can say why it applies. */
         LimitSource: {
@@ -973,6 +1076,140 @@ export interface components {
             /** @default false */
             removed: boolean;
         };
+        Look: {
+            kind: string;
+            way: string;
+            /** @default [] */
+            colours: components["schemas"]["LookColour"][];
+            heading: components["schemas"]["Letters"];
+            body: components["schemas"]["Letters"];
+            /** @default 0 */
+            ratio: number;
+            /** @default [] */
+            layouts: components["schemas"]["LookLayout"][];
+            /** @default [] */
+            notes: string[];
+        };
+        /** @description Where a layout puts something, as shares of its width and height. */
+        LookBox: {
+            role: string;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
+        };
+        LookColour: {
+            name: string;
+            value: string;
+        };
+        LookLayout: {
+            name: string;
+            background: string;
+            boxes: components["schemas"]["LookBox"][];
+        };
+        /** @description A file as one item of a job. Its letter never changes and is never given to another one. */
+        Material: {
+            id: string;
+            name: string;
+            media_type: string;
+            size_bytes: number;
+            sha256: string;
+            /** @default true */
+            private: boolean;
+            /** @default true */
+            readable: boolean;
+            /** @default  */
+            note: string;
+            /** Format: date-time */
+            uploaded_at: string;
+            /**
+             * @default {
+             *       "what": "",
+             *       "unit": "",
+             *       "total": 0,
+             *       "missing": [],
+             *       "not_runnable": [],
+             *       "secrets": []
+             *     }
+             */
+            receipt: components["schemas"]["Receipt"];
+            /**
+             * @default {
+             *       "how": "uploaded",
+             *       "job_id": null,
+             *       "job_title": "",
+             *       "deliverable_id": null,
+             *       "version": null,
+             *       "partial": false
+             *     }
+             */
+            origin: components["schemas"]["FileOrigin"];
+            /** @default false */
+            has_look: boolean;
+            /** @default [] */
+            with_it: components["schemas"]["FileInfo"][];
+            letter: string;
+            path: string;
+            /** @default  */
+            group: string;
+            use: components["schemas"]["MaterialUse"];
+            use_origin: components["schemas"]["UseOrigin"];
+            quotable: boolean;
+            /** @default false */
+            show_secrets: boolean;
+            /** @default [] */
+            rules: components["schemas"]["Rule"][];
+            /**
+             * @default {
+             *       "words": "",
+             *       "shown": 0,
+             *       "of": 0,
+             *       "by_program": false
+             *     }
+             */
+            covered: components["schemas"]["Coverage"];
+            /** @default null */
+            replaced_by: string | null;
+            /** Format: date-time */
+            added_at: string;
+            /** @default null */
+            command_id: string | null;
+        };
+        /** @description None leaves it as it is. */
+        MaterialChange: {
+            /** @default null */
+            use?: components["schemas"]["MaterialUse"] | null;
+            /** @default null */
+            quotable?: boolean | null;
+            /** @default null */
+            show_secrets?: boolean | null;
+            /** @default null */
+            removed?: boolean | null;
+        };
+        /** @description A file that is handed over to a job. */
+        MaterialIn: {
+            file_id: string;
+            /** @default null */
+            use?: components["schemas"]["MaterialUse"] | null;
+            /** @default null */
+            guess?: components["schemas"]["MaterialUse"] | null;
+            /** @default null */
+            quotable?: boolean | null;
+            /** @default  */
+            group?: string;
+            /** @default null */
+            replaces?: string | null;
+        };
+        /**
+         * @description What a person handed something over for. Code enforces each of them.
+         * @enum {string}
+         */
+        MaterialUse: "facts" | "change" | "look" | "follow" | "background";
+        /** @description A file inside a project. */
+        Member: {
+            path: string;
+            size_bytes: number;
+        };
         Memory: {
             id: string;
             kind: components["schemas"]["MemoryKind"];
@@ -1033,6 +1270,12 @@ export interface components {
             text: string;
             /** Format: date-time */
             at: string;
+        };
+        /** @description Something in the file that Dobby could not read or use. */
+        Missing: {
+            text: string;
+            /** @default  */
+            act: string;
         };
         /** @description None leaves that model as it is. */
         ModelChange: {
@@ -1157,6 +1400,10 @@ export interface components {
             gaps: components["schemas"]["Gap"][];
             /** @default [] */
             disclosures: string[];
+            /** @default [] */
+            shown: string[];
+            /** @default [] */
+            not_tried: string[];
             /** Format: date-time */
             decided_at: string;
         };
@@ -1167,6 +1414,18 @@ export interface components {
         PastedSecret: {
             /** Format: password */
             text: string;
+        };
+        /** @description The beginning of a file, for a person who opens its row. */
+        Peek: {
+            kind: string;
+            /** @default  */
+            text: string;
+            /** @default [] */
+            sheets: components["schemas"]["SheetPreview"][];
+            /** @default [] */
+            members: components["schemas"]["Member"][];
+            /** @default 0 */
+            more: number;
         };
         /** @enum {string} */
         Permission: "allow" | "ask" | "deny";
@@ -1189,6 +1448,42 @@ export interface components {
          * @enum {string}
          */
         Phase: "triage" | "brief" | "work" | "check" | "done";
+        /** @description Something a person pointed at in a result. */
+        Place: {
+            kind: string;
+            /** @default  */
+            words: string;
+            /** @default  */
+            path: string;
+            /** @default null */
+            start: number | null;
+            /** @default null */
+            end: number | null;
+            /** @default  */
+            cells: string;
+            /** @default  */
+            selector: string;
+            /** @default [] */
+            steps: string[];
+        };
+        /** @description Something a person pointed at in a result. */
+        PlaceInput: {
+            kind: string;
+            /** @default  */
+            words?: string;
+            /** @default  */
+            path?: string;
+            /** @default null */
+            start?: number | null;
+            /** @default null */
+            end?: number | null;
+            /** @default  */
+            cells?: string;
+            /** @default  */
+            selector?: string;
+            /** @default [] */
+            steps?: string[];
+        };
         /** @description A part of a preset's address that the person fills in, sent back in `GatewayWrite.place`. */
         PresetField: {
             name: string;
@@ -1204,6 +1499,11 @@ export interface components {
          * @enum {string}
          */
         Profile: "lean" | "guided";
+        ProjectText: {
+            path: string;
+            text: string | null;
+            size_bytes: number;
+        };
         /** @description Naming the shipped version goes back to it. */
         PromptActivate: {
             version: string;
@@ -1265,6 +1565,8 @@ export interface components {
         };
         QuestionAnswer: {
             answer: string;
+            /** @default [] */
+            materials?: components["schemas"]["MaterialIn"][];
         };
         /** @description What it is a rate of: all work, one model, one kind of work or one version of a prompt. */
         Rate: {
@@ -1285,14 +1587,44 @@ export interface components {
             high: number | null;
             enough: boolean;
         };
+        /** @description What Dobby found in a file when it arrived. */
+        Receipt: {
+            /** @default  */
+            what: string;
+            /** @default  */
+            unit: string;
+            /** @default 0 */
+            total: number;
+            /** @default [] */
+            missing: components["schemas"]["Missing"][];
+            /** @default [] */
+            not_runnable: string[];
+            /** @default [] */
+            secrets: components["schemas"]["Secret"][];
+        };
         /** @enum {string} */
         Role: "owner" | "approver" | "member" | "viewer";
+        Rule: {
+            text: string;
+            quote: string;
+            /** @default  */
+            place: string;
+        };
         SearchProvider: {
             key: string;
             configured: boolean;
             healthy: boolean | null;
             /** @default  */
             detail: string;
+        };
+        /** @description Where something stands that looks like a secret. Never the value. */
+        Secret: {
+            kind: string;
+            /** @default  */
+            member: string;
+            line: number;
+            /** @default  */
+            last: string;
         };
         /** @description What a pasted text seems to be, judged by its form alone. Nobody was asked. */
         SecretGuess: {
@@ -1631,6 +1963,8 @@ export interface components {
             high_usd: string;
             median_minutes: number;
         };
+        /** @enum {string} */
+        UseOrigin: "default" | "guessed" | "chosen";
         /**
          * @description Kinds of authority. Permission for one never implies another.
          * @enum {string}
@@ -1683,6 +2017,8 @@ export type Attention = components['schemas']['Attention'];
 export type Brief = components['schemas']['Brief'];
 export type Capability = components['schemas']['Capability'];
 export type Change = components['schemas']['Change'];
+export type ChangedFile = components['schemas']['ChangedFile'];
+export type ChangedLine = components['schemas']['ChangedLine'];
 export type Check = components['schemas']['Check'];
 export type CheckMethod = components['schemas']['CheckMethod'];
 export type CheckStatus = components['schemas']['CheckStatus'];
@@ -1693,6 +2029,7 @@ export type ClaimMark = components['schemas']['ClaimMark'];
 export type Clause = components['schemas']['Clause'];
 export type ClauseEdit = components['schemas']['ClauseEdit'];
 export type ClauseOrigin = components['schemas']['ClauseOrigin'];
+export type CodeChanges = components['schemas']['CodeChanges'];
 export type Command = components['schemas']['Command'];
 export type CommandCreate = components['schemas']['CommandCreate'];
 export type CommandKind = components['schemas']['CommandKind'];
@@ -1705,6 +2042,7 @@ export type ConnectionTool = components['schemas']['ConnectionTool'];
 export type ConnectionToolEdit = components['schemas']['ConnectionToolEdit'];
 export type ConnectionWrite = components['schemas']['ConnectionWrite'];
 export type CostBasis = components['schemas']['CostBasis'];
+export type Coverage = components['schemas']['Coverage'];
 export type Decision = components['schemas']['Decision'];
 export type Deliverable = components['schemas']['Deliverable'];
 export type DeliverableContent = components['schemas']['DeliverableContent'];
@@ -1719,6 +2057,7 @@ export type ErrorDetail = components['schemas']['ErrorDetail'];
 export type Evidence = components['schemas']['Evidence'];
 export type Fact = components['schemas']['Fact'];
 export type FileInfo = components['schemas']['FileInfo'];
+export type FileOrigin = components['schemas']['FileOrigin'];
 export type Gap = components['schemas']['Gap'];
 export type Gateway = components['schemas']['Gateway'];
 export type GatewayPreset = components['schemas']['GatewayPreset'];
@@ -1735,12 +2074,22 @@ export type JobStatus = components['schemas']['JobStatus'];
 export type LaneSegment = components['schemas']['LaneSegment'];
 export type LaneState = components['schemas']['LaneState'];
 export type LearningReport = components['schemas']['LearningReport'];
+export type Letters = components['schemas']['Letters'];
 export type LimitSource = components['schemas']['LimitSource'];
 export type Limits = components['schemas']['Limits'];
 export type LimitsInput = components['schemas']['LimitsInput'];
 export type LiveEvent = components['schemas']['LiveEvent'];
 export type Located = components['schemas']['Located'];
 export type LockedPassage = components['schemas']['LockedPassage'];
+export type Look = components['schemas']['Look'];
+export type LookBox = components['schemas']['LookBox'];
+export type LookColour = components['schemas']['LookColour'];
+export type LookLayout = components['schemas']['LookLayout'];
+export type Material = components['schemas']['Material'];
+export type MaterialChange = components['schemas']['MaterialChange'];
+export type MaterialIn = components['schemas']['MaterialIn'];
+export type MaterialUse = components['schemas']['MaterialUse'];
+export type Member = components['schemas']['Member'];
 export type Memory = components['schemas']['Memory'];
 export type MemoryKind = components['schemas']['MemoryKind'];
 export type MemoryRevert = components['schemas']['MemoryRevert'];
@@ -1748,6 +2097,7 @@ export type MemoryStatus = components['schemas']['MemoryStatus'];
 export type MemoryVersion = components['schemas']['MemoryVersion'];
 export type MemoryWrite = components['schemas']['MemoryWrite'];
 export type Milestone = components['schemas']['Milestone'];
+export type Missing = components['schemas']['Missing'];
 export type ModelChange = components['schemas']['ModelChange'];
 export type ModelEdit = components['schemas']['ModelEdit'];
 export type ModelInfo = components['schemas']['ModelInfo'];
@@ -1758,12 +2108,16 @@ export type OrganisationPolicyInput = components['schemas']['OrganisationPolicyI
 export type Outcome = components['schemas']['Outcome'];
 export type PassageLock = components['schemas']['PassageLock'];
 export type PastedSecret = components['schemas']['PastedSecret'];
+export type Peek = components['schemas']['Peek'];
 export type Permission = components['schemas']['Permission'];
 export type Person = components['schemas']['Person'];
 export type PersonWrite = components['schemas']['PersonWrite'];
 export type Phase = components['schemas']['Phase'];
+export type Place = components['schemas']['Place'];
+export type PlaceInput = components['schemas']['PlaceInput'];
 export type PresetField = components['schemas']['PresetField'];
 export type Profile = components['schemas']['Profile'];
+export type ProjectText = components['schemas']['ProjectText'];
 export type PromptActivate = components['schemas']['PromptActivate'];
 export type PromptVersion = components['schemas']['PromptVersion'];
 export type Proof = components['schemas']['Proof'];
@@ -1771,8 +2125,11 @@ export type Provenance = components['schemas']['Provenance'];
 export type Question = components['schemas']['Question'];
 export type QuestionAnswer = components['schemas']['QuestionAnswer'];
 export type Rate = components['schemas']['Rate'];
+export type Receipt = components['schemas']['Receipt'];
 export type Role = components['schemas']['Role'];
+export type Rule = components['schemas']['Rule'];
 export type SearchProvider = components['schemas']['SearchProvider'];
+export type Secret = components['schemas']['Secret'];
 export type SecretGuess = components['schemas']['SecretGuess'];
 export type Session = components['schemas']['Session'];
 export type Settings = components['schemas']['Settings'];
@@ -1802,6 +2159,7 @@ export type Trigger = components['schemas']['Trigger'];
 export type TriggerInput = components['schemas']['TriggerInput'];
 export type TriggerKind = components['schemas']['TriggerKind'];
 export type TypicalCost = components['schemas']['TypicalCost'];
+export type UseOrigin = components['schemas']['UseOrigin'];
 export type Verb = components['schemas']['Verb'];
 export type Verdict = components['schemas']['Verdict'];
 export type VerdictCreate = components['schemas']['VerdictCreate'];

@@ -112,7 +112,7 @@ async def find_problems(
         result = failed(
             f"{quoted(real[0].where, most=80)}: {real[0].problem}{more}",
             *[_problem_proof(problem) for problem in real],
-            resolution=real[0].fix or "the reviewer's objections are dealt with",
+            resolution=_put_right(real[0].fix) or "the reviewer's objections are dealt with",
         )
     elif serious:
         result = could_not_run(
@@ -235,7 +235,12 @@ def _signed(ctx: CheckContext, result: CheckResult) -> CheckResult:
 
 def _not_met(said: ClauseJudgement) -> CheckResult:
     proofs = [Proof(label="Where", kind="text", content=said.quote)] if said.quote else []
-    return failed(said.seen or said.missing, *proofs, resolution=said.missing)
+    return failed(said.seen or said.missing, *proofs, resolution=_put_right(said.missing))
+
+
+def _put_right(words: str) -> str:
+    """A reviewer names a thing or gives an order. Both are read after "closes when"."""
+    return f"this is put right: {words}" if words else ""
 
 
 def _problem_proof(problem: Problem) -> Proof:

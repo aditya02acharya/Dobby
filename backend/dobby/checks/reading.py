@@ -13,7 +13,8 @@ from fnmatch import fnmatchcase
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.store.tables import FileRow, SourceRow, ToolCallRow, ToolCallState
+from dobby.sources.material_rows import Item
+from dobby.store.tables import SourceRow, ToolCallRow, ToolCallState
 
 _PATTERN = re.compile(
     r"[\"'/]([^\"'/\s]*\*[^\"'/\s]*)[\"']|\b(?:in|ls|cat|for)\b[^\n]*?([\w./-]*\*[\w.-]*)"
@@ -42,11 +43,11 @@ _ONLY_SAYS = re.compile(
 
 
 async def opened_files(
-    session: AsyncSession, job_id: str, files: Sequence[FileRow], sources: Iterable[SourceRow]
+    session: AsyncSession, job_id: str, items: Sequence[Item], sources: Iterable[SourceRow]
 ) -> frozenset[str]:
     """Ids of files that became a source, or that a program which ran read by name or pattern."""
     opened = {source.file_id for source in sources if source.file_id}
-    if all(file.id in opened for file in files):
+    if all(item.file.id in opened for item in items):
         return frozenset(opened)
     programs = await session.scalars(
         select(ToolCallRow.arguments["code"].astext).where(
@@ -58,7 +59,7 @@ async def opened_files(
         )
     )
     for code in filter(None, programs):
-        opened |= {file.id for file in files if _reads(code, file.name)}
+        opened |= {item.file.id for item in items if _reads(code, item.name)}
     return frozenset(opened)
 
 

@@ -7,6 +7,7 @@ from fastapi import Cookie, Depends, Request
 
 from dobby.contract import Person, Role
 from dobby.core.errors import Forbidden, SignInRequired
+from dobby.organisation.access import Authority, require_job
 from dobby.services import Services
 
 SESSION_COOKIE = "dobby_session"
@@ -46,3 +47,18 @@ def _at_least(role: Role) -> Callable[[Person], Awaitable[Person]]:
 Member = Annotated[Person, Depends(_at_least(Role.MEMBER))]
 Approver = Annotated[Person, Depends(_at_least(Role.APPROVER))]
 Owner = Annotated[Person, Depends(_at_least(Role.OWNER))]
+
+
+async def job_viewer(job_id: str, services: ServicesDep, person: CurrentPerson) -> Person:
+    async with services.database.session() as session:
+        await require_job(session, person, job_id)
+    return person
+
+
+async def _job_editor(job_id: str, services: ServicesDep, person: CurrentPerson) -> Person:
+    async with services.database.session() as session:
+        await require_job(session, person, job_id, Authority.CHANGE)
+    return person
+
+
+JobEditor = Annotated[Person, Depends(_job_editor)]

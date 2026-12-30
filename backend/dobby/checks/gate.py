@@ -29,6 +29,7 @@ from dobby.store.tables import JobRow, OutcomeRow
 
 from .disclosures import Looked, disclosures, looked
 from .plan import PlannedCheck, planned_checks
+from .proved import not_tried, shown
 from .records import JobRecords, load
 from .registry import Registry
 from .words import effect, gap, headline, quoted, summary, worst_first
@@ -121,6 +122,7 @@ class Gate:
             session.add(row)
         row.status, row.headline, row.summary = outcome.status, outcome.headline, outcome.summary
         row.gaps, row.disclosures = values["gaps"], outcome.disclosures
+        row.shown, row.not_tried = outcome.shown, outcome.not_tried
         row.decided_at = outcome.decided_at
 
         job.headline, job.activity = outcome.headline, ""
@@ -155,13 +157,16 @@ def judge(
         status = JobStatus.COMPLETE
     else:
         status = JobStatus.PARTIAL if _useful(records, planned) else JobStatus.BLOCKED
+    proved = shown(planned)
     waived = sum(each.status == CheckStatus.WAIVED for each in planned)
     return Outcome(
         status=status,
         headline=headline(status, open_checks, len(matters), waived),
-        summary=summary(records, planned),
+        summary=summary(records, planned, proved),
         gaps=[*matters, *(gap(each) for each in open_checks)],
         disclosures=disclosures(records, planned, seen),
+        shown=proved,
+        not_tried=not_tried(planned),
         decided_at=at,
     )
 

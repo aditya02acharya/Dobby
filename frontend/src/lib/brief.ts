@@ -19,7 +19,7 @@ export interface Written {
 }
 
 /** A sheet always shows this many lines, so that it looks like something to write on. */
-export const FEWEST = 3;
+const FEWEST = 3;
 
 const nextId = (lines: readonly Line[]) => Math.max(0, ...lines.map((line) => line.id)) + 1;
 

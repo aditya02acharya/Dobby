@@ -27,20 +27,23 @@ Volumes: `database`, `blobs` (content-addressed files, api + worker), `keys` (ma
 
 ## Backend packages (`backend/dobby/`)
 
-Dependencies point downwards; nothing imports from a layer above it.
+Four groups. A package imports from its own group and from those below it, never from one above. In the second group the packages use each other, and no two modules import each other.
 
 ```
 api/            routers only: validate, call a service, return contract models
-worker.py       process entry: engine supervisor + scheduler + reaper
-engine/         supervisor, loop, phases, context, stall, inbox, strands
+engine/         supervisor, loop, phases, context, stall, inbox, strands; `worker.py` starts it
+
+jobs/           creating, steering, sharing and deleting jobs; the desk
 standing/       schedules, triggers, notices            learning/  memory, trials, prompt versions, report
 tools/          what the model can call                 checks/    registry, runners, completion gate
 deliverables/   versions, rendering, export, facts      evidence/  claims, matching, guards, support review
-sources/        fetch, search, extraction, intake       actions/   ledger, policy, executors
+actions/        ledger, policy, executors               connections/  MCP
 gateway/        model client, adapters, registry        budget/    ledger
+
+system/         heartbeat, what the Health page shows   sandbox/   client for the sandbox service
+prompts/        text + registry (see Prompts)           sources/   fetch, search, extraction, intake, material
 organisation/   people, sessions, access, settings
-connections/    MCP                                     sandbox/   client for the sandbox service
-prompts/        text + registry (see Prompts)
+
 store/          tables, sessions, events, blobs         core/      config, ids, clock, crypto, errors
 contract/       public models (the web app's types are generated from these)
 ```
@@ -80,7 +83,7 @@ class Budget:
 
 # actions
 class Actions:
-    async def propose(self, job_id, tool, request, *, reason="", terms="", strand_id=None, replaces_id=None, action_id=None) -> Action
+    async def propose(self, job_id, tool, request, *, reason="", terms="", strand_id=None, replaces_id=None, action_id=None, epoch=None) -> Action
                                                                   # verb, destination, title and preview come from the executor
     async def decide(self, action_id, decision: ActionDecision, person: Person) -> Action
     async def run(self, action_id) -> Action                      # re-checks policy, consumes approval, executes stored bytes
@@ -100,12 +103,23 @@ class Fetcher:  async def get(self, url, *, limits: EffectiveLimits) -> Fetched 
 class Search:   async def search(self, query, *, limits, count=8) -> SearchResult  # .status: "ok" | "empty" | "failed", .errors
 class Sources:  async def add(...) -> Source;  async def text(self, source_id) -> str
 class Files:    async def intake(self, name, data, uploaded_by=None) -> FileInfo                    # extract text; tables; scans flagged
+class Materials:  # sources/materials.py: what people hand over to a job
+    async def add(self, session, job, wanted: Sequence[MaterialIn], person, *, command_id=None) -> list[str]   # letters; in the caller's transaction
+    async def add_to_job(self, job_id, wanted, person) -> list[Material]
+    async def change(self, job_id, letter, wanted: MaterialChange, person) -> Material
+    async def of_job(self, job_id) -> list[Material]              # also what was replaced, not what was removed
+async def items_of(session, job_id, *, also_replaced=False) -> list[Item]   # sources/material_rows.py: for tools, checks and the engine
+def named(items, wanted) -> tuple[Item, str] | None               # "B", "contract (2).docx", "B/src/app.py" -> item, path inside it
+# core
+class LimitedProcess: async def run(self, module, request: bytes) -> bytes | None   # core/limited.py: a parser with limits on time and memory
 
 # evidence
 class Evidences: async def claim(self, job_id, text, kind, quotes: Sequence[QuoteIn] = (), working="", *, inputs=(), strand_id=None) -> Claim
                  async def review(self, job_id, model_ref) -> ReviewResult        # support judgements, then the sceptic pass
 # deliverables
-class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, author, note, base_version=None) -> DeliverableVersion
+class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, author, note, base_version=None, filename="") -> DeliverableVersion
+                    async def add(self, s, job_id, kind, title, filename="", *, base_file_id=None, look_file_id=None, repairs=False, covers_file_ids=()) -> DeliverableRow
+                    async def promise(self, job_id, deliverable_id, *, base_file_id=None, look_file_id=None) -> None   # what only turns out later
                     async def render(self, deliverable_id, version) -> int         # page PNGs via sandbox; returns count
                     async def export(self, deliverable_id, version, fmt) -> ExportedFile   # citations survive as numbered notes
 # checks
@@ -137,7 +151,7 @@ class Notices:   async def tell(self, s, people, text, key, *, at, standing_id=N
 class Heartbeat: async def beat(self) -> None                          # what the worker sees of the sandbox and of search, for `GET /system`
 # sandbox
 class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60, stdin="", env=None, cwd=".", loopback=False) -> ExecResult
-               put(...); get(...); list(...)
+               put(...); get(...); list(...); browse(job_id, request: BrowseRequest) -> BrowseResult
 ```
 
 ## Life of a job
@@ -152,11 +166,25 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 - **Finish** (a command) stops the work and goes straight to the checks, for "deliver what you have". While a job runs, `if_stopped_now` is what the gate would decide at that moment.
 - **Revise** reopens a finished job, keeping sources, claims, locked passages and approved material.
 
+**Material.** Whatever is handed over is one item of the job, with a letter that never changes and is never given to another item, a name that no other item has, and a use: `facts`, `change`, `look`, `follow` or `background`. The use says whether it may be quoted. It is the default, guessed, or chosen by a person, and a guessed `follow` counts as `facts` until a person chooses it (`Item.use`). Items come with the request, an instruction, an answer or a revision, in the same transaction, or by themselves while the job runs. A removed item keeps its row; one that is cited cannot be removed.
+
+**Promises.** A deliverable can promise to be a changed copy of an item, to repair it, to look like one, or to deal with all of some. The columns are written by `Deliverables.add` and `promise`, and the checks watch them.
+
+**Rules.** `JobRow.rules_version` says which checks a job needs: each has a `since` and an `until`. A job that ended is judged by the rules it ended under, whoever waives something in it later. A revision takes the newest.
+
+**What was proved.** A check can say in one sentence what it `shows`, and what was `not_tried`. The gate puts at most four of each into the outcome, those of the checks made for this kind of result first.
+
+**Models** of a job can be changed at any time: from the next step on, or, once it has ended, for its next round.
+
 **Migrations** ship inside the package (`store/migrations`). The API applies them when it starts and the worker waits for them.
 
 **Durability.** The supervisor claims jobs with `FOR UPDATE SKIP LOCKED`, a lease and an `epoch`. Every write checks the epoch, so a worker that lost its lease cannot act. On restart: unfinished model calls are re-sent, tool calls marked `effect=False` are re-run, and any action left `executing` becomes `unknown`.
 
+**When the database is lost.** While it is away the API answers 503, chores try again, and running jobs stop within one lease (45 s); they go on from the last recorded step when it is back. When its volume is gone, everything but the contents in `blobs` and the master key in `keys` is gone with it, and neither is of use alone: names, jobs and which file belongs to what are only in the database. Restore the backup *before* the worker starts on an empty database, because it removes stored contents that no row refers to once they are a day old.
+
 **Context** is a pure function of stored records (`engine/context.py`): instructions and tool specs → the request, word for word → notes → the conversation → how things stand now (brief, limits, decisions, corrections, open questions, locked passages, all verbatim, with money, time and context left). What changes with every step comes last, so that gateways can cache the rest. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %, and only when the older steps take enough room for it to help. A model with a small window gets short tool descriptions like any other, and of the tools as many as fit in about a third of it, the most needed first; the job says which are missing.
+
+**Supplied files** are listed in the first message, after the request: the name of each, its size and what could not be read of it, at most forty, because requests often do not mention what was attached. Their text is not in it; the agent opens them. In the sandbox a job's folder has `supplied/` (the files as they were given), `sources/<number>.txt` (the text of every source that was opened, so that programs can work on it; `.csv`, `.tsv`, `.json` and `.xml` keep their ending) and `deliverables/` (the current versions). `tools/workspace.py` brings it up to date before it is used.
 
 **Live events** are snapshots, never stored: `activity` `{activity, strand_id?}` and `draft` `{strand_id, text, deliverable_id?, filename?}`. A draft with a deliverable is that file while it is being written.
 
@@ -169,6 +197,7 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 - **Citations.** The worker calls `cite` with a claim, a source id and a verbatim quote, then writes `[^c12]` after the claim. Located (code) and supported (reviewer) are separate states. Differences in numbers, units, dates or negation raise warnings that a fuzzy match cannot hide.
 - **Claim marks.** `ClaimMark` gives the words a claim stands behind, computed by the server from the position of `[^c12]`, as offsets into the text of that version.
 - **Actions.** `fingerprint` = SHA-256 of canonical JSON of tool, definition hash, payload, destination, terms and attached content hashes. The approval card is rendered from the stored row, and execution uses the same bytes. One approval, one execution.
+- **Roles.** An owner may do everything. A member starts jobs and steers their own. An approver also decides on actions of jobs that they requested or that name them. A viewer only reads the jobs that name them: every route that changes something refuses, also for jobs they requested in an earlier role, whose unfinished work stops when somebody becomes a viewer (`organisation/access.py`, `jobs/departure.py`).
 - **Exposure.** Each job carries three sticky bits: read private material, read untrusted material, can affect the outside. An action that completes all three always asks, whatever the permission says.
 - **Injection.** Text from sources is data. Authority never comes from content; policy is code outside the model.
 - **Secrets.** AES-256-GCM, key in the `keys` volume, row id and host as associated data, write-only in the API.
@@ -195,11 +224,11 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /jobs/{id}` · `DELETE /jobs/{id}` | → `JobDetail` |
 | `GET /jobs/{id}/trace?after=&limit=` | → `list[TraceEvent]` |
 | `GET /jobs/{id}/spend` | → `list[SpendEntry]` |
-| `POST /jobs/{id}/commands` | `CommandCreate` → `Command` |
+| `POST /jobs/{id}/commands` | `CommandCreate` → `Command`; `materials` and `places` with an instruction or a revision |
 | `POST /jobs/{id}/clauses` · `PATCH /jobs/{id}/clauses/{cid}` | `ClauseEdit` → `Brief` |
 | `PATCH /jobs/{id}/limits` | `Limits` → `EffectiveLimits` |
 | `PUT /jobs/{id}/people` | `JobPeople` → `JobDetail`; replaces everyone who was named |
-| `PATCH /jobs/{id}/model` | `{"model": ref, "review_model": ref}` → `JobDetail` |
+| `PATCH /jobs/{id}/model` | `{"model": ref, "review_model": ref}` → `JobDetail`; also for a job that has ended |
 | `POST /jobs/{id}/questions/{qid}/answer` | `QuestionAnswer` → `Question` |
 | `POST /jobs/{id}/actions/{aid}/decision` | `ActionDecision` → `Action` (409 if the fingerprint changed) |
 | `POST /jobs/{id}/actions/{aid}/resolve` | `{"happened": bool, "note": str}` → `Action`; settles an `unknown` |
@@ -207,6 +236,8 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `POST /jobs/{id}/checks/{cid}/rerun` | → `Check`; the worker makes it again |
 | `PUT /jobs/{id}/verdict` | `VerdictCreate` → `Verdict` |
 | `GET /jobs/{id}/sources/{sid}` | → `SourceText` |
+| `POST /jobs/{id}/materials` | `list[MaterialIn]` → `list[Material]`, those that were added. 409 once the job has ended: they go with a revision then |
+| `PATCH /jobs/{id}/materials/{letter}` | `MaterialChange` → `Material` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}` | → `DeliverableContent` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/diff?before={m}` | → `VersionDiff` |
 | `POST /jobs/{id}/deliverables/{did}/versions` | `VersionCreate` → `Deliverable` |
@@ -227,13 +258,13 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /memory` · `POST /memory` · `PUT /memory/{id}` · `DELETE /memory/{id}` · `POST /memory/{id}/trial` · `GET /memory/{id}/versions` · `POST /memory/{id}/revert` | → `Memory` / `list[MemoryVersion]` |
 | `GET /learning` · `GET /prompts` · `GET /prompts/trials` · `POST /prompts/{name}/activate` | → `LearningReport` / `list[PromptVersion]` / `list[Trial]` |
 | `GET /system` · `GET /health` (no sign-in) | → `SystemStatus` · → `Health` |
-| `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` carries a `LiveEvent` and has no id. The stream opens with `event: ready`, whose id is where it starts. It closes after five minutes and whenever people change, so that reconnecting checks again who is listening |
+| `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` carries a `LiveEvent` and has no id. The stream opens with `event: ready`, whose id is where it starts. It closes after five minutes, when the person signs out, and whenever people change, so that reconnecting checks again who is listening. What concerns no job goes to everybody, and names who did it to owners only |
 
 Errors are `{"error": {"code": str, "message": str, "detail": {}}}`. Messages say what happened and what to do next.
 
 ### Event types
 
-`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.version deliverable.rendered deliverable.passages deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
+`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished material.added material.changed source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.promised deliverable.version deliverable.rendered deliverable.passages deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
 
 The web app treats an event as "something about this job changed" and refetches; only `live` carries content to draw directly.
 

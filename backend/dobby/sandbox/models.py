@@ -111,67 +111,6 @@ class RecalculateResult(Answer):
     truncated: bool = False
 
 
-class Viewport(Answer):
-    name: str
-    width: int
-    height: int
-
-
-class Step(Answer):
-    """One interaction or expectation; the possible values of `do` are in `sandbox/CLIENT.md`."""
-
-    do: str
-    target: str = ""  # a Playwright selector
-    value: str = ""
-
-
-class StepResult(Answer):
-    index: int
-    do: str
-    ok: bool
-    text: str = ""
-    error: str = ""
-
-
-class ConsoleMessage(Answer):
-    level: str
-    text: str
-    location: str = ""
-
-
-class FailedRequest(Answer):
-    url: str
-    kind: str
-    reason: str  # "offline": needs the internet, so it was never attempted | "missing"
-
-
-class AccessibilityFinding(Answer):
-    rule: str
-    impact: str
-    help: str
-    count: int
-    examples: list[str] = []
-
-
-class Visit(Answer):
-    viewport: Viewport
-    title: str
-    text: str
-    screenshots: list[ResultFile] = []
-    console: list[ConsoleMessage] = []
-    failed_requests: list[FailedRequest] = []
-    steps: list[StepResult] = []
-    accessibility: list[AccessibilityFinding] = []
-    accessibility_error: str = ""  # not empty: the check did not run, so no findings mean nothing
-    overflows_sideways: bool = False
-    broken_images: list[str] = []
-
-
-class BrowseResult(Answer):
-    result_id: str
-    visits: list[Visit]
-
-
 # --- Health -----------------------------------------------------------------
 
 

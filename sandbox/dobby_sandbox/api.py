@@ -10,11 +10,10 @@ from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
 from starlette.exceptions import HTTPException
 
+from .browser_models import BrowseRequest, BrowseResult
 from .confinement import Program
-from .errors import SandboxError, TooLarge
+from .errors import CallerLeft, SandboxError, TooLarge
 from .models import (
-    BrowseRequest,
-    BrowseResult,
     CancelResult,
     ExecRequest,
     ExecResult,
@@ -220,7 +219,8 @@ async def _while_connected[T](request: Request, work: Coroutine[None, None, T]) 
             await asyncio.wait({task}, timeout=_DISCONNECT_CHECK_S)
             if not task.done() and await request.is_disconnected():
                 task.cancel()
-                break
+                await asyncio.gather(task, return_exceptions=True)
+                raise CallerLeft("The caller hung up, so the work was ended.")
         return await task
     except asyncio.CancelledError:
         task.cancel()

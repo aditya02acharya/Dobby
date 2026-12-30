@@ -53,7 +53,7 @@
 }
 .box[data-done] { background: var(--text); border-color: var(--text); }
 
-/* The underline says how the claim stands. DESIGN.md, decision 10. */
+/* The underline says how the claim stands. DESIGN.md, decision 11. */
 .claim {
   text-decoration-line: underline; text-decoration-color: var(--text-2);
   text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-skip-ink: none;

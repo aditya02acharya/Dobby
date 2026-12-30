@@ -70,6 +70,34 @@ def test_what_is_no_address_is_refused(pasted: str) -> None:
         normalise(pasted)
 
 
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        "http://169.254.169.254/v1",
+        "169.254.170.2",
+        "http://2852039166/latest",
+        "http://0xa9.0xfe.0xa9.0xfe",
+        "http://[fe80::1]:8000/v1",
+        "http://[::ffff:169.254.169.254]/v1",
+        "http://metadata.google.internal./v1",
+        "METADATA.google.internal",
+        "http://[fd00:ec2::254]",
+        "http://168.63.129.16",
+        "http://[::ffff:168.63.129.16]",
+        "http://[::ffff:6464:64c8]",
+        "http://\uff11\uff16\uff19.254.169.254/v1",
+    ],
+)
+def test_where_clouds_hand_out_credentials_is_no_gateway(pasted: str) -> None:
+    with pytest.raises(Invalid, match="link-local"):
+        normalise(pasted)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "10.1.2.3", "172.17.0.1", "[fd12::1]", "nas.local"])
+def test_models_in_the_own_network_stay_reachable(host: str) -> None:
+    assert normalise(f"http://{host}:11434") == f"http://{host}:11434/v1"
+
+
 def test_a_query_stays_with_every_part_of_the_api() -> None:
     base = "https://gateway.example/openai?api-version=2026-10-01&x="
     assert (

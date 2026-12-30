@@ -46,6 +46,7 @@ _KIND_WORDS: dict[DeliverableKind, tuple[str, ...]] = {
     DeliverableKind.DESIGN: ("image", "layout"),
     DeliverableKind.EXPERIMENT: ("simulation",),
     DeliverableKind.MONITORING: ("watching", "alert"),
+    DeliverableKind.INTERACTIVE: ("lesson", "quiz", "calculator"),
 }
 
 

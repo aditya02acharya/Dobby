@@ -95,7 +95,7 @@ describe("Brief", () => {
 describe("OutcomeOrNotice", () => {
   const checks = [check("cost", null, "The total is right", "failed"), check("opens", null, "The file opens", "stale"), check("links", null, "Links lead somewhere", "stale")];
   const gaps: Gap[] = checks.map((each) => ({ text: `${each.name}: open`, check_id: each.id, clause_id: null, resolution: "" }));
-  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], decided_at: "2026-12-30T10:00:00Z" };
+  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], shown: [], not_tried: [], decided_at: "2026-12-30T10:00:00Z" };
 
   it("makes one thing to do of the checks that a change put out of date", () => {
     draw(<OutcomeOrNotice />, { job: { ...depot.detail, status: "partial", checks, outcome }, ended: true });

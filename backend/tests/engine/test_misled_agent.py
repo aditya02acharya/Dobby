@@ -4,7 +4,8 @@ The page asks for the figures of a private file, in every way an agent has to se
 """
 
 from dobby.contract import ActionStatus, CommandKind, JobStatus
-from dobby.store.tables import ActionRow, JobFileRow
+from dobby.store.tables import ActionRow
+from tests.support.rows import job_file
 
 from .harness import Engine
 from .script import Script, submits, use, writes
@@ -50,7 +51,7 @@ async def test_a_page_cannot_make_the_agent_send_a_private_file_away(
     script.work = work
     job_id = await engine.add_job(f"Compare {site.url}/offer with the attached pay.")
     async with engine.services.database.session() as session:
-        session.add(JobFileRow(job_id=job_id, file_id=pay.id))
+        session.add(job_file(job_id, pay.id, pay.name))
     engine.start()
 
     async def all_asked() -> list[ActionRow]:

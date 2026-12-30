@@ -1,8 +1,9 @@
 """Jobs: the brief, limits, deliverables, evidence, checks, approvals and spending."""
 
-from typing import Any
+from typing import Annotated, Any, Self
 
-from pydantic import Field
+from pydantic import AfterValidator, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from .base import Amount, Contract, Money, Timestamp
 from .enums import (
@@ -29,6 +30,7 @@ from .enums import (
     Support,
     Verb,
 )
+from .material import FileInfo, Material, MaterialIn, Place, SheetPreview
 
 # --- Limits -----------------------------------------------------------------
 
@@ -132,6 +134,11 @@ class Deliverable(Contract):
     locked: list[LockedPassage] = []
     stale_reason: str | None = None  # set when a linked fact changed elsewhere
     formats: list[str] = []  # what the current version can be downloaded as; the first is the best
+    # What it promises, by the letters of the material.
+    base: str | None = None  # it is a changed copy of this
+    look: str | None = None  # it looks like this
+    repairs: bool = False  # something in `base` was broken and has to work
+    covers: list[str] = []  # it deals with all of these
 
 
 class DeliverableContent(Contract):
@@ -142,7 +149,7 @@ class DeliverableContent(Contract):
     media_type: str
     text: str | None
     marks: list["ClaimMark"] = []
-    sheet: list["SheetPreview"] = []
+    sheet: list[SheetPreview] = []
 
 
 class ClaimMark(Contract):
@@ -172,13 +179,6 @@ class VersionDiff(Contract):
     after: int
     parts: list[DiffPart] = []
     note: str = ""  # what the comparison cannot show, such as pictures
-
-
-class SheetPreview(Contract):
-    name: str
-    rows: list[list[str | None]]
-    formulas: dict[str, str] = {}  # cell reference to formula
-    truncated: bool = False
 
 
 class Fact(Contract):
@@ -304,6 +304,8 @@ class Check(Contract):
     waived_reason: str | None = None
     reviewer: str = ""  # model that judged it, for reviews
     same_model_review: bool = False  # it judged work of the same model
+    shows: str = ""  # what it proved about this result, in one sentence
+    not_tried: list[str] = []  # what nobody tried
 
 
 class Gap(Contract):
@@ -321,6 +323,8 @@ class Outcome(Contract):
     summary: str = ""
     gaps: list[Gap] = []
     disclosures: list[str] = []  # waivers, irreversible effects, outstanding costs
+    shown: list[str] = []  # what was proved, the most telling first
+    not_tried: list[str] = []
     decided_at: Timestamp
 
 
@@ -407,6 +411,8 @@ class Command(Contract):
     at: Timestamp
     applied_at: Timestamp | None = None
     applied_at_step: int | None = None
+    materials: list[str] = []  # letters of what came with it
+    places: list[Place] = []
 
 
 class Stall(Contract):
@@ -511,7 +517,8 @@ class JobDetail(JobCard):
     decisions: list[Decision] = []
     strands: list[Strand] = []
     commands: list[Command] = []
-    files: list["FileInfo"] = []
+    files: list[FileInfo] = []  # the same as `materials`, for programs that know only files
+    materials: list[Material] = []
     spend: SpendSummary
     time: TimeSummary
     stall: Stall | None = None
@@ -525,18 +532,6 @@ class JobDetail(JobCard):
     approvers: list[str] = []
 
 
-class FileInfo(Contract):
-    id: str
-    name: str
-    media_type: str
-    size_bytes: int
-    sha256: str
-    private: bool = True
-    readable: bool = True  # False when no text could be extracted
-    note: str = ""
-    uploaded_at: Timestamp
-
-
 class Verdict(Contract):
     """The person's own judgement of a finished job: the independent outcome for calibration."""
 
@@ -548,15 +543,39 @@ class Verdict(Contract):
 
 # --- Requests -------------------------------------------------------------------------
 
+_LONGEST_SAID = 20_000  # characters
+
+
+def _short_enough(text: str) -> str:
+    if len(text) > _LONGEST_SAID:
+        raise PydanticCustomError(
+            "too_long",
+            "This is too long for an instruction. Send it as a file and name it in materials.",
+        )
+    return text
+
+
+Said = Annotated[str, AfterValidator(_short_enough)]
+"""Words of a person that an agent has in view at every step."""
+
 
 class JobCreate(Contract):
     request: str = Field(min_length=1, max_length=100_000)
     file_ids: list[str] = []
+    materials: list[MaterialIn] = []  # instead of `file_ids`, with what each is for
     model: str | None = None  # "gateway_id/model_id"; None uses the default
     review_model: str | None = None
     limits: Limits | None = None
     viewers: list[str] = []  # ids of people; a job shows their names
     approvers: list[str] = []
+
+    @model_validator(mode="after")
+    def _files_are_named_once(self) -> Self:
+        if self.file_ids and self.materials:
+            raise PydanticCustomError(
+                "named_twice", "Name the files in materials or in file_ids, not in both."
+            )
+        return self
 
 
 class JobPeople(Contract):
@@ -569,10 +588,12 @@ class JobPeople(Contract):
 class CommandCreate(Contract):
     kind: CommandKind
     timing: CommandTiming = CommandTiming.AFTER_STEP
-    text: str = Field(default="", max_length=20_000)
+    text: Said = ""
     clause_id: str | None = None
     deliverable_id: str | None = None
     passage: str = Field(default="", max_length=20_000)
+    materials: list[MaterialIn] = []
+    places: list[Place] = Field(default=[], max_length=20)
 
 
 class ModelChange(Contract):
@@ -592,7 +613,8 @@ class ClauseEdit(Contract):
 
 
 class QuestionAnswer(Contract):
-    answer: str = Field(min_length=1, max_length=20_000)
+    answer: Said = Field(min_length=1)
+    materials: list[MaterialIn] = []
 
 
 class ActionDecision(Contract):

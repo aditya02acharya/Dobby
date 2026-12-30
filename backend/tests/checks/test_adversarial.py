@@ -132,9 +132,11 @@ async def test_an_objection_with_a_place_fails(world: World, reviewer: ScriptedR
     await world.job(clauses=["Names a supplier"])
     await world.deliver("We like the first supplier best of all.\n", filename="letter.txt")
     assert (await world.run())["reader_review"].status == CheckStatus.FAILED
-    gap = (await world.gate.preview(world.job_id)).gaps[0]
+    outcome = await world.gate.preview(world.job_id)
+    assert outcome.headline == "Partial: 1 check failed", "there is none that it is another of"
+    gap = outcome.gaps[0]
     assert "“the first supplier best”: Nothing says why." in gap.text
-    assert gap.resolution == "Give the reason."
+    assert gap.resolution == "this is put right: Give the reason."
 
 
 async def test_a_real_source_cited_for_a_wrong_number(

@@ -1,18 +1,18 @@
 """Reads one file from standard input and writes an `Extracted` as JSON to standard output.
 
-Runs as `python -I -m dobby.sources.extraction.child`, started by `extractor.py`. The first line of
-input holds the settings; the rest is the file.
+Started by `extractor.py` through `core.limited`. The first line of the request says what is known
+about the file; the rest is the file.
 """
 
 import json
-import resource
 import sys
 from collections.abc import Callable
+
+from dobby.core.limited_child import begin
 
 from .document import Extracted
 from .kinds import Given, Kind, recognise
 
-_READING_SHARE = 0.75  # of the time allowed, after which a reader hands in what it has
 _WITHOUT_TEXT = {
     Kind.IMAGE: "This is a picture. It has no text to quote; a model that sees pictures can "
     "describe it.",
@@ -25,10 +25,9 @@ _WITHOUT_TEXT = {
 
 
 def main() -> None:
-    settings = json.loads(sys.stdin.buffer.readline())
-    _limit(settings["memory_bytes"], settings["seconds"])
-    until = settings["seconds"] * _READING_SHARE
-    given = Given(sys.stdin.buffer.read(), **settings["given"], until=until)
+    task = begin()
+    about, _, data = task.request.partition(b"\n")
+    given = Given(data, **json.loads(about), until=task.until)
     sys.stdout.buffer.write(read(given).model_dump_json().encode())
 
 
@@ -66,21 +65,6 @@ def _reader(kind: Kind) -> Callable[[Given], Extracted]:
         case _:
             from .plain import read_text as reader
     return reader
-
-
-def _limit(memory_bytes: int, seconds: int) -> None:
-    limits = {
-        resource.RLIMIT_AS: memory_bytes,
-        resource.RLIMIT_CPU: seconds,
-        resource.RLIMIT_FSIZE: 0,  # it has no business writing files
-        resource.RLIMIT_CORE: 0,
-        resource.RLIMIT_NOFILE: 128,
-    }
-    for limit, value in limits.items():
-        try:
-            resource.setrlimit(limit, (value, value))
-        except ValueError, OSError:  # macOS refuses some of them; the image is Linux
-            continue
 
 
 if __name__ == "__main__":

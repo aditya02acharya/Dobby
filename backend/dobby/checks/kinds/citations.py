@@ -7,7 +7,7 @@ from collections import defaultdict
 from dobby.checks.context import CheckContext
 from dobby.checks.nature import WITHOUT_WORDS
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
-from dobby.checks.words import count, quoted
+from dobby.checks.words import count, ended, quoted
 from dobby.contract import Claim, ClaimKind, DeliverableKind, Located, SourceKind
 from dobby.evidence.guards import figure_warnings
 from dobby.evidence.locate import SearchableText, locate
@@ -192,7 +192,7 @@ class QuotationsExact(Checker):
                 wrong.append(quotation)
         if wrong:
             return failed(
-                f"The cited source does not say {quoted(wrong[0])}.",
+                ended(f"The cited source does not say {quoted(wrong[0])}"),
                 text_proof("Quotations", wrong),
             )
         if not cited:

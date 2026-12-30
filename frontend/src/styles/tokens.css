@@ -29,7 +29,6 @@
 
   /* The agent's pencil: non-photo blue */
   --pencil: #a4dded;       /* fills and marks only */
-  --pencil-soft: #d2edf5;
   --pencil-line: #1f7f9f;  /* strokes: 3:1 on booth and sheet */
   --pencil-text: #0b5474;  /* words */
 
@@ -37,7 +36,6 @@
   --ink: #1a2d63;
   --ink-hover: #0f1d47;
   --on-ink: #fcfdfd;
-  --ink-wash: #d5dbea;
 
   /* A failed check */
   --fail: #ab0f2a;
@@ -70,13 +68,11 @@
     --select: #252d33;
     --select-now: #39444c;
     --pencil: #1f6680;
-    --pencil-soft: #1c4352;
     --pencil-line: #6cc3de;
     --pencil-text: #a4dded;
     --ink: #d9e2ff;
     --ink-hover: #ffffff;
     --on-ink: #141d3a;
-    --ink-wash: #3c4665;
     --fail: #ff959f;
     --on-fail: #33060c;
     --fail-wash: #48242a;
@@ -98,13 +94,11 @@
   --select: #252d33;
   --select-now: #39444c;
   --pencil: #1f6680;
-  --pencil-soft: #1c4352;
   --pencil-line: #6cc3de;
   --pencil-text: #a4dded;
   --ink: #d9e2ff;
   --ink-hover: #ffffff;
   --on-ink: #141d3a;
-  --ink-wash: #3c4665;
   --fail: #ff959f;
   --on-fail: #33060c;
   --fail-wash: #48242a;

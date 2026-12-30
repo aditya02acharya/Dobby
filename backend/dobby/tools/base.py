@@ -21,6 +21,7 @@ class ToolFailed(DobbyError):
     code = "tool_failed"
 
 
+_MOST_OUTPUT = 12_000  # characters; the rest can be written to a file and read
 _MARK = re.compile(r"<(\s*/?\s*outside)", re.IGNORECASE)
 _HARMLESS = str.maketrans({'"': "'", "<": "(", ">": ")"})
 
@@ -69,6 +70,23 @@ def in_one_line(name: str, most: int = 150) -> str:
     return plain if len(plain) <= most else f"{plain[: most - 1]}…"
 
 
+def middle_out(text: str) -> str:
+    """Long output with its start and its end, where programs say what matters."""
+    if len(text) <= _MOST_OUTPUT:
+        return text
+    half = _MOST_OUTPUT // 2
+    return f"{text[:half]}\n[… {len(text) - 2 * half:,} characters left out …]\n{text[-half:]}"
+
+
+@dataclass(frozen=True)
+class Picture:
+    """A stored picture that goes to models that see with the text of a result."""
+
+    sha256: str
+    media_type: str
+    words: str  # "Page 12 of B", for models that do not see
+
+
 @dataclass(frozen=True)
 class ToolResult:
     text: str  # what the model reads
@@ -79,6 +97,7 @@ class ToolResult:
     origin: str = ""
     failed: bool = False  # it ran and did not work; `text` says why and what to do next
     action_id: str | None = None  # the action it proposed, if any
+    pictures: tuple[Picture, ...] = ()
 
 
 class Tool(Protocol):

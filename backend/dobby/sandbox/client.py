@@ -12,10 +12,10 @@ from urllib.parse import quote
 
 import httpx2
 
+from .browser_models import BrowseRequest, BrowseResult
 from .connection import Connection, read
 from .errors import SandboxFileMissing, SandboxRefused, SandboxTooLarge, SandboxUnavailable
 from .models import (
-    BrowseResult,
     CellValue,
     ExecResult,
     FileList,
@@ -23,8 +23,6 @@ from .models import (
     RecalculateResult,
     RenderResult,
     SandboxFile,
-    Step,
-    Viewport,
 )
 from .noise import without_noise
 
@@ -151,35 +149,14 @@ class Sandbox:
             f"/jobs/{job_id}/recalculate", body, timeout, RecalculateResult
         )
 
-    async def browse(
-        self,
-        job_id: str,
-        path: str,
-        *,
-        root: str = ".",
-        steps: Sequence[Step] = (),
-        viewports: Sequence[Viewport] = (),
-        color_scheme: str = "light",
-        reduced_motion: bool = False,
-        accessibility: bool = True,
-        timeout: float = 90,  # noqa: ASYNC109
-    ) -> BrowseResult:
-        """Open an HTML file in Chromium and carry out `steps`, once for each viewport.
-
-        Without `viewports` the service uses a desktop and a phone.
-        """
-        body: dict[str, Any] = {
-            "path": path,
-            "root": root,
-            "steps": [step.model_dump() for step in steps],
-            "color_scheme": color_scheme,
-            "reduced_motion": reduced_motion,
-            "accessibility": accessibility,
-            "timeout_s": timeout,
-        }
-        if viewports:
-            body["viewports"] = [viewport.model_dump() for viewport in viewports]
-        return await self._connection.work(f"/jobs/{job_id}/browse", body, timeout, BrowseResult)
+    async def browse(self, job_id: str, request: BrowseRequest) -> BrowseResult:
+        """Open an HTML file in Chromium and use it, once for each viewport."""
+        # Only what differs from the defaults, so that an older service understands it too.
+        body = request.model_dump(mode="json", exclude_defaults=True)
+        body["timeout_s"] = request.timeout_s
+        return await self._connection.work(
+            f"/jobs/{job_id}/browse", body, request.timeout_s, BrowseResult
+        )
 
     async def result(
         self, job_id: str, result_id: str, name: str, *, max_bytes: int = LARGEST_DOWNLOAD

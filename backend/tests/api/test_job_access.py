@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from fastapi.routing import APIRoute
 
-from dobby.api import desk, hooks, jobs, standing, system
+from dobby.api import desk, hooks, jobs, materials, standing, system
 from dobby.contract import ClauseOrigin, JobStatus, StandingWrite, Trigger, TriggerKind
 from dobby.store.tables import (
     ClauseRow,
@@ -18,6 +18,7 @@ from dobby.store.tables import (
     QuestionRow,
 )
 from tests.support.company import MODEL, add_job, become, model, need_sign_in, owner, people
+from tests.support.rows import job_file
 
 __all__ = ["model", "owner", "people"]
 
@@ -43,6 +44,9 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("PATCH", "/jobs/{job_id}/clauses/{clause_id}", CLAUSE, CHANGES),
     ("PATCH", "/jobs/{job_id}/limits", {"budget_usd": "2"}, CHANGES),
     ("PATCH", "/jobs/{job_id}/model", {"model": MODEL}, CHANGES),
+    ("PATCH", "/jobs/{ended_id}/model", {"model": MODEL}, CHANGES),
+    ("POST", "/jobs/{job_id}/materials", [], CHANGES),
+    ("PATCH", "/jobs/{job_id}/materials/{letter}", {}, CHANGES),
     ("PUT", "/jobs/{ended_id}/people", {}, CHANGES),
     ("POST", "/jobs/{job_id}/questions/{question_id}/answer", {"answer": "2026"}, CHANGES),
     ("PUT", "/jobs/{ended_id}/verdict", {"correct": True}, CHANGES),
@@ -69,6 +73,7 @@ async def ids(services, people, model) -> dict[str, str]:
         for row in (job, ended)
         for name in ("Pat", "Vic")
     ]
+    file = await services.files.intake("offer.txt", b"Forty euros.", ann.id)
     clause = ClauseRow(job_id=job.id, number=1, text="Brief", origin=ClauseOrigin.STATED)
     question = QuestionRow(job_id=job.id, text="Which?", why="", blocking=True, asked_at=now)
     notice = NoticeRow(person_id=ann.id, text="News", at=now)
@@ -80,12 +85,13 @@ async def ids(services, people, model) -> dict[str, str]:
         decided_at=now,
     )
     async with services.database.session() as session:
-        session.add_all([*grants, clause, question, notice, outcome])
+        session.add_all([*grants, clause, question, notice, outcome, job_file(job.id, file.id)])
     write = StandingWrite(title="Fares", request="Look.", trigger=Trigger(kind=TriggerKind.WEBHOOK))
     work = await services.standing.add(write, ann)
     await need_sign_in(services, people["Olga"])
     return {
         "job_id": job.id,
+        "letter": "A",
         "ended_id": ended.id,
         "clause_id": clause.id,
         "question_id": question.id,
@@ -125,7 +131,7 @@ def test_no_route_is_missing_here():
     tried = {(method, path.replace("{ended_id}", "{job_id}")) for method, path, *_ in ROUTES}
     offered = {
         (method, route.path)
-        for module in (jobs, desk, standing, hooks, system)
+        for module in (jobs, materials, desk, standing, hooks, system)
         for route in module.router.routes
         if isinstance(route, APIRoute)
         for method in route.methods or ()

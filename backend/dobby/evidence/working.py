@@ -89,7 +89,7 @@ def _with_scales(text: str) -> str:
 
     def rewrite(match: re.Match[str]) -> str:
         found = figures(match.group())
-        if not found:  # years, which `figures` leaves out
+        if len(found) != 1:  # years, which `figures` leaves out, or a list of numbers
             return match.group()
         return format(max(found[0].values), "f")
 

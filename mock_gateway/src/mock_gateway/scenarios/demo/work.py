@@ -43,7 +43,13 @@ def _says_what_it_is(seen: Seen) -> Reply | None:
         return None
     if not seen.may_try("record_progress", kind="decision"):
         return None
-    return use(seen.request, "record_progress", kind="decision", text=story.SCRIPTED)
+    text = story.SCRIPTED if seen.is_rehearsed else story.OTHER_REQUEST
+    return use(seen.request, "record_progress", kind="decision", text=text)
+
+
+def _says_what_it_is_not(seen: Seen) -> Reply | None:
+    """A question about the buses is answered at once. Any other is told first what it gets."""
+    return None if seen.is_rehearsed else _says_what_it_is(seen)
 
 
 def _looks_up(*pages: Page) -> Step:
@@ -248,6 +254,7 @@ _SUBSTANTIAL: tuple[Step, ...] = (
     _hands_in_again,
 )
 _DIRECT: tuple[Step, ...] = (
+    _says_what_it_is_not,
     _looks_up(story.PROGRAMME, story.AUDIT),
     _cites(story.CITY_COUNT, story.AUDIT_COUNT, story.DEFINITION),
     _writes(story.ANSWER, writing.direct_answer),

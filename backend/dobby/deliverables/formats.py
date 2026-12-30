@@ -37,6 +37,7 @@ _MEDIA_TYPES = {
 _USUAL_ENDING = {
     DeliverableKind.SPREADSHEET: ".xlsx",
     DeliverableKind.SOFTWARE: ".zip",
+    DeliverableKind.INTERACTIVE: ".html",
 }
 _UNSAFE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]')
 _RESERVED = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)", re.IGNORECASE)

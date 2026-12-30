@@ -1,7 +1,6 @@
 """The system page."""
 
 import asyncio
-from datetime import timedelta
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -15,9 +14,9 @@ from dobby.core.config import Settings
 from dobby.store.session import Database
 from dobby.store.tables import GatewayRow, WorkerRow
 
-from .heartbeat import EVERY_SECONDS, WorkerReport
+from .alive import SILENT_AFTER
+from .heartbeat import WorkerReport
 
-_SILENT_AFTER = timedelta(seconds=EVERY_SECONDS * 4)
 _ANSWER_SECONDS = 5.0
 _NOT_SEEN = "Not known while no worker reports."
 
@@ -54,7 +53,7 @@ class SystemReader:
     async def _worker(self, session: AsyncSession) -> tuple[SystemPart, WorkerReport | None]:
         row = await session.scalar(select(WorkerRow).order_by(WorkerRow.seen_at.desc()).limit(1))
         silence = self._clock.now() - row.seen_at if row else None
-        if row is None or silence is None or silence > _SILENT_AFTER:
+        if row is None or silence is None or silence > SILENT_AFTER:
             since = f" It was last seen at {row.seen_at:%d %B %Y, %H:%M} UTC." if row else ""
             detail = (
                 f"No worker is running, so jobs and standing work do not move.{since} "

@@ -170,6 +170,18 @@ def test_a_question_gets_a_short_cited_answer(client: Client) -> None:
     assert answer["text"].startswith("On 30 September 2026 the city auditor counted 104 electric")
 
 
+@pytest.mark.parametrize("files", [("answer.md",), ("Bus briefing.md",)])
+def test_another_request_is_told_first_that_it_cannot_be_done(
+    client: Client, files: tuple[str, ...]
+) -> None:
+    world = World(client, files=files)
+    world.play("<request>\nWhat is the capital of France?\n</request>\nTitle: Velmora")
+    tool, arguments = world.made[0]
+    assert tool == "record_progress"
+    assert arguments["text"] == story.OTHER_REQUEST
+    assert len(story.OTHER_REQUEST) <= 500, "the most that Dobby's tool takes"
+
+
 # --- the parts that fill in a form -----------------------------------------------------------
 
 
@@ -208,7 +220,7 @@ def test_a_request_is_read_as_a_question_or_as_a_job(client: Client) -> None:
 def test_a_request_about_something_else_is_told_so_at_once(client: Client) -> None:
     other = "<request>\nReport how many penguins there are, with sources and a cost.\n</request>"
     job = form(client, "demo/small", other, **TRIAGE)
-    assert job["title"].startswith("Not what you asked: electric buses in Velmora")
+    assert job["title"].startswith("Not your request: this demonstration knows only")
     assert {clause["origin"] for clause in job["clauses"]} == {"assumed"}, "nobody said any of it"
 
 

@@ -22,6 +22,7 @@ PREFIX = "#/components/schemas/"
 REQUEST_SUFFIXES = (
     "Create", "Edit", "Write", "Revert", "Activate",
     "QuestionAnswer", "ActionDecision", "CheckWaiver", "SignIn",
+    "MaterialIn", "MaterialChange",
 )  # fmt: skip
 SENT_WHOLE = {"Settings"}  # both read and written under the same name
 

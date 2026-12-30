@@ -16,10 +16,10 @@ from dobby.sources.fetched import FetchOutcome
 from dobby.sources.library import NewSource, Sources
 from dobby.sources.outline import Section
 from dobby.sources.window import Window
-from dobby.store.tables import EventRow, JobFileRow, JobRow, SourceRow
+from dobby.store.tables import EventRow, JobRow, SourceRow
 from tests.support import documents
 from tests.support.limits import limits
-from tests.support.rows import job_row
+from tests.support.rows import job_file, job_row
 
 ARTICLE = """<title>{title}</title><meta property="article:published_time"
 content="{date}">
@@ -190,7 +190,7 @@ async def test_exposure_is_remembered_for_good(database, sources, job):
 
 async def attach(database, job_id: str, file_id: str) -> None:
     async with database.session() as session:
-        session.add(JobFileRow(job_id=job_id, file_id=file_id))
+        session.add(job_file(job_id, file_id))
 
 
 async def test_a_file_of_the_job_becomes_a_private_source(database, services, sources, job):

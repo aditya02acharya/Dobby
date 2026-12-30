@@ -66,6 +66,7 @@ from dobby.sources.extraction.extractor import Extractor
 from dobby.sources.fetch import Fetcher
 from dobby.sources.files import Files
 from dobby.sources.library import Sources
+from dobby.sources.materials import Materials
 from dobby.sources.pages import Pages
 from dobby.sources.search.search import Search
 from dobby.sources.setup import build_connection_transport, build_fetcher, build_search
@@ -98,6 +99,7 @@ class Services:
     blobs: Blobs
     garbage: GarbageCollector
     files: Files
+    materials: Materials
     sandbox: Sandbox
     fetcher: Fetcher
     search: Search
@@ -251,7 +253,8 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     gate = Gate(database, events, preferences, REGISTRY, clock)
     checks = Checks(database, events, preferences, REGISTRY, gate, bench)
     choices = ModelChoices(models)
-    creation = JobCreation(database, events, clock, preferences, choices)
+    materials = Materials(database, events, clock)
+    creation = JobCreation(database, events, clock, preferences, choices, materials)
     job_reader = JobReader(
         database=database,
         clock=clock,
@@ -265,8 +268,9 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         conflicts=conflicts,
         deliverables=deliverables,
         facts=facts,
+        materials=materials,
     )
-    commands = Commands(database, events, clock)
+    commands = Commands(database, events, clock, materials)
     removal = Removal(database, events, clock, preferences, files, budget, commands)
     notices = Notices(events)
     endings = Endings(events, notices)
@@ -284,6 +288,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         blobs=blobs,
         garbage=GarbageCollector(database, blobs, clock),
         files=files,
+        materials=materials,
         sandbox=sandbox,
         fetcher=fetcher,
         search=search,
@@ -325,7 +330,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         gate=gate,
         jobs=Jobs(database, preferences, creation, job_reader, removal, Sharing(database, events)),
         commands=commands,
-        briefs=Briefs(database, events, clock, checks),
+        briefs=Briefs(database, events, clock, checks, materials),
         terms=Terms(database, events, clock, preferences, policy, actions, checks, choices),
         verdicts=Verdicts(database, events, clock),
         workspaces=Workspaces(database, clock, sandbox),

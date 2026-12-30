@@ -2,7 +2,7 @@ import type { Memory } from "@/api/contract";
 import { count, day } from "@/lib/time";
 
 /** The words in `applies_to`, which the server compares with what a job makes and asks for. */
-export const termsOf = (text: string): string[] => text.split(",").map((each) => each.trim()).filter(Boolean);
+const termsOf = (text: string): string[] => text.split(",").map((each) => each.trim()).filter(Boolean);
 
 /** "For jobs that make or mention: slides, board paper." They are listed as written, because they are what the server looks for. */
 export function appliesWords({ applies_to }: Pick<Memory, "applies_to">): string {

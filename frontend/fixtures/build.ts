@@ -18,7 +18,9 @@ import type {
   JobStatus,
   Limits,
   LimitSource,
+  Material,
   Proof,
+  Receipt,
   Source,
   SpendSummary,
   Strand,
@@ -105,6 +107,8 @@ export function check(id: string, clauseNumber: number | null, name: string, sta
     waived_reason: null,
     reviewer: "",
     same_model_review: false,
+    shows: "",
+    not_tried: [],
     ...more,
   };
 }
@@ -211,6 +215,10 @@ export function deliverable(
     versions,
     locked: [],
     stale_reason: null,
+    base: null,
+    look: null,
+    repairs: false,
+    covers: [],
     formats: extension === "md" ? ["docx", "pdf", "md"] : [extension],
     ...more,
   };
@@ -271,6 +279,35 @@ export function file(id: string, name: string, more: Partial<FileInfo> = {}): Fi
     readable: true,
     note: "",
     uploaded_at: at("08:52"),
+    receipt: receipt(""),
+    origin: { how: "uploaded", job_id: null, job_title: "", deliverable_id: null, version: null, partial: false },
+    has_look: /\.(pp|po|do)[a-z]+$/.test(name),
+    with_it: [],
+    ...more,
+  };
+}
+
+/** What was found in a file, such as "312 pages". */
+export function receipt(what: string, more: Partial<Receipt> = {}): Receipt {
+  return { what, unit: "", total: 0, missing: [], not_runnable: [], secrets: [], ...more };
+}
+
+/** A file as an item of a job. Unless `more` says otherwise, it is there for its facts. */
+export function material(letter: string, name: string, more: Partial<Material> = {}): Material {
+  return {
+    ...file(`file_${letter.toLowerCase()}_${hash(name).slice(0, 6)}`, name),
+    letter,
+    path: name,
+    group: "",
+    use: "facts",
+    use_origin: "default",
+    quotable: true,
+    show_secrets: false,
+    rules: [],
+    covered: { words: "", shown: 0, of: 0, by_program: false },
+    replaced_by: null,
+    added_at: at("08:52"),
+    command_id: null,
     ...more,
   };
 }
@@ -305,6 +342,8 @@ export function command(id: string, text: string, more: Partial<Command> = {}): 
     at: at("09:52"),
     applied_at: at("09:53"),
     applied_at_step: 31,
+    materials: [],
+    places: [],
     ...more,
   };
 }
@@ -421,7 +460,8 @@ export function job(given: Given): JobDetail {
     decisions: [],
     strands: [],
     commands: [],
-    files: [],
+    files: given.materials ?? [],
+    materials: [],
     time: { working_seconds: 1_560, waiting_seconds: 0, working_limit_seconds: 10_800, deadline_at: null, unlikely_to_fit: null },
     stall: null,
     outcome: null,

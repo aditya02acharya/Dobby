@@ -7,7 +7,10 @@ workbook that is registered as a document, still gets the checks that its file n
 from dobby.contract import DeliverableKind
 from dobby.deliverables.formats import ending
 
-WITHOUT_WORDS = frozenset({DeliverableKind.DESIGN, DeliverableKind.SOFTWARE})
+# Statements in these need no citation. A page to learn from is judged by its questions and says so.
+WITHOUT_WORDS = frozenset(
+    {DeliverableKind.DESIGN, DeliverableKind.SOFTWARE, DeliverableKind.INTERACTIVE}
+)
 _ITS_OWN_CODE = frozenset({DeliverableKind.ANALYSIS, DeliverableKind.EXPERIMENT})
 WORKBOOKS = frozenset({".xlsx", ".xlsm", ".xls", ".ods"})
 PROGRAMS = frozenset(

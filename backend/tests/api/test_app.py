@@ -1,6 +1,8 @@
 import asyncio
 import json
+import re
 from dataclasses import replace
+from urllib.parse import urlsplit
 
 import httpx2
 import pytest
@@ -94,6 +96,30 @@ async def test_an_unexpected_error_reveals_only_a_reference(services):
     assert response.status_code == 500
     assert "private detail" not in response.text
     assert response.json()["error"]["detail"]["reference"].startswith("err_")
+
+
+async def test_the_connection_outlives_an_unexpected_error(services, monkeypatch, server_url):
+    """The server closed it without a word, and the next request over it was lost."""
+
+    async def broken() -> None:
+        raise RuntimeError("private detail")
+
+    url = urlsplit(server_url)
+    reader, writer = await asyncio.open_connection("127.0.0.1", url.port)
+
+    async def status() -> bytes:
+        writer.write(b"GET /api/settings HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        async with asyncio.timeout(5):
+            head = await reader.readuntil(b"\r\n\r\n")
+            [length] = re.findall(rb"content-length: (\d+)", head)
+            await reader.readexactly(int(length))
+        return head.split()[1]
+
+    with monkeypatch.context() as patched:
+        patched.setattr(services.preferences, "get", broken)
+        assert await status() == b"500"
+    assert await status() == b"200"
+    writer.close()
 
 
 async def test_health_needs_no_sign_in_and_reports_a_lost_database(client, services, monkeypatch):

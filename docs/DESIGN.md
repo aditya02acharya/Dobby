@@ -29,15 +29,18 @@ Every mark is paired with words. None relies on colour alone.
 
 - **Rosario** (Omnibus-Type, OFL, variable 300 to 700): the whole interface. A humanist sans with slightly flared endings and a calligraphic `g`, `y` and `f`, so it has a voice at 40px and stays economical at 14px. It has real tabular lining figures, set globally. It is not in the set of faces every generated interface uses.
 - **Faustina** (same foundry, OFL, variable 300 to 800): deliverables and quoted source passages only. If it is in Faustina, it is the work or it is evidence. Sturdy and low in contrast, made for continuous reading; not a display serif.
-- Scale 14, 16, 19, 23, 28, 40. Hierarchy on the desk is type size, not containers. Sentence case throughout. No capitals labels, no monospace, no centred dots.
+- **Chivo Mono** (same foundry, OFL, variable), through the token `--code-face`: program code and logs only, because columns carry meaning there. Nowhere else.
+- Scale 14, 16, 19, 23, 28, 40. Hierarchy on the desk is type size, not containers. Sentence case throughout. No capitals labels, no centred dots.
 
-`fonts/` holds Latin subsets from `@fontsource-variable/rosario` and `@fontsource-variable/faustina` 6.x. Ship `latin-ext` as well in the product.
+The files come from `@fontsource-variable/rosario` and `@fontsource-variable/faustina`, in Latin and extended Latin.
 
 `font:` shorthand resets `font-variant-numeric`, and Rosario then falls back to old-style figures. Restate `lining-nums` wherever the shorthand is used.
 
+A letter names material, in ink, because the person supplied it. A number names a requirement or a citation.
+
 ## Colour
 
-Tokens are in `tokens.css`. axe-core reports no violations, contrast included, on any page in either mode at 1440 and 390.
+Tokens are in `frontend/src/styles/tokens.css`. axe-core reports no violations, contrast included, on any page in either mode at 1440 and 390.
 
 - `--pencil` (#a4dded, the non-photo blue) is only for fills and marks. Words use `--pencil-text`; strokes that must be seen use `--pencil-line`.
 - **Light-table mode is not an inversion.** On a light table the film is the darkest thing on the glass and its marks glow. So the sheet is darker than the room, which is the opposite of the usual "raised surfaces are lighter". Ink becomes a cold white.
@@ -62,7 +65,7 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **Limits strip.** Money (spent solid, held hatched), working time and deadline, permitted actions in words, sources rule, then *Instruct*, *Pause*, *Stop*. Dashed underlines are editable in place.
 
-**Limits sentence.** The same limits before a job starts, as prose with blanks. A dashed underline is a default; ink is a limit you changed for this job. `setup.html` uses the same device for choosing models.
+**Limits sentence.** The same limits before a job starts, as prose with blanks. A dashed underline is a default; ink is a limit you changed for this job.
 
 **New job.** A ruled, numbered sheet. Each line is one requirement, Enter makes the next, pasting a list makes several, and `N` focuses it. The lines join with newlines into `JobCreate.request`; the blanks map to `Limits`. Assumptions appear only after triage, so the sheet does not pretend to know them yet.
 
@@ -95,29 +98,30 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 6. Marks always come with words. A patch strip or registration mark never appears without its label or a sentence beside it.
 
 **Colour**
-7. Blue means *supplied by the agent and not confirmed*, and nothing else. Selection is neutral: a tint and an edge. Gateway statements, running checks and inserted text do not use blue.
+7. Blue means *supplied by the agent and not confirmed*, and nothing else. That covers a use of material that Dobby guessed: a dashed blank in blue, plain for the default, ink once you chose. Selection is neutral: a tint and an edge. Gateway statements, running checks and inserted text do not use blue.
 8. The room is dark enough that the white sheet is unmistakable on a cheap monitor: at least 1.35:1 between sheet and room, plus a hairline.
 9. Provenance survives dark mode. Confirmed wording carries a bar and a printed label as well as ink.
+10. Removed code is struck through with a "−", never red. Added code has a tint and a "+". Red stays a failed check.
 
 **Trust**
-10. The underline of a claim carries its state: solid is located and supported, dashed is not judged yet, dotted is located but only partly supported, wavy red is contradicted, overstated or not found.
-11. *What is missing* lists each gap with "Closes when …" and sits above the sheet of an unfinished or partial job. While a job runs, the header can open "If it stopped now: partial, 5 gaps".
-12. A failed clause shows the disagreement as a small table: what each file or source says.
-13. Several passages under one claim are judged separately, each with "Judged by …, not the writer".
-14. A source rule or limit that came from a line of the brief says "Set by line 4".
-15. An uncertain delivery is a question: "Did it arrive? It may or may not have gone."
+11. The underline of a claim carries its state: solid is located and supported, dashed is not judged yet, dotted is located but only partly supported, wavy red is contradicted, overstated or not found.
+12. *What is missing* lists each gap with "Closes when …" and sits above the sheet of an unfinished or partial job. While a job runs, the header can open "If it stopped now: partial, 5 gaps".
+13. A failed clause shows the disagreement as a small table: what each file or source says.
+14. Several passages under one claim are judged separately, each with "Judged by …, not the writer".
+15. A source rule or limit that came from a line of the brief says "Set by line 4".
+16. An uncertain delivery is a question: "Did it arrive? It may or may not have gone."
 
 **Acting on the work**
-16. Selecting words offers three verbs: *Change this*, *Keep this wording*, *Ask for proof*. *Instruct* docks under the brief and never covers evidence, limits, *Pause* or *Stop*.
-17. Questions of fact get equal buttons, so the design never leans towards an answer. The filled button is kept for the one step that moves work forward.
-18. A button names its effect and how often: "Send this email once".
-19. *Why it has to ask* lists the reasons in words: it read something private, it read something from outside, this would leave the building.
+17. Selecting words offers three verbs: *Change this*, *Keep this wording*, *Ask for proof*. *Instruct* docks under the brief and never covers evidence, limits, *Pause* or *Stop*.
+18. Questions of fact get equal buttons, so the design never leans towards an answer. The filled button is kept for the one step that moves work forward.
+19. A button names its effect and how often: "Send this email once".
+20. *Why it has to ask* lists the reasons in words: it read something private, it read something from outside, this would leave the building.
 
 **The desk**
-20. Running jobs share one time axis, the **stringline**. Each lane is a job: a solid line while it works, a thick flat line while it learns nothing new, a dotted line while it waits for you, a gap while paused, ticks for milestones, a double line at the deadline. It is drawn from recorded events. It never predicts progress.
-21. The desk also shows today's spending against today's cap, and what similar jobs have cost once there is enough history to say.
-22. An unanswered assumption that would change the result is pinned to the top of the brief.
+21. Running jobs share one time axis, the **stringline**. Each lane is a job: a solid line while it works, a thick flat line while it learns nothing new, a dotted line while it waits for you, a gap while paused, ticks for milestones, a double line at the deadline. It is drawn from recorded events. It never predicts progress.
+22. The desk also shows today's spending against today's cap, and what similar jobs have cost once there is enough history to say.
+23. An unanswered assumption that would change the result is pinned to the top of the brief.
 
 **Layout**
-23. Notes whose claim has scrolled away collapse into a count. Only the current leader line is drawn, and it starts at the edge of the sheet, never between lines of text.
-24. Deliverables that are web pages, PDFs, slides or workbooks are shown in an isolated frame or as rendered pages, with their claims listed in the right margin in page order.
+24. Notes whose claim has scrolled away collapse into a count. Only the current leader line is drawn, and it starts at the edge of the sheet, never between lines of text.
+25. Deliverables that are web pages, PDFs, slides or workbooks are shown in an isolated frame or as rendered pages, with their claims listed in the right margin in page order.

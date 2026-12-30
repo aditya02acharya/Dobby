@@ -20,6 +20,7 @@ from dobby.contract import (
     JobStatus,
     LearningReport,
     Rate,
+    StrandRole,
 )
 from dobby.store.session import Database
 from dobby.store.tables import (
@@ -29,6 +30,7 @@ from dobby.store.tables import (
     JobRow,
     MemoryRow,
     QuestionRow,
+    StrandRow,
     TrialRow,
     VerdictRow,
 )
@@ -139,10 +141,17 @@ def _notes(jobs: list[_Job], judged: list[_Job], decisions: int) -> list[str]:
 
 
 async def _finished_jobs(session: AsyncSession) -> list[_Job]:
+    # A person may have chosen another model for the next round, which has done nothing yet.
+    worked = (
+        select(StrandRow.model)
+        .where(StrandRow.job_id == JobRow.id, StrandRow.role == StrandRole.LEAD)
+        .limit(1)
+        .scalar_subquery()
+    )
     rows = await session.execute(
         select(
             JobRow.id,
-            JobRow.model,
+            func.coalesce(worked, JobRow.model),
             JobRow.mode,
             JobRow.status,
             JobRow.working_seconds,

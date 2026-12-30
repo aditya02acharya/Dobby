@@ -56,6 +56,11 @@ class Watch(StrEnum):
     ACTIONS = "actions"
     LOCKS = "locks"
     STANDING = "standing"
+    USES = "uses"  # what each item of the material is for, and whether it may be quoted
+    PARTS = "parts"  # how much of the material was read
+    PROMISES = "promises"  # what a deliverable promises about the material
+    REPRODUCTIONS = "reproductions"
+    RULES = "rules"  # those read from material that has to be followed
 
 
 @dataclass(frozen=True)
@@ -67,6 +72,8 @@ class CheckResult:
     reviewer: str = ""  # the model that judged it
     same_model_review: bool = False
     may_answer_later: bool = False  # it could not run because something it needs was down
+    shows: str = ""  # what it proved about this result, in one sentence a person cares about
+    not_tried: Sequence[str] = ()  # what nobody tried, in the same kind of words
 
 
 def passed(summary: str, *proofs: Proof) -> CheckResult:
@@ -97,6 +104,13 @@ class Checker(ABC):
     disclosed: ClassVar[bool] = False  # what it found is told with the result, even if it passed
     proves_useful: ClassVar[bool] = False  # when it fails, the deliverable is worth nothing
     waive_needs: ClassVar[Authority] = Authority.CHANGE
+    # The versions of the rules (`jobs.rules_version`) that ask for it. A job that ended under
+    # earlier ones is still judged by those, whatever is added here.
+    since: ClassVar[int] = 1
+    until: ClassVar[int | None] = None
+
+    def is_asked_for(self, rules_version: int) -> bool:
+        return self.since <= rules_version and (self.until is None or rules_version <= self.until)
 
     def applies(self, subject: Subject) -> bool:
         return subject.deliverable is None or bool(subject.kinds & self.kinds)

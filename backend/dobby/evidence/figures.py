@@ -10,6 +10,8 @@ from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import product
 
+from .rows import values_apart
+
 _SCALES = {
     "k": 3, "thousand": 3, "tausend": 3, "mille": 3, "mil": 3,
     "m": 6, "mn": 6, "mio": 6, "million": 6, "millions": 6, "millionen": 6, "millones": 6,
@@ -61,7 +63,9 @@ _NUMBER = re.compile(
     (?P<minus>(?<![\w)\]%.,])[-\u2212](?=(?:{_SIGN})?\d))?
     (?:(?P<currency>{_SIGN}|\b(?:USD|EUR|GBP|CHF|JPY|INR))\s?(?P<inner_minus>[-\u2212](?=\d))?)?
     (?<![\w.,])(?<![^\W\d][-\u2010\u2011])
-    (?P<number>\d{{1,3}}(?:[,.'\u2019\u00a0\u202f\u2009]\d{{3}})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)
+    (?P<number>\d{{1,2}}(?:,\d{{2}})+,\d{{3}}
+      |\d{{1,3}}(?:[,.'\u2019\u00a0\u202f\u2009]\d{{3}})+(?:[.,]\d+)?
+      |\d+(?:[.,]\d+)?)
     (?![\d]|[.,]\d)
     (?:\s?(?P<scale>(?-i:{_either(_SCALES)}|Million|Billion|Millionen|Milliarden|Mio|Mrd|M|K|bn|Bn))\b\.?)?
     (?:[\s\u00a0-]?(?P<unit>{_either(_UNITS)})(?!\w))?
@@ -108,7 +112,7 @@ def _round_like(value: Decimal, example: Decimal) -> Decimal:
 
 def figures(text: str) -> list[Figure]:
     """Numbers written in digits. Dates and years are left to `dates`."""
-    text = _without_dates(text)
+    text = _without_dates(values_apart(text))
     found = []
     for match in _NUMBER.finditer(text):
         unit = _unit(match["currency"]) or _unit(match["unit"])
@@ -181,16 +185,19 @@ _MONTHS = {
     for name in names.split()
 }  # fmt: skip
 _MONTH = _either(_MONTHS)
+_DAY = r"(?:0?[1-9]|[12]\d|3[01])"
+_GAP = r"[^\S\t]"  # not a tab: "May" and "24" beside each other in a table are no date
 _DATE = re.compile(
     rf"""
     (?<!\w)(?:
-      (?P<iso>\d{{4}}-\d{{2}}-\d{{2}})
-    | (?P<day>\d{{1,2}})(?:st|nd|rd|th|\.)?\s(?:of\s)?(?P<month>{_MONTH})\.?
+      (?P<iso>\d{{4}}-\d{{2}}-\d{{2}})(?:T\d{{2}}:\d{{2}}(?::\d{{2}}(?:\.\d+)?)?(?:Z|[+-]\d{{2}}:?\d{{2}})?)?
+    | (?<!\d[.,])(?P<day>{_DAY})(?:st|nd|rd|th|\.)?{_GAP}(?:of\s)?(?P<month>{_MONTH})\.?
       (?:,?\s(?P<year>\d{{4}}))?
-    | (?P<month2>{_MONTH})\.?\s(?P<day2>\d{{1,2}})(?:st|nd|rd|th)?(?!\d)(?:,?\s(?P<year2>\d{{4}}))?
+    | (?P<month2>{_MONTH})\.?{_GAP}(?P<day2>{_DAY})(?:st|nd|rd|th)?(?!\d)(?:,?\s(?P<year2>\d{{4}}))?
     | (?P<month3>{_MONTH})\.?,?\s(?P<year3>\d{{4}})
     | (?P<first>\d{{1,2}})[./-](?P<second>\d{{1,2}})[./-](?P<year4>\d{{4}})
     | Q(?P<quarter>[1-4])\s?(?P<year5>\d{{4}})
+    | (?P<year6>\d{{4}})[\s-]?Q(?P<quarter2>[1-4])
     )(?!\w)
     """,
     re.VERBOSE | re.IGNORECASE,
@@ -213,6 +220,7 @@ class Moment:
 
 
 def dates(text: str) -> list[Moment]:
+    text = values_apart(text)
     found = [
         Moment(match.group(), readings)
         for match in _DATE.finditer(text)
@@ -232,9 +240,9 @@ def _date_readings(match: re.Match[str]) -> frozenset[tuple[int, int, int]]:
     if part["iso"]:
         year, month, day = (int(piece) for piece in part["iso"].split("-"))
         return frozenset({(year, month, day)})
-    if part["quarter"]:
+    if quarter := part["quarter"] or part["quarter2"]:
         # The quarter takes the place of the month, out of the way of real months.
-        return frozenset({(int(part["year5"]), 100 + int(part["quarter"]), 0)})
+        return frozenset({(int(part["year5"] or part["year6"]), 100 + int(quarter), 0)})
     if part["first"]:
         first, second, year = int(part["first"]), int(part["second"]), int(part["year4"])
         pairs = {(year, second, first), (year, first, second)}

@@ -4,7 +4,6 @@
   border-inline-start: 1px solid var(--booth);
   background: repeating-linear-gradient(115deg, var(--text) 0 1.5px, transparent 1.5px 4px);
 }
-.labelled { display: grid; gap: 7px; font-size: var(--t-small); }
 
 .hatching {
   display: inline-block; flex: none; width: 26px; height: 9px;

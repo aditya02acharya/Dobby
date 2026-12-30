@@ -2,7 +2,9 @@
 
 import pytest
 
+from dobby.checks.kinds.analysis import _same
 from dobby.contract import CheckStatus, DeliverableKind, JobStatus
+from dobby.evidence.figures import figures
 
 from .reviewer import ScriptedReviewer
 from .test_kinds import COSTS, SALES, _supply, archive
@@ -324,3 +326,10 @@ async def test_repeating_an_experiment(lab: World) -> None:
     assert await _experiment(lab, wrong.format(told=heads + 1, seed="random.seed(1)")) == FAILED
     unstable = EXPERIMENT.format(told=heads, seed="import time; random.seed(time.time_ns())")
     assert await _experiment(lab, unstable + "\n") == FAILED
+
+
+@pytest.mark.parametrize("stated", ["-5.2 %", "It fell by 5.2 %."])
+def test_a_program_gives_a_fall_as_a_negative_number(stated: str) -> None:
+    [figure] = figures(stated)
+    assert _same(figure, -5.2)
+    assert not _same(figure, -2.5)

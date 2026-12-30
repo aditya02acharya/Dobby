@@ -29,6 +29,16 @@ describe("api", () => {
     await expect(api.get(["desk"])).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("sends a file as it is", async () => {
+    const fetch = answerWith("{}");
+    const file = new Blob(["a\tb\n"]);
+    await api.put(["files"], file, { query: { name: "a.txt", how: "pasted" } });
+    const [address, sent] = fetch.mock.calls[0]!;
+    expect(address).toBe("/api/files?name=a.txt&how=pasted");
+    expect(sent?.body).toBe(file);
+    expect(new Headers(sent?.headers).has("content-type")).toBe(false);
+  });
+
   it("sends JSON with its key, and a form without a content type of our own", async () => {
     const fetch = answerWith("{}");
     await api.post(["jobs"], { request: "x" }, { idempotencyKey: "k1" });

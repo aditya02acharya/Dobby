@@ -59,7 +59,7 @@ export function writeOf(work: StandingWork): StandingWrite {
 }
 
 /** Whoever is named hears of it, or else the person who set it up. */
-export function toldWords(recipients: readonly string[], people: readonly Person[], me: Person | null): string {
+function toldWords(recipients: readonly string[], people: readonly Person[], me: Person | null): string {
   if (recipients.length === 0) return "you";
   const names = recipients.map((id) => (id === me?.id ? "you" : (people.find((each) => each.id === id)?.name ?? "someone who has left")));
   return list(names.toSorted((a, b) => Number(b === "you") - Number(a === "you")));

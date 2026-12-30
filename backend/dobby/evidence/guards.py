@@ -131,6 +131,11 @@ def _lost_minus(claim: str, passage: str) -> Figure | None:
     )
 
 
+def speaks_of_less(text: str) -> bool:
+    """Whether the words already say that a number is below zero, or by how much something fell."""
+    return bool(_DOWN.search(text) or _BELOW_ZERO.search(text))
+
+
 def surrounding_warnings(before: str, passage: str, after: str) -> list[str]:
     """Words next to the quote that turn it round: "It is not true that", "unless"."""
     ahead = _CLAUSE_STARTS.split(before)[-1]

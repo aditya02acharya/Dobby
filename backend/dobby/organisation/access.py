@@ -80,7 +80,8 @@ async def require_job(
 
 
 async def require_file(session: AsyncSession, person: Person, file_id: str) -> FileRow:
-    """A file the person uploaded, or that belongs to a job they may see."""
+    """A file the person uploaded, or that belongs to a job they may see. One that was taken out of
+    a job, perhaps because it should never have been there, no longer belongs to it."""
     file = await session.get(FileRow, file_id)
     if file is not None and (
         person.role == Role.OWNER
@@ -95,7 +96,7 @@ async def _in_visible_job(session: AsyncSession, person: Person, file_id: str) -
     query = (
         select(JobFileRow.job_id)
         .join(JobRow, JobRow.id == JobFileRow.job_id)
-        .where(JobFileRow.file_id == file_id, visible_to(person))
+        .where(JobFileRow.file_id == file_id, JobFileRow.removed_at.is_(None), visible_to(person))
         .limit(1)
     )
     return await session.scalar(query) is not None

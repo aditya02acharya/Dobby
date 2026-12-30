@@ -142,6 +142,10 @@ class BrowseRequest:
     color_scheme: "light" | "dark" = "light"
     reduced_motion: bool = False
     accessibility: bool = True
+    view: "site" | "preview" | "file" = "site"
+    policy: str = ""            # for "preview": the Content-Security-Policy it is sent with
+    frame: str = ""             # for "preview": the `sandbox` attribute of its frame
+    operate: bool = False       # try every control
     timeout_s: float = 90
 class BrowseResult:
     result_id: str
@@ -156,14 +160,20 @@ class Visit:
     accessibility_error: str                  # not empty: the check did not run
     overflows_sideways: bool
     broken_images: list[str]
+    controls: list[ControlTried]              # name, selector, by: mouse | keyboard, error, changed
 ```
 
 | `do` | `target` | `value` |
 |---|---|---|
 | `click` `hover` `check` `wait_for` `expect_visible` `expect_hidden` `read_text` | element | |
+| `reload` | | |
+| `expect_value` | element | `attribute=value` |
 | `fill` `select` `press` `expect_text` | element (`press`: may be empty) | text, option, key, text |
 | `goto` | | path under `root`, may have `?query` and `#fragment`; fails when there is no such page |
 | `screenshot` | | |
+
+`view`, `policy`, `frame`, `operate`, `reload` and `expect_value` are agreed on and not carried out yet, so
+do not rely on them.
 
 A failed `expect_*` is a finding and the steps go on. A failed action stops the rest, which are
 marked "Not tried". `reason: "offline"` is not a defect by itself: the page needs the internet, and

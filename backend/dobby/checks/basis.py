@@ -5,8 +5,10 @@ how an edit after the checks passed is noticed, whoever made it and however it w
 """
 
 from collections.abc import Iterable
+from dataclasses import astuple
 from typing import Any
 
+from dobby.contract import MaterialUse
 from dobby.core.canonical import fingerprint
 from dobby.store.tables import ClaimRow, DeliverableRow
 
@@ -118,6 +120,36 @@ def _standing(subject: Subject) -> list[Any] | None:
     return [row.trigger, row.recipients, row.notify, row.ends_at, row.max_runs]
 
 
+def _uses(subject: Subject) -> list[Any]:
+    return [
+        [item.letter, item.file.id, item.use, item.row.quotable]
+        for item in subject.records.material
+    ]
+
+
+def _parts(subject: Subject) -> list[Any]:
+    return [[*astuple(part)] for part in subject.records.parts]
+
+
+def _promises(subject: Subject) -> list[Any]:
+    return [
+        [each.id, each.base_file_id, each.look_file_id, each.repairs, each.covers_file_ids]
+        for each in subject.deliverables
+    ]
+
+
+def _reproductions(subject: Subject) -> list[Any]:
+    return [[row.id, row.file_id, row.failed] for row in subject.records.reproductions]
+
+
+def _rules(subject: Subject) -> list[Any]:
+    return [
+        [item.letter, item.row.rules]
+        for item in subject.records.material
+        if item.use == MaterialUse.FOLLOW
+    ]
+
+
 _READ = {
     Watch.FILE: lambda subject: _files(subject.records, subject.deliverables),
     Watch.EVERY_FILE: lambda subject: _files(subject.records, subject.records.deliverables),
@@ -136,4 +168,9 @@ _READ = {
     Watch.ACTIONS: _actions,
     Watch.LOCKS: _locks,
     Watch.STANDING: _standing,
+    Watch.USES: _uses,
+    Watch.PARTS: _parts,
+    Watch.PROMISES: _promises,
+    Watch.REPRODUCTIONS: _reproductions,
+    Watch.RULES: _rules,
 }

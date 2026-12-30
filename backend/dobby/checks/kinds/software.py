@@ -51,9 +51,10 @@ _MOST_COMPILED = 200
 
 async def _fill(space: Workspace, ctx: CheckContext, project: Project) -> None:
     """The project, with the supplied files beside it unless it brings its own."""
-    for file in ctx.records.files:
-        if file.name not in project.files:
-            await space.put_beside(SUPPLIED, file.name, await ctx.bench.blobs.get(file.sha256))
+    for item in ctx.records.material:
+        if item.name not in project.files:
+            data = await ctx.bench.blobs.get(item.file.sha256)
+            await space.put_beside(SUPPLIED, item.name, data)
     for path, data in project.files.items():
         await space.put(path, data)
 

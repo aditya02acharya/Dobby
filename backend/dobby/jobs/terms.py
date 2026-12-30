@@ -81,7 +81,8 @@ class Terms:
     async def change_model(
         self, job_id: str, model: str | None, review_model: str | None, person: Person
     ) -> list[str]:
-        """Use another model from the next step on. None leaves that one as it is.
+        """Use another model from the next step on, or in the next round of a job that has ended.
+        None leaves that one as it is.
 
         Returns what the change means for cost, privacy and quality. A person who names a model
         has decided, so this also settles a job that waits to be allowed to switch.
@@ -97,8 +98,6 @@ class Terms:
         now = self._clock.now()
         async with self._database.session() as session:
             job = await require_job(session, person, job_id, Authority.CHANGE, lock=True)
-            if is_final(job):
-                raise Conflict("This job has ended. Send a revision, then change its model.")
             data: dict[str, Any] = {}
             if model and model != job.model:
                 data |= {"from": job.model, "to": model, "meaning": meaning}

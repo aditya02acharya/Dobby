@@ -1,18 +1,13 @@
 """The worker process: it does the jobs, starts standing work and tidies up.
 
-`python -m dobby.worker` runs until it is told to stop. `python -m dobby.worker health` says
-whether the worker in this container is alive, for Compose. Several workers may run side by side.
+`python -m dobby.worker` runs until it is told to stop. Several workers may run side by side.
+`dobby.system.alive` tells Compose whether the one in this container is alive.
 """
 
 import asyncio
 import logging
 import signal
-import socket
-import sys
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
-
-from sqlalchemy import select
 
 from dobby.core.config import Settings
 from dobby.core.logs import configure_logging
@@ -20,8 +15,7 @@ from dobby.engine.assembly import build_kit
 from dobby.engine.supervisor import Supervisor
 from dobby.services import Services, build_services
 from dobby.store.migrate import wait_for_schema
-from dobby.store.tables import WorkerRow
-from dobby.system.heartbeat import EVERY_SECONDS
+from dobby.system.alive import EVERY_SECONDS
 
 log = logging.getLogger("dobby.worker")
 
@@ -95,19 +89,6 @@ async def _regularly(name: str, seconds: float, chore: Chore) -> None:
         await asyncio.sleep(seconds)
 
 
-async def is_alive(services: Services) -> bool:
-    """Whether a worker on this host has reported lately."""
-    async with services.database.session() as session:
-        seen_at = await session.scalar(
-            select(WorkerRow.seen_at)
-            .where(WorkerRow.id.startswith(f"{socket.gethostname()}:", autoescape=True))
-            .order_by(WorkerRow.seen_at.desc())
-            .limit(1)
-        )
-    oldest = services.clock.now() - timedelta(seconds=4 * EVERY_SECONDS)
-    return seen_at is not None and seen_at > oldest
-
-
 async def _serve(services: Services) -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -133,19 +114,10 @@ async def _prepare(services: Services) -> None:
     await services.prepare()
 
 
-async def _check_health(services: Services) -> int:
-    try:
-        return 0 if await is_alive(services) else 1
-    finally:
-        await services.database.close()
-
-
 def main() -> None:
     settings = Settings()
     services = build_services(settings)
     configure_logging(settings.log_level, services.redactor)
-    if sys.argv[1:] == ["health"]:
-        sys.exit(asyncio.run(_check_health(services)))
     asyncio.run(_serve(services))
 
 

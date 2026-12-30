@@ -3,7 +3,14 @@ from decimal import Decimal
 
 import pytest
 
-from dobby.contract import ActionStatus, JobStatus, MemoryKind, MemoryStatus, Verb
+from dobby.contract import (
+    ActionStatus,
+    JobStatus,
+    MemoryKind,
+    MemoryStatus,
+    StrandRole,
+    Verb,
+)
 from dobby.learning.statistics import sign_test, wilson
 from dobby.store.tables import (
     ActionRow,
@@ -11,10 +18,12 @@ from dobby.store.tables import (
     MemoryRow,
     OutcomeRow,
     QuestionRow,
+    StrandRow,
     TrialRow,
     VerdictRow,
 )
-from tests.support.company import MODEL, add_job
+from tests.support.company import MODEL, OTHER_MODEL, add_job
+from tests.support.rows import MOMENT
 
 
 async def judged(services, person, status: JobStatus, correct: bool | None, **changes):
@@ -61,6 +70,18 @@ async def test_a_few_verdicts_are_counts_and_not_a_rate(services, people):
     assert report.cost_per_verified_usd == Decimal("2.00"), "failures are paid for as well"
     assert report.median_minutes == 10
     assert any("4 model calls is not known" in note for note in report.notes)
+
+
+async def test_a_result_counts_for_the_model_that_made_it(services, people):
+    """Somebody has already chosen another one for the next round."""
+    job = await judged(services, people["Ann"], JobStatus.COMPLETE, True, model=OTHER_MODEL)
+    async with services.database.session() as session:
+        lead = StrandRow(
+            job_id=job.id, role=StrandRole.LEAD, title="Lead", model=MODEL, created_at=MOMENT
+        )
+        session.add(lead)
+    report = await services.learning_reports.current()
+    assert [rate.model for rate in report.verified_completion] == ["", MODEL]
 
 
 async def test_enough_verdicts_give_an_interval(services, people):

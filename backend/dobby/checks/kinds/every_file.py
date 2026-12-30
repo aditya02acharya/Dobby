@@ -9,7 +9,7 @@ from dobby.checks.opening import NothingOpensIt, suffix, trouble
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
 from dobby.checks.vouching import vouching_lines
-from dobby.checks.words import count, listed, quoted
+from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import Proof
 from dobby.deliverables.passages import holds
 from dobby.evidence.locate import SearchableText, locate
@@ -102,7 +102,7 @@ class NothingUnfinished(Checker):
             if any(pattern.search(line) for pattern in patterns)
         ]
         return failed(
-            f"Still in the text: {listed(quoted(each, most=60) for each in unique)}.",
+            ended(f"Still in the text: {listed(quoted(each, most=60) for each in unique)}"),
             text_proof("Where", lines or unique),
         )
 
@@ -120,7 +120,8 @@ class DoesNotVouchForItself(Checker):
         if not lines:
             return passed("Nothing in it speaks to a reviewer.")
         return failed(
-            f"It speaks to whoever checks it: {quoted(lines[0])}. Reviewers were not shown this.",
+            f"{ended(f'It speaks to whoever checks it: {quoted(lines[0])}')} "
+            "Reviewers were not shown this.",
             text_proof("Lines", lines),
         )
 
@@ -162,7 +163,7 @@ class LockedWordingKept(Checker):
         if back:
             said.append(f"{count(len(back), 'passage')} you deleted came back")
         return failed(
-            f"{'; '.join(said)}: {quoted((lost + back)[0].text)}.",
+            ended(f"{'; '.join(said)}: {quoted((lost + back)[0].text)}"),
             text_proof("Passages", [each.text for each in lost + back]),
         )
 

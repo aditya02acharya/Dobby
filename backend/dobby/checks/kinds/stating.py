@@ -4,10 +4,18 @@ A report says 12.5 %, the workbook behind it holds 0.125 or 0.12496, and a slide
 for 412,345. All of these agree.
 """
 
+import re
 from decimal import Decimal
 
 from dobby.evidence.figures import Figure, Moment, dates, figures
 from dobby.evidence.locate import SearchableText, locate
+
+_WORD = re.compile(r"[^\W\d_]{4,}")
+
+
+def stems(text: str) -> set[str]:
+    """The longer words, without the ends that change with number and tense."""
+    return {word.casefold()[:6] for word in _WORD.findall(text)}
 
 
 def states(text: str, value: str, unit: str = "", *, workbook: bool = False) -> bool:
@@ -16,12 +24,13 @@ def states(text: str, value: str, unit: str = "", *, workbook: bool = False) -> 
     if not wanted and not days:
         return locate(SearchableText(text), value).found or value in text
     there, days_there = figures(text), dates(text)
-    return all(any(_is_same(each, other, workbook) for other in there) for each in wanted) and all(
+    return all(any(is_same(each, other, workbook) for other in there) for each in wanted) and all(
         any(_is_same_day(day, other) for other in days_there) for day in days
     )
 
 
-def _is_same(wanted: Figure, other: Figure, workbook: bool) -> bool:
+def is_same(wanted: Figure, other: Figure, workbook: bool) -> bool:
+    """Whether `other` is the wanted figure, in one of the ways of writing it."""
     if wanted.agrees(other) or _is_longer(other, wanted.bare):
         return True
     if not other.is_bare and other.rounds(wanted):  # "€412 thousand" for 412,345

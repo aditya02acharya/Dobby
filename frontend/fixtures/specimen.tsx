@@ -7,7 +7,7 @@ import { pictureUrl } from "@/api/deliverables";
 import { Button, TextButton } from "@/components/Button";
 import { Confirm } from "@/components/Dialog";
 import { Choices, SelectField, TextArea, TextField, Tick } from "@/components/Field";
-import { Hatching, MoneyGauge, TimeGauge } from "@/components/Gauge";
+import { Gauge, Hatching } from "@/components/Gauge";
 import { Leader } from "@/components/Leader";
 import { LimitsSentence } from "@/components/LimitsSentence";
 import { Manuscript } from "@/components/Manuscript";
@@ -95,8 +95,7 @@ function Specimen() {
 
       <Section title="Money and time">
         <Row>
-          <MoneyGauge spend={depot.detail.spend} />
-          <TimeGauge time={depot.detail.time} />
+          <Gauge used={42} held={8} />
           <span className={styles.pair}>
             <Hatching /> Work has stopped until you decide
           </span>

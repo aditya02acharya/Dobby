@@ -8,7 +8,7 @@ from dobby.checks.context import CheckContext
 from dobby.checks.pages import PageLook, look_at
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, failed, passed
-from dobby.checks.words import count, listed, quoted
+from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import DeliverableKind, Proof
 from dobby.deliverables.formats import WITH_PAGES, ending
 
@@ -120,7 +120,9 @@ class HeadingsInOrder(Checker):
             for (_, name), (_, following) in pairwise(found)
             if name.casefold() == following.casefold()
         ]
-        problems += [f"There is nothing under {quoted(name)}." for name in _empty_sections(text)]
+        problems += [
+            ended(f"There is nothing under {quoted(name)}") for name in _empty_sections(text)
+        ]
         if problems:
             return failed(problems[0], text_proof("Headings", problems))
         if not found:

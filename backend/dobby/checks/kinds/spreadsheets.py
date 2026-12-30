@@ -59,7 +59,7 @@ async def _data(ctx: CheckContext) -> bytes:
     return await ctx.data()
 
 
-async def _book(ctx: CheckContext) -> Workbook:
+async def book_of(ctx: CheckContext) -> Workbook:
     data = await _data(ctx)
     try:
         return await asyncio.to_thread(open_workbook, data)
@@ -123,7 +123,7 @@ class FormulasNotTypedOver(WorkbookChecker):
     closes_when = "those cells are formulas again, and each assumption has a cell of its own"
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        book = await _book(ctx)
+        book = await book_of(ctx)
         typed = [
             f"{cell.place} is a typed {cell.value} between two formulas."
             for sheet in book.worksheets
@@ -146,7 +146,7 @@ class InputsDriveResults(WorkbookChecker):
     stage = Stage.SANDBOX
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        book = await _book(ctx)
+        book = await book_of(ctx)
         inputs = most_used_inputs(book, _INPUTS_TRIED)
         formulas = any(is_formula(c.value) for sheet in book.worksheets for c in filled(sheet))
         if not inputs:
@@ -196,7 +196,7 @@ class TotalsReconcile(WorkbookChecker):
     stage = Stage.SANDBOX
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        formulas, values = await _book(ctx), (await _recalculated(ctx)).book
+        formulas, values = await book_of(ctx), (await _recalculated(ctx)).book
         wrong, right = [], 0
         for sheet in values.worksheets:
             source = formulas[sheet.title]
@@ -293,7 +293,7 @@ class UnitsAndDatesClean(WorkbookChecker):
     closes_when = "numbers and dates are stored as values, and each column has one unit"
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        book = await _book(ctx)
+        book = await book_of(ctx)
         problems = [problem for sheet in book.worksheets for problem in _column_problems(sheet)]
         if problems:
             return failed(problems[0], text_proof("Columns", problems))

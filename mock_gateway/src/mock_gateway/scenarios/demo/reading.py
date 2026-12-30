@@ -93,6 +93,10 @@ class Seen:
                 return found[0] if found else ""
         return story.CLERK
 
+    @property
+    def is_rehearsed(self) -> bool:
+        return story.is_rehearsed(story.asked_in(self.everything_told))
+
     @cached_property
     def told_since_handing_in(self) -> str:
         """What the engine and the person have said after the work was last handed in."""

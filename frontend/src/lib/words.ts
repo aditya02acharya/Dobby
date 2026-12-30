@@ -6,6 +6,7 @@ import type {
   DeliverableKind,
   JobCard,
   JobStatus,
+  MaterialUse,
   NotifyWhen,
   Permission,
   Role,
@@ -86,6 +87,16 @@ export const kindWords: Record<DeliverableKind, string> = {
   design: "Design",
   experiment: "Experiment",
   monitoring: "Monitoring",
+  interactive: "Page to use",
+};
+
+/** What something handed over is for, as a verb: "Take facts from it". */
+export const useWords: Record<MaterialUse, string> = {
+  facts: "Take facts from it",
+  change: "Change it",
+  look: "Copy its look",
+  follow: "Follow its rules",
+  background: "Know it, do not quote it",
 };
 
 export const purposeWords: Record<SpendPurpose, string> = {

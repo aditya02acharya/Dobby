@@ -73,6 +73,8 @@ export const handbook: JobFixture = {
       summary: "",
       gaps: [{ text: "Nine requirements are not checked on every page.", clause_id: null, check_id: null, resolution: "Closes when the checks reach page 48." }],
       disclosures: [],
+      shown: [],
+      not_tried: [],
       decided_at: at("10:38"),
     },
     lane: [{ state: "working", start: at("07:45"), end: null }],

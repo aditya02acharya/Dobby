@@ -29,16 +29,3 @@ export function Problem({ error, onRetry }: ProblemProps) {
     </div>
   );
 }
-
-export interface ActionResult {
-  isPending: boolean;
-  isSuccess: boolean;
-  error: Error | null;
-}
-
-/** For a mutation: nothing, then "Sending", then what came of it. */
-export function Result({ of, done, pending = "Sending" }: { of: ActionResult; done?: ReactNode; pending?: string }) {
-  if (of.error) return <Problem error={of.error} />;
-  if (of.isPending) return <Said>{pending}</Said>;
-  return of.isSuccess && done ? <Said>{done}</Said> : null;
-}

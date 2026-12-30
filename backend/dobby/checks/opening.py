@@ -20,6 +20,7 @@ _LARGEST = 1024 * 1024 * 1024  # bytes a package may unpack to
 _EXPECTED = {
     DeliverableKind.SPREADSHEET: (".xlsx", ".xlsm", ".ods", ".csv", ".tsv"),
     DeliverableKind.SLIDES: (".md", ".pptx", ".odp", ".pdf", ".html"),
+    DeliverableKind.INTERACTIVE: (".html", ".htm"),  # one file that opens by itself
 }
 
 
@@ -41,7 +42,7 @@ def trouble(filename: str, data: bytes, kind: DeliverableKind) -> str | None:
         return "The file is empty."
     expected = _EXPECTED.get(kind)
     if expected and ending not in expected:
-        return f"A {kind} was expected, and {filename} is not one."
+        return f"{filename} is not a file of the kind that was promised: {kind}."
     opener = _OPENERS.get(ending) or _by_content(ending, data)
     try:
         return opener(data)

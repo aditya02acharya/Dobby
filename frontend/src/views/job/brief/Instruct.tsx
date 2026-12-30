@@ -46,6 +46,7 @@ export function Instruct({ asked }: { asked: number }) {
       clause_id: about?.clauseId ?? null,
       deliverable_id: about?.deliverableId ?? null,
       passage: about?.passage ?? "",
+      places: about?.place ? [about.place] : [],
     };
     send.mutate(command, {
       onSuccess: () => {

@@ -43,7 +43,7 @@ async def test_it_works_and_stops_when_told_to(
     job_id = await engine.add_job()
     await engine.until_status(job_id, *FINAL_STATUSES)
     assert await engine.text(job_id) == GOOD
-    assert await ended(python_program("dobby.worker", settings, "health"), 30) == 0
+    assert await ended(python_program("dobby.system.alive", settings), 30) == 0
 
     script.work = lambda request: writes(request, GOOD).delivered(seconds=60)
     asked = len(script.work_requests)
@@ -58,7 +58,7 @@ async def test_it_works_and_stops_when_told_to(
     job = await engine.job(second)
     assert (job.lease_owner, job.clock) == (None, "waiting")
     assert (await engine.services.budget.summary(second)).reserved_usd == 0
-    assert await ended(python_program("dobby.worker", settings, "health"), 30) == 1
+    assert await ended(python_program("dobby.system.alive", settings), 30) == 1
 
 
 async def test_it_can_be_stopped_while_it_waits_for_the_database(settings: Settings) -> None:

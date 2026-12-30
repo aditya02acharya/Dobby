@@ -1,7 +1,7 @@
 """Deliverables as they are stored, and as people and programs outside see them."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
@@ -10,7 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Deliverable, DeliverableVersion, LockedPassage
 from dobby.core.errors import NotFound
-from dobby.store.tables import DeliverableRow, DeliverableVersionRow, JobRow, LockedPassageRow
+from dobby.store.tables import (
+    DeliverableRow,
+    DeliverableVersionRow,
+    JobFileRow,
+    JobRow,
+    LockedPassageRow,
+)
 
 from .formats import formats_of
 
@@ -20,6 +26,7 @@ class Record:
     row: DeliverableRow
     versions: list[DeliverableVersionRow] = field(default_factory=list)  # by number
     locks: list[LockedPassageRow] = field(default_factory=list)
+    letters: Mapping[str, str] = field(default_factory=dict)  # of the material, by file id
 
     def version(self, number: int | None = None) -> DeliverableVersionRow:
         """`None` means the current one."""
@@ -49,6 +56,10 @@ class Record:
             locked=[LockedPassage.model_validate(each) for each in self.locks],
             stale_reason=row.stale_reason,
             formats=formats_of(row.kind, row.filename) if self.versions else [],
+            base=self.letters.get(row.base_file_id or ""),
+            look=self.letters.get(row.look_file_id or ""),
+            repairs=row.repairs,
+            covers=[self.letters[each] for each in row.covers_file_ids if each in self.letters],
         )
 
 
@@ -94,7 +105,19 @@ async def _with_details(session: AsyncSession, rows: Sequence[DeliverableRow]) -
         .order_by(LockedPassageRow.created_at, LockedPassageRow.id)
     ):
         locks[lock.deliverable_id].append(lock)
-    return [Record(row, versions[row.id], locks[row.id]) for row in rows]
+    letters = await _letters(session, {row.job_id for row in rows if _promises(row)})
+    return [Record(row, versions[row.id], locks[row.id], letters) for row in rows]
+
+
+def _promises(row: DeliverableRow) -> bool:
+    return bool(row.base_file_id or row.look_file_id or row.covers_file_ids)
+
+
+async def _letters(session: AsyncSession, job_ids: Collection[str]) -> dict[str, str]:
+    if not job_ids:
+        return {}
+    query = select(JobFileRow.file_id, JobFileRow.letter).where(JobFileRow.job_id.in_(job_ids))
+    return dict((await session.execute(query)).all())
 
 
 async def lock_job(session: AsyncSession, job_id: str) -> None:

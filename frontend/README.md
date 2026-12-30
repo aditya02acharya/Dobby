@@ -17,8 +17,8 @@ npm run dev              # the same, with /api from a backend on port 8000
 | `npm run test:e2e` | Playwright against a built app with fixtures. Set `E2E_PORT` when someone else is testing too |
 | `npm run test:real` | Playwright against a running stack. See [Against a real stack](#against-a-real-stack) |
 | `npm run shots -- --path /archive --base http://127.0.0.1:5173 --out /tmp/shots` | Pictures at 1440 and 390 wide, light and dark. `--full` takes the whole page |
-| `npm run codegen` | Writes `src/api/contract.ts` from the backend's models. Needs `uv` |
-| `npm run check:api` | Lists routes the web app calls that the backend does not have |
+| `npm run codegen` | Writes `src/api/contract.ts` and `fixtures/presets.ts` from the backend. Needs `uv` |
+| `npm run check:api` | Fails when a generated file is out of date, or the web app calls a route that the backend does not have |
 
 `/fixtures/specimen.html` on the fixture server shows every mark and control in every state.
 
@@ -87,8 +87,8 @@ export function JobView() {
 - A secret lives in the form until the server has stored it, and nowhere else. `useProvider` drops it then, and mutations
   that carry one are not kept in the cache. The parts of the provider form are in `src/views/setup/gateways/`, and the
   first page uses the same ones.
-- A failed request is an `ApiError` whose `message` can be shown as it is. Put `<Result of={mutation} done="…" />` where
-  the person acted. There are no toasts.
+- A failed request is an `ApiError` whose `message` can be shown as it is. Put `<Problem error={…} />`
+  where the person acted, and `<Said>` for what came of it. There are no toasts.
 - `code === "conflict"` means that something changed meanwhile. Keep what the person wrote.
 
 ## Marks
@@ -102,7 +102,7 @@ export function JobView() {
 | Text with claims | `<Manuscript text marks claims currentClaim onClaim pictureAddress />`. Find a claim with `[data-claim~="4"]` |
 | Charts in a text | `Manuscript` does this: ```` ```chart ```` data becomes a table with a bar for each number. The real chart is on the rendered pages |
 | A line to the current note | `<Leader from to />` in an `<svg>`, and `placeNotes()` for the notes |
-| Money and time | `<MoneyGauge>`, `<TimeGauge>`; `<Hatching />` for work held up by a decision |
+| Money and time | `<Gauge used held />` with the numbers beside it; `<Hatching />` for work held up by a decision |
 | What will leave | `<Sheet crop="proposed">`. Crop marks go round the exact content and nothing else |
 | Limits | `<LimitsSentence value onChange defaults organisation />` |
 
@@ -139,6 +139,7 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 | `job_lease` | A direct answer, complete |
 | `job_slides`, `job_website` | Slides, and a website to preview |
 | `job_long` | About 60 pages with 150 claims, to see that the page stays quick |
+| `job_fares` | Material for each use: a paste, a look, a PDF with gaps, rules and a project with hidden secrets |
 | `job_blocked`, `job_cancelled` | The other ways to end |
 
 To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on

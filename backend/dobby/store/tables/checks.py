@@ -29,6 +29,8 @@ class CheckRow(Base):
     version: Mapped[int | None] = mapped_column(default=None)  # of the deliverable it looked at
     summary: Mapped[str] = mapped_column(default="")
     proofs: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Proof
+    shows: Mapped[str] = mapped_column(default="")  # what it proved, in one sentence
+    not_tried: Mapped[list[str]] = mapped_column(default_factory=list)
     resolution: Mapped[str] = mapped_column(default="")  # completes "Closes when …"
     basis: Mapped[str] = mapped_column(default="")  # hash of everything the result rests on
     reviewer: Mapped[str] = mapped_column(default="")  # model that judged it

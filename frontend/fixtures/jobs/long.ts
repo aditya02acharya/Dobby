@@ -42,6 +42,8 @@ export const longReport: JobFixture = {
       summary: "",
       gaps: [],
       disclosures: [],
+      shown: [],
+      not_tried: [],
       decided_at: at("2026-12-02 15:20"),
     },
     brief: {

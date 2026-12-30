@@ -544,12 +544,15 @@ better, so no wording has been put in use this way. `promote` was not run in the
 
 ## Working on Dobby
 
+`./check.sh` runs the checks of every part and shows only what fails. `./check.sh quick` leaves out
+the backend's tests and takes about a minute. By hand, in the folder of one part:
+
 | Part | Folder | Check |
 |---|---|---|
 | API and worker (Python 3.14, uv) | `backend/` | `uv run pytest -n auto --dist loadfile` · `uv run ruff check . && uv run ruff format --check . && uv run ty check` |
-| Web app (React, TypeScript) | `frontend/` | `npm run check` · `npm run test:e2e` |
-| Sandbox | `sandbox/` | `uv run pytest && uv run ty check` |
-| Demonstration gateway | `mock_gateway/` | `uv run pytest` |
+| Web app (React, TypeScript) | `frontend/` | `npm run check && npm run check:api` · in a browser, not in `check.sh`: `npm run test:e2e` |
+| Sandbox | `sandbox/` | `uv run pytest` · the same three as above · in the built image, not in `check.sh`: see its README |
+| Demonstration gateway | `mock_gateway/` | `uv run pytest` · the same three |
 
 The backend's tests start and remove a Postgres container of their own. The web app's types come
 from the backend's models: after changing `backend/dobby/contract/`, run `npm run codegen` in

@@ -44,19 +44,19 @@ def _supplied_tables(subject: Subject) -> bool:
 async def _tables(ctx: CheckContext) -> list[TableLook]:
     async def look() -> list[TableLook]:
         found = []
-        for file in ctx.records.files:
-            if is_tabular(file.name):
-                data = await ctx.bench.blobs.get(file.sha256)
+        for item in ctx.records.material:
+            if is_tabular(item.name):
+                data = await ctx.bench.blobs.get(item.file.sha256)
                 try:
-                    found += await asyncio.to_thread(look_at_tables, file.name, data)
+                    found += await asyncio.to_thread(look_at_tables, item.name, data)
                 except TooManyRows as error:
                     raise CannotCheck(
-                        f"{file.name} has too many rows to be counted here.",
+                        f"{item.name} has too many rows to be counted here.",
                         resolution="its gaps and repeated records have been counted elsewhere",
                     ) from error
                 except Exception as error:
                     raise CannotCheck(
-                        f"{file.name} could not be read as a table ({type(error).__name__}).",
+                        f"{item.name} could not be read as a table ({type(error).__name__}).",
                         resolution="the supplied data can be read",
                     ) from error
         return found
@@ -214,9 +214,9 @@ class TotalsRecomputed(Checker):
         )
         script = (await ctx.bench.models.structured(call, Recomputation)).program
         async with ctx.workspace() as space:
-            for file in ctx.records.files:
-                if is_tabular(file.name):
-                    await space.put(file.name, await ctx.bench.blobs.get(file.sha256))
+            for item in ctx.records.material:
+                if is_tabular(item.name):
+                    await space.put(item.name, await ctx.bench.blobs.get(item.file.sha256))
             await space.put("recompute.py", script.encode())
             run = await space.sandbox.exec(space.id, ["python", "recompute.py"], timeout=180)
         try:
@@ -240,7 +240,7 @@ def _profile(table: TableLook) -> str:
 
 def _same(stated: Figure, found: float) -> bool:
     """Equal as far as the analysis gives digits. A share may be written 0.12 or 12 %."""
-    exact = Decimal(str(found))
+    exact = abs(Decimal(str(found)))  # "fell by 5" is -5
     readings = [exact, exact * 100] if stated.unit == "%" else [exact]
     others = [Figure(str(each), frozenset({each}), frozenset({each})) for each in readings]
     return any(stated.agrees(other) or stated.rounds(other) for other in others)

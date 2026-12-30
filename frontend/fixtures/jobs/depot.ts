@@ -374,6 +374,8 @@ const detail = job({
       { text: "The finished pages have not been looked at.", clause_id: "cl_7", check_id: "ck_looked", resolution: "Closes when the paper is complete." },
     ],
     disclosures: ["One model call has no reported cost."],
+    shown: [],
+    not_tried: [],
     decided_at: at("10:38"),
   },
   lessons_used: ["Board papers here put the decision first."],

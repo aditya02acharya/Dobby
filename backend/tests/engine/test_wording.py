@@ -7,6 +7,8 @@ from dobby.contract import (
     CheckMethod,
     CheckStatus,
     ClauseOrigin,
+    CommandKind,
+    CommandTiming,
     Deliverable,
     DeliverableKind,
     Proof,
@@ -15,7 +17,8 @@ from dobby.contract import (
 from dobby.engine import wording
 from dobby.engine.checking import failures_text
 from dobby.engine.forecast import TimeLeft
-from dobby.store.tables import ClauseRow
+from dobby.store.tables import ClauseRow, CommandRow
+from tests.support.rows import MOMENT
 
 
 def failed(name: str, summary: str, *proofs: Proof) -> Check:
@@ -112,3 +115,23 @@ def test_a_promised_file_says_how_it_is_filled() -> None:
     assert lines[1].endswith("register_file with a file of this name fills it")
     assert lines[2].endswith(": version 2")
     assert lines[3].endswith("register_file with the folder that holds it fills it")
+
+
+def test_an_instruction_says_what_was_pointed_at() -> None:
+    """The words come from a page that may have been written by anybody."""
+    command = CommandRow(
+        job_id="job_x",
+        kind=CommandKind.STEER,
+        timing=CommandTiming.AFTER_STEP,
+        text="Make this larger.",
+        places=[
+            {"kind": "element", "words": 'The "Check"\nbutton', "steps": ["Chose 2 s"]},
+            {"kind": "lines", "path": "src/app.py", "start": 3, "end": 9},
+        ],
+        by="Ann",
+        at=MOMENT,
+    )
+    assert wording.instruction(command, []) == (
+        "Ann (about “The 'Check' button”, after: Chose 2 s, about lines 3 to 9, in src/app.py): "
+        "Make this larger."
+    )

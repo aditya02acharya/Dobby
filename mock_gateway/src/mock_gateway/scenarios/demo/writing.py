@@ -105,6 +105,10 @@ if cost:
     sheet.append(["Approved budget", cost[0]])
     sheet.append(["Forecast final cost", cost[1]])
     sheet.append(["Forecast above budget", "=B3-B2"])
+for sheet in book:
+    for column in sheet.columns:
+        written = [str(cell.value) for cell in column if not str(cell.value).startswith("=")]
+        sheet.column_dimensions[column[0].column_letter].width = max(map(len, written)) + 3
 book.save("{story.WORKBOOK}")
 print("sheets:", book.sheetnames)
 '''

@@ -143,6 +143,13 @@ async def test_a_report_registered_as_something_else(world: World, kind: Deliver
     assert "reader_review" in checks
 
 
+async def test_a_page_to_use_has_to_be_a_web_page(world: World) -> None:
+    data = archive({"index.html": "<title>Quiz</title>"})
+    file = {"kind": DeliverableKind.INTERACTIVE, "filename": "quiz.zip"}
+    checks = await _delivered(world, data, **file)
+    assert checks["file_opens"].status == FAILED
+
+
 async def test_a_workbook_registered_as_a_document(world: World) -> None:
     checks = await _delivered(world, workbook({"A1": 1, "B1": "=A1/0"}), filename="costs.xlsx")
     assert "no_formula_errors" in checks

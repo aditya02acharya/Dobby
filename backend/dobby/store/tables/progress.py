@@ -42,6 +42,8 @@ class OutcomeRow(Base):
     summary: Mapped[str] = mapped_column(default="")
     gaps: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Gap
     disclosures: Mapped[list[str]] = mapped_column(default_factory=list)
+    shown: Mapped[list[str]] = mapped_column(default_factory=list)
+    not_tried: Mapped[list[str]] = mapped_column(default_factory=list)
     decided_at: Mapped[datetime]
 
 

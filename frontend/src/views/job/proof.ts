@@ -1,12 +1,14 @@
 import { createContext, use } from "react";
-import type { CommandCreate, JobDetail } from "@/api/contract";
+import type { CommandCreate, JobDetail, PlaceInput } from "@/api/contract";
 import type { JobPanel, JobSearch } from "@/app/search";
 
-/** What an instruction is about: words the person selected, or a line of the brief. */
+/** What an instruction is about: words the person selected, a line of the brief, or a place in a result. */
 export interface About {
   passage?: string;
   deliverableId?: string;
   clauseId?: string;
+  /** Something pointed at in a page, a program or a workbook. */
+  place?: PlaceInput;
 }
 
 export interface ProofValue {

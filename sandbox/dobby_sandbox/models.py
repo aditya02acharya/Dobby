@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
 """A job or run id. Safe as a directory name."""
@@ -135,110 +135,6 @@ class RecalculateResult(Model):
     formula_count: int
     error_count: int
     truncated: bool  # formula_count is larger than len(formulas)
-
-
-# --- Browser ----------------------------------------------------------------
-
-
-class Viewport(Model):
-    name: Name
-    width: int = Field(ge=200, le=4000)
-    height: int = Field(ge=200, le=4000)
-
-
-DEFAULT_VIEWPORTS = [
-    Viewport(name="desktop", width=1280, height=800),
-    Viewport(name="phone", width=390, height=844),
-]
-
-
-class Step(Model):
-    """One interaction or expectation. `target` is a Playwright selector, `value` what to enter."""
-
-    do: Literal[
-        "click",
-        "fill",
-        "select",
-        "press",
-        "hover",
-        "check",
-        "wait_for",
-        "expect_visible",
-        "expect_hidden",
-        "expect_text",
-        "read_text",
-        "goto",
-        "screenshot",
-    ]
-    target: str = ""
-    value: str = ""
-
-
-class BrowseRequest(Model):
-    path: str  # an HTML file in the workspace
-    root: str = "."  # folder served as the web root
-    steps: list[Step] = Field(default=[], max_length=100)
-    viewports: list[Viewport] = Field(default=DEFAULT_VIEWPORTS, min_length=1, max_length=6)
-    color_scheme: Literal["light", "dark"] = "light"
-    reduced_motion: bool = False
-    accessibility: bool = True
-    timeout_s: float = Field(default=90, gt=0, le=600)
-
-    @field_validator("viewports")
-    @classmethod
-    def _names_differ(cls, viewports: list[Viewport]) -> list[Viewport]:
-        if len({viewport.name for viewport in viewports}) < len(viewports):
-            raise ValueError("Each viewport needs a name of its own.")
-        return viewports
-
-
-class StepResult(Model):
-    index: int
-    do: str
-    ok: bool
-    text: str = ""  # what read_text or expect_text found
-    error: str = ""
-
-
-class FailedRequest(Model):
-    url: str
-    kind: str  # "script", "image", ...
-    reason: Literal["offline", "missing"]  # offline: outside the workspace, never attempted
-
-
-class ConsoleMessage(Model):
-    level: Literal["error", "warning", "exception"]
-    text: str
-    location: str = ""
-
-
-class AccessibilityFinding(Model):
-    rule: str
-    impact: str  # "minor" | "moderate" | "serious" | "critical"
-    help: str
-    count: int
-    examples: list[str]
-
-
-class Visit(Model):
-    """The page loaded once at one viewport, with every step carried out."""
-
-    viewport: Viewport
-    title: str
-    text: str  # visible text after the last step, shortened
-    screenshots: list[ResultFile]
-    console: list[ConsoleMessage]
-    failed_requests: list[FailedRequest]
-    steps: list[StepResult]
-    accessibility: list[AccessibilityFinding]
-    accessibility_error: str = ""  # set when the check could not run; then no findings mean nothing
-    overflows_sideways: bool
-    broken_images: list[str]
-
-
-class BrowseResult(Model):
-    result_id: str
-    visits: list[Visit]
 
 
 # --- Health -----------------------------------------------------------------

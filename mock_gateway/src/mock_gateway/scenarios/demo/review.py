@@ -86,7 +86,7 @@ def _whole_request(request: ModelRequest, asked: str, content: str) -> Reply:
             "Velmora. This request asks for something else."
         )
         return _judged(
-            request, "not_met", other, missing="A real model, which reads the request itself."
+            request, "not_met", other, missing="Connect a real model under Setup, and ask again."
         )
     if _ADDED_LATER.search(asked, found.end()):
         return _judged(request, "cannot_tell", _NOT_FOLLOWED, missing=_NOT_FOLLOWED)

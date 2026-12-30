@@ -13,6 +13,7 @@ from dobby.organisation.access import Authority
 from dobby.sources.domains import refusal
 from dobby.store.tables import FactRow, SourceRow
 
+from .beside import other_value
 from .every_file import text_proof
 from .stating import states
 
@@ -47,13 +48,21 @@ class FactsAgree(Checker):
             workbook = suffix(deliverable.filename) in WORKBOOKS
             places += len(facts)
             problems += [
-                f"{deliverable.title} does not have {quoted(fact.key)} as {_shown(fact)}."
+                f"{deliverable.title} {why}"
                 for fact in facts
-                if not states(text, fact.value, fact.unit, workbook=workbook)
+                if (why := _difference(text, fact, workbook=workbook))
             ]
         if problems:
             return failed(problems[0], text_proof("Differences", problems))
         return passed(f"{count(len(records.facts), 'shared figure')} compared in {places} places.")
+
+
+def _difference(text: str, fact: FactRow, *, workbook: bool) -> str:
+    if not states(text, fact.value, fact.unit, workbook=workbook):
+        return f"does not have {quoted(fact.key)} as {_shown(fact)}."
+    if other := other_value(text, fact.key, fact.value, fact.unit, workbook=workbook):
+        return f"gives {quoted(fact.key)} as {other}, not as {_shown(fact)}."
+    return ""
 
 
 def _shown(fact: FactRow) -> str:

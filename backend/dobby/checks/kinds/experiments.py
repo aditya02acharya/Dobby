@@ -84,8 +84,9 @@ class SameResultAgain(Checker):
 
     @staticmethod
     async def _fill(ctx: CheckContext, space: Workspace) -> None:
-        for file in ctx.records.files:
-            await space.put_beside(SUPPLIED, file.name, await ctx.bench.blobs.get(file.sha256))
+        for item in ctx.records.material:
+            data = await ctx.bench.blobs.get(item.file.sha256)
+            await space.put_beside(SUPPLIED, item.name, data)
         for each in ctx.records.deliverables:
             if each.id != ctx.deliverable.id and ctx.records.version(each):
                 await space.put_beside(DELIVERABLES, each.filename, await ctx.data(each))

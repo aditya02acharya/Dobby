@@ -52,7 +52,8 @@ class WantedDeliverable(Answer):
         "plan. slides. spreadsheet: includes models and forecasts. analysis: conclusions from "
         "data. software: includes scripts and sites. process: something done in another system or "
         "sent to somebody. design: images, layouts. experiment: includes simulations. monitoring: "
-        "watching for a change."
+        "watching for a change. interactive: one web page to learn from or to use, such as a "
+        "lesson, a quiz or a calculator."
     )
     title: str = Field(description="What the person would call it.")
 

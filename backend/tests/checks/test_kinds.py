@@ -26,14 +26,13 @@ from dobby.evidence.sceptic import Sceptic
 from dobby.store.tables import (
     ConflictRow,
     FileRow,
-    JobFileRow,
     JobRow,
     LockedPassageRow,
     QuestionRow,
     StandingWorkRow,
     ToolCallState,
 )
-from tests.support.rows import MOMENT
+from tests.support.rows import MOMENT, job_file
 
 from .reviewer import ScriptedReviewer
 from .world import World, workbook
@@ -350,13 +349,13 @@ async def test_an_experiment_must_tell_of_failures(world: World) -> None:
 # --- Analysis ---------------------------------------------------------------------------
 
 
-async def _supply(world: World, name: str, data: bytes) -> FileRow:
+async def _supply(world: World, name: str, data: bytes, letter: str = "A") -> FileRow:
     sha = await world.services.blobs.put(data)
     row = FileRow(
         name=name, media_type="text/csv", size_bytes=len(data), sha256=sha, uploaded_at=MOMENT
     )
     await world.add(row)
-    await world.add(JobFileRow(job_id=world.job_id, file_id=row.id))
+    await world.add(job_file(world.job_id, row.id, row.name, letter))
     return row
 
 
@@ -381,7 +380,7 @@ async def test_gaps_in_the_data_are_mentioned(world: World) -> None:
 async def test_supplied_files_are_counted_by_code(world: World) -> None:
     await world.job(clauses=["Totals the sales"])
     await _supply(world, "sales.csv", SALES)
-    await _supply(world, "costs.csv", SALES)
+    await _supply(world, "costs.csv", SALES, letter="B")
     await world.deliver("I read every file completely.\n")
     check = (await world.run())["supplied_files_read"]
     assert check.status == FAILED
@@ -405,6 +404,15 @@ async def test_a_figure_that_differs_between_files(world: World) -> None:
     check = (await world.run())["facts_agree"]
     assert check.status == FAILED
     assert check.summary == "Letter does not have “Budget” as 512 euros."
+
+
+async def test_a_figure_that_only_stands_somewhere_else(world: World) -> None:
+    await world.job(clauses=["Gives the budget"])
+    letter = await world.deliver("The budget is 520 euros.\n\nEach bus costs 512 euros.\n")
+    await world.fact("Budget", "512", [letter], unit="euros")
+    check = (await world.run())["facts_agree"]
+    assert check.status == FAILED
+    assert check.summary == "Report gives “Budget” as 520 euros, not as 512 euros."
 
 
 @pytest.mark.parametrize(

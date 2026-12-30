@@ -22,7 +22,6 @@ from dobby.sandbox.client import SandboxStatus
 from dobby.store.session import Database
 from dobby.store.tables import WorkerRow
 
-EVERY_SECONDS = 10.0
 _LOOK_EVERY = 60.0  # seconds between two looks at the sandbox and the search providers
 _PATIENCE = 10.0  # for each of them, well before the worker would seem gone
 _FORGET_AFTER = timedelta(days=1)
@@ -44,7 +43,7 @@ class SearchHealth(Protocol):
 
 
 class Heartbeat:
-    """One for each process. The worker calls `beat` every `EVERY_SECONDS`."""
+    """One for each process. The worker calls `beat` every `alive.EVERY_SECONDS`."""
 
     def __init__(
         self, database: Database, clock: Clock, sandbox: SandboxHealth, search: SearchHealth

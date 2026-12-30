@@ -1,19 +1,19 @@
 """Turning a request into a job, once everything it asks for is known to be possible."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import JobCreate, Person, Role
+from dobby.contract import JobCreate, MaterialIn, Person, Role
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Forbidden, Invalid
 from dobby.organisation.preferences import Preferences
+from dobby.sources.materials import Materials, require_own
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import FileRow, JobFileRow, JobGrantRow, JobRow
+from dobby.store.tables import JobGrantRow, JobRow
 
 from .limits import as_stated, require_allowed
 from .models import ModelChoices
@@ -40,12 +40,14 @@ class JobCreation:
         clock: Clock,
         preferences: Preferences,
         models: ModelChoices,
+        materials: Materials,
     ) -> None:
         self._database = database
         self._events = events
         self._clock = clock
         self._preferences = preferences
         self._models = models
+        self._materials = materials
 
     async def create(
         self,
@@ -63,8 +65,8 @@ class JobCreation:
             async with self._database.session() as session:
                 return await self.insert(session, vetted, person, standing_id=standing_id, key=key)
         except IntegrityError:
-            # Another request with this key was quicker, or a file or person was removed after the
-            # check. Checking again says which.
+            # Another request with this key was quicker, or a person was removed after the check.
+            # Checking again says which.
             if key and (existing := await self._existing(person, key)):
                 return _same_request(existing, wanted)
             await self.vet(wanted, person)
@@ -84,7 +86,7 @@ class JobCreation:
         if review_model:
             await self._models.require_usable(review_model, settings, wanted.limits)
         async with self._database.session() as session:
-            await _require_own_files(session, person, wanted.file_ids)
+            await require_own(session, person, [each.file_id for each in _material(wanted)])
             grants = await grants_for(session, wanted.viewers, wanted.approvers, person.id)
         return Vetted(wanted, model, review_model, grants)
 
@@ -118,14 +120,12 @@ class JobCreation:
         )
         session.add(job)
         session.add_all(
-            JobFileRow(job_id=job.id, file_id=file_id) for file_id in dict.fromkeys(wanted.file_ids)
-        )
-        session.add_all(
             JobGrantRow(job_id=job.id, person_id=person_id, can_approve=can_approve)
             for person_id, can_approve in vetted.grants.items()
         )
         data = {"standing_id": standing_id} if standing_id else {}
         await self._events.append(session, job.id, "job.created", data, person.name)
+        await self._materials.add(session, job, _material(wanted), person)
         return job
 
     async def _existing(self, person: Person, key: str) -> JobRow | None:
@@ -144,6 +144,10 @@ def title_from(request: str) -> str:
     return line[: _LONGEST_TITLE - 1].rsplit(" ", 1)[0].rstrip(" ,;:.") + "…"
 
 
+def _material(wanted: JobCreate) -> list[MaterialIn]:
+    return wanted.materials or [MaterialIn(file_id=file_id) for file_id in wanted.file_ids]
+
+
 def _same_request(job: JobRow, wanted: JobCreate) -> JobRow:
     if job.request != wanted.request:
         raise Conflict(
@@ -151,18 +155,3 @@ def _same_request(job: JobRow, wanted: JobCreate) -> JobRow:
             job_id=job.id,
         )
     return job
-
-
-async def _require_own_files(session: AsyncSession, person: Person, ids: Sequence[str]) -> None:
-    """Only what the person uploaded. Reading someone's job does not include reusing its files."""
-    if not ids:
-        return
-    query = select(FileRow.id).where(FileRow.id.in_(ids))
-    if person.role != Role.OWNER:
-        query = query.where(FileRow.uploaded_by_id == person.id)
-    missing = set(ids) - set(await session.scalars(query))
-    if missing:
-        raise Invalid(
-            "An attached file is no longer there, or someone else uploaded it. Attach it again.",
-            file_ids=sorted(missing),
-        )

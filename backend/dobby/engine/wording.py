@@ -13,17 +13,18 @@ from dobby.contract import (
     Deliverable,
     EffectiveLimits,
     Permission,
+    Place,
     SourceMode,
     SpendSummary,
     Verb,
 )
+from dobby.sources.material_rows import Item
 from dobby.store.tables import (
     ActionRow,
     BriefRow,
     ClauseRow,
     CommandRow,
     DecisionRow,
-    FileRow,
     QuestionRow,
     SourceRow,
 )
@@ -130,8 +131,27 @@ def instruction(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
         about.append(f"about line {clause.number} of the brief")
     if command.passage:
         about.append(f"about the passage “{command.passage}”")
+    about += [_place(Place.model_validate(each)) for each in command.places]
     place = f" ({', '.join(about)})" if about else ""
     return f"{command.by}{place}: {command.text}"
+
+
+def _place(place: Place) -> str:
+    """The page or the program words these, so they are quoted and kept to a line."""
+    where = [f"“{in_one_line(place.words)}”"] if place.words else []
+    if place.cells:
+        where.append(f"cells {in_one_line(place.cells)}")
+    if place.start is not None:
+        noun = "page" if place.kind == "page" else "line"
+        until = f" to {place.end}" if place.end not in (None, place.start) else ""
+        where.append(f"{noun}{'s' if until else ''} {place.start}{until}")
+    if place.path:
+        where.append(f"in {in_one_line(place.path)}")
+    if place.selector:
+        where.append(f"element {in_one_line(place.selector)}")
+    if place.steps:
+        where.append(f"after: {'; '.join(map(in_one_line, place.steps))}")
+    return "about " + (", ".join(where) or f"a {in_one_line(place.kind)}")
 
 
 def decisions(rows: Sequence[DecisionRow]) -> str:
@@ -149,13 +169,13 @@ def _earlier(count: int, what: str, place: str) -> str:
     )
 
 
-def supplied(files: Sequence[FileRow]) -> str:
+def supplied(items: Sequence[Item]) -> str:
     """Requests often do not mention what was attached, and then nobody would look for it."""
-    if not files:
+    if not items:
         return ""
-    lines = [file_line(file) for file in files[:_MOST_FILES]]
-    if len(files) > _MOST_FILES:
-        lines.append(f"- and {len(files) - _MOST_FILES} more; list_files names them all")
+    lines = [file_line(item) for item in items[:_MOST_FILES]]
+    if len(items) > _MOST_FILES:
+        lines.append(f"- and {len(items) - _MOST_FILES} more; list_files names them all")
     return "\n".join(
         [
             "Files that came with the request. read_file opens them, and programs find them in "

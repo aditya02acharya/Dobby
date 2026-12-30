@@ -34,6 +34,7 @@ from .arithmetic import figures_worked_out
 from .citations import FACTUAL, named
 from .documents import headings
 from .every_file import text_proof
+from .stating import stems
 
 
 class CitationsSupport(Checker):
@@ -167,7 +168,6 @@ def _with_basis(claim: Claim, claims: dict[int, Claim]) -> str:
 
 
 _OUTLINE_NUMBER = re.compile(r"^\d+(?:\.\d+)*[.):]?\s+")
-_WORD = re.compile(r"[^\W\d_]{4,}")
 
 
 class FactsAreCited(Checker):
@@ -193,7 +193,7 @@ class FactsAreCited(Checker):
         backed = {each.sentence for each in cited}
         # A marker that only says that something is not known gives the sentence no source.
         admitted = [each.sentence for each in marked if each.sentence not in backed]
-        known = _said(ctx) + [(_stems(each.sentence), figures(each.words)) for each in cited]
+        known = _said(ctx) + [(stems(each.sentence), figures(each.words)) for each in cited]
         worked_out = figures_worked_out(without_markers(text))
         candidates = [
             sentence
@@ -260,21 +260,17 @@ def _said(ctx: CheckContext) -> list[_Statement]:
     own = [records.job.request, *(said.text for said in records.instructions)]
     own += [f"{each.text} {each.answer}" for each in records.questions if each.answer]
     own += [each.text for each in records.clauses if each.origin != ClauseOrigin.ASSUMED]
-    return [(_stems(part), [*figures(part), *spelled_figures(part)]) for part in own]
+    return [(stems(part), [*figures(part), *spelled_figures(part)]) for part in own]
 
 
 def _explained(sentence: str, known: list[_Statement], worked_out: list[Figure]) -> bool:
     """Whether every figure in it was given before, about the same thing, or is worked out."""
-    stems = _stems(sentence)
-    given = [each for words, numbers in known if words & stems for each in numbers]
+    about = stems(sentence)
+    given = [each for words, numbers in known if words & about for each in numbers]
     found = figures(sentence)
     return bool(found) and all(
         any(each.agrees(other) for other in [*given, *worked_out]) for each in found
     )
-
-
-def _stems(text: str) -> set[str]:
-    return {word.casefold()[:6] for word in _WORD.findall(text)}
 
 
 class ConflictsDisclosed(Checker):

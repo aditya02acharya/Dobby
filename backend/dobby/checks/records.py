@@ -7,26 +7,23 @@ them can therefore depend on what an agent says, or on somebody remembering to c
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.policy import limits_of
 from dobby.contract import (
     ActionStatus,
-    CheckStatus,
     CommandKind,
     CommandStatus,
     DeliverableKind,
     EffectiveLimits,
     JobMode,
-    JobStatus,
     Settings,
-    SpendPurpose,
 )
 from dobby.core.errors import NotFound
 from dobby.evidence.records import ClaimRecord, claims_behind
+from dobby.sources.material_rows import Item, items_of
 from dobby.store.tables import (
     ActionRow,
     Base,
@@ -38,32 +35,22 @@ from dobby.store.tables import (
     ConflictRow,
     DeliverableRow,
     DeliverableVersionRow,
-    EventRow,
     EvidenceRow,
     FactRow,
     FileRow,
-    JobFileRow,
     JobRow,
     LockedPassageRow,
-    PersonRow,
     QuestionRow,
+    ReproductionRow,
     SourceRow,
-    SpendEntryRow,
     StandingWorkRow,
 )
 
+from . import history
 from .nature import WITHOUT_WORDS, kinds_of
 from .reading import opened_files
 
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
-_WORK = (SpendPurpose.WORK, SpendPurpose.DELEGATED)
-
-
-@dataclass(frozen=True)
-class Spending:
-    calls_without_cost: int
-    unsettled_calls: int
-    unsettled_usd: Decimal
 
 
 @dataclass(frozen=True)
@@ -83,15 +70,21 @@ class JobRecords:
     sources: Sequence[SourceRow]
     conflicts: Sequence[ConflictRow]
     actions: Sequence[ActionRow]
-    files: Sequence[FileRow]  # supplied with the request
-    opened: frozenset[str]  # ids of those that were read
+    material: Sequence[Item]  # what people handed over and did not take away or replace
+    parts: Sequence[history.Part]  # of it, that an agent or a program had
+    reproductions: Sequence[ReproductionRow]
+    opened: frozenset[str]  # ids of the files that were read
     standing: StandingWorkRow | None
     told: Sequence[str]  # names of those who hear about the results of standing work
-    spending: Spending
+    spending: history.Spending
     checks: Sequence[CheckRow]
     failed_versions: dict[str, int]  # by deliverable: the first that failed since it was complete
     ended_at: datetime | None  # when the gate first decided this round
     worked_by: frozenset[str]  # models that did the work
+
+    @property
+    def files(self) -> list[FileRow]:
+        return sorted((item.file for item in self.material), key=lambda file: file.id)
 
     @property
     def active_clauses(self) -> list[ClauseRow]:
@@ -236,12 +229,6 @@ async def load(
         .where(LockedPassageRow.deliverable_id.in_(ids))
         .order_by(LockedPassageRow.id)
     )
-    supplied = (
-        select(FileRow)
-        .join(JobFileRow, JobFileRow.file_id == FileRow.id)
-        .where(JobFileRow.job_id == job_id)
-        .order_by(FileRow.id)
-    )
     said = (
         select(CommandRow)
         .where(CommandRow.job_id == job_id, CommandRow.kind.in_(_INSTRUCTIONS))
@@ -252,7 +239,7 @@ async def load(
         select(BriefRow).where(BriefRow.job_id == job_id).order_by(BriefRow.version.desc()).limit(1)
     )
     sources = await all_of(SourceRow, SourceRow.number)
-    files = (await session.scalars(supplied)).all()
+    material = await items_of(session, job_id)
     standing = await session.get(StandingWorkRow, job.standing_id) if job.standing_id else None
     return JobRecords(
         job=job,
@@ -270,74 +257,15 @@ async def load(
         sources=sources,
         conflicts=await all_of(ConflictRow, ConflictRow.created_at, ConflictRow.id),
         actions=await all_of(ActionRow, ActionRow.proposed_at, ActionRow.id),
-        files=files,
-        opened=await opened_files(session, job_id, files, sources),
+        material=material,
+        parts=await history.parts(session, job_id),
+        reproductions=await all_of(ReproductionRow, ReproductionRow.created_at, ReproductionRow.id),
+        opened=await opened_files(session, job_id, material, sources),
         standing=standing,
-        told=await _told(session, standing) if standing else (),
-        spending=await _spending(session, job_id),
+        told=await history.told(session, standing) if standing else (),
+        spending=await history.spending(session, job_id),
         checks=await all_of(CheckRow, CheckRow.created_at, CheckRow.id),
-        failed_versions=await _failed_versions(session, job_id),
-        ended_at=await _ended_at(session, job),
-        worked_by=await _worked_by(session, job),
+        failed_versions=await history.failed_versions(session, job_id),
+        ended_at=await history.ended_at(session, job),
+        worked_by=await history.worked_by(session, job),
     )
-
-
-async def _told(session: AsyncSession, standing: StandingWorkRow) -> Sequence[str]:
-    """Without anybody named, whoever set it up is told (`standing.reports`)."""
-    names = select(PersonRow.name).order_by(PersonRow.name)
-    named = await session.scalars(names.where(PersonRow.id.in_(standing.recipients)))
-    creator = names.where(PersonRow.id == standing.created_by_id)
-    return named.all() or (await session.scalars(creator)).all()
-
-
-async def _spending(session: AsyncSession, job_id: str) -> Spending:
-    unsettled = SpendEntryRow.settled.is_(False)
-    without_cost = SpendEntryRow.settled & SpendEntryRow.actual_usd.is_(None)
-    query = select(
-        func.count().filter(without_cost),
-        func.count().filter(unsettled),
-        func.coalesce(func.sum(SpendEntryRow.reserved_usd).filter(unsettled), Decimal(0)),
-    ).where(SpendEntryRow.job_id == job_id, or_(unsettled, without_cost))
-    unknown, open_calls, held = (await session.execute(query)).one()
-    return Spending(unknown, open_calls, held)
-
-
-async def _failed_versions(session: AsyncSession, job_id: str) -> dict[str, int]:
-    """Since it was last complete: what is sent back in another round is still being repaired."""
-    of_job = EventRow.job_id == job_id
-    complete = select(func.max(EventRow.seq)).where(
-        of_job, EventRow.type == "outcome", EventRow.data["status"].astext == JobStatus.COMPLETE
-    )
-    query = select(EventRow.data["versions"]).where(
-        of_job,
-        EventRow.type == "check.finished",
-        EventRow.data["status"].astext == CheckStatus.FAILED,
-        EventRow.seq > func.coalesce(complete.scalar_subquery(), 0),
-    )
-    first: dict[str, int] = {}
-    for versions in await session.scalars(query):
-        for deliverable_id, version in (versions or {}).items():
-            if version:
-                first[deliverable_id] = min(version, first.get(deliverable_id, version))
-    return first
-
-
-async def _ended_at(session: AsyncSession, job: JobRow) -> datetime | None:
-    """Not `finished_at`, which is empty again as soon as somebody asks for another check."""
-    return await session.scalar(
-        select(func.min(EventRow.at)).where(
-            EventRow.job_id == job.id,
-            EventRow.type == "outcome",
-            EventRow.data["round"].astext == str(job.round),
-        )
-    )
-
-
-async def _worked_by(session: AsyncSession, job: JobRow) -> frozenset[str]:
-    """Also those from before a change of model."""
-    used = await session.scalars(
-        select(SpendEntryRow.model)
-        .where(SpendEntryRow.job_id == job.id, SpendEntryRow.purpose.in_(_WORK))
-        .distinct()
-    )
-    return frozenset([job.model, *used])

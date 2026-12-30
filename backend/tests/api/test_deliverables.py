@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.routing import APIRoute
 
-from dobby.api import deliverables, sources
+from dobby.api import deliverables, previews, sources
 from dobby.contract import DeliverableKind, SourceKind
 from dobby.store.tables import DeliverableVersionRow, JobGrantRow, SourceRow
 from tests.support.company import add_job, become, model, need_sign_in, owner, people
@@ -103,7 +103,7 @@ def test_no_route_is_missing_here():
     }  # fmt: skip
     offered = {
         (method, route.path)
-        for module in (deliverables, sources)
+        for module in (deliverables, previews, sources)
         for route in module.router.routes
         if isinstance(route, APIRoute)
         for method in route.methods or ()

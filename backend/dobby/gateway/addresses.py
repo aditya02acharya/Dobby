@@ -2,10 +2,13 @@
 
 import ipaddress
 import re
+import socket
+import unicodedata
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from dobby.core.errors import Invalid
+from dobby.sources.addresses import is_link_local, really_reached
 
 DOCKER_HOST = "host.docker.internal"
 
@@ -13,6 +16,12 @@ _ENDPOINTS = (
     "/chat/completions", "/completions", "/responses", "/embeddings", "/models", "/messages",
 )  # fmt: skip
 _HOST = re.compile(r"[\w.-]+|[0-9a-f:.]+(%\w+)?")  # a name, or an IPv6 address
+# Where the machines of a cloud get their credentials, besides the link-local 169.254.169.254.
+_CREDENTIAL_HOSTS = frozenset({
+    "metadata", "metadata.google.internal", "metadata.goog", "metadata.azure.internal",
+    "instance-data", "instance-data.ec2.internal", "168.63.129.16", "100.100.100.200",
+    "192.0.0.192", "fd00:ec2::254", "fd20:ce::254",
+})  # fmt: skip
 _SECRET = ("key", "token", "secret", "password", "signature")
 _KNOWN = {  # where the API lives on hosts whose front page people paste
     "openrouter.ai": "/api/v1",
@@ -28,7 +37,7 @@ def normalise(pasted: str) -> str:
 
     A query stays, because some gateways need one with every request, such as `?api-version=`.
 
-    Raises Invalid for something that is not a web address.
+    Raises Invalid for something that is not a web address, or where no gateway may be.
     """
     text = pasted.strip()
     try:
@@ -41,6 +50,11 @@ def normalise(pasted: str) -> str:
     is_web = parts.scheme in ("http", "https") and bool(host) and " " not in text
     if not is_web or not _HOST.fullmatch(host or ""):
         raise Invalid(f'"{pasted}" is not a web address. It should look like https://host/v1.')
+    if _hands_out_credentials(host or ""):
+        raise Invalid(
+            f'"{host}" is a link-local address or one where a cloud hands out credentials, and no '
+            "gateway answers there. Use the gateway's own address."
+        )
     if parts.username or parts.password:
         raise Invalid("Leave the user name and password out of the address. Use the key instead.")
     if any(word in name.lower() for name in query_of(text) for word in _SECRET):
@@ -122,6 +136,17 @@ def is_nearby(address: str) -> bool:
         return ipaddress.ip_address(host).is_private
     except ValueError:
         return host.endswith(".local")
+
+
+def _hands_out_credentials(host: str) -> bool:
+    """However it is written: systems read 0xa9fea9fe and 2852039166 as 169.254.169.254, and may
+    take other forms of a letter or digit for the plain one."""
+    name = unicodedata.normalize("NFKC", host).lower().rstrip(".")
+    try:
+        address = ipaddress.ip_address(name if ":" in name else socket.inet_aton(name))
+    except ValueError, OSError:
+        return name in _CREDENTIAL_HOSTS
+    return is_link_local(address) or str(really_reached(address)) in _CREDENTIAL_HOSTS
 
 
 def _is_loopback_host(host: str) -> bool:

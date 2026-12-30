@@ -22,6 +22,11 @@ class DeliverableRow(Base):
     media_type: Mapped[str]
     current_version: Mapped[int] = mapped_column(default=0)
     stale_reason: Mapped[str | None] = mapped_column(default=None)
+    # What it promises about the material of the job.
+    base_file_id: Mapped[str | None] = mapped_column(refers_to("files.id"), default=None)
+    look_file_id: Mapped[str | None] = mapped_column(refers_to("files.id"), default=None)
+    repairs: Mapped[bool] = mapped_column(default=False)
+    covers_file_ids: Mapped[list[str]] = mapped_column(default_factory=list)
     created_at: Mapped[datetime]
 
 
@@ -46,6 +51,10 @@ class DeliverableVersionRow(Base):
     render_note: Mapped[str] = mapped_column(default="")
     rendered_at: Mapped[datetime | None] = mapped_column(default=None)  # set even if it failed
     pdf_asked_at: Mapped[datetime | None] = mapped_column(default=None)  # until it is drawn
+    # What it changed in the material it is a copy of.
+    patch_sha256: Mapped[BlobRef | None] = mapped_column(default=None)  # made by git
+    changes_sha256: Mapped[BlobRef | None] = mapped_column(default=None)  # contract.CodeChanges
+    changes_at: Mapped[datetime | None] = mapped_column(default=None)  # set even if it failed
     created_at: Mapped[datetime]
 
     @property

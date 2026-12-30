@@ -27,6 +27,7 @@ class SourceRow(Base):
     version: Mapped[str] = mapped_column(default="")
     url: Mapped[str | None] = mapped_column(default=None)
     file_id: Mapped[str | None] = mapped_column(refers_to("files.id"), index=True, default=None)
+    member: Mapped[str] = mapped_column(default="")  # path inside a project
     retrieved_at: Mapped[datetime]
     sha256: Mapped[BlobRef]  # original bytes, which are not always kept
     text_sha256: Mapped[BlobRef]  # extracted text, UTF-8

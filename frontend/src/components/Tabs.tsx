@@ -59,7 +59,7 @@ export interface PartNavProps {
 const intoView = (part: HTMLElement | null) => part?.scrollIntoView({ block: "nearest", inline: "center" });
 
 /** The parts of a page that has several, such as Setup. Each has an address of its own. */
-export function PartNav({ label, parts }: PartNavProps) {
+function PartNav({ label, parts }: PartNavProps) {
   return (
     <nav className={styles.line} aria-label={label}>
       {parts.map((part) => (
