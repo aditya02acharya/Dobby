@@ -1,5 +1,5 @@
 # SearXNG for Dobby alone: it answers only inside the Compose network, and in JSON.
-# What is not mentioned keeps its default. The secret comes from SEARXNG_SECRET.
+# What is not mentioned keeps its default. The secret is made anew at every start, in compose.yaml.
 use_default_settings:
   engines:
     # A few that cover the web without a key, instead of over a hundred. When one of them starts to
@@ -21,6 +21,9 @@ server:
 
 outgoing:
   request_timeout: 6 # seconds; Dobby waits up to 20
+  # SearXNG does not read HTTPS_PROXY. Behind a company proxy, name it here:
+  # proxies:
+  #   all://: [http://proxy.example:3128]
 
 engines:
   # Too often blocked for the interactive page they come from, but welcome beside the others

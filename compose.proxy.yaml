@@ -1,15 +1,25 @@
-# For networks whose proxy inspects TLS. Set DOBBY_EXTRA_CA to its certificate (PEM), then:
+# For networks whose proxy inspects TLS. Add to .env, or set in the shell:
+#   DOBBY_EXTRA_CA       path of the proxy's certificate (PEM). Required with this file.
+#   HTTPS_PROXY, HTTP_PROXY, NO_PROXY
+#                        the proxy, for the build and for Dobby while it runs
+#   DOBBY_BUILD_NETWORK  "host" when the proxy listens on this computer's 127.0.0.1, which a
+#                        build reaches in no other way. Normally left out.
+# Then:
 #   docker compose -f compose.yaml -f compose.proxy.yaml up --build
 x-build: &build
   secrets: [extra_ca]
   network: ${DOBBY_BUILD_NETWORK:-default}
   args: [HTTP_PROXY, HTTPS_PROXY, NO_PROXY]
 
+# While it runs, Dobby trusts that certificate for what it reads through the proxy.
+x-trust: &trust
+  SSL_CERT_FILE: /run/secrets/extra_ca
+
 services:
   web: {build: *build}
-  api: {build: *build}
-  worker: {build: *build}
-  evals: {build: *build}
+  api: {build: *build, secrets: [extra_ca], environment: *trust}
+  worker: {build: *build, secrets: [extra_ca], environment: *trust}
+  evals: {build: *build, secrets: [extra_ca], environment: *trust}
   sandbox: {build: *build}
   mock-gateway: {build: *build}
 

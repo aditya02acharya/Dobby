@@ -19,6 +19,10 @@ x-backend: &backend
     DOBBY_ALLOWED_HOSTS: ${DOBBY_ALLOWED_HOSTS:-}
     DOBBY_ALLOWED_PRIVATE_HOSTS: ${DOBBY_ALLOWED_PRIVATE_HOSTS:-}
     DOBBY_LOG_LEVEL: ${DOBBY_LOG_LEVEL:-}
+    # A company proxy, when there is one. The neighbours are never reached through it.
+    HTTPS_PROXY: ${HTTPS_PROXY:-}
+    HTTP_PROXY: ${HTTP_PROXY:-}
+    NO_PROXY: localhost,127.0.0.1,api,worker,db,sandbox,searxng,mock-gateway,host.docker.internal${NO_PROXY:+,${NO_PROXY}}
     # The first gateway. All of this can also be set, and changed later, in the app.
     OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     DOBBY_GATEWAY_PRESET: ${DOBBY_GATEWAY_PRESET:-}
@@ -133,12 +137,24 @@ services:
     image: searxng/searxng:latest
     restart: unless-stopped
     networks: [data, egress]
+    # Its secret signs nothing that has to outlive a restart, so every start makes a new one and
+    # no two installations share it.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - export SEARXNG_SECRET="$$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"; exec /usr/local/searxng/entrypoint.sh
     environment:
-      SEARXNG_SECRET: ${SEARXNG_SECRET:-local-only-instance}
       GRANIAN_HOST: 0.0.0.0 # its default, ::, fails to start where Docker has no IPv6
     volumes: ["./searxng/settings.yml:/etc/searxng/settings.yml:ro"]
+    user: "977:977" # the image's own user, searxng
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
 
   # Scripted models and a small fictional web, to try Dobby without a key:
   #   docker compose --profile demo up
