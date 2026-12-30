@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect, Plugin } from "vite";
 import { moved, STORY_NOW } from "./clock.ts";
 import type { Raw, Request } from "./routes.ts";
-import { Refusal, routes } from "./routes.ts";
+import { Refusal } from "./refusal.ts";
+import { routes } from "./routes.ts";
 import type { Scenario, World } from "./world.ts";
 import { newWorld, SCENARIOS } from "./world.ts";
 

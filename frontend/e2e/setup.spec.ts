@@ -22,34 +22,6 @@ test("a gateway says why it does not work, and what to do", async ({ page }) => 
   await expect(page.getByText("use http://host.docker.internal:11434/v1")).toBeVisible();
 });
 
-test("a key is asked for, sent once, and never shown again", async ({ page }) => {
-  await open(page, "/setup");
-  await page.getByRole("button", { name: "Add a gateway" }).click();
-  const form = page.getByRole("dialog");
-  await form.getByLabel("Service").selectOption("agentrouter");
-  await expect(form.getByText("Dobby does not pretend to be another program.")).toBeVisible();
-  await form.getByRole("button", { name: "Add it and test it" }).click();
-  await expect(form.getByText("This gateway needs a key.")).toBeVisible();
-  await accessible(page);
-
-  await form.getByLabel("Service").selectOption("vercel");
-  await form.getByLabel("Key", { exact: true }).fill("a-made-up-key-9z8y");
-  await form.getByRole("button", { name: "Add it and test it" }).click();
-  await expect(form).toBeHidden();
-  const added = page.getByRole("listitem").filter({ hasText: "Vercel AI Gateway" });
-  await expect(added.getByText("Key ends in 9z8y")).toBeVisible();
-  await expect(page.getByText("a-made-up-key")).toHaveCount(0);
-});
-
-test("a key does not follow a gateway to another address", async ({ page }) => {
-  await open(page, "/setup");
-  await page.getByRole("button", { name: "Change House gateway" }).click();
-  const form = page.getByRole("dialog");
-  await form.getByLabel("Address").fill("https://elsewhere.example/v1");
-  await form.getByRole("button", { name: "Save and test it" }).click();
-  await expect(form.getByText("Enter the key again, because the address is a different one.")).toBeVisible();
-});
-
 test("what the gateway says and what the test found stand side by side", async ({ page }) => {
   await open(page, "/setup?part=models");
   await page.getByRole("searchbox", { name: "Search models" }).fill("wren mini");

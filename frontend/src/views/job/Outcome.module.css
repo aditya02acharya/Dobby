@@ -12,4 +12,5 @@
 .notice h2 { font-size: var(--t-body); font-weight: 700; display: flex; gap: var(--s2); align-items: center; }
 
 .unmade { display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); }
-.unmade summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }
+.idle { margin-top: var(--s4); }
+:is(.unmade, .idle) summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }

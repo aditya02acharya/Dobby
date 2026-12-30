@@ -36,24 +36,15 @@ import { at } from "./clock.ts";
 import { traceOf, spendOf } from "./history.ts";
 import { newTrial } from "./learning.ts";
 import { pagePicture, photograph, site } from "./pages.ts";
-import { addGateway, tryGateway } from "./gateways.ts";
+import { addGateway, namedModel, tryGateway, tryModel } from "./gateways.ts";
+import { recognise } from "./recognise.ts";
+import { Refusal } from "./refusal.ts";
 import { newTools, presets, session } from "./setup.ts";
 import type { World } from "./world.ts";
 import { deskIn } from "./world.ts";
 
 // Answers for every route of the API. A request that changes something changes the world it was
 // given, simply: enough to see a view react, not enough to test the server's rules.
-
-export class Refusal extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
 
 /** Something that is not JSON: a picture, a page or a file. */
 export interface Raw {
@@ -485,6 +476,7 @@ export const routes: Record<string, Answer> = {
   },
 
   "GET /gateways/presets": () => presets,
+  "POST /gateways/recognise": ({ body }) => recognise((body as { text: string }).text),
   "GET /gateways": ({ world }) => world.gateways,
   "POST /gateways": ({ world, body, now, tell }) => {
     const gateway = addGateway(world, body as GatewayWrite, newId("gw"), now);
@@ -501,19 +493,13 @@ export const routes: Record<string, Answer> = {
     return world.models.filter((each) => `${each.name} ${each.ref}`.toLowerCase().includes(words) && (!gateway || each.gateway_id === gateway));
   },
   "PATCH /models": ({ world, query, body }) => {
-    const model = found(world.models.find((each) => each.ref === query.get("ref")), "model");
+    const model = namedModel(world, query.get("ref") ?? "");
     const edit = body as ModelEdit;
     // Null takes back what a person entered, and the fixtures remember nothing else about a price.
     const price = edit.input_usd_per_million === undefined ? {} : { price_provenance: edit.input_usd_per_million === null ? "unknown" : "person" };
     return Object.assign(model, edit, price);
   },
-  "POST /models/probe": ({ world, query, now }) => {
-    const model = found(world.models.find((each) => each.ref === query.get("ref")), "model");
-    for (const field of ["tools", "structured_output", "vision", "parallel_tools"] as const) {
-      model[field] = { ...model[field], value: model[field].value ?? field !== "vision", provenance: "probe" };
-    }
-    return Object.assign(model, { probed_at: now, probe_notes: ["It calls one tool at a time."] });
-  },
+  "POST /models/probe": ({ world, query, now }) => tryModel(found(world.models.find((each) => each.ref === query.get("ref")), "model"), now),
 
   "GET /settings": ({ world }) => world.settings,
   "PUT /settings": ({ world, body, tell }) => {

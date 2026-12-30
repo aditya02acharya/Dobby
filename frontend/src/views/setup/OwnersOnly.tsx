@@ -8,12 +8,12 @@ export function useIsOwner(): boolean {
   return person?.role === "owner";
 }
 
-/** Switches off every control inside for people who may not use them, and says why once. */
-export function OwnersOnly({ children }: { children: ReactNode }) {
+/** Switches off every control inside for people who may not use them, and says why once: `quietly` where it was said already. */
+export function OwnersOnly({ quietly = false, children }: { quietly?: boolean; children: ReactNode }) {
   const owner = useIsOwner();
   return (
     <fieldset className={styles.owners} disabled={!owner}>
-      {!owner && <p className={`quiet ${styles.note}`}>You can read this. Only an owner can change it.</p>}
+      {!owner && !quietly && <p className={`quiet ${styles.note}`}>You can read this. Only an owner can change it.</p>}
       {children}
     </fieldset>
   );

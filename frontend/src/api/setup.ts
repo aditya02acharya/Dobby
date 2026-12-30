@@ -10,6 +10,7 @@ import type {
   ModelInfo,
   Person,
   PersonWrite,
+  SecretGuess,
   Settings,
   SettingsInput,
   SystemStatus,
@@ -18,9 +19,10 @@ import { api } from "./http";
 import { keys } from "./keys";
 
 /** Runs a change, then reads again whatever it may have touched. */
-function useChange<Input, Result>(send: (input: Input) => Promise<Result>, touched: readonly (readonly unknown[])[]) {
+function useChange<Input, Result>(send: (input: Input) => Promise<Result>, touched: readonly (readonly unknown[])[], more: { gcTime?: number } = {}) {
   const client = useQueryClient();
   return useMutation({
+    ...more,
     mutationFn: send,
     onSuccess: () => Promise.all(touched.map((queryKey) => client.invalidateQueries({ queryKey }))),
   });
@@ -42,6 +44,14 @@ export function useGateways() {
   });
 }
 
+/** A change that carries a secret is forgotten as soon as nothing on the page shows it any more. */
+const forgotten = { gcTime: 0 };
+
+/** Says what a pasted secret seems to be. Only Dobby's own server sees it, and it keeps nothing. */
+export function useRecognise() {
+  return useMutation({ ...forgotten, mutationFn: (text: string) => api.post<SecretGuess>(["gateways", "recognise"], { text }) });
+}
+
 const afterGateway = [keys.gateways, keys.models, keys.settings, keys.desk];
 
 /** Leave out `id` to add one. The key is never sent back, so `api_key: null` keeps the stored one. */
@@ -50,6 +60,7 @@ export function useSaveGateway() {
     ({ id, gateway }: { id?: string; gateway: GatewayWrite }) =>
       id === undefined ? api.post<Gateway>(["gateways"], gateway) : api.put<Gateway>(["gateways", id], gateway),
     afterGateway,
+    forgotten,
   );
 }
 
@@ -74,6 +85,15 @@ export function useEditModel() {
     ({ ref, edit }: { ref: string; edit: ModelEdit }) => api.patch<ModelInfo>(["models"], edit, { query: { ref } }),
     [keys.models],
   );
+}
+
+/** Adds a model that its gateway does not list. The gateway is read again, so that the model gets its price. */
+export function useAddModel() {
+  return useChange(async ({ gateway, name }: { gateway: string; name: string }) => {
+    const added = await api.patch<ModelInfo>(["models"], {} satisfies ModelEdit, { query: { ref: `${gateway}/${name}` } });
+    await api.post<Gateway>(["gateways", gateway, "refresh"]);
+    return added;
+  }, afterGateway);
 }
 
 /** Asks the model to do small tasks, to learn what it can do. Costs a little. */

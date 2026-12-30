@@ -3,7 +3,7 @@ import type {
   Connection,
   ConnectionTool,
   Gateway,
-  GatewayPreset,
+  GatewaySignIn,
   ModelInfo,
   Person,
   Session,
@@ -12,6 +12,8 @@ import type {
 } from "../src/api/contract.ts";
 import { defaultLimits, hash, ME, REVIEWER, WRITER } from "./build.ts";
 import { at } from "./clock.ts";
+
+export { presets } from "./presets.ts";
 
 // Model names and prices are invented.
 
@@ -24,80 +26,6 @@ export const people: Person[] = [
 export const session: Session = { person: people[0]!, needs_sign_in: false };
 export const signedOut: Session = { person: null, needs_sign_in: true };
 
-const ownServer = "Runs on your own machine. Models that call tools well work best.";
-
-// The addresses, notes and warnings are the server's own.
-const known: (Pick<GatewayPreset, "key" | "name" | "base_url" | "needs_key" | "note" | "warning"> & Partial<GatewayPreset>)[] = [
-  {
-    key: "openrouter",
-    name: "OpenRouter",
-    base_url: "https://openrouter.ai/api/v1",
-    needs_key: true,
-    note: "One key for models of many providers. Publishes prices and reports real costs. Dobby asks it to use only providers that do not train on your data.",
-    warning: "",
-    asked_each_time: true,
-  },
-  {
-    key: "agentrouter",
-    name: "AgentRouter",
-    base_url: "https://agentrouter.org/v1",
-    needs_key: true,
-    note: "Publishes no prices, so enter them under Models before setting a firm budget.",
-    warning:
-      'AgentRouter admits only programs it has approved. It may refuse Dobby with "unauthorized client detected" even when your key is valid. Ask AgentRouter to admit Dobby, or use another gateway. Dobby does not pretend to be another program.',
-  },
-  {
-    key: "litellm",
-    name: "LiteLLM",
-    base_url: "http://host.docker.internal:4000/v1",
-    needs_key: true,
-    note: "Your own LiteLLM proxy. Prices and abilities come from its model settings.",
-    warning: "",
-  },
-  { key: "vercel", name: "Vercel AI Gateway", base_url: "https://ai-gateway.vercel.sh/v1", needs_key: true, note: "One key for models of many providers. Publishes prices.", warning: "" },
-  {
-    key: "ollama",
-    on_own_machine: true,
-    name: "Ollama",
-    base_url: "http://host.docker.internal:11434/v1",
-    needs_key: false,
-    note: ownServer,
-    warning: "Ollama cuts long conversations without saying so. Start it with OLLAMA_CONTEXT_LENGTH=32768 or more, and enter the same number under Models.",
-  },
-  {
-    key: "lmstudio",
-    on_own_machine: true,
-    name: "LM Studio",
-    base_url: "http://host.docker.internal:1234/v1",
-    needs_key: false,
-    note: `${ownServer} Turn on the server in LM Studio, and let it serve on the network.`,
-    warning: "",
-  },
-  { key: "custom", name: "Another gateway", base_url: "", needs_key: false, note: "Anything that speaks the OpenAI API. Paste its address in any form.", warning: "" },
-  {
-    key: "demo",
-    asked_each_time: true,
-    name: "Demonstration",
-    base_url: "http://mock-gateway:9000/v1",
-    needs_key: false,
-    note: "Scripted answers for trying Dobby without a key.",
-    warning: "No model runs here. The answers are written in advance and are not real.",
-  },
-];
-
-export const presets: GatewayPreset[] = known.map((each) => ({
-  suggested_model: "",
-  asked_each_time: false,
-  on_own_machine: false,
-  address_example: "",
-  sign_ins: ["key"],
-  fields: [],
-  lists_models: true,
-  privacy: "",
-  may_train: false,
-  ...each,
-}));
-
 export const REFUSED_CLIENT =
   'AgentRouter admits only programs it has approved, and it refused Dobby. Your key may be fine. Ask AgentRouter to admit Dobby, or use another gateway. AgentRouter says: "unauthorized client detected, contact support for assistance".';
 
@@ -105,6 +33,38 @@ export const unreachableInDocker = (name: string, address: string): string =>
   `Dobby cannot reach ${name} at ${address} (connection refused). Dobby runs in a container, where this address means the container itself. For a server on your computer, use http://host.docker.internal:${new URL(address).port || "80"}/v1.`;
 
 const stated = "You stated that this gateway does not train on your data. Dobby cannot enforce it.";
+
+export const signIn = (more: Partial<GatewaySignIn> & Pick<GatewaySignIn, "method">): GatewaySignIn => ({
+  access_key_id: "",
+  region: "",
+  account: "",
+  cloud: null,
+  tenant_id: "",
+  token_url: "",
+  client_id: "",
+  scope: "",
+  audience: "",
+  uses_certificate: false,
+  secret_ends_on: null,
+  warning: "",
+  renews: false,
+  renewed_at: null,
+  renewal_works: null,
+  valid_minutes: null,
+  detail: "",
+  ...more,
+});
+
+const entra = (more: Partial<GatewaySignIn>): GatewaySignIn =>
+  signIn({
+    method: "entra",
+    cloud: "public",
+    tenant_id: "caldervalley.example",
+    client_id: "00001111-aaaa-2222-bbbb-3333cccc4444",
+    scope: "api://dobby-gateway/.default",
+    renews: true,
+    ...more,
+  });
 
 const gateway = (id: string, name: string, preset: string, base_url: string, more: Partial<Gateway>): Gateway => ({
   id,
@@ -118,7 +78,7 @@ const gateway = (id: string, name: string, preset: string, base_url: string, mor
   keeps_from_training: true,
   secret_headers: [],
   tested: "",
-  sign_in: { method: "key" },
+  sign_in: signIn({ method: more.key_hint ? "key" : "none" }),
   zero_retention: false,
   model_count: 0,
   status: "ok",
@@ -150,6 +110,26 @@ export const gateways: Gateway[] = [
     data_policy: "Runs on your own server.",
     status: "error",
     status_detail: unreachableInDocker("This computer", "http://localhost:11434/v1"),
+  }),
+];
+
+/** A company's own gateway, which takes tokens and no key. Not in the usual world. */
+export const companyGateways: Gateway[] = [
+  gateway("gw_company", "Company gateway", "custom", "https://ai.caldervalley.example/openai/v1", {
+    secret_headers: ["Ocp-Apim-Subscription-Key"],
+    model_count: 14,
+    tested: "Entra gave a token, valid for 61 minutes. The gateway accepted it. 14 models found.",
+    sign_in: entra({ renewed_at: at("10:21"), renewal_works: true, valid_minutes: 61, warning: "The client secret ends in 12 days, on 2027-01-11. Create a new one and enter it here." }),
+  }),
+  gateway("gw_foundry", "Foundry in Leeds", "azure", "https://caldervalley-leeds.openai.azure.com/openai/v1", {
+    status: "error",
+    status_detail: "Microsoft Entra ID gave no token: The client secret has ended. Create a new one in Entra and enter it. (AADSTS7000222)",
+    sign_in: entra({
+      scope: "https://ai.azure.com/.default",
+      renewed_at: at("10:32"),
+      renewal_works: false,
+      detail: "Microsoft Entra ID gave no token: The client secret has ended. Create a new one in Entra and enter it. (AADSTS7000222)",
+    }),
   }),
 ];
 

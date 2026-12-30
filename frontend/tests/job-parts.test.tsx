@@ -117,3 +117,23 @@ describe("Answered", () => {
     expect(screen.getByText(asked.text).nextElementSibling?.textContent).toContain("Yes, 9 hours");
   });
 });
+
+const unreadable = (id: string): Gap => ({ text: `${id} could not be checked. Nothing has been written yet.`, clause_id: null, check_id: `ck_${id}`, resolution: "" });
+
+describe("the gaps of a job in which nothing was written", () => {
+  const outcome = { ...depot.detail.if_stopped_now!, headline: "Blocked", gaps: ["file", "one", "two"].map(unreadable) };
+  const checks = [check("file", null, "The file opens", "failed"), check("one", null, "One", "could_not_run"), check("two", null, "Two", "could_not_run")];
+  const planned = depot.detail.deliverables.map((each) => ({ ...each, current_version: 0, versions: [] }));
+
+  it("are one, and the checks that follow from it are folded away", () => {
+    draw(<OutcomeOrNotice />, { ended: true, job: { ...depot.detail, status: "blocked", outcome, checks, deliverables: planned } });
+    expect(screen.getByText("2 checks had nothing to look at").closest("details")?.open).toBe(false);
+    expect(screen.getByText(/^file could not/).closest("details")).toBeNull();
+  });
+
+  it("stand each for itself once there is a file", () => {
+    draw(<OutcomeOrNotice />, { ended: true, job: { ...depot.detail, status: "partial", outcome, checks } });
+    expect(screen.queryByText(/nothing to look at/)).toBeNull();
+    expect(screen.getByText(/^two could not/).closest("details")).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Check, Gap } from "@/api/contract";
+import type { Gap } from "@/api/contract";
 import { useDesk } from "@/api/desk";
 import { useRerunCheck } from "@/api/jobs";
 import { Button } from "@/components/Button";
@@ -9,6 +9,7 @@ import { When } from "@/components/When";
 import { count } from "@/lib/time";
 import { numberWord } from "@/lib/words";
 import { GapList } from "./GapList";
+import { sortGaps } from "./gaps";
 import styles from "./Outcome.module.css";
 import { FinishButton } from "./limits/Verbs";
 import { useProof } from "./proof";
@@ -21,9 +22,6 @@ export function OutcomeOrNotice() {
   if (job.status === "waiting") return <LimitReached />;
   return job.time.unlikely_to_fit ? <Notice title="This may not fit in the time it has">{<p>{job.time.unlikely_to_fit}</p>}</Notice> : null;
 }
-
-/** Nothing was found wrong there. It only has to be looked at, for the first time or again. */
-const UNMADE: ReadonlySet<Check["status"]> = new Set(["stale", "not_run"]);
 
 /** One change by hand puts every check of a file out of date. That is one thing to do, and not twenty. */
 function Unmade({ gaps }: { gaps: readonly Gap[] }) {
@@ -58,9 +56,7 @@ function Outcome() {
   const { job } = useProof();
   const { outcome } = job;
   if (!outcome) return null;
-  // Nobody waits for the checks of a job that was stopped, and the server would not make them.
-  const unmade = outcome.gaps.filter((gap) => UNMADE.has(job.checks.find((check) => check.id === gap.check_id)?.status ?? "failed"));
-  const found = outcome.gaps.filter((gap) => !unmade.includes(gap));
+  const { found, unmade, idle } = sortGaps(job);
   const accepted = job.checks.filter((check) => check.status === "waived");
   return (
     <section className={styles.outcome} aria-label="How it came out">
@@ -72,6 +68,13 @@ function Outcome() {
           <GapList gaps={found} />
         </>
       )}
+      {idle.length > 0 && (
+        <details className={styles.idle}>
+          <summary>{`${count(idle.length, "check")} had nothing to look at`}</summary>
+          <GapList gaps={idle} />
+        </details>
+      )}
+      {/* Nobody waits for the checks of a job that was stopped, and the server would not make them. */}
       {unmade.length > 0 && job.status !== "cancelled" && <Unmade gaps={unmade} />}
       {(outcome.disclosures.length > 0 || accepted.length > 0) && (
         <ul className={`${styles.facts} quiet small`}>

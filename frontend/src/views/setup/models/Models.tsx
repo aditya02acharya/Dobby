@@ -8,6 +8,7 @@ import { Problem } from "@/components/Said";
 import { count } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { useSearchText } from "@/lib/useSearchText";
+import { NameModels } from "../gateways/NameModels";
 import { OwnersOnly } from "../OwnersOnly";
 import setup from "../Setup.module.css";
 import { inOrder } from "./ability";
@@ -43,13 +44,16 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
 
   if (models.length === 0) {
     return (
-      <p className={setup.lead}>
-        There are no models yet. They come from a gateway, so{" "}
-        <Link to="/setup" search={{ part: "gateways" }}>
-          add one
-        </Link>{" "}
-        or see why it does not answer.
-      </p>
+      <OwnersOnly>
+        <p className={setup.lead}>
+          There are no models yet. They come from a gateway, so{" "}
+          <Link to="/setup" search={{ part: "gateways" }}>
+            add one
+          </Link>{" "}
+          or see why it does not answer.
+        </p>
+        <NameModels />
+      </OwnersOnly>
     );
   }
 
@@ -85,6 +89,9 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
           ) : (
             <p className={setup.none}>No model has this name.</p>
           )}
+          <OwnersOnly quietly>
+            <NameModels />
+          </OwnersOnly>
         </Section>
         {open && !phone && (
           <aside className={styles.beside} aria-labelledby="open-model">

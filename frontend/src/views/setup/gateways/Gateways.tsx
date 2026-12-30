@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Gateway } from "@/api/contract";
+import type { Gateway, GatewayPreset } from "@/api/contract";
 import { useDeleteGateway, useGateways, usePresets, useRefreshGateway } from "@/api/setup";
 import { Address } from "@/components/Address";
 import { Button, TextButton } from "@/components/Button";
@@ -12,17 +12,20 @@ import { privacyWords } from "@/lib/models";
 import { count } from "@/lib/time";
 import { OwnersOnly } from "../OwnersOnly";
 import styles from "../Setup.module.css";
+import { Connected } from "./Connected";
 import { GatewayForm } from "./GatewayForm";
+import { Renewal, signInWords } from "./Renewal";
+import { wantsNames } from "./trial";
+import { TryModel } from "./TryModel";
 
 export function Gateways() {
   const gateways = useGateways();
-  const presets = usePresets();
   const [adding, setAdding] = useState(false);
   return (
     <OwnersOnly>
       <p className={styles.lead}>
-        Dobby has no models of its own. It asks for them through a gateway: a service with many of them, or a server that
-        you run.
+        Dobby has no models of its own. It reaches them with your key at the company that makes them, through a gateway to
+        many of them, or on a server that you run.
       </p>
       <Section title="Gateways" aside={<Button size="lesser" look={gateways.data?.length === 0 ? "ink" : "plain"} onClick={() => setAdding(true)}>Add a gateway</Button>}>
         <Loaded query={gateways} reading="Reading your gateways">
@@ -39,21 +42,43 @@ export function Gateways() {
           }
         </Loaded>
       </Section>
-      <Dialog open={adding} onClose={() => setAdding(false)} title="Add a gateway">
-        <Loaded query={presets} reading="Reading what Dobby knows about gateways">
-          {(known) => <GatewayForm presets={known.filter((each) => each.key !== "demo")} onDone={() => setAdding(false)} />}
-        </Loaded>
-      </Dialog>
+      <Adding open={adding} onClose={() => setAdding(false)} />
     </OwnersOnly>
   );
 }
+
+/** The form, and in its place what the test found once the gateway has answered. */
+function Adding({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const presets = usePresets();
+  const [connected, setConnected] = useState<Gateway | null>(null);
+  const close = () => {
+    setConnected(null);
+    onClose();
+  };
+  return (
+    <Dialog open={open} onClose={close} title={connected ? `${connected.name} is connected` : "Add a gateway"}>
+      <Loaded query={presets} reading="Reading what Dobby knows about gateways">
+        {(known) =>
+          connected ? (
+            <Connected gateway={connected} preset={presetOf(connected, known)} onDone={close} />
+          ) : (
+            <GatewayForm presets={known.filter((each) => each.key !== "demo")} onConnected={setConnected} />
+          )
+        }
+      </Loaded>
+    </Dialog>
+  );
+}
+
+const presetOf = (gateway: Gateway, presets: readonly GatewayPreset[]) => presets.find((each) => each.key === gateway.preset);
 
 function Row({ gateway }: { gateway: Gateway }) {
   const refresh = useRefreshGateway();
   const remove = useDeleteGateway();
   const presets = usePresets();
-  const [open, setOpen] = useState<"change" | "remove" | null>(null);
+  const [open, setOpen] = useState<"change" | "remove" | "models" | null>(null);
   const close = () => setOpen(null);
+  const preset = presetOf(gateway, presets.data ?? []);
   return (
     <li data-gateway={gateway.id}>
       <div>
@@ -67,10 +92,15 @@ function Row({ gateway }: { gateway: Gateway }) {
         ) : (
           <TextButton onClick={() => refresh.mutate(gateway.id)}>Test it again</TextButton>
         )}
+        {wantsNames(gateway, preset) && <TextButton onClick={() => setOpen("models")}>Add a model by name</TextButton>}
         {refresh.error && <Problem error={refresh.error} />}
       </div>
       <p>{gateway.is_demo ? "Nothing leaves this computer." : privacyWords(gateway)}</p>
-      <p className={styles.key}>{gateway.key_hint ? `Key ends in ${gateway.key_hint}` : "No key"}</p>
+      <div className={styles.key}>
+        <p>{signInWords(gateway)}</p>
+        {gateway.sign_in.renews && <p className="quiet small"><Renewal gateway={gateway} brief={gateway.sign_in.detail === gateway.status_detail} /></p>}
+        {gateway.sign_in.warning && <p className="small"><strong>{gateway.sign_in.warning}</strong></p>}
+      </div>
       <div className={styles.verbs}>
         {!gateway.is_demo && (
           <Button size="lesser" aria-label={`Change ${gateway.name}`} onClick={() => setOpen("change")}>
@@ -83,8 +113,11 @@ function Row({ gateway }: { gateway: Gateway }) {
       </div>
       <Dialog open={open === "change"} onClose={close} title={`Change ${gateway.name}`}>
         <Loaded query={presets} reading="Reading what Dobby knows about gateways">
-          {(known) => <GatewayForm presets={known} gateway={gateway} onDone={close} />}
+          {(known) => <GatewayForm presets={known} gateway={gateway} onConnected={close} />}
         </Loaded>
+      </Dialog>
+      <Dialog open={open === "models"} onClose={close} title={`Add a model of ${gateway.name}`}>
+        <TryModel gateway={gateway} preset={preset} />
       </Dialog>
       <Confirm
         open={open === "remove"}

@@ -6,7 +6,7 @@ import { decisionJobs } from "./jobs/decisions.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { jobs } from "./jobs/index.ts";
 import { emptyReport, memories, memoryVersions, prompts, promptTrials, report } from "./learning.ts";
-import { brokenSystem, connections, demoGateway, demoModel, gateways, models, people, session, settings, signedOut, system } from "./setup.ts";
+import { brokenSystem, companyGateways, connections, demoGateway, demoModel, gateways, models, people, session, settings, signedOut, system } from "./setup.ts";
 import { standing } from "./standing.ts";
 
 export const SCENARIOS = {
@@ -16,6 +16,7 @@ export const SCENARIOS = {
   quiet: "Set up, but nothing has been asked of Dobby yet",
   "first-run": "Nothing is set up",
   demo: "The demonstration gateway",
+  company: "Gateways of a company, signed in to with Microsoft Entra ID",
   "signed-out": "Several people use Dobby and nobody is signed in",
   approvals: "One job with an action of every kind and in every state",
   broken: "The worker and the sandbox have stopped",
@@ -49,6 +50,8 @@ export function newWorld(scenario: Scenario): World {
       return { ...world, ...empty, gateways: [], models: [], settings: { ...world.settings, default_model: null, review_model: null, small_model: null } };
     case "demo":
       return { ...world, ...empty, gateways: [demoGateway], models: [demoModel], settings: { ...world.settings, default_model: demoModel.ref, review_model: null, small_model: null } };
+    case "company":
+      return { ...world, gateways: [...world.gateways.slice(0, 1), ...structuredClone(companyGateways)] };
     case "approvals":
       return { ...world, jobs: [structuredClone(approvals)] };
     case "decisions":

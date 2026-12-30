@@ -1,4 +1,4 @@
-.positioner { z-index: 45; }
+.positioner { z-index: 55; } /* over a dialog, which may hold one */
 .popup {
   display: flex; flex-direction: column; width: min(600px, 100vw - 24px);
   max-height: min(560px, var(--available-height)); background: var(--sheet); color: var(--text); border: 2px solid var(--text);

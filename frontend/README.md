@@ -84,6 +84,9 @@ export function JobView() {
   `<Manuscript text={live.text} drafting />`. `useLive` has the rest.
 - Commands go through `useSendCommand(jobId)`, and `useLedger(jobId, job.commands)` lists them with those still on
   their way. "Received" appears only once the server has stored the command.
+- A secret lives in the form until the server has stored it, and nowhere else. `useProvider` drops it then, and mutations
+  that carry one are not kept in the cache. The parts of the provider form are in `src/views/setup/gateways/`, and the
+  first page uses the same ones.
 - A failed request is an `ApiError` whose `message` can be shown as it is. Put `<Result of={mutation} done="…" />` where
   the person acted. There are no toasts.
 - `code === "conflict"` means that something changed meanwhile. Keep what the person wrote.
@@ -118,7 +121,7 @@ Each browser gets a world of its own, which starts again at `/__scenario/<name>?
 
 `usual`, `quiet` (set up, nothing asked yet), `first-run`, `demo`, `signed-out` (the passcode is `let me in`),
 `offline` (no event stream), `decisions` (every kind of question on the desk), `viewer` (somebody who may only look),
-`approvals` (an action of every kind and in every state, all in `job_outside`), `broken` (the worker and the sandbox stopped).
+`company` (gateways signed in to with Microsoft Entra ID, one of them failing), `approvals` (an action of every kind and in every state, all in `job_outside`), `broken` (the worker and the sandbox stopped).
 
 The story takes place at 10:40 UTC on 30 December 2026. Times are moved so that this is now, except with `&clock=fixed`,
 which tests use with a fixed clock in the browser. Changes work: decide on an action, and the desk follows.

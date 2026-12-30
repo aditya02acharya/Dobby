@@ -9,8 +9,9 @@ import { TextButton } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { Page, PageHead } from "@/components/Page";
 import { Sheet } from "@/components/Sheet";
-import { count } from "@/lib/time";
 import { list } from "@/lib/words";
+import { Steps } from "../setup/gateways/Steps";
+import { stepsOf } from "../setup/gateways/trial";
 import { ConnectForm } from "./ConnectForm";
 import { Demonstration } from "./Demonstration";
 import { PickModel } from "./PickModel";
@@ -42,7 +43,7 @@ function AskAnOwner() {
   );
 }
 
-const answers = (gateway: Gateway) => !gateway.is_demo && gateway.status === "ok" && gateway.model_count > 0;
+const answers = (gateway: Gateway) => !gateway.is_demo && gateway.status === "ok";
 
 function FirstRun() {
   const presets = usePresets();
@@ -52,15 +53,15 @@ function FirstRun() {
         <>
           <PageHead title="Connect a model to work with">
             <p className={styles.lead}>
-              Dobby works with language models that somebody else runs, or that run on your own machine. You choose which. It takes
-              one key, and you can change it later under Setup.
+              Dobby works with language models that somebody else runs, or that run on your own machine. You choose which. A key from
+              the company that makes them is enough, and you can change it later under Setup.
             </p>
           </PageHead>
           <div className={styles.columns}>
             <Loaded query={presets} reading="Reading the services">
               {(known) => (
                 <>
-                  <Steps gateways={gateways} presets={known.filter(({ key }) => key !== "demo")} />
+                  <Sequence gateways={gateways} presets={known.filter(({ key }) => key !== "demo")} />
                   <Demonstration preset={known.find(({ key }) => key === "demo")} stored={gateways.find((each) => each.is_demo)} />
                 </>
               )}
@@ -72,28 +73,48 @@ function FirstRun() {
   );
 }
 
-function Steps({ gateways, presets }: { gateways: readonly Gateway[]; presets: readonly GatewayPreset[] }) {
-  const [changing, setChanging] = useState(false);
+function Sequence({ gateways, presets }: { gateways: readonly Gateway[]; presets: readonly GatewayPreset[] }) {
+  const [adding, setAdding] = useState(false);
   const [justConnected, setJustConnected] = useState(false);
-  const connected = gateways.find(answers);
-  if (connected && !changing) {
+  const connected = gateways.filter(answers);
+  if (connected.length > 0 && !adding) {
     return (
       <Sheet className={styles.sheet}>
-        <Step title={`${connected.name} is connected`} takesFocus={justConnected}>
-          <p>
-            {`It answered, and offers ${count(connected.model_count, "model")}.`}{" "}
-            <TextButton onClick={() => setChanging(true)}>Use another service</TextButton>
-          </p>
-        </Step>
-        <PickModel gateway={connected} />
+        {connected.map((each, index) => (
+          <Step key={each.id} title={`${each.name} is connected`} takesFocus={justConnected && index === connected.length - 1}>
+            <Steps steps={testOf(each)} />
+          </Step>
+        ))}
+        <PickModel gateways={connected} presets={presets} />
+        <p className={styles.another}>
+          <TextButton onClick={() => setAdding(true)}>Connect another service beside {connected.length > 1 ? "them" : "it"}</TextButton>
+          <span className="quiet small"> A model of another maker is a stricter judge of the work.</span>
+        </p>
       </Sheet>
     );
   }
   // One that did not answer is stored all the same. It is corrected in place, not added twice.
-  const stored = connected ?? gateways.findLast((each) => !each.is_demo);
+  const stored = gateways.findLast((each) => !each.is_demo && !answers(each));
   return (
     <Sheet className={styles.sheet}>
-      <ConnectForm presets={presets} stored={stored} onConnected={() => { setChanging(false); setJustConnected(true); }} />
+      <ConnectForm
+        presets={presets}
+        stored={stored}
+        onConnected={() => {
+          setAdding(false);
+          setJustConnected(true);
+        }}
+      />
+      {connected.length > 0 && (
+        <p className={styles.another}>
+          <TextButton onClick={() => setAdding(false)}>Go on without another service</TextButton>
+        </p>
+      )}
     </Sheet>
   );
 }
+
+const testOf = (gateway: Gateway) => {
+  const steps = stepsOf(gateway);
+  return steps.length > 0 ? steps : [{ works: true, words: "Its address and key are stored. A question to a model will show whether they work." }];
+};

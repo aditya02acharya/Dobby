@@ -5,6 +5,7 @@ import { Loaded } from "@/components/Loaded";
 import { Section } from "@/components/Page";
 import { list, numberWord } from "@/lib/words";
 import setup from "../Setup.module.css";
+import { SigningIn } from "./SigningIn";
 import styles from "./System.module.css";
 
 export function System() {
@@ -32,6 +33,7 @@ export function System() {
               ))}
             </dl>
           </Section>
+          <SigningIn />
           <Section title="How programs are held">
             <Isolation status={status} />
           </Section>

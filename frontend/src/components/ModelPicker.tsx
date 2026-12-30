@@ -22,6 +22,13 @@ export interface ModelPickerProps {
   onChange: (ref: string | null) => void;
 }
 
+/** The model's name, and its gateway where another one has a model of the same name. */
+function nameAmong(ref: string, models: readonly ModelInfo[]): string {
+  const name = modelName(ref, models);
+  const one = models.find((each) => each.ref === ref);
+  return one && models.some((each) => each.ref !== ref && each.name === name) ? `${name} at ${one.gateway_name}` : name;
+}
+
 /** Stands for "no model of its own". A model's reference always has a gateway in it. */
 const NONE = "none";
 
@@ -33,7 +40,7 @@ export function ModelPicker({ label, value, usual, without, onChange, ...lists }
   const usable = lists.models.filter((each) => each.enabled);
   const found = usable.filter((each) => contains(`${each.name} ${each.model_id} ${each.gateway_name}`, query));
   const off = lists.models.length - usable.length;
-  const words = current === null ? (without ?? "choose a model") : modelName(current, lists.models);
+  const words = current === null ? (without ?? "choose a model") : nameAmong(current, lists.models);
 
   return (
     <Select.FilterProvider filter={null} value={query} onValueChange={setQuery}>

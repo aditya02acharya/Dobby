@@ -6,6 +6,7 @@ import { formatMoney, percentOf, readMoney } from "@/lib/money";
 import { triggerWords } from "@/lib/schedule";
 import { ago, duration, future, past } from "@/lib/time";
 import { asWritten } from "@/lib/findWords";
+import { sameTitles } from "@/lib/titles";
 import { askWords, nowWords, phrase } from "@/lib/words";
 import { check, passage } from "../fixtures/build.ts";
 import { standing } from "../fixtures/standing.ts";
@@ -160,4 +161,10 @@ describe("words selected on the sheet, as the file has them", () => {
   ])("finds %j", (selected, written) => expect(asWritten(text, selected)).toBe(written));
 
   it.each(["Words that are not there", "Buses\nand trams", " "])("does not find %j", (selected) => expect(asWritten(text, selected)).toBeNull());
+});
+
+it("tells jobs of the same title apart by when they were asked for, and no others", () => {
+  const jobs = ["Briefing", "Lease", "Briefing"].map((title, id) => ({ id: String(id), title, created_at: `2026-12-30T10:0${id}:00Z` }));
+  const asked = sameTitles(jobs);
+  expect([...asked]).toEqual([["0", "2026-12-30T10:00:00Z"], ["2", "2026-12-30T10:02:00Z"]]);
 });

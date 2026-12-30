@@ -33,8 +33,11 @@ export function Roles({ settings, models, gateways, onChange }: RolesProps) {
       <p className={styles.sentence}>
         Work is done by {blank("default_model", "Model that does the work", "a model you choose")}.{" "}
         {judge === settings.default_model ? "The evidence is judged by" : "A different model,"}{" "}
-        {blank("review_model", "Model that judges the evidence", "the same model")}
-        {judge === settings.default_model ? "." : ", judges the evidence."}{" "}
+        <span className={styles.held}>
+          {blank("review_model", "Model that judges the evidence", "the same model")}
+          {judge === settings.default_model ? "." : ","}
+        </span>
+        {judge !== settings.default_model && " judges the evidence."}{" "}
         {settings.small_model === null ? "Requests are sorted and summaries written by" : ""}{" "}
         {blank("small_model", "Model that sorts requests and writes summaries", "the model that does the work")}
         {settings.small_model === null ? "." : " sorts requests and writes summaries."}

@@ -98,10 +98,11 @@ export function ModelEvidence({ model, settings }: { model: ModelInfo; settings:
           and talks to it through{" "}
           <BlankChoice
             label="Kind of request"
-            value={model.wire === "responses" ? "responses" : "chat"}
+            value={model.wire}
             options={[
               { value: "chat", label: "chat completions" },
               { value: "responses", label: "the responses API" },
+              { value: "messages", label: "Anthropic’s Messages API" },
             ]}
             onChange={(wire) => change({ wire })}
           />

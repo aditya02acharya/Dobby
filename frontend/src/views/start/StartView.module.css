@@ -13,10 +13,9 @@
 .step[data-waiting] { color: var(--text-2); }
 .body { display: grid; gap: var(--s4); justify-items: start; }
 .body > :not(button, p) { width: 100%; }
-.services fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--s4); }
-.note, .warning { max-width: 62ch; }
-.warning { padding-left: var(--s3); border-left: var(--heavy); }
 .sentence { line-height: 1.85; }
+.another { padding-top: var(--s5); border-top: var(--hair); }
+.form + .another { margin-top: var(--s5); }
 
 .demo { display: grid; gap: var(--s3); justify-items: start; padding-top: var(--s4); border-top: var(--heavy); }
 .demo h2 { font-size: var(--t-body); font-weight: 700; }
@@ -26,6 +25,5 @@
 @media (max-width: 960px) {
   .columns { grid-template-columns: minmax(0, 1fr); row-gap: var(--s8); }
   .sheet { margin-inline: calc(-1 * var(--s4)); padding: var(--s5) var(--s4) var(--s6); }
-  .services fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .step { grid-template-columns: 30px minmax(0, 1fr); }
 }

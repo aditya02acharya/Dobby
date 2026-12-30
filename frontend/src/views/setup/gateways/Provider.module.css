@@ -1,0 +1,52 @@
+/* Adding a provider: one field to paste into, then only what is missing. Used in the setup and on the first page. */
+
+.paste, .service, .file, .proof, .connected, .try, .fields, .data { display: grid; gap: var(--s3); }
+/* Rosario draws a full stop under a slash that stands before it, so "/.default" would read as "./default". */
+.form :is(input, textarea), .exact { font-kerning: none; }
+.label { font-weight: 600; }
+.problem { font-weight: 600; font-size: var(--t-small); }
+.warning { padding-inline-start: var(--s3); border-inline-start: var(--heavy); max-width: 68ch; }
+
+/* What is typed here by hand is most likely a secret, and somebody may be looking on. */
+textarea[data-secret] { -webkit-text-security: disc; }
+
+.others { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); }
+.choose { cursor: pointer; justify-self: start; }
+.choose span { border-bottom: 1px solid var(--text-2); }
+.choose:hover span { border-bottom-color: var(--text); }
+.choose:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.heard { display: grid; gap: var(--s2); }
+.heard:focus-visible { outline: none; } /* it holds the focus for those who listen, not to be pressed */
+.about { display: grid; gap: var(--s2); max-width: 68ch; }
+.services { display: grid; gap: var(--s3); }
+.services fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s5); }
+.services legend, .services label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+.more summary { cursor: pointer; width: fit-content; text-decoration: underline; text-decoration-color: var(--text-2); text-underline-offset: 4px; }
+.more[open] summary { margin-bottom: var(--s4); }
+.secretHeaders { display: grid; gap: var(--s2); justify-items: start; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s3); align-items: end; width: 100%; }
+.pair > button { margin-bottom: 9px; }
+
+.send { display: grid; gap: var(--s2); justify-items: start; }
+
+.steps { display: grid; gap: var(--s2); }
+.steps li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--s2); }
+.steps svg { margin-top: 4px; }
+.steps span { overflow-wrap: anywhere; }
+
+.connected { gap: var(--s5); }
+.part { display: grid; gap: var(--s3); padding-top: var(--s4); border-top: var(--hair); }
+.part h3 { font-size: var(--t-body); }
+.try > button, .proof > button, .done { justify-self: start; }
+.who > div > p:first-child { font-size: var(--t-lead); font-weight: 400; letter-spacing: 0; line-height: 1.6; }
+
+@media (max-width: 960px) {
+  .services fieldset { grid-template-columns: minmax(0, 1fr); }
+  .choose, .others > button { min-height: 44px; display: inline-flex; align-items: center; }
+  .more summary { padding-block: 11px; }
+  .choose span { border-bottom: 1px solid var(--text-2); }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .pair > button { margin: 0; justify-self: start; }
+}
