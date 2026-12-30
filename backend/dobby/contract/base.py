@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, PlainSerializer
 
@@ -14,3 +14,15 @@ Timestamp = datetime
 
 class Contract(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+class ErrorDetail(Contract):
+    code: str  # stable, for programs
+    message: str  # what happened and what to do next, for people
+    detail: dict[str, Any] = {}
+
+
+class ErrorBody(Contract):
+    """What every failed request returns."""
+
+    error: ErrorDetail

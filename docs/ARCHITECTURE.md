@@ -37,6 +37,7 @@ tools/          what the model can call                 checks/    registry, run
 deliverables/   versions, rendering, export, facts      evidence/  claims, matching, guards, support review
 sources/        fetch, search, extraction, intake       actions/   ledger, policy, executors
 gateway/        model client, adapters, registry        budget/    ledger
+organisation/   people, sessions, access, settings
 connections/    MCP                                     sandbox/   client for the sandbox service
 prompts/        text + registry (see Prompts)
 store/          tables, sessions, events, blobs         core/      config, ids, clock, crypto, errors
@@ -52,9 +53,11 @@ Services are plain classes built once in `dobby/services.py` (`Services` datacla
 class Database:  # store/session.py
     def session(self) -> AsyncContextManager[AsyncSession]        # transaction; commits on success
 class EventLog:  # store/events.py
-    async def append(self, s: AsyncSession, job_id: str | None, type: str, data: dict, actor: str = "engine") -> int
+    async def append(self, s: AsyncSession, job_id: str | None, type: str, data: dict, actor: str = "engine") -> int   # keep that transaction short
+    async def read(self, after: int = 0, *, job_id: str | None = None, limit: int = 500) -> list[TraceEvent]
     def follow(self, after: int) -> AsyncIterator[TraceEvent]     # replay, then LISTEN/NOTIFY; never misses, never repeats
-    async def live(self, job_id: str, kind: str, data: dict) -> None   # ephemeral, throttled, not stored (text being drafted)
+    async def live(self, job_id: str, kind: str, data: dict) -> None   # ephemeral, throttled, not stored (text being drafted);
+                                                                       # data is a snapshot that replaces the previous one
 class Blobs:     # store/blobs.py
     async def put(self, data: bytes) -> str                       # sha256
     async def get(self, sha: str) -> bytes
@@ -119,6 +122,8 @@ class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> Exe
 - **Done**: `Gate` computes `complete` only if every required check passed or was waived by a person; `partial` when something useful exists; `blocked` when nothing verifiable does; `cancelled` on request. Gaps come from check records.
 - **Revise** reopens a finished job, keeping sources, claims, locked passages and approved material.
 
+**Migrations** ship inside the package (`store/migrations`). The API applies them when it starts and the worker waits for them.
+
 **Durability.** The supervisor claims jobs with `FOR UPDATE SKIP LOCKED`, a lease and an `epoch`. Every write checks the epoch, so a worker that lost its lease cannot act. On restart: unfinished model calls are re-sent, tool calls marked `effect=False` are re-run, and any action left `executing` becomes `unknown`.
 
 **Context** is a pure function of stored records: stable prefix (role prompt, tool specs) → pinned (brief, limits, decisions, corrections, open questions, verbatim) → running notes → recent messages. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %. The model sees money, time and context left.
@@ -169,7 +174,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pages/{p}` | → `image/png` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → HTML preview with a sandboxing CSP |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file |
-| `POST /files` (multipart) · `GET /files/{id}` | → `FileInfo` |
+| `POST /files` (multipart) · `GET /files/{id}` · `GET /files/{id}/content` | → `FileInfo` · → file |
 | `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` | `StandingWrite` → `StandingWork` |
 | `POST /hooks/{token}` | any JSON → 202; one run per delivery id |
 | `GET /gateways/presets` · `GET /gateways` · `POST /gateways` · `PUT /gateways/{id}` · `DELETE /gateways/{id}` · `POST /gateways/{id}/refresh` | `GatewayWrite` → `Gateway` |
@@ -179,8 +184,8 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /connections` · `POST /connections` · `DELETE /connections/{id}` · `POST /connections/{id}/refresh` · `PATCH /connections/{id}/tools/{name}` | → `Connection` |
 | `GET /memory` · `POST /memory` · `PUT /memory/{id}` · `DELETE /memory/{id}` · `POST /memory/{id}/trial` | → `Memory` |
 | `GET /learning` · `GET /prompts` · `POST /prompts/{name}/activate` | → `LearningReport` / `list[PromptVersion]` |
-| `GET /system` · `GET /health` | → `SystemStatus` |
-| `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` has no id |
+| `GET /system` · `GET /health` (no sign-in) | → `SystemStatus` · → `Health` |
+| `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` carries a `LiveEvent` and has no id. The stream opens with `event: ready`, whose id is where it starts. It closes after five minutes and whenever people change, so that reconnecting checks again who is listening |
 
 Errors are `{"error": {"code": str, "message": str, "detail": {}}}`. Messages say what happened and what to do next.
 

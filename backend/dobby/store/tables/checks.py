@@ -1,0 +1,34 @@
+"""Checks: the only basis for calling a job complete."""
+
+from datetime import datetime
+
+from sqlalchemy import Index
+from sqlalchemy.orm import Mapped, mapped_column
+
+from dobby.contract import CheckMethod, CheckStatus
+
+from .base import Base, JsonDict, id_column, job_column, owned_by
+
+
+class CheckRow(Base):
+    __tablename__ = "checks"
+    __table_args__ = (Index("ix_checks_job_id_status", "job_id", "status"),)
+
+    id: Mapped[str] = id_column("chk")
+    job_id: Mapped[str] = job_column(index=False)
+    runner: Mapped[str]  # which registered check this is
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(default="")
+    method: Mapped[CheckMethod]
+    status: Mapped[CheckStatus] = mapped_column(default=CheckStatus.NOT_RUN)
+    required: Mapped[bool] = mapped_column(default=True)
+    clause_id: Mapped[str | None] = mapped_column(owned_by("clauses.id"), default=None)
+    deliverable_id: Mapped[str | None] = mapped_column(owned_by("deliverables.id"), default=None)
+    version: Mapped[int | None] = mapped_column(default=None)  # of the deliverable it looked at
+    summary: Mapped[str] = mapped_column(default="")
+    proofs: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Proof
+    attempts: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime]
+    ran_at: Mapped[datetime | None] = mapped_column(default=None)
+    waived_by: Mapped[str | None] = mapped_column(default=None)
+    waived_reason: Mapped[str | None] = mapped_column(default=None)

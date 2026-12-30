@@ -1,0 +1,1428 @@
+"""every table
+
+Revision: 0001
+Follows: nothing
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+revision: str = "0001"
+down_revision: str | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        "connections",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("url", sa.Text(), nullable=False),
+        sa.Column("sealed_token", sa.Text(), nullable=True),
+        sa.Column("status", sa.Text(), nullable=False),
+        sa.Column("status_detail", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("refreshed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_connections")),
+        sa.UniqueConstraint("name", name=op.f("uq_connections_name")),
+    )
+    op.create_table(
+        "day_budgets",
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.Column("reserved_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("unknown_calls", sa.Integer(), nullable=False),
+        sa.CheckConstraint("reserved_usd >= 0", name=op.f("ck_day_budgets_reserved_not_negative")),
+        sa.PrimaryKeyConstraint("day", name=op.f("pk_day_budgets")),
+    )
+    op.create_table(
+        "gateways",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("preset", sa.Text(), nullable=False),
+        sa.Column("base_url", sa.Text(), nullable=False),
+        sa.Column("sealed_key", sa.Text(), nullable=True),
+        sa.Column("key_hint", sa.Text(), nullable=False),
+        sa.Column("headers", postgresql.JSONB(), nullable=False),
+        sa.Column("no_training", sa.Boolean(), nullable=False),
+        sa.Column("zero_retention", sa.Boolean(), nullable=False),
+        sa.Column("status", sa.Text(), nullable=False),
+        sa.Column("status_detail", sa.Text(), nullable=False),
+        sa.Column("is_demo", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("refreshed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_gateways")),
+        sa.UniqueConstraint("name", name=op.f("uq_gateways_name")),
+    )
+    op.create_table(
+        "people",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("role", sa.String(40), nullable=False),
+        sa.Column("passcode_hash", sa.Text(), nullable=True),
+        sa.Column("failed_sign_ins", sa.Integer(), nullable=False),
+        sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("desk_seen_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_people")),
+    )
+    op.create_index("uq_people_name", "people", [sa.literal_column("lower(name)")], unique=True)
+    op.create_table(
+        "prompt_versions",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("version", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("active", sa.Boolean(), nullable=False),
+        sa.Column("origin", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("score", sa.Double(), nullable=True),
+        sa.Column("baseline_score", sa.Double(), nullable=True),
+        sa.Column("cases", sa.Integer(), nullable=False),
+        sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_prompt_versions")),
+        sa.UniqueConstraint(
+            "name", "version", "model", name=op.f("uq_prompt_versions_name_version_model")
+        ),
+    )
+    op.create_index(
+        "uq_prompt_versions_active",
+        "prompt_versions",
+        ["name", "model"],
+        unique=True,
+        postgresql_where=sa.text("active"),
+    )
+    op.create_table(
+        "settings",
+        sa.Column("id", sa.Integer(), autoincrement=False, nullable=False),
+        sa.Column("data", postgresql.JSONB(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_by", sa.Text(), nullable=False),
+        sa.CheckConstraint("id = 1", name=op.f("ck_settings_single_row")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_settings")),
+    )
+    op.create_table(
+        "trials",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("subject", sa.Text(), nullable=False),
+        sa.Column("status", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("cases", sa.Integer(), nullable=False),
+        sa.Column("better", sa.Integer(), nullable=False),
+        sa.Column("worse", sa.Integer(), nullable=False),
+        sa.Column("same", sa.Integer(), nullable=False),
+        sa.Column("baseline_cost_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("candidate_cost_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("conclusion", sa.Text(), nullable=False),
+        sa.Column("explanation", sa.Text(), nullable=False),
+        sa.Column("results", postgresql.JSONB(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_trials")),
+    )
+    op.create_index(op.f("ix_trials_subject"), "trials", ["subject"], unique=False)
+    op.create_table(
+        "workers",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("version", sa.Text(), nullable=False),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("seen_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("report", postgresql.JSONB(), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_workers")),
+    )
+    op.create_table(
+        "connection_tools",
+        sa.Column("connection_id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("input_schema", postgresql.JSONB(), nullable=False),
+        sa.Column("annotations", postgresql.JSONB(), nullable=False),
+        sa.Column("verb", sa.String(40), nullable=False),
+        sa.Column("definition_hash", sa.Text(), nullable=False),
+        sa.Column("accepted_hash", sa.Text(), nullable=True),
+        sa.Column("accepted_by", sa.Text(), nullable=True),
+        sa.Column("accepted_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["connection_id"],
+            ["connections.id"],
+            name=op.f("fk_connection_tools_connection_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("connection_id", "name", name=op.f("pk_connection_tools")),
+    )
+    op.create_table(
+        "files",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("media_type", sa.Text(), nullable=False),
+        sa.Column("size_bytes", sa.Integer(), nullable=False),
+        sa.Column("sha256", sa.Text(), nullable=False),
+        sa.Column("text_sha256", sa.Text(), nullable=True),
+        sa.Column("outline", postgresql.JSONB(), nullable=False),
+        sa.Column("private", sa.Boolean(), nullable=False),
+        sa.Column("readable", sa.Boolean(), nullable=False),
+        sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("uploaded_by_id", sa.Text(), nullable=True),
+        sa.Column("uploaded_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["uploaded_by_id"],
+            ["people.id"],
+            name=op.f("fk_files_uploaded_by_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_files")),
+    )
+    op.create_index(op.f("ix_files_uploaded_by_id"), "files", ["uploaded_by_id"], unique=False)
+    op.create_table(
+        "models",
+        sa.Column("ref", sa.Text(), nullable=False),
+        sa.Column("gateway_id", sa.Text(), nullable=False),
+        sa.Column("model_id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("family", sa.Text(), nullable=False),
+        sa.Column("enabled", sa.Boolean(), nullable=False),
+        sa.Column("listed", sa.Boolean(), nullable=False),
+        sa.Column("raw", postgresql.JSONB(), nullable=False),
+        sa.Column("probed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("probe_notes", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("refreshed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["gateway_id"],
+            ["gateways.id"],
+            name=op.f("fk_models_gateway_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("ref", name=op.f("pk_models")),
+    )
+    op.create_index(op.f("ix_models_gateway_id"), "models", ["gateway_id"], unique=False)
+    op.create_table(
+        "sessions",
+        sa.Column("token_hash", sa.Text(), nullable=False),
+        sa.Column("person_id", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["person_id"],
+            ["people.id"],
+            name=op.f("fk_sessions_person_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("token_hash", name=op.f("pk_sessions")),
+    )
+    op.create_index(op.f("ix_sessions_person_id"), "sessions", ["person_id"], unique=False)
+    op.create_table(
+        "standing_work",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("request", sa.Text(), nullable=False),
+        sa.Column("trigger", postgresql.JSONB(), nullable=False),
+        sa.Column("limits", postgresql.JSONB(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=True),
+        sa.Column("notify", sa.String(40), nullable=False),
+        sa.Column("recipients", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("run_if_missed", sa.Boolean(), nullable=False),
+        sa.Column("ends_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("max_runs", sa.Integer(), nullable=True),
+        sa.Column("runs", sa.Integer(), nullable=False),
+        sa.Column("active", sa.Boolean(), nullable=False),
+        sa.Column("end_reason", sa.Text(), nullable=False),
+        sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_change", sa.Text(), nullable=False),
+        sa.Column("last_fingerprint", sa.Text(), nullable=False),
+        sa.Column("hook_token_hash", sa.Text(), nullable=True),
+        sa.Column("sealed_hook_token", sa.Text(), nullable=True),
+        sa.Column("created_by_id", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["created_by_id"],
+            ["people.id"],
+            name=op.f("fk_standing_work_created_by_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_standing_work")),
+        sa.UniqueConstraint("hook_token_hash", name=op.f("uq_standing_work_hook_token_hash")),
+    )
+    op.create_index(
+        "ix_standing_work_due",
+        "standing_work",
+        ["next_run_at"],
+        unique=False,
+        postgresql_where=sa.text("active"),
+    )
+    op.create_table(
+        "jobs",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("request", sa.Text(), nullable=False),
+        sa.Column("mode", sa.String(40), nullable=False),
+        sa.Column("phase", sa.String(40), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("activity", sa.Text(), nullable=False),
+        sa.Column("headline", sa.Text(), nullable=False),
+        sa.Column("waiting_for", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("review_model", sa.Text(), nullable=True),
+        sa.Column("limits", postgresql.JSONB(), nullable=False),
+        sa.Column("prompt_versions", postgresql.JSONB(), nullable=False),
+        sa.Column("requested_by", sa.Text(), nullable=False),
+        sa.Column("requested_by_id", sa.Text(), nullable=True),
+        sa.Column("standing_id", sa.Text(), nullable=True),
+        sa.Column("lease_owner", sa.Text(), nullable=True),
+        sa.Column("lease_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("epoch", sa.Integer(), nullable=False),
+        sa.Column("wake_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("step", sa.Integer(), nullable=False),
+        sa.Column("progress_step", sa.Integer(), nullable=False),
+        sa.Column("repairs", sa.Integer(), nullable=False),
+        sa.Column("round", sa.Integer(), nullable=False),
+        sa.Column("stall", postgresql.JSONB(), nullable=True),
+        sa.Column("clock", sa.Text(), nullable=False),
+        sa.Column("clock_since", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("working_seconds", sa.Double(), nullable=False),
+        sa.Column("waiting_seconds", sa.Double(), nullable=False),
+        sa.Column("unlikely_to_fit", sa.Text(), nullable=True),
+        sa.Column("read_private", sa.Boolean(), nullable=False),
+        sa.Column("read_untrusted", sa.Boolean(), nullable=False),
+        sa.Column("can_affect_outside", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["requested_by_id"],
+            ["people.id"],
+            name=op.f("fk_jobs_requested_by_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["standing_id"],
+            ["standing_work.id"],
+            name=op.f("fk_jobs_standing_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_jobs")),
+    )
+    op.create_index(
+        "ix_jobs_claimable",
+        "jobs",
+        ["created_at"],
+        unique=False,
+        postgresql_where=sa.text("status IN ('queued', 'running')"),
+    )
+    op.create_index(op.f("ix_jobs_requested_by_id"), "jobs", ["requested_by_id"], unique=False)
+    op.create_index(op.f("ix_jobs_standing_id"), "jobs", ["standing_id"], unique=False)
+    op.create_index("ix_jobs_status_updated_at", "jobs", ["status", "updated_at"], unique=False)
+    op.create_table(
+        "model_facts",
+        sa.Column("ref", sa.Text(), nullable=False),
+        sa.Column("field", sa.Text(), nullable=False),
+        sa.Column("provenance", sa.String(40), nullable=False),
+        sa.Column("value", postgresql.JSONB(), nullable=False),
+        sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["ref"],
+            ["models.ref"],
+            name=op.f("fk_model_facts_ref"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("ref", "field", "provenance", name=op.f("pk_model_facts")),
+    )
+    op.create_table(
+        "briefs",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("purpose", sa.Text(), nullable=False),
+        sa.Column("audience", sa.Text(), nullable=False),
+        sa.Column("success", sa.Text(), nullable=False),
+        sa.Column("clauses", postgresql.JSONB(), nullable=False),
+        sa.Column("author", sa.Text(), nullable=False),
+        sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_briefs_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", "version", name=op.f("pk_briefs")),
+    )
+    op.create_table(
+        "clauses",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("origin", sa.String(40), nullable=False),
+        sa.Column("required", sa.Boolean(), nullable=False),
+        sa.Column("active", sa.Boolean(), nullable=False),
+        sa.Column("how_checked", sa.Text(), nullable=False),
+        sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_clauses_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_clauses")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_clauses_job_id_number")),
+    )
+    op.create_table(
+        "commands",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
+        sa.Column("timing", sa.String(40), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("clause_id", sa.Text(), nullable=True),
+        sa.Column("deliverable_id", sa.Text(), nullable=True),
+        sa.Column("passage", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("by", sa.Text(), nullable=False),
+        sa.Column("person_id", sa.Text(), nullable=True),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("applied_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("applied_at_step", sa.Integer(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_commands_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["person_id"],
+            ["people.id"],
+            name=op.f("fk_commands_person_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_commands")),
+    )
+    op.create_index(
+        "ix_commands_inbox",
+        "commands",
+        ["job_id"],
+        unique=False,
+        postgresql_where=sa.text("status = 'received'"),
+    )
+    op.create_index("ix_commands_job_id_at", "commands", ["job_id", "at"], unique=False)
+    op.create_table(
+        "conflicts",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("summary", sa.Text(), nullable=False),
+        sa.Column("effect", sa.Text(), nullable=False),
+        sa.Column("claim_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("source_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("resolved", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_conflicts_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_conflicts")),
+    )
+    op.create_index(op.f("ix_conflicts_job_id"), "conflicts", ["job_id"], unique=False)
+    op.create_table(
+        "decisions",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("rationale", sa.Text(), nullable=False),
+        sa.Column("by", sa.Text(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_decisions_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_decisions")),
+    )
+    op.create_index(op.f("ix_decisions_job_id"), "decisions", ["job_id"], unique=False)
+    op.create_table(
+        "deliverables",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("filename", sa.Text(), nullable=False),
+        sa.Column("media_type", sa.Text(), nullable=False),
+        sa.Column("current_version", sa.Integer(), nullable=False),
+        sa.Column("stale_reason", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_deliverables_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_deliverables")),
+        sa.UniqueConstraint("job_id", "filename", name=op.f("uq_deliverables_job_id_filename")),
+    )
+    op.create_table(
+        "events",
+        sa.Column("seq", sa.BigInteger(), sa.Identity(always=True), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("type", sa.Text(), nullable=False),
+        sa.Column("actor", sa.Text(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("data", postgresql.JSONB(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_events_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("seq", name=op.f("pk_events")),
+    )
+    op.create_index("ix_events_job_id_seq", "events", ["job_id", "seq"], unique=False)
+    op.create_table(
+        "job_budgets",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("reserved_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("unknown_calls", sa.Integer(), nullable=False),
+        sa.CheckConstraint("reserved_usd >= 0", name=op.f("ck_job_budgets_reserved_not_negative")),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_job_budgets_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", name=op.f("pk_job_budgets")),
+    )
+    op.create_table(
+        "job_files",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("file_id", sa.Text(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["file_id"],
+            ["files.id"],
+            name=op.f("fk_job_files_file_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_job_files_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", "file_id", name=op.f("pk_job_files")),
+    )
+    op.create_index(op.f("ix_job_files_file_id"), "job_files", ["file_id"], unique=False)
+    op.create_table(
+        "job_grants",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("person_id", sa.Text(), nullable=False),
+        sa.Column("can_approve", sa.Boolean(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_job_grants_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["person_id"],
+            ["people.id"],
+            name=op.f("fk_job_grants_person_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", "person_id", name=op.f("pk_job_grants")),
+    )
+    op.create_index(op.f("ix_job_grants_person_id"), "job_grants", ["person_id"], unique=False)
+    op.create_table(
+        "memories",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("applies_to", sa.Text(), nullable=False),
+        sa.Column("origin", sa.Text(), nullable=False),
+        sa.Column("person_id", sa.Text(), nullable=True),
+        sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("evidence", sa.Text(), nullable=False),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_memories_job_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["person_id"],
+            ["people.id"],
+            name=op.f("fk_memories_person_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_memories")),
+    )
+    op.create_index(op.f("ix_memories_job_id"), "memories", ["job_id"], unique=False)
+    op.create_index(op.f("ix_memories_person_id"), "memories", ["person_id"], unique=False)
+    op.create_index("ix_memories_status_kind", "memories", ["status", "kind"], unique=False)
+    op.create_table(
+        "milestones",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_milestones_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_milestones")),
+    )
+    op.create_index(op.f("ix_milestones_job_id"), "milestones", ["job_id"], unique=False)
+    op.create_table(
+        "notices",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("person_id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("standing_id", sa.Text(), nullable=True),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("dedupe_key", sa.Text(), nullable=True),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("emailed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_notices_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["person_id"],
+            ["people.id"],
+            name=op.f("fk_notices_person_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["standing_id"],
+            ["standing_work.id"],
+            name=op.f("fk_notices_standing_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_notices")),
+        sa.UniqueConstraint(
+            "person_id", "dedupe_key", name=op.f("uq_notices_person_id_dedupe_key")
+        ),
+    )
+    op.create_index(op.f("ix_notices_job_id"), "notices", ["job_id"], unique=False)
+    op.create_index("ix_notices_person_id_at", "notices", ["person_id", "at"], unique=False)
+    op.create_index(op.f("ix_notices_standing_id"), "notices", ["standing_id"], unique=False)
+    op.create_table(
+        "outcomes",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("round", sa.Integer(), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("headline", sa.Text(), nullable=False),
+        sa.Column("summary", sa.Text(), nullable=False),
+        sa.Column("gaps", postgresql.JSONB(), nullable=False),
+        sa.Column("disclosures", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_outcomes_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_outcomes")),
+    )
+    op.create_index(op.f("ix_outcomes_job_id"), "outcomes", ["job_id"], unique=False)
+    op.create_table(
+        "questions",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("why", sa.Text(), nullable=False),
+        sa.Column("options", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("blocking", sa.Boolean(), nullable=False),
+        sa.Column("assumption", sa.Text(), nullable=False),
+        sa.Column("answer", sa.Text(), nullable=True),
+        sa.Column("answered_by", sa.Text(), nullable=True),
+        sa.Column("asked_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("answered_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_questions_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_questions")),
+    )
+    op.create_index(op.f("ix_questions_job_id"), "questions", ["job_id"], unique=False)
+    op.create_table(
+        "sources",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("author", sa.Text(), nullable=False),
+        sa.Column("publisher", sa.Text(), nullable=False),
+        sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("version", sa.Text(), nullable=False),
+        sa.Column("url", sa.Text(), nullable=True),
+        sa.Column("file_id", sa.Text(), nullable=True),
+        sa.Column("retrieved_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("sha256", sa.Text(), nullable=False),
+        sa.Column("text_sha256", sa.Text(), nullable=False),
+        sa.Column("size_chars", sa.Integer(), nullable=False),
+        sa.Column("private", sa.Boolean(), nullable=False),
+        sa.Column("outline", postgresql.JSONB(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["file_id"],
+            ["files.id"],
+            name=op.f("fk_sources_file_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_sources_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_sources")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_sources_job_id_number")),
+    )
+    op.create_index(op.f("ix_sources_file_id"), "sources", ["file_id"], unique=False)
+    op.create_table(
+        "strands",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("role", sa.String(40), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("assignment", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("steps", sa.Integer(), nullable=False),
+        sa.Column("activity", sa.Text(), nullable=False),
+        sa.Column("result", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_strands_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_strands")),
+    )
+    op.create_index(op.f("ix_strands_job_id"), "strands", ["job_id"], unique=False)
+    op.create_table(
+        "trigger_deliveries",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("standing_id", sa.Text(), nullable=False),
+        sa.Column("delivery_key", sa.Text(), nullable=False),
+        sa.Column("payload", postgresql.JSONB(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_trigger_deliveries_job_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["standing_id"],
+            ["standing_work.id"],
+            name=op.f("fk_trigger_deliveries_standing_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_trigger_deliveries")),
+        sa.UniqueConstraint(
+            "standing_id",
+            "delivery_key",
+            name=op.f("uq_trigger_deliveries_standing_id_delivery_key"),
+        ),
+    )
+    op.create_index(
+        op.f("ix_trigger_deliveries_job_id"), "trigger_deliveries", ["job_id"], unique=False
+    )
+    op.create_table(
+        "actions",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("tool", sa.Text(), nullable=False),
+        sa.Column("verb", sa.String(40), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("destination", sa.Text(), nullable=False),
+        sa.Column("terms", sa.Text(), nullable=False),
+        sa.Column("canonical", sa.LargeBinary(), nullable=False),
+        sa.Column("fingerprint", sa.Text(), nullable=False),
+        sa.Column("attachments", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("preview", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("reversible", sa.Boolean(), nullable=False),
+        sa.Column("reason", sa.Text(), nullable=False),
+        sa.Column("exposure", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("strand_id", sa.Text(), nullable=True),
+        sa.Column("proposed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("decided_by", sa.Text(), nullable=True),
+        sa.Column("decided_by_id", sa.Text(), nullable=True),
+        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("guidance", sa.Text(), nullable=False),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("receipt", sa.Text(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["decided_by_id"],
+            ["people.id"],
+            name=op.f("fk_actions_decided_by_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_actions_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_actions_strand_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_actions")),
+    )
+    op.create_index(
+        "ix_actions_job_id_proposed_at", "actions", ["job_id", "proposed_at"], unique=False
+    )
+    op.create_index(
+        "ix_actions_open",
+        "actions",
+        ["status"],
+        unique=False,
+        postgresql_where=sa.text("status IN ('proposed', 'approved', 'executing', 'unknown')"),
+    )
+    op.create_table(
+        "checks",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("runner", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("method", sa.String(40), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("required", sa.Boolean(), nullable=False),
+        sa.Column("clause_id", sa.Text(), nullable=True),
+        sa.Column("deliverable_id", sa.Text(), nullable=True),
+        sa.Column("version", sa.Integer(), nullable=True),
+        sa.Column("summary", sa.Text(), nullable=False),
+        sa.Column("proofs", postgresql.JSONB(), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("ran_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("waived_by", sa.Text(), nullable=True),
+        sa.Column("waived_reason", sa.Text(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["clause_id"],
+            ["clauses.id"],
+            name=op.f("fk_checks_clause_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["deliverable_id"],
+            ["deliverables.id"],
+            name=op.f("fk_checks_deliverable_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_checks_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_checks")),
+    )
+    op.create_index("ix_checks_job_id_status", "checks", ["job_id", "status"], unique=False)
+    op.create_table(
+        "claims",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
+        sa.Column("working", sa.Text(), nullable=False),
+        sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("strand_id", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_claims_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_claims_strand_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_claims")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_claims_job_id_number")),
+    )
+    op.create_table(
+        "deliverable_versions",
+        sa.Column("deliverable_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("author", sa.Text(), nullable=False),
+        sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("base_version", sa.Integer(), nullable=True),
+        sa.Column("size_bytes", sa.Integer(), nullable=False),
+        sa.Column("sha256", sa.Text(), nullable=False),
+        sa.Column("pages", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["deliverable_id"],
+            ["deliverables.id"],
+            name=op.f("fk_deliverable_versions_deliverable_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("deliverable_id", "number", name=op.f("pk_deliverable_versions")),
+    )
+    op.create_table(
+        "locked_passages",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("deliverable_id", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("reason", sa.Text(), nullable=False),
+        sa.Column("by", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["deliverable_id"],
+            ["deliverables.id"],
+            name=op.f("fk_locked_passages_deliverable_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_locked_passages")),
+    )
+    op.create_index(
+        op.f("ix_locked_passages_deliverable_id"),
+        "locked_passages",
+        ["deliverable_id"],
+        unique=False,
+    )
+    op.create_table(
+        "memory_uses",
+        sa.Column("memory_id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("helped", sa.Boolean(), nullable=True),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_memory_uses_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["memory_id"],
+            ["memories.id"],
+            name=op.f("fk_memory_uses_memory_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("memory_id", "job_id", name=op.f("pk_memory_uses")),
+    )
+    op.create_index(op.f("ix_memory_uses_job_id"), "memory_uses", ["job_id"], unique=False)
+    op.create_table(
+        "memory_versions",
+        sa.Column("memory_id", sa.Text(), nullable=False),
+        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("status", sa.String(40), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("applies_to", sa.Text(), nullable=False),
+        sa.Column("author", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["memory_id"],
+            ["memories.id"],
+            name=op.f("fk_memory_versions_memory_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("memory_id", "version", name=op.f("pk_memory_versions")),
+    )
+    op.create_table(
+        "messages",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("strand_id", sa.Text(), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
+        sa.Column("step", sa.Integer(), nullable=False),
+        sa.Column("role", sa.Text(), nullable=False),
+        sa.Column("raw", postgresql.JSON(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("tokens", sa.Integer(), nullable=False),
+        sa.Column("superseded", sa.Boolean(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_messages_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_messages_strand_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_messages")),
+        sa.UniqueConstraint("strand_id", "position", name=op.f("uq_messages_strand_id_position")),
+    )
+    op.create_index(op.f("ix_messages_job_id"), "messages", ["job_id"], unique=False)
+    op.create_table(
+        "notes",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("strand_id", sa.Text(), nullable=False),
+        sa.Column("kind", sa.String(40), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("through_position", sa.Integer(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_notes_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_notes_strand_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_notes")),
+    )
+    op.create_index(op.f("ix_notes_job_id"), "notes", ["job_id"], unique=False)
+    op.create_index(
+        "ix_notes_strand_id_created_at", "notes", ["strand_id", "created_at"], unique=False
+    )
+    op.create_table(
+        "spend_entries",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("strand_id", sa.Text(), nullable=True),
+        sa.Column("day", sa.Date(), nullable=False),
+        sa.Column("purpose", sa.String(40), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("provider", sa.Text(), nullable=False),
+        sa.Column("generation_id", sa.Text(), nullable=False),
+        sa.Column("reserved_usd", sa.Numeric(precision=20, scale=10), nullable=False),
+        sa.Column("actual_usd", sa.Numeric(precision=20, scale=10), nullable=True),
+        sa.Column("basis", sa.String(40), nullable=False),
+        sa.Column("input_tokens", sa.Integer(), nullable=False),
+        sa.Column("cached_tokens", sa.Integer(), nullable=False),
+        sa.Column("output_tokens", sa.Integer(), nullable=False),
+        sa.Column("settled", sa.Boolean(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("settled_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_spend_entries_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_spend_entries_strand_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_spend_entries")),
+    )
+    op.create_index("ix_spend_entries_job_id_at", "spend_entries", ["job_id", "at"], unique=False)
+    op.create_index(
+        op.f("ix_spend_entries_strand_id"), "spend_entries", ["strand_id"], unique=False
+    )
+    op.create_index(
+        "ix_spend_entries_unsettled",
+        "spend_entries",
+        ["at"],
+        unique=False,
+        postgresql_where=sa.text("NOT settled"),
+    )
+    op.create_table(
+        "verdicts",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("outcome_id", sa.Text(), nullable=False),
+        sa.Column("correct", sa.Boolean(), nullable=False),
+        sa.Column("note", sa.Text(), nullable=False),
+        sa.Column("by", sa.Text(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_verdicts_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["outcome_id"],
+            ["outcomes.id"],
+            name=op.f("fk_verdicts_outcome_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_verdicts")),
+        sa.UniqueConstraint("job_id", name=op.f("uq_verdicts_job_id")),
+    )
+    op.create_table(
+        "evidence",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("claim_id", sa.Text(), nullable=False),
+        sa.Column("source_id", sa.Text(), nullable=False),
+        sa.Column("quote", sa.Text(), nullable=False),
+        sa.Column("locator", sa.Text(), nullable=False),
+        sa.Column("start", sa.Integer(), nullable=True),
+        sa.Column("end", sa.Integer(), nullable=True),
+        sa.Column("located", sa.String(40), nullable=False),
+        sa.Column("support", sa.String(40), nullable=False),
+        sa.Column("support_note", sa.Text(), nullable=False),
+        sa.Column("warnings", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("reviewer", sa.Text(), nullable=False),
+        sa.Column("same_model_review", sa.Boolean(), nullable=False),
+        sa.Column("judged_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["claim_id"],
+            ["claims.id"],
+            name=op.f("fk_evidence_claim_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["source_id"],
+            ["sources.id"],
+            name=op.f("fk_evidence_source_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_evidence")),
+    )
+    op.create_index(op.f("ix_evidence_claim_id"), "evidence", ["claim_id"], unique=False)
+    op.create_index(op.f("ix_evidence_source_id"), "evidence", ["source_id"], unique=False)
+    op.create_table(
+        "facts",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("key", sa.Text(), nullable=False),
+        sa.Column("value", sa.Text(), nullable=False),
+        sa.Column("unit", sa.Text(), nullable=False),
+        sa.Column("claim_id", sa.Text(), nullable=True),
+        sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("changed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["claim_id"],
+            ["claims.id"],
+            name=op.f("fk_facts_claim_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_facts_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_facts")),
+        sa.UniqueConstraint("job_id", "key", name=op.f("uq_facts_job_id_key")),
+    )
+    op.create_table(
+        "tool_calls",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("strand_id", sa.Text(), nullable=False),
+        sa.Column("message_id", sa.Text(), nullable=False),
+        sa.Column("call_id", sa.Text(), nullable=False),
+        sa.Column("step", sa.Integer(), nullable=False),
+        sa.Column("tool", sa.Text(), nullable=False),
+        sa.Column("arguments", postgresql.JSONB(), nullable=False),
+        sa.Column("effect", sa.Boolean(), nullable=False),
+        sa.Column("state", sa.String(40), nullable=False),
+        sa.Column("fingerprint", sa.Text(), nullable=False),
+        sa.Column("result", sa.Text(), nullable=False),
+        sa.Column("data", postgresql.JSONB(), nullable=False),
+        sa.Column("error", sa.Text(), nullable=False),
+        sa.Column("action_id", sa.Text(), nullable=True),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["action_id"],
+            ["actions.id"],
+            name=op.f("fk_tool_calls_action_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_tool_calls_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["message_id"],
+            ["messages.id"],
+            name=op.f("fk_tool_calls_message_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["strand_id"],
+            ["strands.id"],
+            name=op.f("fk_tool_calls_strand_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_tool_calls")),
+        sa.UniqueConstraint("message_id", "call_id", name=op.f("uq_tool_calls_message_id_call_id")),
+    )
+    op.create_index("ix_tool_calls_job_id_state", "tool_calls", ["job_id", "state"], unique=False)
+    op.create_index(op.f("ix_tool_calls_strand_id"), "tool_calls", ["strand_id"], unique=False)
+
+
+def downgrade() -> None:
+    op.drop_index(op.f("ix_tool_calls_strand_id"), table_name="tool_calls")
+    op.drop_index("ix_tool_calls_job_id_state", table_name="tool_calls")
+    op.drop_table("tool_calls")
+    op.drop_table("facts")
+    op.drop_index(op.f("ix_evidence_source_id"), table_name="evidence")
+    op.drop_index(op.f("ix_evidence_claim_id"), table_name="evidence")
+    op.drop_table("evidence")
+    op.drop_table("verdicts")
+    op.drop_index(
+        "ix_spend_entries_unsettled",
+        table_name="spend_entries",
+        postgresql_where=sa.text("NOT settled"),
+    )
+    op.drop_index(op.f("ix_spend_entries_strand_id"), table_name="spend_entries")
+    op.drop_index("ix_spend_entries_job_id_at", table_name="spend_entries")
+    op.drop_table("spend_entries")
+    op.drop_index("ix_notes_strand_id_created_at", table_name="notes")
+    op.drop_index(op.f("ix_notes_job_id"), table_name="notes")
+    op.drop_table("notes")
+    op.drop_index(op.f("ix_messages_job_id"), table_name="messages")
+    op.drop_table("messages")
+    op.drop_table("memory_versions")
+    op.drop_index(op.f("ix_memory_uses_job_id"), table_name="memory_uses")
+    op.drop_table("memory_uses")
+    op.drop_index(op.f("ix_locked_passages_deliverable_id"), table_name="locked_passages")
+    op.drop_table("locked_passages")
+    op.drop_table("deliverable_versions")
+    op.drop_table("claims")
+    op.drop_index("ix_checks_job_id_status", table_name="checks")
+    op.drop_table("checks")
+    op.drop_index(
+        "ix_actions_open",
+        table_name="actions",
+        postgresql_where=sa.text("status IN ('proposed', 'approved', 'executing', 'unknown')"),
+    )
+    op.drop_index("ix_actions_job_id_proposed_at", table_name="actions")
+    op.drop_table("actions")
+    op.drop_index(op.f("ix_trigger_deliveries_job_id"), table_name="trigger_deliveries")
+    op.drop_table("trigger_deliveries")
+    op.drop_index(op.f("ix_strands_job_id"), table_name="strands")
+    op.drop_table("strands")
+    op.drop_index(op.f("ix_sources_file_id"), table_name="sources")
+    op.drop_table("sources")
+    op.drop_index(op.f("ix_questions_job_id"), table_name="questions")
+    op.drop_table("questions")
+    op.drop_index(op.f("ix_outcomes_job_id"), table_name="outcomes")
+    op.drop_table("outcomes")
+    op.drop_index(op.f("ix_notices_standing_id"), table_name="notices")
+    op.drop_index("ix_notices_person_id_at", table_name="notices")
+    op.drop_index(op.f("ix_notices_job_id"), table_name="notices")
+    op.drop_table("notices")
+    op.drop_index(op.f("ix_milestones_job_id"), table_name="milestones")
+    op.drop_table("milestones")
+    op.drop_index("ix_memories_status_kind", table_name="memories")
+    op.drop_index(op.f("ix_memories_person_id"), table_name="memories")
+    op.drop_index(op.f("ix_memories_job_id"), table_name="memories")
+    op.drop_table("memories")
+    op.drop_index(op.f("ix_job_grants_person_id"), table_name="job_grants")
+    op.drop_table("job_grants")
+    op.drop_index(op.f("ix_job_files_file_id"), table_name="job_files")
+    op.drop_table("job_files")
+    op.drop_table("job_budgets")
+    op.drop_index("ix_events_job_id_seq", table_name="events")
+    op.drop_table("events")
+    op.drop_table("deliverables")
+    op.drop_index(op.f("ix_decisions_job_id"), table_name="decisions")
+    op.drop_table("decisions")
+    op.drop_index(op.f("ix_conflicts_job_id"), table_name="conflicts")
+    op.drop_table("conflicts")
+    op.drop_index("ix_commands_job_id_at", table_name="commands")
+    op.drop_index(
+        "ix_commands_inbox", table_name="commands", postgresql_where=sa.text("status = 'received'")
+    )
+    op.drop_table("commands")
+    op.drop_table("clauses")
+    op.drop_table("briefs")
+    op.drop_table("model_facts")
+    op.drop_index("ix_jobs_status_updated_at", table_name="jobs")
+    op.drop_index(op.f("ix_jobs_standing_id"), table_name="jobs")
+    op.drop_index(op.f("ix_jobs_requested_by_id"), table_name="jobs")
+    op.drop_index(
+        "ix_jobs_claimable",
+        table_name="jobs",
+        postgresql_where=sa.text("status IN ('queued', 'running')"),
+    )
+    op.drop_table("jobs")
+    op.drop_index(
+        "ix_standing_work_due", table_name="standing_work", postgresql_where=sa.text("active")
+    )
+    op.drop_table("standing_work")
+    op.drop_index(op.f("ix_sessions_person_id"), table_name="sessions")
+    op.drop_table("sessions")
+    op.drop_index(op.f("ix_models_gateway_id"), table_name="models")
+    op.drop_table("models")
+    op.drop_index(op.f("ix_files_uploaded_by_id"), table_name="files")
+    op.drop_table("files")
+    op.drop_table("connection_tools")
+    op.drop_table("workers")
+    op.drop_index(op.f("ix_trials_subject"), table_name="trials")
+    op.drop_table("trials")
+    op.drop_table("settings")
+    op.drop_index(
+        "uq_prompt_versions_active",
+        table_name="prompt_versions",
+        postgresql_where=sa.text("active"),
+    )
+    op.drop_table("prompt_versions")
+    op.drop_index("uq_people_name", table_name="people")
+    op.drop_table("people")
+    op.drop_table("gateways")
+    op.drop_table("day_budgets")
+    op.drop_table("connections")

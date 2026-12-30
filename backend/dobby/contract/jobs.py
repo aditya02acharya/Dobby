@@ -534,3 +534,14 @@ class TraceEvent(Contract):
     actor: str
     at: Timestamp
     data: dict[str, Any]
+
+
+class LiveEvent(Contract):
+    """Something happening now that is not stored, such as text while it is being written.
+
+    `data` replaces the previous one for the same job, kind and `strand_id`.
+    """
+
+    job_id: str
+    kind: str
+    data: dict[str, Any]

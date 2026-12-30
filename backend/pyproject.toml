@@ -1,0 +1,102 @@
+[project]
+name = "dobby"
+version = "0.1.0"
+description = "A model-agnostic, general-purpose agent harness"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    # HTTP API
+    "fastapi==0.170.4",
+    "uvicorn==0.58.0",
+    "python-multipart==0.0.37",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    # Storage
+    "sqlalchemy[asyncio]==2.1.10",
+    "alembic==1.20.1",
+    "psycopg[binary,pool]==3.3.11",
+    # Models and tools
+    "openai==3.76.1",
+    "httpx2==2.18.4",
+    "mcp==2.4.1",
+    # Sources
+    "trafilatura==2.4.0",
+    "ddgs==9.16.3",
+    "pypdf==7.4.2",
+    "python-docx==1.2.0",
+    "openpyxl==3.1.5",
+    "python-pptx==1.0.2",
+    "rapidfuzz==4.0.1",
+    # Everything else
+    "cryptography==51.0.1",
+    "cronsim==2.9",
+    "tzdata==2026.6",
+]
+
+[project.optional-dependencies]
+# The prompt optimiser in evals/. Not installed in the image.
+optimise = ["dspy==3.5.1"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "pytest-asyncio==1.5.0", "ruff==0.17.8", "ty==1.5.0"]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "dobby"
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["."]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "C90", "SIM", "RET", "PIE", "PTH", "RUF",
+    "ASYNC", "S", "T20", "TID", "TC", "DTZ", "ERA", "ARG", "BLE", "TRY", "PERF", "FURB", "LOG",
+    "G", "PT", "SLF",
+]
+ignore = [
+    "N818", # `NotFound` reads better than `NotFoundError`
+    "TRY003", # messages belong where the error is raised, because people read them
+    "TC001", "TC002", "TC003", # pydantic, FastAPI and SQLAlchemy read annotations at run time
+    "RUF012", # pydantic copies mutable defaults; ruff cannot see through our own base classes
+    "SIM105", # try/except/pass is as clear as contextlib.suppress
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query", "fastapi.Header"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[tool.ruff.lint.per-file-ignores]
+"dobby/contract/__init__.py" = ["F403"] # it re-exports the whole vocabulary
+"dobby/contract/*" = ["E501", "UP037"] # long trailing comments; quoted forward references
+"dobby/store/migrations/versions/*" = ["E501"]
+"tests/**" = [
+    "S", "SLF001", "ARG", "TRY",
+    "ASYNC110", "PERF401", "PT012", # waiting for something, collecting and failing on purpose
+]
+
+[tool.ty.environment]
+python-version = "3.14"
+
+[[tool.ty.overrides]]
+include = ["dobby/store/tables/**"]
+# ty does not see that rows take keyword arguments only, so that any order is fine.
+rules = { invalid-dataclass-field-order = "ignore" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::RuntimeWarning"]

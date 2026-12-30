@@ -169,6 +169,14 @@ class ConnectionToolEdit(Contract):
     verb: Verb | None = None
 
 
+class Health(Contract):
+    """The API's own condition, for health checks. Readable without signing in."""
+
+    ok: bool
+    version: str
+    detail: str = ""
+
+
 class SystemPart(Contract):
     name: str
     ok: bool

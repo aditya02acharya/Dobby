@@ -1,0 +1,89 @@
+import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from dobby.contract import DeliverableKind
+from dobby.core.errors import NotFound, Unavailable
+from dobby.store.blobs import Blobs
+from dobby.store.garbage import GarbageCollector
+from dobby.store.tables import DeliverableRow, DeliverableVersionRow
+from tests.support.rows import job_row
+
+
+@pytest.fixture
+def blobs(tmp_path: Path) -> Blobs:
+    return Blobs(tmp_path / "blobs")
+
+
+async def test_equal_contents_are_stored_once(blobs: Blobs, tmp_path: Path):
+    first, second = await blobs.put(b"report"), await blobs.put(b"report")
+    assert first == second
+    assert await blobs.get(first) == b"report"
+    assert [p for p in (tmp_path / "blobs").rglob("*") if p.is_file()] == [blobs.path(first)]
+
+
+@pytest.mark.parametrize(
+    "name", ["../../etc/passwd", "a" * 63, "A" * 64, "g" * 64, "a" * 64 + "\n"]
+)
+async def test_only_a_hash_names_a_file(blobs: Blobs, name: str):
+    with pytest.raises(NotFound):
+        await blobs.get(name)
+
+
+async def test_missing_and_damaged_files_are_different_errors(blobs: Blobs):
+    with pytest.raises(NotFound):
+        await blobs.get("a" * 64)
+    sha = await blobs.put(b"report")
+    blobs.path(sha).write_bytes(b"rep0rt")
+    with pytest.raises(Unavailable, match="damaged"):
+        await blobs.get(sha)
+
+
+async def test_only_old_contents_that_nothing_uses_are_removed(database, services, clock):
+    blobs = services.blobs
+    used, page, unused, recent = [
+        await blobs.put(data) for data in (b"used", b"page", b"unused", b"recent")
+    ]
+    async with database.session() as session:
+        job = job_row()
+        session.add(job)
+        deliverable = DeliverableRow(
+            job_id=job.id, kind=DeliverableKind.DOCUMENT, title="Report", filename="report.md",
+            media_type="text/markdown", created_at=clock.now(),
+        )  # fmt: skip
+        session.add(deliverable)
+        session.add(
+            DeliverableVersionRow(
+                deliverable_id=deliverable.id, number=1, author="agent", size_bytes=4,
+                sha256=used, pages=[page], created_at=clock.now(),
+            )
+        )  # fmt: skip
+    old = (clock.now() - timedelta(days=2)).timestamp()
+    for sha in (used, page, unused):
+        os.utime(blobs.path(sha), (old, old))
+    os.utime(blobs.path(recent), (clock.now().timestamp(),) * 2)
+
+    collector = GarbageCollector(database, blobs, clock)
+    assert await collector.run() == 1
+    assert _stored(blobs) == {used, page, recent}
+
+    async with database.session() as session:
+        await session.delete(await session.get_one(type(job), job.id))
+    assert await collector.run() == 2
+    assert _stored(blobs) == {recent}
+
+
+def _stored(blobs: Blobs) -> set[str]:
+    return set(blobs.stored_before(datetime.max.replace(tzinfo=UTC)))
+
+
+async def test_storing_again_saves_contents_from_a_clean_up_under_way(blobs: Blobs, clock):
+    sha = await blobs.put(b"report")
+    old = clock.now().timestamp() - 1000
+    os.utime(blobs.path(sha), (old, old))
+    assert sha in list(blobs.stored_before(clock.now()))
+    await blobs.put(b"report")
+    blobs.delete_if_stored_before(sha, clock.now() - timedelta(days=3650))
+    assert await blobs.get(sha) == b"report"
