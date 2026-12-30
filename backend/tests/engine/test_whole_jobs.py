@@ -12,7 +12,7 @@ from dobby.contract import (
     Trigger,
     TriggerKind,
 )
-from dobby.store.tables import SourceRow
+from dobby.store.tables import JobFileRow, SourceRow
 
 from .harness import Engine
 from .script import Reply, Script, submits, use, writes
@@ -284,6 +284,31 @@ async def test_going_round_in_circles_ends(engine: Engine, script: Script) -> No
     levels = [each.data["level"] for each in await engine.events(job_id, "stall.entered")]
     assert levels == ["nudge", "change_approach", "fresh_context", "stop"]
     assert (await engine.job(job_id)).step < 25
+
+
+async def test_saying_the_same_again_is_no_progress(engine: Engine, script: Script) -> None:
+    """With a model that costs nothing, a job that only reported its progress went on for ever."""
+    script.triage = substantial()
+    script.work = lambda request: use(
+        request, "record_progress", kind="milestone", text="Still working on it."
+    )
+    engine.start()
+    job_id = await engine.add_job()
+    await engine.until_done(job_id)
+    assert (await engine.job(job_id)).step < 25
+
+
+async def test_the_agent_is_told_what_was_attached(engine: Engine, script: Script) -> None:
+    """Requests such as "summarise this" do not say that there is a file, or what it is called."""
+    file = await engine.services.files.intake("lease.txt", b"The rent is 900 euros.")
+    script.work = writes_then_submits()
+    job_id = await engine.add_job("Summarise this.")
+    async with engine.services.database.session() as session:
+        session.add(JobFileRow(job_id=job_id, file_id=file.id))
+    engine.start()
+    await engine.until_done(job_id)
+    first = script.work_requests[0].last_user
+    assert "read_file opens them, and programs find them in supplied/:\n- lease.txt" in first
 
 
 async def test_a_revision_after_the_job_was_done(engine: Engine, script: Script) -> None:

@@ -11,21 +11,17 @@ export interface Row {
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
-/** The server's labels are "All work", a model, or a model and a kind of work after a comma. */
 export function workRows(rates: readonly Rate[], nameOf: (model: string) => string): Row[] {
   return rates.map((rate) => {
-    const [model = "", kind] = rate.label.split(", ");
-    if (kind !== undefined) return { name: kind in kindWords ? kindWords[kind as keyof typeof kindWords] : kind, within: true, rate };
-    return { name: model === "All work" ? model : nameOf(model), within: false, rate };
+    const { model, deliverable_kind: kind } = rate;
+    if (kind !== "") return { name: kind in kindWords ? kindWords[kind as keyof typeof kindWords] : kind, within: true, rate };
+    return { name: model === "" ? rate.label : nameOf(model), within: false, rate };
   });
 }
 
-/** "learn@2, same problems for every version" is the second version of what proposes lessons. */
+/** "learn@2" is the second version of what proposes lessons. */
 export function improverRows(rates: readonly Rate[]): Row[] {
-  return rates.map((rate) => {
-    const [, version, on] = /^\w+@([^,]+), (.+)$/.exec(rate.label) ?? [];
-    return { name: version === undefined ? rate.label : `Version ${version}, ${on}`, within: false, rate };
-  });
+  return rates.map((rate) => ({ name: `Version ${rate.version.split("@").at(-1)}, ${rate.on}`, within: false, rate }));
 }
 
 /** "71% to 89%", or null where the server gives no interval because there is too little to go by. */
@@ -34,7 +30,7 @@ export function rangeWords({ low, high }: Rate): string | null {
 }
 
 export function openingWords({ verified_completion }: LearningReport): string {
-  const all = verified_completion.find((each) => each.label === "All work");
+  const all = verified_completion.find((each) => each.model === "");
   if (!all || all.total === 0) return "Nobody has judged a finished job yet, so there is nothing to say about how well Dobby works.";
   const facts = `People judged ${count(all.total, "finished job")}. Of these, ${all.successes} ${all.successes === 1 ? "was" : "were"} complete and right`;
   if (all.low === null || all.high === null) return `${facts}. That is too little evidence for a rate.`;

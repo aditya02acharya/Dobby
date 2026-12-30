@@ -3,9 +3,8 @@ import { useModels } from "@/api/setup";
 import { When } from "@/components/When";
 import { modelName } from "@/lib/models";
 import { formatMoney } from "@/lib/money";
-import { count } from "@/lib/time";
 import styles from "./Lessons.module.css";
-import { conclusionWords } from "./trial";
+import { conclusionWords, progressWords } from "./trial";
 
 /** What came of doing the same tasks with and without a lesson. */
 export function TrialResult({ trial }: { trial: Trial }) {
@@ -15,7 +14,7 @@ export function TrialResult({ trial }: { trial: Trial }) {
       <h4>{conclusionWords(trial)}</h4>
       <Tasks trial={trial} />
       {trial.status === "running" ? (
-        <p className="small">{trial.cases === 0 ? "It has not finished a task yet." : `${count(trial.cases, "task")} done so far, ${trial.better} better and ${trial.worse} worse.`}</p>
+        <p className="small">{progressWords(trial)}</p>
       ) : (
         <>
           <p className="small">{trial.explanation}</p>

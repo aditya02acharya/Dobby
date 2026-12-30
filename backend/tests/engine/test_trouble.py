@@ -7,9 +7,11 @@ from decimal import Decimal
 import pytest
 from mock_gateway.errors import GatewayError
 from mock_gateway.request import ToolCall
+from sqlalchemy.exc import OperationalError
 
-from dobby.contract import FINAL_STATUSES, JobStatus, Limits
+from dobby.contract import FINAL_STATUSES, ActionStatus, JobStatus, Limits
 from dobby.store.tables import DecisionRow, JobRow, NoteKind, NoteRow, SourceRow, ToolCallRow
+from tests.support.smtp import MailServer
 from tests.support.web import Site
 
 from .harness import MODEL, Engine
@@ -33,11 +35,11 @@ async def test_an_outage_is_waited_out(engine: Engine, script: Script) -> None:
 
     job = await engine.until(waits_for_better_times)
     assert "Trying again in" in job.activity
-    assert job.failures == 1
+    assert (job.outages, job.failures) == (1, 0)
     script.work = writes_then_submits()
     engine.clock.advance(60)
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
-    assert (await engine.job(job_id)).failures == 0
+    assert (await engine.job(job_id)).outages == 0
 
 
 async def test_a_model_without_tool_calling_works_through_its_text(engine: Engine) -> None:
@@ -180,7 +182,8 @@ async def test_a_long_job_in_a_small_window(engine: Engine, script: Script, site
     script.triage = substantial()
     article = "<p>The depot at Harrow Lane holds 16 buses that wait for parts.</p>" * 120
     for number in range(12):
-        site.html(f"/{number}", f"<title>Depot {number}</title>{article}")
+        following = f"<p><a href='/{number + 1}'>The next depot</a></p>"
+        site.html(f"/{number}", f"<title>Depot {number}</title>{following}{article}")
 
     def work(request):
         number = len(script.work_requests) - 1
@@ -281,5 +284,101 @@ async def test_ten_minutes_without_a_gateway_cost_a_few_attempts_and_nothing_els
     (deliverable,) = await engine.services.deliverables.of_job(job_id)
     assert deliverable.current_version == 1
     job = await engine.job(job_id)
-    assert job.failures == 0
+    assert (job.outages, job.failures) == (0, 0)
     assert (await engine.services.budget.summary(job_id)).reserved_usd == 0
+
+
+async def test_a_database_that_goes_away_is_no_fault_of_a_tool(
+    engine: Engine, script: Script, mail: MailServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The agent was once told that the tool is broken and to go another way, and the email that
+    was asked for was then never proposed."""
+    propose = engine.services.actions.propose
+    attempts = 0
+
+    async def gone_once(*arguments, **more):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise OperationalError("SELECT 1", {}, Exception("server closed the connection"))
+        return await propose(*arguments, **more)
+
+    monkeypatch.setattr(engine.services.actions, "propose", gone_once)
+
+    def work(request):
+        if not request.results("propose_email"):
+            return use(request, "propose_email", to=["a@example.com"], subject="Buses", body="104")
+        return writes_then_submits()(request)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+
+    async def waits() -> JobRow | None:
+        job = await engine.job(job_id)
+        return job if job.status == JobStatus.QUEUED and job.wake_at else None
+
+    job = await engine.until(waits)
+    assert "The database could not be reached." in job.activity
+    engine.clock.advance(60)
+    await engine.until_status(job_id, JobStatus.WAITING)
+    (action,) = await engine.services.actions.of_job(job_id)
+    assert action.status == ActionStatus.PROPOSED
+    (call,) = [c for c in await engine.rows(ToolCallRow, job_id) if c.tool == "propose_email"]
+    assert "interrupted" not in call.result
+    assert "fault in Dobby" not in call.result
+    assert mail.raw == []
+
+
+async def test_a_database_error_that_never_ends_is_shown_to_a_person(
+    engine: Engine, script: Script, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The database can refuse one thing for ever and be up all the same. The job tried again
+    without end and told people to wait."""
+
+    async def refuses(*_, **__):
+        raise OperationalError("INSERT", {}, Exception("index row size exceeds the maximum"))
+
+    monkeypatch.setattr(engine.services.actions, "propose", refuses)
+    script.work = lambda request: use(
+        request, "propose_email", to=["a@example.com"], subject="Buses", body="104"
+    )
+    engine.start()
+    job_id = await engine.add_job()
+    for failures in (1, 2):
+
+        async def failed(failures: int = failures) -> bool:
+            job = await engine.job(job_id)
+            return job.failures == failures and job.status == JobStatus.QUEUED
+
+        await engine.until(failed)
+        engine.clock.advance(1_000)
+    job = await engine.until_status(job_id, JobStatus.PAUSED)
+    assert "tried 3 times" in job.activity
+
+
+async def test_a_long_outage_does_not_use_up_the_attempts_for_other_faults(
+    engine: Engine, script: Script, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After an evening without a network, one database error paused the job at once and said that
+    it had been tried five times."""
+
+    async def refuses(*_, **__):
+        async with engine.services.database.session() as session:
+            job = await session.get_one(JobRow, job_id)
+            job.outages = 4  # the last step that went well was before the network was away
+        raise OperationalError("INSERT", {}, Exception("the server is starting up"))
+
+    monkeypatch.setattr(engine.services.actions, "propose", refuses)
+    script.work = lambda request: use(
+        request, "propose_email", to=["a@example.com"], subject="Buses", body="104"
+    )
+    job_id = await engine.add_job()
+    engine.start()
+
+    async def tried() -> JobRow | None:
+        job = await engine.job(job_id)
+        return job if job.failures else None
+
+    job = await engine.until(tried)
+    assert (job.failures, job.status) == (1, JobStatus.QUEUED), job.activity

@@ -5,11 +5,13 @@ import type { Scenario } from "../fixtures/world.ts";
 export interface Scene {
   scenario?: Scenario;
   theme?: "light" | "dark";
+  /** Lets things move, for a test of what stands where once they have. */
+  moving?: boolean;
 }
 
 /** Opens a page in a world of its own, at the moment of the fixtures' story. */
-export async function open(page: Page, path: string, { scenario = "usual", theme = "light" }: Scene = {}): Promise<void> {
+export async function open(page: Page, path: string, { scenario = "usual", theme = "light", moving = false }: Scene = {}): Promise<void> {
   await page.clock.setFixedTime(STORY_NOW);
-  await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: moving ? "no-preference" : "reduce" });
   await page.goto(`/__scenario/${scenario}?clock=fixed&to=${encodeURIComponent(path)}`);
 }

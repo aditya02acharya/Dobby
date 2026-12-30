@@ -38,6 +38,7 @@
 .findings { width: 100%; margin-top: var(--s3); border-top: var(--hair); }
 .findings :is(th, td) { padding: 7px 10px 7px 0; border-bottom: var(--hair); vertical-align: top; line-height: 1.3; }
 .findings td { white-space: nowrap; }
+.findings .aside { white-space: normal; max-width: 34ch; }
 .findings thead th { font-size: var(--t-small); color: var(--text-2); }
 .findings tr[data-disagree] :is(th, td:last-child) { font-weight: 700; }
 .findings tr[data-disagree] td:nth-child(2) { text-decoration: line-through; }

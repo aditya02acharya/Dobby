@@ -344,3 +344,21 @@ async def test_a_confirmed_action_alone_is_worth_something(world: World) -> None
     assert outcome.status == JobStatus.PARTIAL
     await world.change(ActionRow, row.id, status=ActionStatus.DENIED)
     assert (await world.gate.preview(world.job_id)).status == JobStatus.BLOCKED
+
+
+async def test_a_refused_action_is_told_although_every_check_passed(world: World) -> None:
+    await world.job(clauses=["Names one supplier"])
+    await world.deliver(LETTER, filename="letter.txt")
+    row = await world.action(status=ActionStatus.DENIED, decided_by="Ann")
+    outcome = await world.decide()
+    assert outcome.status == JobStatus.COMPLETE
+    await world.action(status=ActionStatus.DENIED, decided_by="Ann")  # proposed again, in vain
+    outcome = await world.gate.preview(world.job_id)
+    [told] = [each for each in outcome.disclosures if "refused" in each]
+    assert told.startswith("Ann refused this, so it was not done: ")
+    assert row.title in told
+    await world.change(ActionRow, row.id, decided_by="your limits")
+    preview = await world.gate.preview(world.job_id)
+    assert any(
+        each.startswith("The limits of this job forbid this") for each in preview.disclosures
+    )

@@ -104,6 +104,19 @@ test("the last owner stays, and a passcode is never shown", async ({ page }) => 
   await expect(page.getByText("four small birds")).toHaveCount(0);
 });
 
+test("somebody who leaves hands their unfinished work over", async ({ page }) => {
+  await open(page, "/setup?part=people");
+  await page.getByRole("button", { name: "Remove Tom Braddock" }).click();
+  const heir = page.getByLabel("Who takes over their unfinished jobs and standing work?");
+  // Ruth Okonedo can only read jobs.
+  await expect(heir.getByRole("option")).toHaveText(["Mara Lindqvist (you)", /^Nobody\./]);
+  if (isPhone(page)) await accessible(page);
+  const sent = page.waitForRequest((request) => request.method() === "DELETE");
+  await page.getByRole("button", { name: "Remove this person" }).click();
+  expect(new URL((await sent).url()).searchParams.get("successor")).toBe("pe_mara");
+  await expect(page.getByRole("row", { name: /Tom Braddock/ })).toHaveCount(0);
+});
+
 test("a tool that changed is held back until somebody has read the change", async ({ page }) => {
   await open(page, "/setup?part=connections");
   const changed = page.getByRole("listitem").filter({ hasText: "book_repair" });

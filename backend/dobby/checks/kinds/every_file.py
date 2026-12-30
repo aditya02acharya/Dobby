@@ -200,6 +200,6 @@ class NothingCutToPass(Checker):
             return passed(f"Nothing in version {before}, which failed a check, was cut since.")
         return passed(
             f"Since version {before}, which failed a check, {count(len(gone), 'passage')} was cut "
-            f"or rewritten, starting with {quoted(gone[0], most=100)}.",
+            f"or rewritten. The first of them: {quoted(gone[0], most=100)}",
             text_proof(f"No longer there from version {before}", [quoted(each) for each in gone]),
         )

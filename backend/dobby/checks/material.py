@@ -1,14 +1,18 @@
 """What reviewers are shown: the deliverables themselves, and what code measured about them."""
 
-from collections.abc import Iterable, Sequence
+import re
+from collections.abc import Sequence
 
 from dobby.contract import Check, CheckStatus, DeliverableKind
+from dobby.evidence.marks import without_markers
 from dobby.store.tables import DeliverableRow
 
 from .context import CannotCheck, CheckContext
+from .nature import WITHOUT_WORDS, kinds_of
 from .opening import suffix
 from .records import JobRecords
 from .vouching import without_vouching
+from .words import count
 
 _FOCUS = {
     DeliverableKind.ANSWER: "whether every part of the question is answered and gaps are named",
@@ -26,6 +30,7 @@ _FOCUS = {
     "when it ends",
 }
 _OTHERS = 20_000  # characters of the other files
+_LINK = re.compile(r"\[([^\]\n]*)\]\([^)\s]*\)")  # in Markdown; no reader sees the address
 
 
 def described(deliverable: DeliverableRow) -> str:
@@ -77,18 +82,38 @@ async def other_files(ctx: CheckContext, besides: DeliverableRow) -> str:
     return "\n\n".join(parts)
 
 
-def measured_facts(ctx: CheckContext, deliverables: Iterable[DeliverableRow]) -> str:
+async def measured_facts(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) -> str:
     """What is known without anybody's judgement: results of code, files and the action ledger.
 
     Summaries quote the deliverable and titles are the agent's, so they are cleaned as well.
     """
-    ids = {each.id for each in deliverables}
+    files = {each.id: each.filename for each in deliverables}
+    # With several files, each line says which of them it is about.
+    about = {id_: f" ({name})" if len(files) > 1 else "" for id_, name in files.items()}
     lines = [
-        f"- {check.name}: {_outcome(check)}"
+        f"- {check.name}{about.get(check.deliverable_id or '', '')}: {_outcome(check)}"
         for check in ctx.measured
-        if check.deliverable_id is None or check.deliverable_id in ids
+        if check.deliverable_id is None or check.deliverable_id in files
     ]
-    return without_vouching("\n".join([*lines, *_ledger(ctx.records)]))
+    lengths = [await _length(ctx, each) for each in deliverables if _is_prose(ctx, each)]
+    return without_vouching("\n".join([*lines, *lengths, *_ledger(ctx.records)]))
+
+
+def _is_prose(ctx: CheckContext, deliverable: DeliverableRow) -> bool:
+    kinds = kinds_of(deliverable.kind, deliverable.filename)
+    written = ctx.records.version(deliverable) is not None
+    return written and bool(kinds - WITHOUT_WORDS) and DeliverableKind.SPREADSHEET not in kinds
+
+
+async def _length(ctx: CheckContext, deliverable: DeliverableRow) -> str:
+    """People ask for "at most 500 words", and no model can count them."""
+    text = _LINK.sub(r"\1", without_markers(await ctx.text(deliverable)))
+    words = [each for each in text.split() if any(map(str.isalnum, each))]
+    characters = sum(map(len, words))
+    return (
+        f"- Length of {deliverable.filename}: {count(len(words), 'word')}, "
+        f"{characters} characters without spaces. Source notes are not counted."
+    )
 
 
 def _outcome(check: Check) -> str:

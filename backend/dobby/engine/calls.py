@@ -2,7 +2,8 @@
 
     pending → running → done | failed        in the normal case
     running, without an effect → run again   after a crash or a pause
-    running, with an effect → unknown        nobody saw how it ended, and the agent has to look
+    running, with an effect outside → the ledger of actions knows; run again when it has no record
+    running, with an effect here → unknown   nobody saw how it ended, and the agent has to look
 
 The results go into the conversation together, when the last call of the turn has ended.
 """
@@ -20,18 +21,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Verb
 from dobby.core.canonical import fingerprint
 from dobby.core.errors import DobbyError
+from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import StrandRow, ToolCallRow, ToolCallState
 from dobby.tools.base import Tool, ToolContext, ToolResult, outside, record_id
 from dobby.tools.finishing import Submit
 from dobby.tools.toolbox import Toolbox
 
 from .context import beginning
-from .kit import Hold, Suspended
+from .kit import DatabaseGone, Hold, Suspended
 from .lease import LeaseLost
 from .log import OPEN_CALLS, answer_calls, open_calls
 
 log = logging.getLogger(__name__)
 
+_IN_THE_WORKSPACE = (Verb.INSPECT, Verb.DRAFT)  # every other verb goes through the ledger
 _SIDE_BY_SIDE = 6
 _RESULT_SHARE = 0.25  # of the context window, for one result; the rest is behind `recall`
 _SMALLEST_RESULT = 1_500  # tokens
@@ -115,8 +118,10 @@ async def _answer(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> None:
 async def _run(hold: Hold, turn: Turn, call: ToolCallRow) -> None:
     tool = turn.box.by_name.get(call.tool)
     if call.state == ToolCallState.RUNNING and call.effect:
-        await _finish(hold, call, *await _look_what_happened(hold, call))
-        return
+        ended = await _look_what_happened(hold, call, tool)
+        if ended is not None:
+            await _finish(hold, call, *ended)
+            return
     if call.error:  # the model did not write a call that can be read
         await _finish(hold, call, ToolCallState.FAILED, ToolResult(call.error, failed=True))
         return
@@ -137,14 +142,22 @@ async def _run(hold: Hold, turn: Turn, call: ToolCallRow) -> None:
     await _finish(hold, call, state, result)
 
 
-async def _look_what_happened(hold: Hold, call: ToolCallRow) -> tuple[ToolCallState, ToolResult]:
-    """The ledger of actions knows, when the call was about to propose one."""
+async def _look_what_happened(
+    hold: Hold, call: ToolCallRow, tool: Tool | None
+) -> tuple[ToolCallState, ToolResult] | None:
+    """What became of a call that broke off. None when nothing did, so that it may be run again.
+
+    The ledger of actions knows, when the call was about to propose one: nothing can happen
+    outside before it is written there.
+    """
     action_id = record_id("act", call.id)
     for action in await hold.kit.actions.of_job(call.job_id):
         if action.id == action_id:
             text = hold.kit.actions.reply(action)
             data = {"action_id": action.id, "status": action.status}
             return ToolCallState.DONE, ToolResult(text, data, action_id=action.id)
+    if tool is not None and tool.verb not in _IN_THE_WORKSPACE:
+        return None
     return ToolCallState.UNKNOWN, ToolResult(INTERRUPTED, failed=True)
 
 
@@ -155,6 +168,9 @@ async def _perform(tool: Tool, ctx: ToolContext, arguments: Any) -> ToolResult:
         raise
     except DobbyError as error:
         return ToolResult(error.message, failed=True)
+    except DATABASE_AWAY as error:  # no fault of this tool, and the agent cannot do anything
+        log.warning("The database went away under the tool %s", tool.name, exc_info=True)
+        raise Suspended(DatabaseGone()) from error
     except Exception:
         # A mistake in one tool must not end the job. The agent can go another way.
         log.exception("The tool %s failed in a way nobody planned for", tool.name)

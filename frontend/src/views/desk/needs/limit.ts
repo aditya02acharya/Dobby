@@ -1,16 +1,16 @@
 import type { JobDetail } from "@/api/contract";
 
-// What a job that has reached a limit could be given. The server says only that a limit was
-// reached, so which one it was is read from the job.
+// What a job that has reached a limit could be given.
 
 export type Reached = "money" | "time" | "day";
 
 type Facts = Pick<JobDetail, "time" | "spend">;
 
-export function reachedLimit({ time }: Facts, dayIsSpent: boolean): Reached {
+/** The server names the limit of the day. Which one of the job's own it was is read from the job. */
+export function reachedLimit({ time }: Facts, kind: string): Reached {
+  if (kind === "day_limit") return "day";
   const { working_seconds: worked, working_limit_seconds: limit } = time;
-  if (limit !== null && worked >= limit) return "time";
-  return dayIsSpent ? "day" : "money";
+  return limit !== null && worked >= limit ? "time" : "money";
 }
 
 /** Half as much again in whole dollars, unless the server knows better. Never past what may be allowed. */

@@ -1,6 +1,7 @@
 import type { Limits, LimitsInput, NotifyWhen, Person, StandingWork, StandingWrite, TriggerInput } from "@/api/contract";
 import { day } from "./time";
 import { list, notifyWords } from "./words";
+import { localZone } from "./zones";
 
 /** When standing work runs, who hears of it and when it ends. The rest is a brief like any other. */
 export interface Plan {
@@ -13,7 +14,7 @@ export interface Plan {
   max_runs: number | null;
 }
 
-export function firstPlan(timezone: string): Plan {
+export function firstPlan(timezone = localZone()): Plan {
   return {
     title: "",
     trigger: { kind: "cron", cron: "0 9 * * 1-5", timezone },

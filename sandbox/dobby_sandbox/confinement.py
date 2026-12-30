@@ -54,6 +54,7 @@ class Program:
     script: str = ""  # run by bash from a file: other jobs could read it on a command line
     stdin: bytes = b""
     loopback: bool = False
+    may_write: bool = True  # False: files can be read and deleted, but none can grow
 
 
 def launch_spec(program: Program, settings: Settings, scratch: Path) -> Spec:
@@ -80,7 +81,7 @@ def launch_spec(program: Program, settings: Settings, scratch: Path) -> Spec:
         },
         limits={
             "RLIMIT_CORE": 0,
-            "RLIMIT_FSIZE": settings.max_job_bytes,
+            "RLIMIT_FSIZE": settings.max_job_bytes if program.may_write else 0,
             "RLIMIT_NOFILE": 4096,
             "RLIMIT_NPROC": settings.max_processes,
         },

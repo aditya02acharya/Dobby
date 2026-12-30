@@ -28,6 +28,7 @@ ROUTES = [
     ("GET", f"{PART}/versions/1/download?format=md", None, SEES),
     ("GET", "/jobs/{job_id}/deliverables/{site}/versions/1/site/index.html", None, SEES),
     ("POST", f"{PART}/versions", EDIT, CHANGES),
+    ("POST", f"{PART}/locks", {"text": "Buses"}, CHANGES),
     ("DELETE", f"{PART}/locks/{{lock}}", None, CHANGES),
 ]
 

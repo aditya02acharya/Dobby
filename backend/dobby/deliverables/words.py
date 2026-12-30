@@ -5,10 +5,11 @@ import io
 import warnings
 from collections.abc import Iterator
 from datetime import datetime, time
-from itertools import islice
+from itertools import islice, zip_longest
 
 import openpyxl
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from dobby.contract import SheetPreview
 from dobby.core.errors import Invalid
@@ -60,14 +61,36 @@ async def _site_text(data: bytes, extractor: Extractor) -> str:
 
 
 def _workbook_text(data: bytes) -> str:
-    cells = (
-        f"{name}!{_letters(column)}{number}: {_shown(value)}"
-        for name, rows in _sheets(data, formulas=False)
-        for number, row in enumerate(rows, start=1)
-        for column, value in enumerate(row)
+    """A formula stands in for a result that no program has stored, or the cell would look empty.
+
+    Once any formula has a result, a program has calculated them all, and a cell without one is
+    meant to look empty.
+    """
+    calculated = False
+    lines = []
+    for place, value, source in islice(_cells(data), _MOST_CELLS):
+        calculated = calculated or (value is not None and value != source)
+        lines.append((place, value, source))
+    return "\n".join(
+        f"{place}: {_shown(value)}"
         if value is not None
+        else f"{place}: {_shown(source)} (not calculated yet)"
+        for place, value, source in lines
+        if value is not None or not calculated
+    )[:_LONGEST]
+
+
+def _cells(data: bytes) -> Iterator[tuple[str, object, object]]:
+    """Each cell that is not empty: where it is, the value a program stored, and what was typed."""
+    return (
+        (f"{name}!{_letters(column)}{number}", value, source)
+        for (name, results), (_, sources) in zip(
+            _sheets(data, formulas=False), _sheets(data, formulas=True), strict=True
+        )
+        for number, pair in enumerate(zip_longest(results, sources, fillvalue=()), start=1)
+        for column, (value, source) in enumerate(zip_longest(*pair))
+        if value is not None or source is not None
     )
-    return "\n".join(islice(cells, _MOST_CELLS))[:_LONGEST]
 
 
 def previews(data: bytes) -> list[SheetPreview]:
@@ -126,6 +149,10 @@ def _letters(index: int) -> str:
 
 def _shown(value: object) -> str:
     match value:
+        case ArrayFormula():
+            return str(value.text)
+        case DataTableFormula():
+            return f"=TABLE({value.r1 or ''},{value.r2 or ''})"
         case bool():
             return str(value).upper()
         case datetime() if value.time() == time():

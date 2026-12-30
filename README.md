@@ -35,8 +35,10 @@ More: [how it is built](docs/ARCHITECTURE.md), [running it](docs/OPERATIONS.md),
 | Disk | About 5 GB for the images, of which the sandbox is 3.5 GB (it holds LibreOffice and Chromium). Allow 10 GB, because building them needs room too. |
 | A gateway | A key for a service such as OpenRouter, or a model server on your own machine. Without either, see [Trying it without a key](#trying-it-without-a-key). |
 
-The first start builds four images and downloads two. This needs the internet and takes a while,
-mostly for the sandbox. How long it takes on a fresh machine has not been measured.
+The first start builds three images and downloads two. This needs the internet and takes a while,
+mostly for the sandbox. How long it takes on a fresh machine has not been measured. It begins with
+"pull access denied for dobby-…": Docker looks for the images online before it builds them. This is
+not an error.
 
 ## Quick start
 
@@ -61,6 +63,9 @@ mostly for the sandbox. How long it takes on a fresh machine has not been measur
    DOBBY_MODEL=model-name
    ```
 
+   With a key of Anthropic, OpenAI, Google, Azure, AWS or others directly, see
+   [Using a provider's own key](#using-a-providers-own-key).
+
    `DOBBY_MODEL` is the model's name exactly as the gateway lists it. For a server on the same
    computer the address is `http://host.docker.internal:PORT/v1`, never `localhost`; see
    [Connecting a gateway](#connecting-a-gateway).
@@ -71,17 +76,21 @@ mostly for the sandbox. How long it takes on a fresh machine has not been measur
    docker compose up -d
    ```
 
-4. Open <http://localhost:8080>.
+4. Open <http://localhost:8080>. If the page does not answer yet, wait a few seconds.
 
 You can also leave `.env` as it is. Dobby then starts with a page that asks for a service, a key
 and a model.
+
+Then, under Setup, Limits, look at what Dobby may spend. As shipped, a job may cost $5 and take
+120 minutes of work, no job may be given more than $25, and everything together may cost $50 a day.
+Set your time zone there too: until you do, a day ends at midnight UTC.
 
 **Signing in.** At first there is nothing to sign in with. Whoever can open the page is the owner,
 a person called "Owner", and only this computer can open the page. Before you let anyone else
 reach it, give every person a passcode under Setup, People. From the moment one person has a
 passcode, everybody signs in. Then see `DOBBY_BIND` and `DOBBY_ALLOWED_HOSTS` below.
 
-To stop it: `docker compose down`. Your work is kept. `docker compose down -v` deletes all of it.
+To stop it: `docker compose down`. Your work is kept. `docker compose down -v` deletes it.
 
 ## Trying it without a key
 
@@ -95,44 +104,62 @@ In `.env`:
 
 ```sh
 DOBBY_GATEWAY_PRESET=demo
+COMPOSE_PROFILES=demo
 ```
 
-Then:
+The second line makes `docker compose` include the demonstration in every command. Then:
 
 ```sh
-docker compose --profile demo up -d
+docker compose up -d
 ```
 
 Open <http://localhost:8080> and give it a job: "How many electric buses are in passenger service
-in Velmora? Write a short note with sources." Here it ended after about half a minute as
-"Complete: every check passed", with the title "Electric buses in Velmora (demonstration)". While
-the demonstration is on, every page says so.
+in Velmora? Write a short note with sources."
 
-Without that line in `.env`, the first page offers a button, "Try the demonstration", as long as
-you started Dobby with `--profile demo`.
+After a minute or two it stops and asks you to approve an email to a clerk, who does not exist
+either. Read it and approve it: the mail server is part of the demonstration and delivers to nobody.
+The job then ends as "Complete: every check passed", with a briefing and a workbook. While the
+demonstration is on, every page says so.
 
 Things to know:
 
-- The scripts know this one subject. A request about anything else ends as "partial", and the job
-  says why.
+- The scripts know this one subject. Whatever you ask for, they do that job. For a request about
+  anything else it ends as "partial", and the job says why.
+- The amounts of money are as invented as the rest. Nothing is spent.
 - The gateway also lists `mock/…` models, which imitate one fault of real gateways each and are
   there for testing, and `relay/…` models, which wait for up to half an hour for a person to type
   the answer. Leave them alone.
-- To go on with a real gateway, add it under Setup, Gateways and choose its model under Setup,
-  Models. The demonstration's models then leave the settings. To leave no trace of it at all,
-  start again with `docker compose down -v`.
+- To go on with a real gateway, run `docker compose down -v`, which deletes the demonstration with
+  everything in it. Then clear the preset in `.env`, delete the line `COMPOSE_PROFILES=demo`, and
+  follow the [quick start](#quick-start).
+  To keep the jobs you made, leave out `-v`.
 
 ## Settings
 
-Everything in `.env` is optional. Lists are written as JSON: `["a.example", "b.example"]`.
-After changing `.env`, run `docker compose up -d` again.
+Everything in `.env` is optional. After changing it, run `docker compose up -d` again. Three rules
+of Docker Compose are easy to trip over:
+
+- **Your shell wins.** A variable of the same name in the shell you start Dobby from, such as
+  `OPENROUTER_API_KEY` or `HTTPS_PROXY`, is used instead of the line in `.env`.
+- **Quote difficult values.** A key or password with `$`, `#` or a space in it goes in single
+  quotes: `DOBBY_SMTP_PASSWORD='pa$word'`. Without them Compose changes it.
+- **Lists are written as JSON:** `["a.example", "b.example"]`.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `OPENROUTER_API_KEY` | none | An OpenRouter key. Sets up OpenRouter as a gateway on the first start. |
-| `DOBBY_GATEWAY_PRESET` | `custom` | Which kind of gateway `DOBBY_GATEWAY_URL` is: `openrouter`, `agentrouter`, `litellm`, `vercel`, `openai`, `groq`, `together`, `ollama`, `lmstudio`, `vllm`, `custom` or `demo`. A preset other than `custom` needs no address when the usual one is right. |
+| `DOBBY_GATEWAY_PRESET` | `custom` | Which kind of gateway `DOBBY_GATEWAY_URL` is: `openrouter`, `agentrouter`, `litellm`, `vercel`, `groq`, `together`, `ollama`, `lmstudio`, `vllm`, `custom` or `demo`, or a provider: `anthropic`, `openai`, `gemini`, `azure`, `bedrock`, `bedrock-runtime`, `vertex`, `mistral`, `deepseek`, `xai`, `cerebras` or `fireworks`. A preset other than `custom` needs no address when the usual one is right. |
 | `DOBBY_GATEWAY_URL` | none | The gateway's address, ending in `/v1` as a rule. Dobby also accepts the address of the chat endpoint and trims it. |
 | `DOBBY_GATEWAY_KEY` | none | The key for that gateway. Leave it empty for a server that wants none. |
+| `DOBBY_GATEWAY_REGION` | none | The AWS region, for `bedrock` and `bedrock-runtime`. |
+| `DOBBY_GATEWAY_PROJECT`, `DOBBY_GATEWAY_LOCATION` | from the service account, `global` | Where `vertex` runs. |
+| `DOBBY_GATEWAY_AUTH` | what the other lines mean | How to sign in: `key`, `aws`, `google`, `entra`, `oauth` or `none`. |
+| `DOBBY_AWS_ACCESS_KEY_ID`, `DOBBY_AWS_SECRET_ACCESS_KEY`, `DOBBY_AWS_SESSION_TOKEN` | none | An IAM access key. The third belongs to temporary keys only. |
+| `DOBBY_GOOGLE_SERVICE_ACCOUNT` | none | The JSON file of a service account, on one line and in single quotes. |
+| `DOBBY_ENTRA_TENANT_ID`, `DOBBY_ENTRA_CLIENT_ID`, `DOBBY_ENTRA_CLIENT_SECRET`, `DOBBY_ENTRA_SCOPE` | none | See [Microsoft Entra ID](#signing-in-with-microsoft-entra-id). |
+| `DOBBY_ENTRA_CLOUD` | `public` | Or `us_government` or `china`. |
+| `DOBBY_OAUTH_TOKEN_URL`, `DOBBY_OAUTH_CLIENT_ID`, `DOBBY_OAUTH_CLIENT_SECRET`, `DOBBY_OAUTH_SCOPE`, `DOBBY_OAUTH_AUDIENCE` | none | Any other OAuth 2.0 server that gives tokens for client credentials. The last two only if it wants them. |
+| `DOBBY_GATEWAY_SECRET_HEADERS` | none | More headers that the gateway wants and nobody gets to see, as a JSON object in single quotes. |
 | `DOBBY_MODEL` | none | The model to start with, as the gateway names it. Used only while no default model has been chosen. |
 | `TAVILY_API_KEY`, `EXA_API_KEY`, `BRAVE_API_KEY` | none | Keys for web search. Any of them is asked before the bundled search. |
 | `DOBBY_SMTP_HOST` | none | Mail server. Without it and `DOBBY_SMTP_FROM`, Dobby writes emails but cannot send them. |
@@ -145,7 +172,7 @@ After changing `.env`, run `docker compose up -d` again.
 | `DOBBY_BIND` | `127.0.0.1` | Who can reach that port. `0.0.0.0` lets other machines in: set passcodes first. |
 | `DOBBY_ALLOWED_HOSTS` | `[]` | Names other than `localhost` by which people open Dobby, such as `["dobby.local"]`. Requests under any other name are refused. |
 | `DOBBY_ALLOWED_PRIVATE_HOSTS` | `[]` | Hosts in your own network that jobs may read, such as `["wiki.internal"]` or `[".corp.example"]`. All other private addresses are refused. |
-| `HTTPS_PROXY`, `HTTP_PROXY` | none | A company proxy for what Dobby reads outside. Also taken from your shell. |
+| `HTTPS_PROXY`, `HTTP_PROXY` | none | A company proxy for what Dobby reads outside. Your shell's value comes first. |
 | `NO_PROXY` | none | More hosts to reach without the proxy, separated by commas. Dobby's own parts are always exempt. |
 | `DOBBY_DB_PASSWORD` | `dobby` | Password of the database, which only Dobby's own services can reach. Set it before the first start; to change it later, see [OPERATIONS.md](docs/OPERATIONS.md#changing-the-database-password). Use letters, digits, `-` and `_` only: it becomes part of an address. |
 | `DOBBY_SANDBOX_MEMORY` | `3g` | The most memory the sandbox may use. |
@@ -153,7 +180,8 @@ After changing `.env`, run `docker compose up -d` again.
 
 Not in `.env.example`, but read when set: `DOBBY_LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING` or
 `ERROR`; default `INFO`), and for `compose.proxy.yaml` `DOBBY_EXTRA_CA` and `DOBBY_BUILD_NETWORK`
-(see [Behind a company proxy](#behind-a-company-proxy)).
+(see [Behind a company proxy](#behind-a-company-proxy)). Docker Compose itself reads
+`COMPOSE_PROFILES` and `COMPOSE_FILE` there.
 
 A gateway named in `.env` is set up once, on the first start that sees it. After that it follows
 the address and key in `.env` until somebody changes or removes it in the app; from then on the
@@ -161,24 +189,26 @@ app decides. Budgets, permissions, people and models are set in the app, under S
 
 ## Connecting a gateway
 
-A gateway is anything that answers `POST /chat/completions` in the manner of the OpenAI API.
+A gateway is anything that answers `POST /chat/completions` in the manner of the OpenAI API, or a
+provider in the [table below](#using-a-providers-own-key).
 Connect one in `.env`, or under Setup, Gateways, where each preset shows its note and warning.
 
 Dobby runs in containers, so `localhost` in an address means the container itself. **A server on
 the same computer is `http://host.docker.internal:PORT/v1`.** When you enter `localhost` anyway,
-the error says which address to use. On Docker Desktop this reaches servers that listen on
-`127.0.0.1`. With Docker Engine on Linux the server has to listen on all addresses (`0.0.0.0`).
-Neither case has been tried here.
+the error says which address to use. On Docker Desktop this is meant to reach servers that listen
+only on `127.0.0.1` too, which has not been tried. With Docker Engine on Linux the server has to
+listen on all addresses (`0.0.0.0`; for Ollama, `OLLAMA_HOST=0.0.0.0`), and there it was tried with
+a stand-in server.
 
 | Gateway | In `.env` | Traps |
 |---|---|---|
 | OpenRouter | `OPENROUTER_API_KEY=…` | Dobby asks with every request for providers that do not train on your data (`data_collection: deny`), so OpenRouter refuses a model that only other providers serve. See [Data and privacy](#data-and-privacy) before you change that. |
-| AgentRouter | `DOBBY_GATEWAY_PRESET=agentrouter`<br>`DOBBY_GATEWAY_KEY=…` | See the warning below. It publishes no prices: enter them under Setup, Models, or a job with a firm budget will not start. |
+| AgentRouter | `DOBBY_GATEWAY_PRESET=agentrouter`<br>`DOBBY_GATEWAY_KEY=…` | See the warning [below](#agentrouter). It publishes no prices: enter them under Setup, Models, or a job with a firm budget will not start. |
 | LiteLLM proxy | `DOBBY_GATEWAY_PRESET=litellm`<br>`DOBBY_GATEWAY_URL=http://host.docker.internal:4000/v1`<br>`DOBBY_GATEWAY_KEY=…` | Prices and abilities come from the model settings of your proxy. A model without a price there has none in Dobby. |
 | Ollama | `DOBBY_GATEWAY_PRESET=ollama`<br>`DOBBY_GATEWAY_URL=http://host.docker.internal:11434/v1` | Ollama cuts long conversations without saying so. Start it with `OLLAMA_CONTEXT_LENGTH=32768` or more, and enter the same number for the model under Setup, Models. Models whose name ends in "cloud" run at Ollama and are not free. |
 | LM Studio | `DOBBY_GATEWAY_PRESET=lmstudio`<br>`DOBBY_GATEWAY_URL=http://host.docker.internal:1234/v1` | Turn on the server in LM Studio, and let it serve on the network. |
 | vLLM | `DOBBY_GATEWAY_PRESET=vllm`<br>`DOBBY_GATEWAY_URL=http://host.docker.internal:8000/v1` | For tools, start vLLM with `--enable-auto-tool-choice` and the tool parser of the model. |
-| OpenAI, Groq, Together AI, Vercel AI Gateway | `DOBBY_GATEWAY_PRESET=openai` (or `groq`, `together`, `vercel`)<br>`DOBBY_GATEWAY_KEY=…` | OpenAI, Groq and Together publish no prices through their API. Dobby reads them from LiteLLM's public price list on GitHub: compare them with your contract. |
+| Groq, Together AI, Vercel AI Gateway | `DOBBY_GATEWAY_PRESET=groq` (or `together`, `vercel`)<br>`DOBBY_GATEWAY_KEY=…` | Groq and Together publish no prices through their API. Dobby reads them from LiteLLM's public price list on GitHub: compare them with your contract. |
 | Anything else | `DOBBY_GATEWAY_URL=https://host/v1`<br>`DOBBY_GATEWAY_KEY=…` | Dobby assumes nothing. If the gateway lists no prices, enter them under Setup, Models. If it lists no models, add the model by name there. |
 
 For the three local servers the address line can be left out when the port is the usual one. With
@@ -191,8 +221,8 @@ What applies to all of them:
   in the job's limits.
 - **Dobby says who it is.** Every request carries `User-Agent: Dobby/<version>`, and this cannot
   be changed.
-- **The key is sent only to the host it was stored for.** Change the address and you enter the key
-  again.
+- **A key is sent only to the host it was stored for.** Change the address and you enter the key
+  again. Dobby does not follow an address that sends it on elsewhere.
 
 To try a gateway and its model before giving it work:
 
@@ -204,6 +234,69 @@ It uses the default model, or the one named with `--gateway` and `--model`, make
 calls that the gateway charges for, and says in plain words what works. With a real key, this is
 the first thing to run.
 
+### Using a provider's own key
+
+A key from the company that makes or hosts the models works without any gateway in between. Paste
+it under Setup, Gateways, where Dobby says what the text seems to be, judging by its form alone: it
+never tries a key anywhere to find out whose it is. Or put it in `.env`:
+
+| Provider | What to paste | In `.env` | Traps |
+|---|---|---|---|
+| Anthropic | An API key (`sk-ant-api…`) | `DOBBY_GATEWAY_PRESET=anthropic`<br>`DOBBY_GATEWAY_KEY=…` | Admin keys and the sign-in of Claude Code do not work. |
+| OpenAI | An API key (`sk-proj-…`) | `DOBBY_GATEWAY_PRESET=openai`<br>`DOBBY_GATEWAY_KEY=…` | Admin keys do not work. |
+| Google Gemini | An API key from Google AI Studio | `DOBBY_GATEWAY_PRESET=gemini`<br>`DOBBY_GATEWAY_KEY=…` | Without billing, Google may use what you send. People report that some keys of the newer kind (`AQ.…`) are refused. |
+| Azure OpenAI, Microsoft Foundry | The endpoint and a key. Or sign in with [Entra ID](#signing-in-with-microsoft-entra-id), with the scope `https://ai.azure.com/.default` | `DOBBY_GATEWAY_PRESET=azure`<br>`DOBBY_GATEWAY_URL=https://RESOURCE.openai.azure.com`<br>`DOBBY_GATEWAY_KEY=…` | Models go by the names of your deployments, which Azure does not list: add each under Setup, Models. An old address with `/deployments/NAME` in it is understood. Claude needs the address that ends in `services.ai.azure.com`, and a deployment whose name begins with "claude". |
+| Amazon Bedrock | A Bedrock API key and the region | `DOBBY_GATEWAY_PRESET=bedrock`<br>`DOBBY_GATEWAY_REGION=us-east-1`<br>`DOBBY_GATEWAY_KEY=…` | Short-term keys end within 12 hours. Claude models that AWS serves only at its older endpoint, such as Claude Opus 5.6, do not work. |
+| Amazon Bedrock with IAM | An access key id, its secret, the region, and the session token if the id begins with `ASIA` | `DOBBY_GATEWAY_PRESET=bedrock`<br>`DOBBY_GATEWAY_REGION=us-east-1`<br>`DOBBY_AWS_ACCESS_KEY_ID=…`<br>`DOBBY_AWS_SECRET_ACCESS_KEY=…` | Temporary keys end, and Dobby cannot renew them. For models that are only at the older endpoint in the OpenAI format, the preset is `bedrock-runtime`. |
+| Google Cloud (Vertex AI) | The JSON file of a service account with the role Vertex AI User | `DOBBY_GATEWAY_PRESET=vertex`<br>`DOBBY_GOOGLE_SERVICE_ACCOUNT='{…}'` | An API key does not work here; use Google Gemini for that. It lists no models: add them by name, such as `google/gemini-3.8-flash`. No Claude models. |
+| Mistral, DeepSeek, xAI, Cerebras, Fireworks AI | An API key | `DOBBY_GATEWAY_PRESET=mistral` (or `deepseek`, `xai`, `cerebras`, `fireworks`)<br>`DOBBY_GATEWAY_KEY=…` | Mistral says it may train on what you send unless you opt out. For DeepSeek no clear statement was found. |
+
+- **None of these has been tried with a real key.** They were built from the providers'
+  documentation of December 2026 and tested against imitations of it. The pages of Google and AWS
+  could not be opened where Dobby was built, only searched. Run the check above first.
+- **Prices** come from LiteLLM's public price list, because these providers publish none through
+  their API. A model that is not in it needs its price under Setup, Models.
+- **What each provider says about training and keeping your data** is shown beside its preset, with
+  the date it was read. Naming a provider in `.env` states that it does not train on your data.
+- You can connect several and use one for the work and another for the review.
+
+### Signing in with Microsoft Entra ID
+
+For Azure, and for a company's own gateway that takes no fixed key but a token. Dobby fetches the
+token, renews it some minutes before it ends, and keeps it in memory only. When the sign-in
+service is away, jobs go on with the token they have, then wait, and go on by themselves.
+
+An example with Azure API Management in front of the models:
+
+1. In Entra, register an application for Dobby. Note its application (client) id and the directory
+   (tenant) id, and create a client secret. Its value is shown only once.
+2. Find the application id URI of the gateway, such as `api://1111aaaa-…`. That is what its
+   `validate-azure-ad-token` or `validate-jwt` policy expects as the audience. If the policy asks
+   for a role, have an administrator give that app role to Dobby's application.
+3. In `.env`:
+
+   ```sh
+   DOBBY_GATEWAY_URL=https://company.azure-api.net/llm/v1
+   DOBBY_GATEWAY_AUTH=entra
+   DOBBY_ENTRA_TENANT_ID=contoso.onmicrosoft.com
+   DOBBY_ENTRA_CLIENT_ID=00001111-aaaa-2222-bbbb-3333cccc4444
+   DOBBY_ENTRA_CLIENT_SECRET='…'
+   DOBBY_ENTRA_SCOPE=api://1111aaaa-…/.default
+   DOBBY_GATEWAY_SECRET_HEADERS='{"Ocp-Apim-Subscription-Key": "…"}'
+   DOBBY_MODEL=model-name
+   ```
+
+   The line with the header is needed only if the gateway wants a subscription key besides.
+
+Under Setup you can also use a certificate in place of the secret, and enter the day the secret
+ends, so that Dobby warns you a month before. When something is wrong, the message says whether
+Entra gave no token, and which field to look at, or whether the gateway refused a good one. Not
+there yet: signing in as a person with a device code, and managed identities.
+
+Any other OAuth 2.0 server works in the same way with `DOBBY_GATEWAY_AUTH=oauth`, if it gives
+tokens for client credentials. Dobby sends the id and the secret in a header, as the standard
+wants, and in the form if the server does not know the client that way.
+
 ### AgentRouter
 
 AgentRouter is reported to admit only programs it has approved. People report that other programs
@@ -211,6 +304,9 @@ get `401 "unauthorized client detected"` even with a valid key. Dobby recognises
 says that the gateway refused Dobby, not your key, and that you can ask AgentRouter to admit Dobby
 or use another gateway. Dobby never pretends to be another program to get in. Whether AgentRouter
 admits Dobby today is not known: no call to it has been made.
+
+People also report that it answers "content blocked" to requests in languages other than Chinese,
+English, French, German and Russian.
 
 ## Choosing models
 
@@ -268,7 +364,7 @@ Everything Dobby stores is in Docker volumes on your computer. It sends nothing 
 | Your gateway | The request, the instructions, and whatever the model is given to read: passages of your files and of pages it opened. |
 | Search providers | The search words. |
 | Websites | Requests for pages a job reads. They carry a `User-Agent` that names Dobby as an AI agent reading for a person, and `robots.txt` is respected. |
-| GitHub | One download of LiteLLM's public price list, when a gateway with the preset `openai`, `groq` or `together` is refreshed. Nothing of yours is in the request. |
+| GitHub | A download of LiteLLM's public price list, whenever a gateway of a kind that publishes no prices is refreshed (the providers above, Groq and Together AI), which is once a day. Nothing of yours is in the request. |
 | Mail servers, MCP servers, other websites | Only what you approved, or what your permissions allow without asking. As shipped, everything that changes, shares, publishes or spends asks first. |
 
 Code that a job runs is in a sandbox with no internet and none of your keys.
@@ -277,8 +373,13 @@ Code that a job runs is in a sandbox with no internet and none of your keys.
 OpenRouter uses only providers that do not train on what you send. Under Setup, Gateways you can add
 "keep nothing after answering" (`zdr`). To lift the restriction you have to say so twice: in the
 gateway's entry, and in the organisation's limits under Setup, Limits, which require it as shipped.
-For other gateways Dobby cannot enforce this. It records what you stated about them, and each
+For other gateways Dobby cannot enforce this. It goes by what you state about them, and each
 gateway's entry says in words what is really done.
+
+**By naming another gateway in `.env` you state that it does not train on your data.** Dobby does
+not ask you, as it does in the app, and starts working. If you do not know, or it does, untick this
+in the gateway's entry under Setup, Gateways: Dobby then refuses to use it until you allow such
+gateways under Setup, Limits.
 
 **Keys.** Keys of gateways, tokens of MCP servers and webhook tokens are stored in the database
 encrypted with AES-256-GCM. The master key is a file in the `keys` volume. The API never returns
@@ -290,27 +391,17 @@ mail keys are only there. Passcodes are stored as scrypt hashes.
 - One job, with its files, sources and record: on the job's page. The organisation's limits can
   also delete finished jobs after a number of days.
 - A gateway and its key: Setup, Gateways.
-- Everything: `docker compose down -v`. Then delete `.env` if it holds keys.
+- Everything: `docker compose --profile demo --profile evals down -v`. Without the profiles, the
+  results of prompt measurements stay. Then delete `.env` if it holds keys.
 
 ## Backup, restore and upgrade
 
 The database and two folders hold everything: the volumes `database`, `blobs` (files) and `keys`
 (the master key). A database without its `keys` cannot open the stored credentials.
 
-```sh
-docker compose stop api worker
-docker compose exec -T db pg_dump -U dobby -d dobby --format=custom > dobby-db.dump
-docker compose run --rm --no-deps -T api tar -C /data -cf - blobs keys > dobby-files.tar
-docker compose start api worker
-```
-
-Keep the two files and `.env` together, somewhere safe: they contain your keys. On Windows,
-run these lines in `cmd` or Git Bash: older versions of PowerShell change binary data that passes
-through `>`.
-
-Restoring, moving to another machine, changing keys and passwords are in
-[docs/OPERATIONS.md](docs/OPERATIONS.md). Backup and restore as written there were run once here,
-on Linux.
+[docs/OPERATIONS.md](docs/OPERATIONS.md) has the few commands for a [backup](docs/OPERATIONS.md#backup)
+and for a [restore](docs/OPERATIONS.md#restore), and says how to move to another machine and how to
+change keys and passwords. All of it was run here, on Linux.
 
 **Upgrade.** Make a backup, get the new version of this repository, then:
 
@@ -331,12 +422,14 @@ read through the proxy. Add to `.env`:
 
 ```sh
 DOBBY_EXTRA_CA=/path/to/company-ca.pem
+COMPOSE_FILE=compose.yaml:compose.proxy.yaml
 ```
 
-and use the second file with every command:
+On Windows, write a semicolon in the last line instead of the colon. It makes every
+`docker compose` command use the second file as well. Then:
 
 ```sh
-docker compose -f compose.yaml -f compose.proxy.yaml up -d --build
+docker compose up -d --build
 ```
 
 The certificate is used during the build and mounted while Dobby runs; it is not stored in an
@@ -347,8 +440,9 @@ Two more things:
 
 - The bundled search does not read `HTTPS_PROXY`. Name the proxy in `searxng/settings.yml`, where
   a commented example shows how.
-- `HTTPS_PROXY` in your shell is passed to the containers too. If it points to `127.0.0.1`, they
-  cannot reach it: unset it for `docker compose`, or put the `host.docker.internal` form in `.env`.
+- `HTTPS_PROXY` in your shell is passed to the containers too, and comes before the line in `.env`.
+  If it points to `127.0.0.1`, they cannot reach it. Unset it in the shell before you run
+  `docker compose`, and put the `host.docker.internal` form in `.env`.
 
 The images were built here in this way, behind such a proxy.
 
@@ -363,8 +457,14 @@ docker compose logs --tail 100 api worker
 
 Logs are one JSON object for each line. `DOBBY_LOG_LEVEL=DEBUG` in `.env` says more.
 
-**The port is taken.** "port is already allocated": set `DOBBY_PORT` to another number and run
-`docker compose up -d` again. No other port is opened on your computer.
+**The port is taken.** "port is already allocated" or "ports are not available": set `DOBBY_PORT`
+to another number and run `docker compose up -d` again. No other port is opened on your computer.
+
+**`docker compose down` says "Resource is still in use".** You started Dobby with a profile and
+stopped it without. Use the same one: `docker compose --profile demo down`.
+
+**A change in `.env` does nothing.** A variable of the same name in your shell comes first; see
+[Settings](#settings). For a gateway that somebody changed in the app, the app decides.
 
 **The page does not open.** `docker compose ps` should show `api`, `db`, `sandbox`, `searxng` and
 `web` as healthy within a minute or two. `web` starts only when `api` is healthy, and `api` only
@@ -373,10 +473,6 @@ when `db` is. `curl http://localhost:8080/api/health` answers `{"ok":true,…}` 
 **"Dobby does not answer to …".** You opened it by a name it does not know. Add the name to
 `DOBBY_ALLOWED_HOSTS`. A reverse proxy in front of Dobby has to pass the `Host` header on
 unchanged.
-
-**The worker shows as unhealthy although jobs run.** Its health check starts a Python program,
-which took 4 to 6 seconds on the busy machine this was written on, against a limit of 5. If
-Setup, Health says the worker is fine, it is.
 
 **A gateway does not answer.** Setup, Gateways shows what it said. The usual causes are `localhost`
 in the address (use `host.docker.internal`), a local server that listens only on `127.0.0.1`, and
@@ -442,8 +538,9 @@ report cannot be counted, so the limit does not hold for them. Results stay in t
 `eval-results`. All commands and the way to measure without any gateway are in
 [backend/evals/README.md](backend/evals/README.md).
 
-Here, `list` and `run` were run in the container against the demonstration gateway. `optimise`,
-`promote` and `rollback` were not run in the container.
+Here, `list`, `run`, `rollback` and a very short `optimise` were run in the container against the
+demonstration gateway, which only shows that they start and end properly. The search found nothing
+better, so no wording has been put in use this way. `promote` was not run in the container.
 
 ## Working on Dobby
 
@@ -467,14 +564,15 @@ Tested:
 - The whole stack was started from a clean copy of this repository with `docker compose up -d`,
   with an empty `.env` and with a gateway named in `.env`, on Linux with Docker Engine 29.
   A demonstration job ran from request to outcome.
-- Backup, restore into empty volumes, changing the master key and changing the database password,
-  as written in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+- Backup, restore (into empty volumes and over newer content), changing the master key and changing
+  the database password, as written in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 Not tested:
 
-- **No call to a real gateway has been made.** No key was available where Dobby was built.
-  OpenRouter, AgentRouter, LiteLLM, Ollama, LM Studio and vLLM are supported from their
-  documentation and from a scripted imitation of their faults, not from use.
+- **No call to a real gateway or provider has been made, and no real token was ever fetched.** No
+  key was available where Dobby was built. OpenRouter, AgentRouter, LiteLLM, Ollama, LM Studio,
+  vLLM, the providers in [the table](#using-a-providers-own-key) and Microsoft Entra ID are
+  supported from their documentation and from scripted imitations, not from use.
 - **Prompts have been measured only against stand-in models,** not against the model you will
   use. Expect to run the measurements above with your own model.
 - **It has not run on Docker Desktop,** on macOS or on Windows.

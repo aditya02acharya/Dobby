@@ -1,4 +1,4 @@
-import type { PromptVersion } from "@/api/contract";
+import type { PromptVersion, Trial } from "@/api/contract";
 import { list } from "@/lib/words";
 
 /** One set of instructions, with every version that can be put in use. */
@@ -30,6 +30,32 @@ export function standingWords(prompt: Prompt): string {
   if (isChanged(prompt)) return `${prompt.name}, changed since Dobby came`;
   return prompt.others.length > 0 ? `${prompt.name}, with other versions` : prompt.name;
 }
+
+/** A comparison names what it tried as "prompt:lead@1.a41f". */
+const subjectOf = (name: string, version: string) => `prompt:${name}@${version}`;
+
+/** Every comparison of a version, the latest first: one for each model it was tried with. */
+export const trialsOf = ({ name, version }: PromptVersion, trials: readonly Trial[]): Trial[] =>
+  trials.filter((each) => each.subject === subjectOf(name, version));
+
+export interface Rejected {
+  version: string;
+  trial: Trial;
+}
+
+/** Wordings that were tried and are not kept anywhere: they did worse, or not clearly better. */
+export function rejectedOf({ name, shipped, others }: Prompt, trials: readonly Trial[]): Rejected[] {
+  const kept = new Set([shipped, ...others].map((each) => each.version));
+  const start = subjectOf(name, "");
+  return trials
+    .filter((each) => each.subject.startsWith(start))
+    .map((trial) => ({ version: trial.subject.slice(start.length), trial }))
+    .filter(({ version }) => !kept.has(version));
+}
+
+/** "Of 60 cases, 9 went better, 2 worse and 49 the same, with Heron Large." */
+export const caseWords = ({ cases, better, worse, same, model }: Trial, nameOf: (model: string) => string): string =>
+  `Of ${cases} cases, ${better} went better, ${worse} worse and ${same} the same, with ${nameOf(model)}.`;
 
 /** Prompts that describe a tool to a model are many and short, and stand apart. */
 export const isTool = ({ name }: Prompt): boolean => name.startsWith("tool.");

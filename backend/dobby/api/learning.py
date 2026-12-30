@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from dobby.contract import LearningReport, PromptActivate, PromptVersion
+from dobby.contract import LearningReport, PromptActivate, PromptVersion, Trial
 
 from .dependencies import CurrentPerson, Owner, ServicesDep
 
@@ -17,6 +17,13 @@ async def read_report(services: ServicesDep, _: CurrentPerson) -> LearningReport
 @router.get("/prompts")
 async def list_prompts(services: ServicesDep, _: CurrentPerson) -> list[PromptVersion]:
     return await services.prompts.versions()
+
+
+@router.get("/prompts/trials")
+async def list_prompt_trials(services: ServicesDep, _: CurrentPerson) -> list[Trial]:
+    """How other wordings compared with those in use, the latest first. Rejected ones are here
+    and nowhere else."""
+    return await services.prompt_trials.everything()
 
 
 @router.post("/prompts/{name}/activate")

@@ -47,6 +47,7 @@ async def test_a_trial_says_what_it_can_show(services, people, school, model, te
     memory = await tried(services, people, text)
     trial = memory.trial
     assert (trial.status, trial.conclusion, trial.cases) == ("done", conclusion, TASKS)
+    assert trial.planned == TASKS
     assert trial.better + trial.worse + trial.same == TASKS
     assert trial.baseline_cost_usd > 0
     assert trial.candidate_cost_usd > trial.baseline_cost_usd, "advice is longer to read"

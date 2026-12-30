@@ -4,6 +4,7 @@ import { useSession } from "@/api/session";
 import { useDeletePerson, usePeople } from "@/api/setup";
 import { Button, TextButton } from "@/components/Button";
 import { Confirm, Dialog } from "@/components/Dialog";
+import { SelectField } from "@/components/Field";
 import { Loaded } from "@/components/Loaded";
 import { Section } from "@/components/Page";
 import { day } from "@/lib/time";
@@ -35,7 +36,7 @@ export function People() {
                 </thead>
                 <tbody>
                   {all.map((person) => (
-                    <Row key={person.id} person={person} />
+                    <Row key={person.id} person={person} all={all} />
                   ))}
                 </tbody>
               </table>
@@ -57,9 +58,15 @@ function signInWords(people: readonly Person[]): string {
   return `Nobody has a passcode, so anyone who can open this address uses Dobby${alone}. Give an owner a passcode before other computers can reach it.`;
 }
 
-function Row({ person }: { person: Person }) {
-  const me = useSession().data?.person?.id === person.id;
+const NOBODY = "";
+
+function Row({ person, all }: { person: Person; all: readonly Person[] }) {
+  const mine = useSession().data?.person?.id;
+  const me = mine === person.id;
   const remove = useDeletePerson();
+  // Whoever can only read jobs cannot take one over.
+  const heirs = all.filter((each) => each.id !== person.id && each.role !== "viewer");
+  const [successor, setSuccessor] = useState(heirs.find((each) => each.id === mine)?.id ?? NOBODY);
   const [open, setOpen] = useState<"change" | "remove" | null>(null);
   const close = () => setOpen(null);
   return (
@@ -93,9 +100,20 @@ function Row({ person }: { person: Person }) {
           keep="Keep them"
           busy={remove.isPending}
           error={remove.error}
-          onConfirm={() => remove.mutate(person.id, { onSuccess: close })}
+          onConfirm={() => remove.mutate({ id: person.id, successor: successor === NOBODY ? undefined : successor }, { onSuccess: close })}
         >
-          <p>They can no longer sign in. Where they approved something that has not happened yet, Dobby asks again. Their jobs stay.</p>
+          <p>They can no longer sign in. Where they approved something that has not happened yet, Dobby asks again. Their finished jobs stay.</p>
+          {heirs.length > 0 && (
+            <SelectField
+              label="Who takes over their unfinished jobs and standing work?"
+              value={successor}
+              onChange={setSuccessor}
+              options={[
+                ...heirs.map((each) => ({ value: each.id, label: each.id === mine ? `${each.name} (you)` : each.name })),
+                { value: NOBODY, label: "Nobody. The jobs stop and the standing work is paused" },
+              ]}
+            />
+          )}
         </Confirm>
       </td>
     </tr>

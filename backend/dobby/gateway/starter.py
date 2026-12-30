@@ -5,7 +5,7 @@ works at once. When a person connects a real gateway, the demonstration steps as
 no longer stand in the settings, and the person chooses one of the real ones.
 """
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 
 from dobby.organisation.preferences import Preferences
 from dobby.store.session import Database
@@ -26,11 +26,17 @@ class StarterModels:
         self._registry = registry
 
     async def use(self, gateway_id: str, by: str = "environment") -> None:
-        """Put the gateway's starter models where no model is set. Never replaces a choice."""
+        """Put the gateway's starter models where no model is set. Never replaces a choice.
+
+        Nor does it step in while a person has connected a real gateway and is about to choose.
+        """
         settings = await self._preferences.get()
         if settings.default_model is not None:
             return
         async with self._database.session() as session:
+            real = exists().where(~GatewayRow.is_demo, GatewayRow.status == "ok")
+            if await session.scalar(select(real)):
+                return
             gateway = await session.get(GatewayRow, gateway_id)
             preset = preset_named(gateway.preset if gateway else "")
             if not (preset.first_model and preset.helpers):

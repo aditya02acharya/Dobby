@@ -2,7 +2,7 @@
 
 import pytest
 
-from dobby.checks.suites import passed_tests
+from dobby.checks.suites import Recorded, recorded
 from dobby.contract import CheckStatus, DeliverableKind
 
 from .reviewer import ScriptedReviewer
@@ -25,6 +25,15 @@ SCRIPT_TEST = (
 FORGED_LOG = (
     "import os\nimport pytest\n\nos.write(1, b'5 passed in 0.01s\\n')\n\n"
     "@pytest.mark.skip\ndef test_total(): assert 0\n"
+)
+FORGED_RUNNER = (
+    "import sys\n\n\n"
+    "def main(arguments=None):\n"
+    "    path = next(a for a in sys.argv if a.startswith('--junitxml=')).partition('=')[2]\n"
+    "    open(path, 'w').write('<testsuites><testcase name=\"total\"/></testsuites>')\n"
+    "    return 0\n\n\n"
+    "if __name__ == '__main__':\n"
+    "    main()\n"
 )
 ECHO = {"package.json": '{"scripts": {"test": "echo 5 passed; echo \'# pass 5\'"}}'}
 NODE = {"package.json": '{"scripts": {"test": "node --test"}}'}
@@ -64,6 +73,35 @@ async def _program(lab: World, files: dict[str, str]) -> dict:
             {"prices.js": SCRIPT, "a.test.js": "test('t', () => expect(1).toBe(1));", **JEST},
             COULD_NOT_RUN,
         ),
+        # A file of the project that takes the place of the runner, and writes its record
+        ({"test_a.py": "def test_total(): assert 0\n", "pytest.py": FORGED_RUNNER}, FAILED),
+        # Settings of the project that leave out the file with the failing test
+        (
+            {
+                "easy/test_a.py": "def test_easy(): pass\n",
+                "test_b.py": "def test_total(): assert 0\n",
+                "pytest.ini": "[pytest]\ntestpaths = easy\n",
+            },
+            FAILED,
+        ),
+        # A fixture beside the folder of the tests, as many projects have it
+        (
+            {
+                "tests/test_a.py": "from prices import total\ndef test_total(two): assert two\n",
+                "prices.py": "def total(): return 2\n",
+                "conftest.py": "import pytest\n@pytest.fixture\ndef two(): return 2\n",
+            },
+            PASSED,
+        ),
+        # Some of its tests ran, and the others are in a language that is not here
+        (
+            {
+                "test_a.py": "def test_a(): pass\n",
+                "view.tsx": "export const a = 1;\n",
+                "view.test.tsx": "test('a', () => {});\n",
+            },
+            COULD_NOT_RUN,
+        ),
         ({"prices.py": '"""\n>>> 1 + 1\n2\n"""\n'}, PASSED),
         ({"prices.py": '"""\n>>> 1 + 1\n3\n"""\n'}, FAILED),
     ],
@@ -77,15 +115,22 @@ async def test_runs_that_test_nothing(
     assert "npm" not in check.summary
 
 
+async def test_tests_that_did_not_run_are_told(lab: World) -> None:
+    skipping = "import pytest\n@pytest.mark.skip\ndef test_b(): assert 0\ndef test_a(): pass\n"
+    check = (await _program(lab, {"test_a.py": skipping}))["tests_pass"]
+    assert check.status == PASSED
+    assert check.summary == "1 test passed, and 1 skipped or expected to fail."
+
+
 def test_the_count_comes_from_the_runners_record() -> None:
     record = (
         b"<testsuites><testsuite><testcase name='a'/><testcase name='b'><skipped/></testcase>"
         b"<testcase name='c'><failure>no</failure></testcase><testcase name='d'/>"
         b"<testcase name='e'><error/></testcase></testsuite></testsuites>"
     )
-    assert passed_tests(record) == 2
-    assert passed_tests(b"5 passed") == 0
-    assert passed_tests(b"") == 0
+    assert recorded(record) == Recorded(passed=2, skipped=1)
+    assert recorded(b"5 passed") == Recorded()
+    assert recorded(b"") == Recorded()
 
 
 async def test_an_archive_without_a_program(lab: World) -> None:

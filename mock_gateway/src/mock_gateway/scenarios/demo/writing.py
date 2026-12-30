@@ -112,12 +112,13 @@ print("sheets:", book.sheetnames)
 
 EMAIL_SUBJECT = "Briefing: electric buses in passenger service, and the forecast cost"
 EMAIL_BODY = (
-    "Dear clerk,\n\n"
+    "Good day,\n\n"
     "Attached is a short briefing for the transport committee on the electric bus programme: how "
     "many buses carry passengers, why the published counts differ, and the forecast cost. Each "
     "figure names its source.\n\n"
     "This message belongs to a demonstration of Dobby. Velmora does not exist.\n"
 )
+NO_EMAIL = "No email to the clerk was prepared, because no mail server is set up."
 
 
 def _paragraph(*sentences: str) -> str:

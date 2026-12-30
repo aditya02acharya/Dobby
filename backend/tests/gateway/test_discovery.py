@@ -11,6 +11,7 @@ from dobby.gateway.discovery import Discovery, discover
 from dobby.gateway.facts import Field
 from dobby.gateway.failures import RequestFailed
 from dobby.gateway.presets import preset_named
+from dobby.gateway.sign_in.base import KeySignIn
 from dobby.gateway.transport import Connection, Transport
 
 type Answers = dict[str, Any]
@@ -38,7 +39,7 @@ async def ask(preset: str, base_url: str, answers: Answers) -> tuple[Discovery, 
         name="Test",
         preset=preset_named(preset),
         base_url=base_url,
-        key="secret-key",
+        sign_in=KeySignIn("secret-key"),
         headers={"X-Team": "one"},
         no_training=True,
         zero_retention=False,

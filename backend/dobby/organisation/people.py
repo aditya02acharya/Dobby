@@ -22,11 +22,14 @@ _LOCK = 0x0D0BB2
 
 
 class Leaving(Protocol):
-    """Deals with the work of somebody who is being removed, in the transaction that does it."""
+    """Deals with the work of somebody who is being removed or may only read from now on, in the
+    transaction that does it."""
 
     async def settle(
         self, session: AsyncSession, leaving: PersonRow, successor: PersonRow | None, by: Person
     ) -> None: ...
+
+    async def withdraw(self, session: AsyncSession, person: PersonRow, by: Person) -> None: ...
 
 
 class People:
@@ -66,11 +69,17 @@ class People:
             return Person.model_validate(row)
 
     async def change(self, person_id: str, write: PersonWrite, by: Person) -> Person:
-        """Without a passcode the old one stays. A new one ends that person's sessions."""
+        """Without a passcode the old one stays. A new one ends that person's sessions.
+
+        Somebody who becomes a viewer may no longer have work done, so what they had under way
+        stops.
+        """
         passcode_hash = await hash_passcode(write.passcode) if write.passcode else None
         async with self._one_at_a_time() as session:
             row = await _find(session, person_id)
             row.name = await _usable_name(session, write.name, except_id=person_id)
+            if write.role == Role.VIEWER != row.role:
+                await self._leaving.withdraw(session, row, by)
             row.role = write.role
             if passcode_hash is not None:
                 row.passcode_hash = passcode_hash

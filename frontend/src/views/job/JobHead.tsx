@@ -11,7 +11,7 @@ import { openChecks } from "@/lib/checks";
 import { formatMoney } from "@/lib/money";
 import { count } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
-import { jobStatusWords } from "@/lib/words";
+import { jobStatusWords, nowWords } from "@/lib/words";
 import { FinishButton } from "./limits/Verbs";
 import { GapList } from "./GapList";
 import styles from "./JobHead.module.css";
@@ -72,11 +72,10 @@ function Activity() {
   const { job } = useProof();
   const strands = job.strands.filter((strand) => strand.status === "running");
   const live = useLive(job.id).findLast((event) => event.kind === "activity" && !event.data["strand_id"]);
-  const said = live?.data["activity"];
   return (
     <p>
-      {(typeof said === "string" && said) || job.activity || jobStatusWords[job.status]}{" "}
-      {strands.length > 1 && (
+      {nowWords(job, live?.data["activity"])}{" "}
+      {job.status !== "paused" && strands.length > 1 && (
         <Popover trigger={<TextButton>{`${strands.length} at work`}</TextButton>} title="At work now" align="end">
           <Strands job={job} />
         </Popover>

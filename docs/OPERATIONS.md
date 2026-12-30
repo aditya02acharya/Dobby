@@ -4,9 +4,9 @@ How to back it up, restore it, upgrade it, change its keys and move it. Every co
 was run once, on Linux with Docker Engine 29, unless it says otherwise. None has been run on Docker
 Desktop.
 
-Run the commands in the folder that holds `compose.yaml`. If you start Dobby with more than one
-compose file (`-f compose.yaml -f compose.proxy.yaml`) or with a profile, use the same options
-here.
+Run the commands in the folder that holds `compose.yaml`. They have to name the same compose files
+and profiles that you start Dobby with. That happens by itself when these are in `.env`, as
+`COMPOSE_FILE` and `COMPOSE_PROFILES`; otherwise repeat the options `-f` and `--profile` each time.
 
 ## What holds your data
 
@@ -36,22 +36,28 @@ docker compose start api worker
 Stopping the API and the worker first makes the database and the files agree with each other.
 Jobs that were running go on where they stopped.
 
-The two files and `.env` contain your keys. Keep them where only you can read them.
+The two files and `.env` contain your keys. Keep them where only you can read them. Check that
+neither file is empty.
 
-On Windows, run these lines in `cmd` or Git Bash. Older versions of PowerShell change binary data
-that passes through `>`, and the backup would be unreadable. This has not been tried on Windows.
+On Windows, run the commands on this page in `cmd`. PowerShell knows no `<`, and its older versions
+change binary data that passes through `>`, so that the backup would be unreadable. Git Bash turns
+`/data` into a folder of Windows. None of this has been tried on Windows.
 
 ## Restore
 
-Into an installation whose volumes are empty, or whose content you want to replace:
+Into an installation whose volumes are empty, or whose content you want to replace. **Everything in
+the present database is deleted**, also what is newer than the backup:
 
 ```sh
 docker compose down
-docker compose up -d db
+docker compose up -d --wait db
 docker compose run --rm --no-deps -T api tar -C /data -xf - < dobby-files.tar
-docker compose exec -T db pg_restore -U dobby -d dobby --clean --if-exists < dobby-db.dump
+docker compose exec -T db pg_restore -U dobby -d postgres --clean --if-exists --create --exit-on-error < dobby-db.dump
 docker compose up -d
 ```
+
+If `pg_restore` reports an error, do not start Dobby: solve it and run that line again. The files of
+newer jobs stay in `blobs`, where nothing refers to them.
 
 A new, empty `database` volume takes its password from `.env`. An old one keeps the password it
 was made with, so `.env` has to hold that one.
@@ -81,7 +87,8 @@ The API applies changes to the database when it starts, and the worker waits unt
 that were running are picked up again. If the worker and the API come from different versions,
 Setup, Health says so.
 
-There is no way back to an older version other than restoring the backup made before.
+There is no way back to an older version other than its own files and the backup made before: check
+out the old version, [restore](#restore) the backup, and start with `docker compose up -d --build`.
 
 Until the first release, the one migration that exists is still being edited in place. A database
 made by an earlier development version may therefore not match a later one. Before the first
@@ -102,7 +109,8 @@ Search and mail keys exist only in `.env`: change them there and run `docker com
 ### The master key
 
 The master key file can hold several keys. New credentials are encrypted with the current one, and
-older ones stay readable as long as their key is in the file. To add a key and make it current:
+older ones stay readable as long as their key is in the file. Make a backup first: if the file is damaged, no
+stored credential opens. To add a key and make it current:
 
 ```sh
 docker compose exec -T api python -c "import base64, json, pathlib, secrets; path = pathlib.Path('/data/keys/master.json'); ring = json.loads(path.read_text()); new = max(map(int, ring['keys'])) + 1; ring['keys'][str(new)] = base64.b64encode(secrets.token_bytes(32)).decode(); ring['current'] = new; path.write_text(json.dumps(ring)); print('Master key', new, 'is now the current one.')"
@@ -127,7 +135,7 @@ docker compose exec -T db psql -U dobby -d dobby -c "ALTER USER dobby PASSWORD '
 ```
 
 Then put the same password in `.env` and run `docker compose up -d`. Use letters, digits, `-` and
-`_` only, because the password becomes part of an address.
+`_` only, because the password becomes part of an address. A backup does not hold this password.
 
 ### Passcodes
 
@@ -174,4 +182,5 @@ docker compose --profile demo --profile evals down -v --rmi all
 ```
 
 This deletes the containers, all volumes with everything in them, and the images. Delete `.env`
-and any backups yourself. `down -v` was run here; `--rmi all` was not.
+and any backups yourself. `--rmi all` also removes the images of Postgres and SearXNG, unless
+something else is using them. `down -v` was run here; `--rmi all` was not.

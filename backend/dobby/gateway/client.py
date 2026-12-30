@@ -25,10 +25,12 @@ from .errors import (
     InvalidAnswer,
     ModelInterrupted,
 )
+from .explanations import explain
 from .facts import Field
-from .failures import RequestFailed, explain, from_body
+from .failures import RequestFailed, from_body
 from .gateways import Gateways
 from .journal import Journal
+from .messages import MessagesReader
 from .payments import Payments
 from .plan import LEAST_OUTPUT, Plan, lessons_of, make_plan
 from .registry import KnownModel, ModelRegistry
@@ -43,6 +45,12 @@ from .types import Finish, ModelCall, ModelTurn, OnCall, OnText
 
 _ATTEMPTS = 4
 _LONGEST_WAIT = 60.0  # when a gateway asks for more, the caller decides whether to wait
+type Reader = ChatReader | ResponsesReader | MessagesReader
+_READERS: dict[str, type[ChatReader | ResponsesReader | MessagesReader]] = {
+    "chat": ChatReader,
+    "responses": ResponsesReader,
+    "messages": MessagesReader,
+}
 _CALL_SECONDS = LONGEST_CALL.total_seconds() - 300
 
 
@@ -188,7 +196,7 @@ class ModelClient:
         retry: bool,
     ) -> tuple[Answer, Plan]:
         """One request: reserve, send, read, settle. Raises RequestFailed or FeatureRejected."""
-        path, body = write_request(call, plan, target.connection, target.limits)
+        body = write_request(call, plan, target.connection, target.limits).body
         size = request_tokens(body)
         plan = _fit_context(plan, target.model, body, size)
         prices = target.model.facts.prices()
@@ -198,14 +206,14 @@ class ModelClient:
         if output < plan.max_output:
             notes.append(f"Limited to {output:,} tokens by what is left of the budget.")
         plan = replace(plan, max_output=output)
-        path, body = write_request(call, plan, target.connection, target.limits)
-        reader = ChatReader() if plan.wire == "chat" else ResponsesReader()
+        outgoing = write_request(call, plan, target.connection, target.limits)
+        reader = _READERS[plan.wire]()
         failure: RequestFailed | None = None
         in_header: Decimal | None = None
         try:
             async with (
                 asyncio.timeout(_CALL_SECONDS),
-                self._transport.post(target.connection, path, body) as reply,
+                self._transport.post(target.connection, outgoing) as reply,
             ):
                 in_header = read_price(reply.headers.get("x-litellm-response-cost"))
                 await _follow(reply.chunks, reader, plan, on_text, on_call)
@@ -224,8 +232,8 @@ class ModelClient:
         if failure is None:
             return answer, plan
         failure.partial = answer.text
-        failure.hide(target.connection.key)
-        raise find_rejection(failure, path, body) or failure
+        failure.hide(*target.connection.secrets())
+        raise find_rejection(failure, outgoing.wire, outgoing.body) or failure
 
     async def _adapt(
         self,
@@ -267,6 +275,7 @@ class ModelClient:
             gateway=connection.name,
             base_url=connection.base_url,
             model=target.model.name,
+            refusal=connection.sign_in.refusal(connection.name),
         )
         await self._gateways.note_failure(connection, error)
         return error
@@ -292,7 +301,7 @@ def _fit_context(plan: Plan, model: KnownModel, body: dict[str, Any], size: int)
 
 async def _follow(
     chunks: AsyncIterator[dict[str, Any]],
-    reader: ChatReader | ResponsesReader,
+    reader: Reader,
     plan: Plan,
     on_text: OnText | None,
     on_call: OnCall | None,

@@ -115,7 +115,7 @@ async def test_it_stops_when_its_person_is_gone(office, people):
     await office.services.people.remove(people["Ann"].id, people["Olga"])
     assert await office.tick(HOUR) == 0
     [notice] = await office.notices(people["Vic"])
-    assert "no longer here" in notice
+    assert notice == "Fares is paused. Ann, who set it up, was removed."
     [seen] = await office.services.standing.visible(people["Vic"])
     assert (seen.id, seen.active) == (work.id, False)
 

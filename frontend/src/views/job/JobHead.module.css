@@ -5,7 +5,7 @@
 .title h1 { font-size: var(--t-head); margin-bottom: 2px; }
 .title p { text-wrap: pretty; }
 .now { text-align: end; max-width: 23em; }
-.now p { text-wrap: pretty; }
+.now p { text-wrap: pretty; overflow-wrap: anywhere; } /* it may name a long address */
 
 .strands li { padding: var(--s2) 0; border-top: var(--hair); display: grid; gap: 2px; }
 .strands li:first-child { border-top: 0; padding-top: 0; }

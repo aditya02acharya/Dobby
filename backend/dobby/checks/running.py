@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from dobby.contract import CheckStatus
 from dobby.core.errors import DobbyError, Unavailable
+from dobby.store.session import DATABASE_AWAY
 
 from .context import CannotCheck, CheckContext
 from .registry import Checker, CheckResult, could_not_run
@@ -24,6 +25,9 @@ async def make(checker: Checker, ctx: CheckContext) -> CheckResult:
             result = await checker.run(ctx)
     except CannotCheck as reason:
         return could_not_run(reason.message, resolution=reason.resolution)
+    except DATABASE_AWAY:
+        reason = "The database could not be reached."
+        return replace(could_not_run(reason), may_answer_later=True)
     except Unavailable as error:  # the sandbox or the gateway is down
         return replace(could_not_run(error.message), may_answer_later=True)
     except DobbyError as error:  # the budget is used up, the model refused, …

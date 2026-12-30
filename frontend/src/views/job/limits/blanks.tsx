@@ -1,7 +1,7 @@
 import type { Permission, Verb } from "@/api/contract";
 import { useSettings } from "@/api/setup";
 import { BlankChoice, BlankText } from "@/components/Blank";
-import { isDefault } from "@/lib/limits";
+import { isDefault, usuallyAllowed } from "@/lib/limits";
 import { formatMoney, readMoney } from "@/lib/money";
 import { duration, future } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
@@ -94,7 +94,7 @@ export function PermissionLimit({ verb }: { verb: Verb }) {
   const { editable, set } = useLimitEdits();
   const settings = useSettings().data;
   const current = limits.permissions[verb] ?? "ask";
-  const usual = settings?.defaults.permissions[verb] ?? current;
+  const usual = settings ? usuallyAllowed(settings.organisation, settings.defaults)[verb] : current;
   if (!editable) return <strong>{permissionWords[current]}</strong>;
   const order: Permission[] = ["allow", "ask", "deny"];
   const offered = order.filter((each) => order.indexOf(each) >= order.indexOf(usual) || each === current);

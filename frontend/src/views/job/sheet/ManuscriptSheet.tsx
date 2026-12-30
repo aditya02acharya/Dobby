@@ -60,7 +60,7 @@ export function ManuscriptSheet({ deliverable, content, claims, answers, onSheet
       />
       {isNewest && <LiveDraft deliverable={deliverable.id} />}
       <ClauseNumbers sheet={sheet} places={answers.places} />
-      <SelectionVerbs sheet={sheet} deliverable={deliverable.id} />
+      <SelectionVerbs sheet={sheet} deliverable={deliverable.id} text={content.text ?? ""} />
     </Sheet>
   );
 }

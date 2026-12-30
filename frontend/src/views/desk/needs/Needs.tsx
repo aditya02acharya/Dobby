@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import type { Attention } from "@/api/contract";
+import type { Attention, JobCard } from "@/api/contract";
 import { ButtonLink } from "@/components/Button";
 import { Hatching } from "@/components/Gauge";
+import { When } from "@/components/When";
+import { sameTitles } from "@/lib/titles";
 import { LimitNeed } from "./LimitNeed";
 import { ModelNeed } from "./ModelNeed";
 import styles from "./Needs.module.css";
@@ -23,7 +25,8 @@ interface Settled {
 }
 
 /** What only this person can decide, each decided where it is asked when that is possible. */
-export function Needs({ items }: { items: readonly Attention[] }) {
+export function Needs({ items, jobs }: { items: readonly Attention[]; jobs: readonly JobCard[] }) {
+  const askedAt = sameTitles(jobs);
   const [settled, setSettled] = useState<readonly Settled[]>([]);
   const isSettled = (id: string) => settled.some((each) => each.item.id === id);
   const shown: (Attention | Settled)[] = items.filter((item) => !isSettled(item.id));
@@ -40,6 +43,7 @@ export function Needs({ items }: { items: readonly Attention[] }) {
             <Need
               key={each.id}
               item={each}
+              askedAt={askedAt.get(each.job_id ?? "")}
               onSettled={(words) => setSettled((now) => [...now, { item: each, words, place }].toSorted((a, b) => a.place - b.place))}
             />
           ),
@@ -49,10 +53,10 @@ export function Needs({ items }: { items: readonly Attention[] }) {
   );
 }
 
-function Need({ item, onSettled }: NeedProps) {
+function Need({ item, askedAt, onSettled }: NeedProps & { askedAt: string | undefined }) {
   return (
     <li className={styles.need} data-blocking={item.blocking || undefined}>
-      <Holding item={item} />
+      <Holding item={item} askedAt={askedAt} />
       <h3>{headingOf(item)}</h3>
       <Decision item={item} onSettled={onSettled} />
     </li>
@@ -60,7 +64,7 @@ function Need({ item, onSettled }: NeedProps) {
 }
 
 /** Which job it is about, and whether that job has stopped for it. */
-function Holding({ item }: { item: Attention }) {
+function Holding({ item, askedAt }: { item: Attention; askedAt: string | undefined }) {
   if (item.job_id === null) return null;
   const job = (
     <Link to="/jobs/$id" params={{ id: item.job_id }}>
@@ -72,7 +76,13 @@ function Holding({ item }: { item: Attention }) {
     <p className={styles.about}>
       {item.blocking && <Hatching />}
       <span>
-        {job} {item.blocking ? "has stopped until you decide" : "goes on meanwhile"}
+        {job}
+        {askedAt && (
+          <>
+            , asked for <When at={askedAt} as="afterVerb" />,
+          </>
+        )}{" "}
+        {item.blocking ? "has stopped until you decide" : "goes on meanwhile"}
       </span>
     </p>
   );
@@ -82,6 +92,8 @@ function headingOf(item: Attention): string {
   switch (item.kind) {
     case "limit":
       return "Give it more, or let it finish?";
+    case "day_limit":
+      return "Today’s money is spent. Allow more, or let it wait for tomorrow?";
     case "model":
       return "Which model should go on with it?";
     case "lesson":
@@ -98,6 +110,7 @@ function Decision({ item, onSettled }: NeedProps) {
     case "unknown_action":
       return <UnknownNeed item={item} onSettled={onSettled} />;
     case "limit":
+    case "day_limit":
       return <LimitNeed item={item} onSettled={onSettled} />;
     case "model":
       return <ModelNeed item={item} onSettled={onSettled} />;
@@ -129,7 +142,7 @@ function Elsewhere({ item }: { item: Attention }) {
             </ButtonLink>
           )
         )}
-        {item.action?.destination && <span className="quiet small">{`To ${item.action.destination}`}</span>}
+        {item.action?.destination && !item.text.includes(item.action.destination) && <span className="quiet small">{`To ${item.action.destination}`}</span>}
       </p>
     </>
   );

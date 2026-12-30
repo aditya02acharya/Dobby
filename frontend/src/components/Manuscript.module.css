@@ -88,7 +88,7 @@
   content: ""; position: absolute; inset-block: 5px; inset-inline-start: -16px; width: 3px; background: var(--ink);
 }
 .manuscript :is(p, h2, h3, h4, h5, h6, li)[data-person]::after {
-  content: "Your wording"; display: block; margin-top: 2px;
+  content: "Settled wording"; display: block; margin-top: 2px;
   font-family: var(--sans); font-size: var(--t-small); line-height: 1.3; font-weight: 400; color: var(--ink);
 }
 .manuscript li[data-person] p[data-person]::before, .manuscript li[data-person] p[data-person]::after { content: none; }
@@ -105,6 +105,8 @@
 @keyframes caret { to { opacity: 0; } }
 
 @media (max-width: 960px) {
+  /* The margin is narrow, and the numbers of the brief stand in it. */
+  .manuscript :is(p, h2, h3, h4, h5, h6, li)[data-person]::before { inset-inline-start: -10px; }
   .manuscript [data-level="1"] { font-size: 1.5625rem; }
   .manuscript table { font-size: var(--t-small); }
   .manuscript :is(th, td) { padding-inline-start: 8px; }

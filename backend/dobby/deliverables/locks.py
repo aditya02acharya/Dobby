@@ -5,9 +5,9 @@ from datetime import datetime
 from typing import ClassVar
 
 from dobby.core.errors import Invalid
-from dobby.store.tables import LockedPassageRow
+from dobby.store.tables import DeliverableRow, LockedPassageRow
 
-from .passages import Changes, holds
+from .passages import Changes, holds, paragraphs
 
 _MOST_NAMED = 3
 _LONGEST = 600
@@ -77,3 +77,21 @@ def new_locks(
         for text, removed in dict.fromkeys(wanted)
         if not any(lock.removed is removed and holds(lock.text, text) for lock in kept)
     ]
+
+
+def settled(
+    row: DeliverableRow,
+    text: str,
+    current: str,
+    kept: Sequence[LockedPassageRow],
+    person: str,
+    now: datetime,
+) -> list[LockedPassageRow]:
+    """Locks for wording that stands in the current version and that a person wants to keep."""
+    passages = paragraphs(text)
+    if not passages or not all(holds(current, each) for each in passages):
+        raise Invalid(
+            f"These words are not in the current version of {row.filename}, so they were not "
+            "settled. Select them again in the newest version."
+        )
+    return new_locks(row.id, Changes(passages, []), kept, person, "", now)

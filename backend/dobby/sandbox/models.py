@@ -50,7 +50,8 @@ class ExecResult(Answer):
     disk_full: bool = False
     duration_ms: int = 0
     changed_files: list[ChangedFile] = []  # without caches; `Sandbox.exec` leaves those out
-    hidden_changes: int = 0  # how many it left out
+    changes_left_out: int = 0  # by the service, when a program changed a great many files
+    hidden_changes: int = 0  # left out in all
 
     @property
     def ok(self) -> bool:

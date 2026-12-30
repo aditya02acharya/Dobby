@@ -1,5 +1,6 @@
 """Reading claims and their passages back from the database."""
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence, Set
 from dataclasses import dataclass
@@ -9,6 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Claim, Evidence
 from dobby.store.tables import ClaimRow, DeliverableRow, DeliverableVersionRow, EvidenceRow
+
+_HEADING_MARK = re.compile(r"^#{1,6}\s+", re.MULTILINE)
+_BREAK = re.compile(r"(?<=[.!?])[\"”’)]*\s+|\s*\n\s*")  # after a sentence or a line
 
 
 @dataclass(frozen=True)
@@ -48,10 +52,21 @@ def as_contract(records: Sequence[ClaimRecord]) -> list[Claim]:
             inputs=[numbers[each] for each in record.row.input_ids if each in numbers],
             warnings=record.row.warnings,
             deliverable_ids=record.row.deliverable_ids,
-            evidence=[Evidence.model_validate(row) for row in record.evidence],
+            evidence=[_as_shown(row) for row in record.evidence],
         )
         for record in records
     ]
+
+
+def _as_shown(row: EvidenceRow) -> Evidence:
+    """With what stands around the passage as a reader wants it: whole sentences, and headings
+    without their marks. The row keeps the source as it is, for the checks that look there."""
+    before, after = _HEADING_MARK.sub("", row.before), _HEADING_MARK.sub("", row.after)
+    if (row.start or 0) > len(row.before):  # it begins somewhere in a sentence
+        before = before[next((m.end() for m in _BREAK.finditer(before) if before[m.end() :]), 0) :]
+    if end := max((m.end() for m in _BREAK.finditer(after) if after[: m.end()].strip()), default=0):
+        after = after[:end].rstrip()
+    return Evidence.model_validate(row).model_copy(update={"before": before, "after": after})
 
 
 def claims_behind(records: Sequence[ClaimRecord], numbers: Set[int]) -> set[int]:

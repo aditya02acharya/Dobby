@@ -12,6 +12,7 @@ from dobby.store.tables import JobRow, StrandRow, ToolCallRow
 from dobby.store.tables.base import storable_json
 from dobby.tools.base import Tool, ToolContext
 from dobby.tools.toolbox import Toolbox, spec_tokens
+from dobby.tools.workspace import supplied_files
 
 from . import wording
 from .calls import Turn
@@ -148,7 +149,8 @@ def _request(records: StrandRecords) -> str:
 async def _background(hold: Hold, records: StrandRecords) -> str:
     if records.strand.role != StrandRole.LEAD:
         return ""  # the lead says in each assignment what an assistant needs
-    return await previous_result(hold, records.job)
+    supplied = wording.supplied(await supplied_files(hold.kit.database, records.job.id))
+    return "\n\n".join(filter(None, [supplied, await previous_result(hold, records.job)]))
 
 
 async def _left(hold: Hold, agent: Equipped, *, has_draft: bool) -> str:

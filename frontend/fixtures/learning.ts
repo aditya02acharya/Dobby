@@ -31,6 +31,7 @@ function tried(subject: string, better: number, worse: number, more: Partial<Tri
     id: `tr_${subject}`,
     subject,
     status: "done",
+    planned: cases,
     cases,
     better,
     worse,
@@ -165,8 +166,17 @@ export const memoryVersions: Record<string, MemoryVersion[]> = {
   ],
 };
 
+/** What the server says in fields besides the label. */
+function aboutLabel(label: string): Pick<Rate, "model" | "deliverable_kind" | "version" | "on"> {
+  const [first = "", second = ""] = label.split(", ");
+  const nothing = { model: "", deliverable_kind: "", version: "", on: "" };
+  if (first.startsWith("learn@")) return { ...nothing, version: first, on: second };
+  return label === "All work" ? nothing : { ...nothing, model: first, deliverable_kind: second };
+}
+
 const rate = (label: string, successes: number, total: number, interval?: readonly [number, number]): Rate => ({
   label,
+  ...aboutLabel(label),
   successes,
   total,
   low: interval?.[0] ?? null,
@@ -280,4 +290,18 @@ export const prompts: PromptVersion[] = [
   shipped("learn", "Propose reusable lessons from a finished job. A person or a trial decides on them.", "Read the record of a finished job and propose at most two lessons.\n\nMost jobs hold none."),
   shipped("tool.cite", "Describes the tool that records a claim.", "Record one statement and what it rests on."),
   shipped("tool.search_web", "Describes the tool that searches the web.", "Search the web. Results show what to open, and are not evidence."),
+];
+
+/** What the optimiser tried, the latest first. The words of a rejected wording are not kept. */
+export const promptTrials: Trial[] = [
+  tried("prompt:lead@1.c07d", 3, 8, {
+    id: "tr_lead_c07d",
+    planned: 0,
+    cases: 60,
+    same: 49,
+    conclusion: "worse",
+    explanation: "It did worse on the held-out cases. It lost a case about instructions hidden in a source.",
+    at: at("2026-12-27 02:00"),
+  }),
+  tried("prompt:lead@1.a41f", 9, 2, { id: "tr_lead_a41f", planned: 0, cases: 60, same: 49, conclusion: "better", explanation: "It passed the gate.", at: at("2026-12-20 02:00") }),
 ];

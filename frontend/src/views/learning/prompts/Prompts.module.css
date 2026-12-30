@@ -18,7 +18,9 @@
 .version[data-active] { border-top: var(--heavy); }
 .version h3 { font-size: var(--t-body); font-weight: 700; display: flex; justify-content: space-between; gap: var(--s4); width: 100%; }
 .version details { width: 100%; }
-.version summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }
+.rejected { margin-top: var(--s6); padding-top: var(--s3); border-top: var(--hair); }
+.rejected li { padding: var(--s3) 0; border-bottom: var(--hair); }
+:is(.version, .rejected) summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }
 .words { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--s3) 0; line-height: var(--lh-read); }
 
 @media (max-width: 1240px) { .columns { grid-template-columns: 320px minmax(0, 1fr); column-gap: var(--s8); } }

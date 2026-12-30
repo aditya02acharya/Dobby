@@ -51,6 +51,26 @@ test("notes stand level with their words and never on top of each other", async 
   }
 });
 
+test("once the notes have slid to their places, none is hidden by one that was open before", async ({ page }) => {
+  test.skip(isPhone(page), "On a phone the evidence is a list.");
+  await open(page, DEPOT, { moving: true });
+  const numbers = page.getByRole("tabpanel").locator("sup[data-claim]").getByRole("button");
+  await expect(numbers.first()).toBeVisible();
+  for (const number of await numbers.all()) {
+    await number.click();
+    const current = evidence(page).locator("article[data-current]");
+    await expect(current).toBeVisible({ timeout: 2_000 });
+    // One that is held at the edge of the bench hides what it would half cover, and nothing else.
+    const hiddenForNothing = () =>
+      current.evaluate((note) => {
+        const own = note.getBoundingClientRect();
+        const hidden = [...document.querySelectorAll("article[data-covered]")].map((each) => each.getBoundingClientRect());
+        return hidden.filter(({ top, bottom }) => top >= own.bottom || bottom <= own.top).length;
+      });
+    await expect.poll(hiddenForNothing, { timeout: 2_000 }).toBe(0);
+  }
+});
+
 test("a line of the brief shows where the text answers it", async ({ page }) => {
   await open(page, DEPOT);
   await show(page, /Brief/);
@@ -125,7 +145,19 @@ test("selected words can be changed, kept or proved", async ({ page }) => {
   await expect(dock).toContainText("Calder Valley Buses. Paper");
   await page.getByRole("tabpanel").getByText("Calder Valley Buses. Paper").click({ clickCount: 3 });
   await verbs.getByRole("button", { name: "Keep this wording" }).click();
-  await expect(dock).toContainText("Keep this wording exactly as it is.");
+  // It is settled where it stands. Nothing is asked of the job.
+  await expect(page.getByRole("tabpanel").locator("[data-person]").filter({ hasText: "Calder Valley Buses. Paper" })).toBeVisible();
+  await expect(dock.getByRole("listitem").filter({ hasText: "Calder Valley Buses" })).toHaveCount(0);
+});
+
+test("a long address in the head of a job breaks, and does not run into the stamp", async ({ page }) => {
+  await open(page, DEPOT);
+  await page.getByText(/^Writing section 4. An assistant/).evaluate((element) => (element.textContent = `Opening ${"registers.calder-valley.example/transport/".repeat(3)}electric-buses`));
+  const now = page.getByText("Opening registers.calder-valley.example");
+  const words = (await now.boundingBox())!;
+  const stamp = (await page.getByRole("button", { name: /^Not finished/ }).boundingBox())!;
+  if (!isPhone(page)) expect(words.x + words.width).toBeLessThanOrEqual(stamp.x);
+  expect(await now.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 test("a person edits the text, and what they changed is a new version", async ({ page }) => {
@@ -148,6 +180,8 @@ test("pause and stop are always on the screen", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport();
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Go on" })).toBeInViewport();
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Writing section 4/)).toHaveCount(0);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop this job" }).click();
   await expect(page.getByRole("button", { name: "Stopped", exact: true })).toBeVisible();
@@ -161,6 +195,11 @@ test("a limit is changed where it stands", async ({ page }) => {
   if (!isPhone(page)) await strip.getByRole("button", { name: "All limits" }).click();
   await expect(strip.getByText("Research and writing")).toBeVisible();
   await expect(strip.getByText(/call came back without a cost/)).toBeVisible();
+  await expect(strip.getByText("Judged by").locator("xpath=following-sibling::dd")).toHaveText("Quarry 2");
+  await strip.getByRole("button", { name: "Who else may see this job?" }).click();
+  await page.getByRole("checkbox", { name: /Tom Braddock/ }).check();
+  await page.keyboard.press("Escape");
+  await expect(strip.getByRole("button", { name: /Who else may see this job\?.*Tom Braddock/ })).toBeVisible();
   const limit = strip.getByLabel("Spending limit in dollars");
   await limit.fill("15");
   await limit.blur();

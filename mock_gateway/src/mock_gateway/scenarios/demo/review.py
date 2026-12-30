@@ -18,10 +18,14 @@ _CONTENT = re.compile(r"<content>\n?(.*)\n?</content>", re.DOTALL)
 _SENTENCE = re.compile(r"[^.!?\n]*[^.!?\n\s][.!?]+(?:\[\^c\d+\])*")
 _MARKER = re.compile(r"\[\^c\d+\]")
 _THE_REQUEST = re.compile(r"\bRequest:\s*(.+?)(?=\n[A-Z][^\n:]{3,60}:|\Z)", re.DOTALL)
+_ADDED_LATER = re.compile(r"\binstruction\b[^\n:]*:[^\n]*\w", re.IGNORECASE)
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _ONLY_REHEARSED = (
     "The reviewer of this demonstration is a script. It knows the requirements of the rehearsed "
     "job about electric buses in Velmora and cannot judge any other."
+)
+_NOT_FOLLOWED = (
+    "You gave an instruction after the request. The demonstration is a script and cannot follow it."
 )
 
 
@@ -76,7 +80,7 @@ def _whole_request(request: ModelRequest, asked: str, content: str) -> Reply:
     found = _THE_REQUEST.search(asked)
     if found is None:
         return _judged(request, "cannot_tell", _ONLY_REHEARSED, missing=_ONLY_REHEARSED)
-    if not any(word in found[1].casefold() for word in story.SUBJECT_WORDS):
+    if not story.is_rehearsed(found[1]):
         other = (
             "The demonstration always does its one rehearsed job, about electric buses in "
             "Velmora. This request asks for something else."
@@ -84,6 +88,8 @@ def _whole_request(request: ModelRequest, asked: str, content: str) -> Reply:
         return _judged(
             request, "not_met", other, missing="A real model, which reads the request itself."
         )
+    if _ADDED_LATER.search(asked, found.end()):
+        return _judged(request, "cannot_tell", _NOT_FOLLOWED, missing=_NOT_FOLLOWED)
     counted = story.CLAUSES[0]
     said = "It says how many buses carry passengers, which the request is about."
     return _shown(request, replace(counted, seen=said), content)

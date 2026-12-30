@@ -13,6 +13,8 @@ _IN_A_TIER = {
     "cached": "input_cache_read",
     "cache_write": "input_cache_write",
 }
+# What providers that charge for writing to a cache ask, as a share of the price of other input.
+_USUAL_WRITE = Decimal("1.25")
 
 
 @dataclass(frozen=True)
@@ -35,7 +37,7 @@ class Prices:
             prices.request
             + fresh * prices.input
             + usage.cached_tokens * _or(prices.cached, prices.input)
-            + usage.cache_write_tokens * _or(prices.cache_write, prices.input)
+            + usage.cache_write_tokens * _or(prices.cache_write, prices.input * _USUAL_WRITE)
             + usage.output_tokens * prices.output
         )
 

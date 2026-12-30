@@ -11,6 +11,7 @@ import type {
   JobCard,
   JobCreate,
   JobDetail,
+  JobPeople,
   LimitsInput,
   Question,
   QuestionAnswer,
@@ -159,6 +160,11 @@ export function useChangeModel(job: string) {
   return useJobChange(job, (models: { model?: string; review_model?: string }) =>
     api.patch<JobDetail>(["jobs", job, "model"], models),
   );
+}
+
+/** Replaces everyone who was let in. Whoever is left out loses sight of the job. */
+export function useShareJob(job: string) {
+  return useJobChange(job, (people: JobPeople) => api.put<JobDetail>(["jobs", job, "people"], people));
 }
 
 export function useAnswerQuestion(job: string) {

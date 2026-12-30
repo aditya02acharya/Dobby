@@ -7,6 +7,7 @@ from pathlib import Path
 
 import openpyxl
 import pytest
+from openpyxl.worksheet.formula import ArrayFormula
 
 from dobby.contract import DeliverableKind
 from dobby.core.config import Settings
@@ -102,3 +103,42 @@ async def test_a_preview_does_not_open_at_another_installation(
 
 def _keys(settings: Settings) -> KeyRing:
     return KeyRing(settings.key_file)
+
+
+async def test_a_formula_without_a_stored_result_is_shown_and_not_left_out() -> None:
+    """A reader told only of filled cells would think that the total is missing."""
+    workbook = openpyxl.Workbook()
+    sheet = workbook.create_sheet("Costs", 0)
+    for line in (["Depot", "Buses"], ["North", 12], ["Total", "=SUM(B2:B2)"]):
+        sheet.append(line)
+    written = io.BytesIO()
+    workbook.save(written)
+    words = await words_of(written.getvalue(), "costs.xlsx", Extractor(FakeClock()))
+    assert "Costs!B2: 12" in words
+    assert "Costs!B3: =SUM(B2:B2) (not calculated yet)" in words
+
+
+async def test_an_array_formula_is_shown_as_it_was_typed() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = workbook.create_sheet("Costs", 0)
+    sheet["A1"] = ArrayFormula("A1:A2", "=B1:B2*2")
+    written = io.BytesIO()
+    workbook.save(written)
+    words = await words_of(written.getvalue(), "costs.xlsx", Extractor(FakeClock()))
+    assert words == "Costs!A1: =B1:B2*2 (not calculated yet)"
+
+
+async def test_a_formula_that_shows_nothing_on_purpose_is_not_called_uncalculated() -> None:
+    """A program has worked the others out, so the empty result is what the sheet should show."""
+    workbook = openpyxl.Workbook()
+    sheet = workbook.create_sheet("Costs", 0)
+    sheet.append([12, "=A1*2", '=IF(A1=12,"",A1)'])
+    written = io.BytesIO()
+    workbook.save(written)
+    calculated = io.BytesIO()
+    with zipfile.ZipFile(written) as before, zipfile.ZipFile(calculated, "w") as after:
+        for name in before.namelist():
+            part = before.read(name)
+            after.writestr(name, part.replace(b"<f>A1*2</f><v></v>", b"<f>A1*2</f><v>24</v>"))
+    words = await words_of(calculated.getvalue(), "costs.xlsx", Extractor(FakeClock()))
+    assert words == "Costs!A1: 12\nCosts!B1: 24"

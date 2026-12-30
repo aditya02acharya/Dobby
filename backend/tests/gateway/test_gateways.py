@@ -1,6 +1,8 @@
 import asyncio
 from decimal import Decimal
+from typing import Any
 
+import httpx2
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select, text
@@ -14,7 +16,9 @@ from dobby.gateway.errors import ModelNotAllowed
 from dobby.gateway.facts import Field
 from dobby.gateway.gateways import Gateways
 from dobby.gateway.plan import make_plan
+from dobby.gateway.presets import PRESETS
 from dobby.gateway.request import write_request
+from dobby.gateway.transport import Transport
 from dobby.gateway.types import ModelCall
 from dobby.services import Services
 from dobby.store.tables import GatewayRow
@@ -48,7 +52,7 @@ async def test_a_key_is_sealed_and_only_hinted_at(
         ).scalar_one()
     assert KEY not in stored
     assert KEY not in events
-    assert (await services.gateways.connection(gateway.id)).key == KEY
+    assert (await services.gateways.connection(gateway.id)).secrets() == (KEY,)
     assert KEY not in repr(await services.gateways.connection(gateway.id))
 
 
@@ -111,8 +115,9 @@ async def test_what_a_person_enters_survives_a_refresh(
     await services.gateways.refresh(gateway_id)
     after = await services.models.get(ref)
     assert (after.input_usd_per_million, after.price_provenance) == (7, Provenance.PERSON)
-    assert after.context_tokens == 5_000
-    assert after.tools.provenance == Provenance.LEARNED
+    assert (after.context_tokens, after.context_provenance) == (5_000, Provenance.PERSON)
+    assert (after.tools.provenance, after.tools.note) == (Provenance.LEARNED, "an error")
+    assert after.wire_provenance == Provenance.UNKNOWN, "nobody said so: it is the usual one"
 
     undone = ModelEdit(input_usd_per_million=None, output_usd_per_million=None, context_tokens=None)
     back = await services.models.edit(ref, undone, owner)
@@ -294,6 +299,87 @@ async def test_a_real_gateway_takes_the_place_of_the_demonstration(
     assert len(await services.gateways.all()) == 3, "the demonstration stays to look at"
 
 
+async def test_after_a_restart_the_demonstration_does_not_come_back(
+    services: Services, settings: Settings, owner: Person, mock_url: str
+) -> None:
+    """The line in .env may still be there while the person has yet to choose a real model."""
+    environment = from_environment(services, demo_environment(settings, mock_url))
+    await environment.ensure()
+    elsewhere = mock_url.replace("127.0.0.1", "localhost")
+    await services.gateways.add(write(elsewhere, name="Real", preset="custom"), owner)
+    await environment.ensure()
+    assert (await services.preferences.get()).default_model is None
+
+
+@pytest.mark.parametrize("keeps_preset", [False, True])
+async def test_a_real_gateway_in_the_environment_replaces_the_demonstration(
+    services: Services, settings: Settings, owner: Person, mock_url: str, keeps_preset: bool
+) -> None:
+    await from_environment(services, demo_environment(settings, mock_url)).ensure()
+    real = settings.model_copy(
+        update={"openrouter_api_key": SecretStr(KEY), "model": "maker/model"}
+        | ({"gateway_preset": "demo", "demo_gateway_url": mock_url} if keeps_preset else {})
+    )
+    await from_environment(services, real).ensure()
+    gateways = {each.preset: each for each in await services.gateways.all()}
+    assert (gateways["demo"].is_demo, gateways["openrouter"].is_demo) == (True, False)
+    chosen = await services.preferences.get()
+    assert chosen.default_model == f"{gateways['openrouter'].id}/maker/model"
+    assert (chosen.review_model, chosen.small_model) == (None, None)
+    assert not (await services.desks.read(owner)).demo
+
+
+async def test_a_real_address_beside_the_forgotten_preset_is_not_a_demonstration(
+    services: Services, settings: Settings, owner: Person, mock_url: str
+) -> None:
+    named = demo_environment(settings, mock_url)
+    await from_environment(services, named).ensure()
+    real = {"gateway_url": "https://llm.example/v1", "model": "maker/model"}
+    await from_environment(services, named.model_copy(update=real)).ensure()
+    gateways = {each.base_url: each for each in await services.gateways.all()}
+    assert {address: each.is_demo for address, each in gateways.items()} == {
+        mock_url: True,
+        "https://llm.example/v1": False,
+    }
+    chosen = (await services.preferences.get()).default_model
+    assert chosen == f"{gateways['https://llm.example/v1'].id}/maker/model"
+    assert not (await services.desks.read(owner)).demo
+
+
+async def test_a_model_of_another_gateway_does_not_break_the_demonstration(
+    services: Services, settings: Settings, mock_url: str
+) -> None:
+    left_over = demo_environment(settings, mock_url, model="maker/model")
+    await from_environment(services, left_over).ensure()
+    [gateway] = await services.gateways.all()
+    assert (await services.preferences.get()).default_model == f"{gateway.id}/demo/lead"
+
+
+async def test_a_new_address_never_hides_behind_the_label_of_the_demonstration(
+    services: Services, settings: Settings, mock_url: str
+) -> None:
+    await from_environment(services, demo_environment(settings, mock_url)).ensure()
+    real = settings.model_copy(
+        update={
+            "gateway_preset": "litellm",
+            "gateway_url": "https://llm.example/v1",
+            "gateway_key": SecretStr(KEY),
+        }
+    )
+    await from_environment(services, real).ensure()
+    gateways = await services.gateways.all()
+    assert {(each.is_demo, each.base_url) for each in gateways} == {
+        (True, mock_url),
+        (False, "https://llm.example/v1"),
+    }
+
+    # Another kind at the same address is taken over too, because each kind is spoken to its way.
+    other = real.model_copy(update={"gateway_preset": "vllm"})
+    await from_environment(services, other).ensure()
+    presets = {each.preset for each in await services.gateways.all()}
+    assert presets == {"demo", "vllm"}
+
+
 async def test_a_gateway_that_is_still_starting_is_asked_again_soon(
     services: Services, settings: Settings, clock: FakeClock
 ) -> None:
@@ -322,13 +408,20 @@ async def test_the_demonstration_is_offered_only_while_it_runs(
     services: Services, mock_url: str
 ) -> None:
     async def offered(address: str | None) -> dict[str, str]:
-        parts = (services.database, services.events, services.clock, services.secrets)
+        parts = (services.database, services.events, services.clock, services.credentials)
         gateways = Gateways(*parts, services.transport, services.models, address)
         return {preset.key: preset.base_url for preset in await gateways.presets()}
 
     assert "demo" not in await offered(None)
     assert "demo" not in await offered("http://127.0.0.1:9/v1")
     assert (await offered(mock_url))["demo"] == mock_url
+
+
+def test_a_preset_says_what_keeps_data_out_of_training() -> None:
+    known = {key: preset.public() for key, preset in PRESETS.items()}
+    assert {key for key, each in known.items() if each.asked_each_time} == {"openrouter", "demo"}
+    assert {key for key, each in known.items() if each.on_own_machine} >= {"ollama", "vllm"}
+    assert not known["custom"].on_own_machine, "nobody knows whose it is"
 
 
 async def test_a_model_may_be_edited_while_its_list_arrives(
@@ -363,8 +456,7 @@ async def test_requests_carry_the_privacy_terms(
         call = make_call("mock/plain", system="Be brief.")
         model = await services.models.known(call.model_ref)
         plan = make_plan(call, model.facts, connection.preset)
-        _, body = write_request(call, plan, connection, limits)
-        return body["provider"]
+        return write_request(call, plan, connection, limits).body["provider"]
 
     assert (await provider(Limits()))["data_collection"] == "deny"
     async with services.database.session() as session:
@@ -383,6 +475,7 @@ async def test_the_organisation_can_require_that_nobody_trains(
 
     careless = write(mock_url, preset="custom", no_training=False)
     gateway = await services.gateways.add(careless, owner)
+    assert not gateway.keeps_from_training
     settings = await services.preferences.get()
     policy = settings.organisation.model_copy(update={"require_no_training": True})
     await services.preferences.put(settings.model_copy(update={"organisation": policy}), by="Owner")
@@ -401,3 +494,115 @@ async def test_two_processes_may_set_up_and_refresh_at_the_same_time(
     [gateway] = await services.gateways.all()
     refreshed = await asyncio.gather(*(services.gateways.refresh(gateway.id) for _ in range(4)))
     assert {one.status for one in refreshed} == {"ok"}
+
+
+@pytest.mark.parametrize(
+    ("lines", "preset", "address", "method"),
+    [
+        (
+            {"gateway_preset": "anthropic", "gateway_key": SecretStr("sk-ant-x")},
+            "anthropic",
+            "https://api.anthropic.com/v1",
+            "key",
+        ),
+        (
+            {
+                "gateway_preset": "bedrock",
+                "gateway_region": "us-east-1",
+                "aws_access_key_id": "AKIAABCDEFGHIJKLMNOP",
+                "aws_secret_access_key": SecretStr("secret/key"),
+            },
+            "bedrock",
+            "https://bedrock-mantle.us-east-1.api.aws/v1",
+            "aws",
+        ),
+        (
+            {
+                "gateway_url": "https://apim.example/llm/v1",
+                "gateway_auth": "entra",
+                "entra_tenant_id": "contoso.onmicrosoft.com",
+                "entra_client_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                "entra_client_secret": SecretStr("a-secret-value"),
+                "entra_scope": "api://gateway",
+                "gateway_secret_headers": SecretStr('{"Ocp-Apim-Subscription-Key": "k-1"}'),
+            },
+            "custom",
+            "https://apim.example/llm/v1",
+            "entra",
+        ),
+    ],
+)
+async def test_the_environment_signs_in_in_every_way(
+    services: Services, settings: Settings, lines: dict[str, Any], preset: str, address: str,
+    method: str,
+) -> None:  # fmt: skip
+    named = settings.model_copy(update=lines | {"model": "some-model"})
+    await from_environment(services, named).ensure()
+    [gateway] = await services.gateways.all()
+    assert (gateway.preset, gateway.base_url, gateway.sign_in.method) == (preset, address, method)
+
+    async def stored() -> tuple[object, ...]:
+        async with services.database.session() as session:
+            row = (await session.scalars(select(GatewayRow))).one()
+            return row.sealed_key, row.sealed_parts, row.secret_headers, row.sign_in
+
+    before = await stored()
+    await from_environment(services, named).ensure()
+    assert await stored() == before, "nothing changed, so nothing is sealed again"
+    secret = next(name for name, value in lines.items() if isinstance(value, SecretStr))
+    changed = named.model_copy(update={secret: SecretStr("another-one")})
+    await from_environment(services, changed).ensure()
+    assert await stored() != before
+
+
+@pytest.mark.parametrize(
+    ("lines", "said"),
+    [
+        ({"gateway_auth": "kerberos", "gateway_url": "https://x.example"}, "DOBBY_GATEWAY_AUTH"),
+        ({"gateway_auth": "entra", "gateway_url": "https://x.example"}, "tenant id"),
+        ({"gateway_preset": "bedrock", "gateway_key": SecretStr("ABSKx")}, "AWS region"),
+        ({"gateway_preset": "gemini"}, "needs an API key"),
+        (
+            {"gateway_url": "https://x.example", "gateway_secret_headers": SecretStr("oops")},
+            "DOBBY_GATEWAY_SECRET_HEADERS",
+        ),
+    ],
+)
+async def test_what_is_missing_in_the_environment_is_logged(
+    services: Services, settings: Settings, caplog: pytest.LogCaptureFixture,
+    lines: dict[str, Any], said: str,
+) -> None:  # fmt: skip
+    await from_environment(services, settings.model_copy(update=lines)).ensure()
+    assert await services.gateways.all() == []
+    assert said in caplog.text
+
+
+async def test_a_redirect_is_not_followed_with_a_key(services: Services, owner: Person) -> None:
+    asked: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        asked.append(str(request.url))
+        return httpx2.Response(302, headers={"location": "https://evil.example/v1/models"})
+
+    transport = Transport(
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond), follow_redirects=False)
+    )
+    parts = (services.database, services.events, services.clock, services.credentials, transport)
+    gateways = Gateways(*parts, services.models)
+    gateway = await gateways.add(write("https://g.example/v1", preset="custom"), owner)
+    assert asked == ["https://g.example/v1/models"]
+    assert "sends on to https://evil.example" in gateway.status_detail
+
+
+async def test_an_old_azure_address_brings_its_deployment_along(
+    services: Services, settings: Settings
+) -> None:
+    pasted = "https://res.openai.azure.com/openai/deployments/my-gpt?api-version=2024-10-21"
+    named = settings.model_copy(update={"gateway_url": pasted, "gateway_key": SecretStr(KEY)})
+    await from_environment(services, named).ensure()
+    [gateway] = await services.gateways.all()
+    assert (gateway.preset, gateway.base_url) == (
+        "azure",
+        "https://res.openai.azure.com/openai/v1",
+    )
+    assert [model.model_id for model in await services.models.find()] == ["my-gpt"]

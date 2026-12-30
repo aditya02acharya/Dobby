@@ -17,6 +17,8 @@ _SHAPES = (
         r"[\"']?\s*[=:]\s*[\"']?[^\s\"',&}]+"
     ),
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"),  # a JSON web token
+    re.compile(r"\bya29\.[\w.-]{8,}"),  # an access token of Google
     re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)"),  # user:password in a URL
 )
 _STANDARD = frozenset(vars(logging.makeLogRecord({}))) | {

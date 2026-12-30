@@ -4,9 +4,11 @@ Everything here is copied from the fixture pages. The models find these pages by
 them, and are held to the quotes by the real checks, so a page that changes breaks a test.
 """
 
+import re
 from dataclasses import dataclass
 
-SUBJECT_WORDS = ("bus", "velmora", "fleet", "depot", "demonstration", "demo")
+# Other towns have buses too, and the script knows nothing about those.
+_SUBJECT = re.compile(r"\b(velmora|demo|demonstration)\b", re.IGNORECASE)
 
 FIRST_SEARCH = "Velmora electric buses in passenger service"
 SECOND_SEARCH = "Harrow Lane depot charging grid connection"
@@ -97,6 +99,9 @@ CONFLICT = "The city and its auditor give different numbers of electric buses fo
 CONFLICT_EFFECT = "The briefing gives both and leads with the auditor's, which says what it counts."
 
 TITLE = "Electric buses in Velmora (demonstration)"
+OTHER_TITLE = f"Not what you asked: {TITLE[0].lower()}{TITLE[1:]}"
+RECEIVER_QUESTION = "Who should receive the briefing by email when it is ready?"
+NO_RECEIVER = "Nobody: do not prepare an email"
 BRIEFING, WORKBOOK, ANSWER = "bus-briefing.md", "fleet-workbook.xlsx", "answer.md"
 UNFINISHED = "TODO: say where the extra cost comes from."
 SCRIPTED = (
@@ -104,6 +109,12 @@ SCRIPTED = (
     "about electric buses in Velmora, a town that does not exist."
 )
 CLERK = "clerk@velmora.example"
+RECEIVER_ASSUMED = f"The committee clerk, {CLERK}. Nothing is sent before you approve it."
+
+
+def is_rehearsed(request: str) -> bool:
+    """Whether the request is about the one thing the script can do."""
+    return _SUBJECT.search(request) is not None
 
 
 @dataclass(frozen=True)

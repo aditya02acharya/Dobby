@@ -2,7 +2,7 @@ import httpx2
 import pytest
 
 from dobby.core.errors import Invalid
-from dobby.gateway import addresses, failures
+from dobby.gateway import addresses, explanations
 from dobby.gateway.addresses import (
     endpoint,
     host_of,
@@ -14,9 +14,11 @@ from dobby.gateway.addresses import (
     without_query,
 )
 from dobby.gateway.discovery import discover, generation_url
-from dobby.gateway.failures import RequestFailed, explain
+from dobby.gateway.explanations import explain
+from dobby.gateway.failures import RequestFailed
 from dobby.gateway.presets import PRESETS
-from dobby.gateway.transport import Connection, Transport
+from dobby.gateway.sign_in.base import KeySignIn
+from dobby.gateway.transport import Connection, Outgoing, Transport
 
 
 @pytest.mark.parametrize(
@@ -59,6 +61,8 @@ def test_addresses_are_understood_in_any_form(pasted: str, expected: str) -> Non
         "x.example:port",
         "a/b c",
         "https://me:pw@x.example",
+        "https://x.example/v1?api-key=abc",
+        "https://x.example/v1?a=1&Access_Token=abc",
     ],
 )
 def test_what_is_no_address_is_refused(pasted: str) -> None:
@@ -92,9 +96,14 @@ async def test_the_query_of_an_address_is_sent_with_every_request() -> None:
 
     transport = Transport(httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
     base = normalise("https://gateway.example/openai/v1/chat/completions?api-version=2026-10-01")
-    connection = Connection("gtw_1", "Azure", PRESETS["custom"], base, "key", {}, False, False)
+    connection = Connection(
+        "gtw_1", "Azure", PRESETS["custom"], base, KeySignIn("key"), {}, False, False
+    )
     await discover(transport, connection)
-    async with transport.post(connection, "/chat/completions", {"model": "m"}) as reply:
+    outgoing = Outgoing(
+        "chat", "https://gateway.example/openai/v1/chat/completions", {"model": "m"}
+    )
+    async with transport.post(connection, outgoing) as reply:
         assert [chunk async for chunk in reply.chunks] == [{"data": [], "choices": []}]
     assert generation_url(connection, "gen 1").endswith(
         "/generation?api-version=2026-10-01&id=gen%201"
@@ -117,7 +126,7 @@ def test_localhost_in_a_container_gets_the_right_advice(
     monkeypatch: pytest.MonkeyPatch, inside: bool
 ) -> None:
     monkeypatch.setattr(addresses, "in_container", lambda: inside)
-    monkeypatch.setattr(failures, "in_container", lambda: inside)
+    monkeypatch.setattr(explanations, "in_container", lambda: inside)
     refused = RequestFailed("ConnectError", unreachable=True)
     error = explain(refused, gateway="Ollama", base_url="http://localhost:11434/v1")
     assert ("http://host.docker.internal:11434/v1" in str(error)) is inside

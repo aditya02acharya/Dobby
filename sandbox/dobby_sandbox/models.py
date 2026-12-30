@@ -61,6 +61,7 @@ class ExecResult(Model):
     disk_full: bool
     duration_ms: int
     changed_files: list[ChangedFile]
+    changes_left_out: int  # a program can change more files than anybody would read about
     processes_left: int  # still alive after the run was ended; always 0 unless something is wrong
 
 

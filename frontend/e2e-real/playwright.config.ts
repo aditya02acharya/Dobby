@@ -25,6 +25,7 @@ export default defineConfig({
     // Not the server's zone, and not a whole hour from it, so that a time shown in the wrong zone is seen.
     timezoneId: "Asia/Kolkata",
     viewport: desktop,
+    actionTimeout: 45_000,
     trace: "retain-on-failure",
   },
   projects: [

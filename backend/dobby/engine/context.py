@@ -102,7 +102,7 @@ class Records:
     render_state: Callable[[Mapping[str, str]], str]  # a pure function: the prompt `state`
     messages: Sequence[StoredMessage]
     left: str = ""  # money and time
-    background: str = ""  # shown after the request: what an earlier run of the same work found
+    background: str = ""  # shown after the request: files, and what an earlier run found
     model: str = ""
 
 

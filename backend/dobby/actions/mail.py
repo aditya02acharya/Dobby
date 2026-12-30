@@ -12,10 +12,12 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from email.policy import SMTP as SMTP_POLICY
 from email.utils import format_datetime
+from urllib.parse import urlsplit
 
 from dobby.core.characters import is_one_line, show_hidden
 from dobby.core.config import Settings
 from dobby.core.errors import Invalid
+from dobby.gateway.presets import DEMO, preset_wanted
 
 from .addresses import canonical_host
 from .executors import EffectFailed, EffectUnknown
@@ -25,6 +27,7 @@ _POLICY = SMTP_POLICY.clone(cte_type="7bit")  # some servers still damage anythi
 _SECONDS = 30  # for each step, and for each piece of the message
 _ANSWER_SECONDS = 180  # servers look for viruses and spam before they answer
 _PIECE = 100_000  # bytes, which even a slow line sends in time
+_DEMONSTRATION_PORT = 2525  # as set in mock_gateway/Dockerfile
 _TLS_PORT = 465  # encrypted from the first byte, unlike STARTTLS on the others
 
 
@@ -67,6 +70,25 @@ def read_address(written: str) -> str:
     except (ValueError, MessageError) as error:  # such as two dots in a row
         raise Invalid(f'"{address}" is not a valid email address.') from error
     return address
+
+
+def demonstration_mail(settings: Settings) -> Settings:
+    """With the demonstration, and no mail server of one's own, email goes to the one it brings.
+
+    That server delivers nothing and says so. It refuses every address that could be real, so an
+    email that somebody expects to arrive can never be reported as sent.
+    """
+    if preset_wanted(settings) != DEMO or settings.smtp_host or not settings.demo_gateway_url:
+        return settings
+    changed = {
+        "smtp_host": urlsplit(settings.demo_gateway_url).hostname,
+        "smtp_port": _DEMONSTRATION_PORT,
+        "smtp_username": None,
+        "smtp_password": None,
+        "smtp_from": settings.smtp_from or "dobby@demonstration.example",
+        "smtp_starttls": False,
+    }
+    return settings.model_copy(update=changed)
 
 
 class Mailer:

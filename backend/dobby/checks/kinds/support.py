@@ -204,7 +204,8 @@ class FactsAreCited(Checker):
             return passed("Every figure, date and name is cited, yours, or worked out in the text.")
         material = "\n".join(f"- {each}" for each in candidates)
         clause = (
-            "None of the listed sentences states an outside fact. An outside fact is something "
+            "Every listed sentence can stand without a source, because it states no outside "
+            "fact. An outside fact is something "
             "about the world that a reader would want a source for. These are not outside facts: "
             "what the person said in their request, a proposal, plan or instruction, a "
             "calculation that is shown, a definition, what was done in this job, that something "
@@ -217,7 +218,8 @@ class FactsAreCited(Checker):
                 "clause_review",
                 model=ctx.reviewer.model,
                 clause=clause,
-                how_checked="Quote the first sentence that states an outside fact.",
+                how_checked="Quote the first sentence that states an outside fact. If there is "
+                "none, quote the one that comes closest to stating one.",
                 deliverable="sentences without a citation, taken out of the deliverable by code",
                 content=part,
                 facts=f"The request was: {ctx.records.job.request[:2000]}",

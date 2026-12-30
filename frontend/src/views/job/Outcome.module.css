@@ -10,3 +10,6 @@
 
 .notice { display: grid; gap: var(--s2); padding: var(--s3) 0 var(--s5); max-width: 62ch; justify-items: start; }
 .notice h2 { font-size: var(--t-body); font-weight: 700; display: flex; gap: var(--s2); align-items: center; }
+
+.unmade { display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); }
+.unmade summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }

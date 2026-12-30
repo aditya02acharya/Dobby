@@ -20,7 +20,7 @@ from dobby.core.config import Settings
 from dobby.core.errors import DobbyError, NotFound
 from dobby.services import Services, build_services
 
-from .types import ModelCall, ModelTurn
+from .types import Finish, ModelCall, ModelTurn
 
 type Say = Callable[[str], None]
 
@@ -54,13 +54,21 @@ async def check(
         if gateway.status != "ok":
             found(False, f"Reaching the gateway: {gateway.status_detail}")
             return False
-        found(True, f"The gateway answers, accepts the key and lists {gateway.model_count} models.")
+        found(True, _reached(gateway))
+        if gateway.sign_in.warning:
+            found(None, gateway.sign_in.warning)
         if gateway.status_detail:
             found(None, gateway.status_detail)
         await _try_model(services, ref, found)
     except DobbyError as error:
         found(False, error.message)
     return not any(finding.works is False for finding in findings)
+
+
+def _reached(gateway: Gateway) -> str:
+    if gateway.sign_in.renews or gateway.model_count == 0:
+        return gateway.tested or "Nothing was sent to the gateway yet."
+    return f"The gateway answers and lists {gateway.model_count} models."
 
 
 async def _choose(services: Services, gateway_name: str, model_id: str) -> tuple[Gateway, str]:
@@ -105,7 +113,7 @@ async def _try_model(
         max_output=1_024,
     )
     turn = await services.model_client.complete(call, heard)
-    found(bool(turn.text.strip()), f"A short answer: “{' '.join(turn.text.split())[:80]}”")
+    found(*_answer(turn))
     if len(pieces) > 1:
         found(True, f"Streaming: the answer arrived in {len(pieces)} pieces.")
     else:
@@ -141,6 +149,17 @@ async def _try_model(
         found(None, note)
     window = f"{after.context_tokens:,} tokens" if after.context_tokens else "not known"
     found(None, f"Context window: {window}. Instructions for it: {after.profile}.")
+
+
+def _answer(turn: ModelTurn) -> tuple[bool, str]:
+    if said := " ".join(turn.text.split()):
+        return True, f"A short answer: “{said[:80]}”"
+    if turn.finish == Finish.LENGTH:
+        return False, (
+            "A short answer: none came. The model used all the room for its answer before it said "
+            "a word, probably for thinking."
+        )
+    return False, "A short answer: it came back empty."
 
 
 def _usage(turn: ModelTurn, model: ModelInfo) -> tuple[bool | None, str]:

@@ -4,6 +4,7 @@ import { TextButton } from "@/components/Button";
 import { DownloadLink } from "@/components/DownloadLink";
 import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
+import { count } from "@/lib/time";
 import { useProof } from "../proof";
 import type { Shape } from "../sheet/shape";
 import styles from "./Bench.module.css";
@@ -44,7 +45,7 @@ export function Tools({ deliverable, version, shape, shapes, canEdit, onEdit }: 
         </>
       )}
       {locked.length > 0 && (
-        <Popover trigger={<TextButton className="ink">{`${locked.length} in your wording`}</TextButton>} title="Kept as you wrote it">
+        <Popover trigger={<TextButton className="ink">{count(locked.length, "settled passage")}</TextButton>} title="Dobby does not change these">
           <Locked deliverable={deliverable} />
         </Popover>
       )}
@@ -91,7 +92,7 @@ function Locked({ deliverable }: { deliverable: Deliverable }) {
       {deliverable.locked.map((passage) => (
         <li key={passage.id}>
           <blockquote>{passage.removed ? <del>{passage.text}</del> : passage.text}</blockquote>
-          <p className="quiet small">{passage.removed ? "You took this out, and it stays out." : passage.reason}</p>
+          {(passage.removed || passage.reason) && <p className="quiet small">{passage.removed ? "This was taken out, and stays out." : passage.reason}</p>}
           {mayAct && (
             <TextButton disabled={unlock.isPending} onClick={() => unlock.mutate(passage.id)}>
               {passage.removed ? "Let Dobby bring it back" : "Let Dobby change it"}

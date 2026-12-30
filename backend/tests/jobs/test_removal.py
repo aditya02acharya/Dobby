@@ -85,6 +85,8 @@ async def test_accepted_lessons_outlive_the_job_without_quoting_it(services, peo
     assert (memory.text, memory.job_id) == ("Kept", None)
     assert memory.evidence == EVIDENCE_GONE
     assert "forty euros" not in memory.evidence
+    [seen] = await services.memories.visible(people["Max"])
+    assert seen.evidence == EVIDENCE_GONE  # which gives nothing away
 
 
 @pytest.mark.parametrize("status", [ActionStatus.EXECUTING, ActionStatus.UNKNOWN])

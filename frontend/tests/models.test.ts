@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { presets } from "../fixtures/setup.ts";
 import { newWorld } from "../fixtures/world.ts";
-import { capabilityWords, contextWords, modelName, priceWords, whyNot } from "@/lib/models";
+import { capabilityWords, contextWords, modelName, needsPromise, priceWords, whyNot } from "@/lib/models";
 
 const { models, gateways, settings } = newWorld("usual");
+const preset = (key: string) => presets.find((each) => each.key === key);
 const gateway = gateways[0]!;
 const model = models[0]!;
 
@@ -31,10 +33,15 @@ describe("what is said of a model", () => {
 
   it("refuses a gateway that may train on the data, unless Dobby asks it for providers that do not", () => {
     const { organisation } = settings;
-    const trains = { ...gateway, no_training: false };
+    const trains = { ...gateway, no_training: false, keeps_from_training: false };
     expect(whyNot(model, organisation, { allow_unknown_price: false }, trains)).toMatch(/does not train/);
-    expect(whyNot(model, organisation, { allow_unknown_price: false }, { ...trains, preset: "openrouter" })).toBeNull();
+    expect(whyNot(model, organisation, { allow_unknown_price: false }, { ...trains, keeps_from_training: true })).toBeNull();
     expect(whyNot(model, { ...organisation, require_no_training: false }, { allow_unknown_price: false }, trains)).toBeNull();
+  });
+
+  it("asks for a promise only about a service that Dobby cannot ask", () => {
+    expect(["openrouter", "ollama", "agentrouter", "custom"].map((key) => needsPromise(preset(key)))).toEqual([false, false, true, true]);
+    expect(needsPromise(undefined)).toBe(true);
   });
 
   it("falls back to the end of the reference", () => {

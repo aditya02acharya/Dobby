@@ -12,6 +12,7 @@ from dobby.sources.search.search import Search
 
 from .base import ToolContext, ToolFailed, ToolResult, in_one_line, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
+from .workspace import holds_data, source_path
 
 _FIRST_READ = 12_000  # characters
 _MOST_SECTIONS = 40
@@ -140,6 +141,11 @@ async def _beginning(sources: Sources, job_id: str, opened: Opened) -> str:
     notes = [] if opened.new else ["You had already opened this one; it has not changed."]
     if opened.message:
         notes.append(opened.message)
+    file = source_path(source.number, source.url)
+    if holds_data(file):
+        notes.append(
+            f"Programs find it in the workspace as {file}: read it there, do not retype it."
+        )
     links = "\n".join(f"- {link.text}: {link.url}" for link in opened.links[:_MOST_LINKS])
     if links:
         notes.append(f"Links on it:\n{outside(f'source {source.number}', links)}")

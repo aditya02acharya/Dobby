@@ -31,7 +31,7 @@ function Listed({ versions }: { versions: readonly PromptVersion[] }) {
   const [q, setQ] = useState("");
   const prompts = promptsOf(versions);
   // Beside the list there is always one open. On a phone it takes the place of the list.
-  const open = prompts.find((each) => each.name === wanted) ?? (phone ? undefined : (prompts.find(isChanged) ?? prompts[0]));
+  const open = prompts.find((each) => each.name === wanted) ?? (phone ? undefined : (prompts.find(isChanged) ?? prompts.find((each) => each.name === "lead") ?? prompts[0]));
   const matching = prompts.filter((each) => `${each.name} ${each.purpose}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (

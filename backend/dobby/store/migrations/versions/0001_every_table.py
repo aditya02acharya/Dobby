@@ -48,10 +48,16 @@ def upgrade() -> None:
         sa.Column("sealed_key", sa.Text(), nullable=True),
         sa.Column("key_hint", sa.Text(), nullable=False),
         sa.Column("headers", postgresql.JSONB(), nullable=False),
+        sa.Column("secret_headers", postgresql.JSONB(), nullable=False),
+        sa.Column("sign_in", postgresql.JSONB(), nullable=False),
+        sa.Column("sealed_parts", postgresql.JSONB(), nullable=False),
         sa.Column("no_training", sa.Boolean(), nullable=False),
         sa.Column("zero_retention", sa.Boolean(), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("status_detail", sa.Text(), nullable=False),
+        sa.Column("renewed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("renewed_for", sa.Integer(), nullable=True),
+        sa.Column("renewal_detail", sa.Text(), nullable=False),
         sa.Column("is_demo", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("refreshed_at", sa.DateTime(timezone=True), nullable=True),
@@ -113,6 +119,7 @@ def upgrade() -> None:
         sa.Column("candidate", sa.Text(), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("planned", sa.Integer(), nullable=False),
         sa.Column("cases", sa.Integer(), nullable=False),
         sa.Column("better", sa.Integer(), nullable=False),
         sa.Column("worse", sa.Integer(), nullable=False),
@@ -320,6 +327,7 @@ def upgrade() -> None:
         sa.Column("stall_level", sa.Integer(), nullable=False),
         sa.Column("stall_step", sa.Integer(), nullable=False),
         sa.Column("failures", sa.Integer(), nullable=False),
+        sa.Column("outages", sa.Integer(), nullable=False),
         sa.Column("clock", sa.Text(), nullable=False),
         sa.Column("clock_since", sa.DateTime(timezone=True), nullable=True),
         sa.Column("working_seconds", sa.Double(), nullable=False),
@@ -947,6 +955,8 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_actions")),
     )
+    op.create_index(op.f("ix_actions_replaces_id"), "actions", ["replaces_id"], unique=False)
+    op.create_index(op.f("ix_actions_strand_id"), "actions", ["strand_id"], unique=False)
     op.create_index(
         "ix_actions_job_id_proposed_at", "actions", ["job_id", "proposed_at"], unique=False
     )
@@ -1007,6 +1017,8 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_checks")),
     )
+    op.create_index(op.f("ix_checks_deliverable_id"), "checks", ["deliverable_id"], unique=False)
+    op.create_index(op.f("ix_checks_clause_id"), "checks", ["clause_id"], unique=False)
     op.create_index("ix_checks_job_id_status", "checks", ["job_id", "status"], unique=False)
     op.create_table(
         "claims",
@@ -1040,6 +1052,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_claims")),
         sa.UniqueConstraint("job_id", "number", name=op.f("uq_claims_job_id_number")),
     )
+    op.create_index(op.f("ix_claims_strand_id"), "claims", ["strand_id"], unique=False)
     op.create_table(
         "deliverable_versions",
         sa.Column("deliverable_id", sa.Text(), nullable=False),
@@ -1280,6 +1293,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_verdicts")),
         sa.UniqueConstraint("job_id", name=op.f("uq_verdicts_job_id")),
     )
+    op.create_index(op.f("ix_verdicts_outcome_id"), "verdicts", ["outcome_id"], unique=False)
     op.create_table(
         "evidence",
         sa.Column("id", sa.Text(), nullable=False),
@@ -1350,6 +1364,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_facts")),
         sa.UniqueConstraint("job_id", "key", name=op.f("uq_facts_job_id_key")),
     )
+    op.create_index(op.f("ix_facts_claim_id"), "facts", ["claim_id"], unique=False)
     op.create_table(
         "tool_calls",
         sa.Column("id", sa.Text(), nullable=False),
@@ -1404,6 +1419,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_tool_calls")),
         sa.UniqueConstraint("message_id", "call_id", name=op.f("uq_tool_calls_message_id_call_id")),
     )
+    op.create_index(op.f("ix_tool_calls_action_id"), "tool_calls", ["action_id"], unique=False)
     op.create_index("ix_tool_calls_job_id_state", "tool_calls", ["job_id", "state"], unique=False)
     op.create_index(op.f("ix_tool_calls_strand_id"), "tool_calls", ["strand_id"], unique=False)
 
@@ -1411,11 +1427,14 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index(op.f("ix_tool_calls_strand_id"), table_name="tool_calls")
     op.drop_index("ix_tool_calls_job_id_state", table_name="tool_calls")
+    op.drop_index(op.f("ix_tool_calls_action_id"), table_name="tool_calls")
     op.drop_table("tool_calls")
+    op.drop_index(op.f("ix_facts_claim_id"), table_name="facts")
     op.drop_table("facts")
     op.drop_index(op.f("ix_evidence_source_id"), table_name="evidence")
     op.drop_index(op.f("ix_evidence_claim_id"), table_name="evidence")
     op.drop_table("evidence")
+    op.drop_index(op.f("ix_verdicts_outcome_id"), table_name="verdicts")
     op.drop_table("verdicts")
     op.drop_index(
         "ix_spend_entries_unsettled",
@@ -1436,8 +1455,11 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_locked_passages_deliverable_id"), table_name="locked_passages")
     op.drop_table("locked_passages")
     op.drop_table("deliverable_versions")
+    op.drop_index(op.f("ix_claims_strand_id"), table_name="claims")
     op.drop_table("claims")
     op.drop_index("ix_checks_job_id_status", table_name="checks")
+    op.drop_index(op.f("ix_checks_clause_id"), table_name="checks")
+    op.drop_index(op.f("ix_checks_deliverable_id"), table_name="checks")
     op.drop_table("checks")
     op.drop_index(
         "ix_actions_open",
@@ -1445,6 +1467,8 @@ def downgrade() -> None:
         postgresql_where=sa.text("status IN ('proposed', 'approved', 'executing', 'unknown')"),
     )
     op.drop_index("ix_actions_job_id_proposed_at", table_name="actions")
+    op.drop_index(op.f("ix_actions_strand_id"), table_name="actions")
+    op.drop_index(op.f("ix_actions_replaces_id"), table_name="actions")
     op.drop_table("actions")
     op.drop_index(
         "ix_trigger_deliveries_open",

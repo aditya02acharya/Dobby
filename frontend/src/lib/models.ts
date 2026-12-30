@@ -39,14 +39,9 @@ export function contextWords({ context_tokens: tokens }: ModelInfo): string {
   return tokens === null ? "How much it reads at once is not known" : `Reads ${thousands.format(tokens)} tokens at once`;
 }
 
-/** Dobby asks these for providers that do not train, with every request. For others a person has to state it. */
-const ASKED_EACH_TIME: ReadonlySet<string> = new Set(["openrouter", "demo"]);
-
-/** Whether a person has to state that a service does not train on what it gets. Nobody does for their own machine. */
-export function needsPromise(preset: Pick<GatewayPreset, "key" | "needs_key" | "base_url"> | undefined): boolean {
-  if (!preset) return true;
-  const ownMachine = !preset.needs_key && preset.base_url !== "";
-  return !ownMachine && !ASKED_EACH_TIME.has(preset.key);
+/** Whether a person has to state that a service does not train on what it gets: one that Dobby cannot ask, elsewhere. */
+export function needsPromise(preset: Pick<GatewayPreset, "asked_each_time" | "on_own_machine"> | undefined): boolean {
+  return !preset?.asked_each_time && !preset?.on_own_machine;
 }
 
 /** Why a job may not use this model, or null when it may. */
@@ -54,10 +49,10 @@ export function whyNot(
   model: ModelInfo,
   organisation: OrganisationPolicy,
   limits: Pick<Limits, "allow_unknown_price">,
-  gateway: Pick<Gateway, "no_training" | "preset"> | undefined,
+  gateway: Pick<Gateway, "keeps_from_training"> | undefined,
 ): string | null {
   if (organisation.allowed_models.length > 0 && !organisation.allowed_models.includes(model.ref)) return "Your organisation does not allow it.";
-  if (organisation.require_no_training && gateway && !gateway.no_training && !ASKED_EACH_TIME.has(gateway.preset)) {
+  if (organisation.require_no_training && gateway && !gateway.keeps_from_training) {
     return "Your organisation requires a service that does not train on your data, and nobody has stated that this one does not.";
   }
   const priceless = model.input_usd_per_million === null || model.output_usd_per_million === null;

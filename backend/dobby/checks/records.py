@@ -4,7 +4,7 @@ The plan, the staleness of a result and the outcome are all computed from this s
 them can therefore depend on what an agent says, or on somebody remembering to call something.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -45,6 +45,7 @@ from dobby.store.tables import (
     JobFileRow,
     JobRow,
     LockedPassageRow,
+    PersonRow,
     QuestionRow,
     SourceRow,
     SpendEntryRow,
@@ -85,6 +86,7 @@ class JobRecords:
     files: Sequence[FileRow]  # supplied with the request
     opened: frozenset[str]  # ids of those that were read
     standing: StandingWorkRow | None
+    told: Sequence[str]  # names of those who hear about the results of standing work
     spending: Spending
     checks: Sequence[CheckRow]
     failed_versions: dict[str, int]  # by deliverable: the first that failed since it was complete
@@ -103,6 +105,14 @@ class JobRecords:
     @property
     def abandoned_actions(self) -> list[ActionRow]:
         """Those that ended without anybody deciding on them, and that nothing replaced."""
+        return self._left_undone({ActionStatus.VOIDED, ActionStatus.EXPIRED})
+
+    @property
+    def refused_actions(self) -> list[ActionRow]:
+        """Those that a person or the limits said no to, and that nothing replaced."""
+        return self._left_undone({ActionStatus.DENIED})
+
+    def _left_undone(self, statuses: Collection[ActionStatus]) -> list[ActionRow]:
         replaced = {each.replaces_id for each in self.actions}
         done = {
             (each.tool, each.destination, each.title)
@@ -112,7 +122,7 @@ class JobRecords:
         return [
             each
             for each in self.actions
-            if each.status in {ActionStatus.VOIDED, ActionStatus.EXPIRED}
+            if each.status in statuses
             and each.id not in replaced
             and (each.tool, each.destination, each.title) not in done
         ]
@@ -243,6 +253,7 @@ async def load(
     )
     sources = await all_of(SourceRow, SourceRow.number)
     files = (await session.scalars(supplied)).all()
+    standing = await session.get(StandingWorkRow, job.standing_id) if job.standing_id else None
     return JobRecords(
         job=job,
         brief=await session.scalar(newest_brief),
@@ -261,13 +272,22 @@ async def load(
         actions=await all_of(ActionRow, ActionRow.proposed_at, ActionRow.id),
         files=files,
         opened=await opened_files(session, job_id, files, sources),
-        standing=await session.get(StandingWorkRow, job.standing_id) if job.standing_id else None,
+        standing=standing,
+        told=await _told(session, standing) if standing else (),
         spending=await _spending(session, job_id),
         checks=await all_of(CheckRow, CheckRow.created_at, CheckRow.id),
         failed_versions=await _failed_versions(session, job_id),
         ended_at=await _ended_at(session, job),
         worked_by=await _worked_by(session, job),
     )
+
+
+async def _told(session: AsyncSession, standing: StandingWorkRow) -> Sequence[str]:
+    """Without anybody named, whoever set it up is told (`standing.reports`)."""
+    names = select(PersonRow.name).order_by(PersonRow.name)
+    named = await session.scalars(names.where(PersonRow.id.in_(standing.recipients)))
+    creator = names.where(PersonRow.id == standing.created_by_id)
+    return named.all() or (await session.scalars(creator)).all()
 
 
 async def _spending(session: AsyncSession, job_id: str) -> Spending:

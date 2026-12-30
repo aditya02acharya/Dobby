@@ -6,9 +6,10 @@ import { RequirementStrip } from "@/components/Patches";
 import { When } from "@/components/When";
 import { formatMoney } from "@/lib/money";
 import { clock } from "@/lib/time";
+import { sameTitles } from "@/lib/titles";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { useNow } from "@/lib/useNow";
-import { jobStatusWords } from "@/lib/words";
+import { nowWords } from "@/lib/words";
 import type { Axis, Stretch } from "./stringline";
 import { axisFor, beganBefore, inOrder, laneWords, milestonesOf, place, standingStill, stretches } from "./stringline";
 import styles from "./Stringline.module.css";
@@ -27,12 +28,13 @@ export function Stringline({ jobs, changes }: StringlineProps) {
   const [asTable, setAsTable] = useState(false);
   const isPhone = useIsPhone();
   const axis = axisFor(jobs, now, isPhone ? 5 : 8);
+  const askedAt = sameTitles(jobs);
   // Percent of the line that a time of day needs, so that none is written over "now"
   const apart = isPhone ? 15 : 8;
   return (
     <>
       {asTable ? (
-        <LaneTable jobs={inOrder(jobs, axis)} now={now} />
+        <LaneTable jobs={inOrder(jobs, axis)} askedAt={askedAt} now={now} />
       ) : (
         <div className={styles.stringline}>
           <div className={styles.scale} aria-hidden="true">
@@ -49,7 +51,7 @@ export function Stringline({ jobs, changes }: StringlineProps) {
           </div>
           <ul>
             {inOrder(jobs, axis).map((job) => (
-              <LaneRow key={job.id} job={job} axis={axis} milestones={milestonesOf(job.id, changes, axis)} />
+              <LaneRow key={job.id} job={job} askedAt={askedAt.get(job.id)} axis={axis} milestones={milestonesOf(job.id, changes, axis)} />
             ))}
           </ul>
         </div>
@@ -67,7 +69,19 @@ export function Stringline({ jobs, changes }: StringlineProps) {
   );
 }
 
-function LaneRow({ job, axis, milestones }: { job: JobCard; axis: Axis; milestones: { at: number; text: string }[] }) {
+/** Only beside a title that another job under way has as well. */
+function Asked({ at }: { at: string | undefined }) {
+  return (
+    at && (
+      <span className="quiet small">
+        {" "}
+        asked for <When at={at} as="afterVerb" />
+      </span>
+    )
+  );
+}
+
+function LaneRow({ job, askedAt, axis, milestones }: { job: JobCard; askedAt: string | undefined; axis: Axis; milestones: { at: number; text: string }[] }) {
   return (
     <li className={styles.row} data-still={standingStill(job.lane, axis.now) !== null || undefined}>
       <div className={styles.what}>
@@ -75,8 +89,9 @@ function LaneRow({ job, axis, milestones }: { job: JobCard; axis: Axis; mileston
           <Link to="/jobs/$id" params={{ id: job.id }}>
             {job.title}
           </Link>
+          <Asked at={askedAt} />
         </h3>
-        <p>{job.activity || jobStatusWords[job.status]}</p>
+        <p>{nowWords(job)}</p>
       </div>
       <Lane job={job} axis={axis} milestones={milestones} />
       <div className={styles.figures}>
@@ -136,7 +151,7 @@ function StretchLine({ stretch: { state, from, until }, x }: { stretch: Stretch;
   return <line className={styles[state]} x1={x(from)} x2={x(until)} y1={LINE_AT} y2={LINE_AT} />;
 }
 
-function LaneTable({ jobs, now }: { jobs: readonly JobCard[]; now: number }) {
+function LaneTable({ jobs, askedAt, now }: { jobs: readonly JobCard[]; askedAt: ReadonlyMap<string, string>; now: number }) {
   return (
     <table className={styles.table}>
       <thead>
@@ -155,9 +170,10 @@ function LaneTable({ jobs, now }: { jobs: readonly JobCard[]; now: number }) {
               <Link to="/jobs/$id" params={{ id: job.id }}>
                 {job.title}
               </Link>
+              <Asked at={askedAt.get(job.id)} />
             </th>
             <td data-label="What it did">{laneWords(job.lane, now)}</td>
-            <td data-label="Now">{job.activity || jobStatusWords[job.status]}</td>
+            <td data-label="Now">{nowWords(job)}</td>
             <td data-label="Spent">{formatMoney(job.spent_usd)}</td>
             <td data-label="Due">{job.deadline_at ? <When at={job.deadline_at} as="future" /> : "No deadline"}</td>
           </tr>

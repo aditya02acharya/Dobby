@@ -295,8 +295,8 @@ async def test_monitoring_without_an_end(world: World) -> None:
 
 async def test_monitoring_as_the_scheduler_has_it(world: World) -> None:
     row = StandingWorkRow(
-        title="Price", request="Watch the price", trigger={"kind": "schedule", "cron": "0 8 * * *"},
-        limits={}, notify=NotifyWhen.ON_CHANGE, recipients=["ana@example.com"],
+        title="Price", request="Watch the price", trigger={"kind": "cron", "cron": "0 8 * * *"},
+        limits={}, notify=NotifyWhen.ON_CHANGE, recipients=[world.owner.id],
         ends_at=MOMENT + timedelta(days=30), created_at=MOMENT,
     )  # fmt: skip
     await world.add(row)
@@ -306,7 +306,30 @@ async def test_monitoring_as_the_scheduler_has_it(world: World) -> None:
     )
     check = (await world.run())["monitoring_is_set"]
     assert check.status == PASSED, check.summary
-    assert "ana@example.com" in check.proofs[0].content
+    assert "who is told: Owner" in check.proofs[0].content
+
+
+async def test_the_last_run_of_monitoring_without_an_end_date(world: World) -> None:
+    """The scheduler has switched it off by then, and nobody was named to be told."""
+    row = StandingWorkRow(
+        title="Price", request="Watch the price", trigger={"kind": "cron", "cron": "0 8 * * *"},
+        limits={}, notify=NotifyWhen.ALWAYS, recipients=[], created_by_id=world.owner.id,
+        created_at=MOMENT,
+    )  # fmt: skip
+    row.active = False
+    await world.add(row)
+    await world.job(clauses=["Gives the price"], standing_id=row.id)
+    await world.deliver("It was 4 euros.\n", kind=DeliverableKind.MONITORING, filename="watch.md")
+    check = (await world.run())["monitoring_is_set"]
+    assert check.status == PASSED, check.summary
+    [trigger, told, repeats, end] = check.proofs[0].content.splitlines()
+    assert "the schedule “0 8 * * *” in the time zone UTC" in trigger
+    assert told == "who is told: Owner"
+    assert "one notice for each run" in repeats
+    assert "when somebody stops it" in end
+
+    await world.change(StandingWorkRow, row.id, active=True)
+    assert await world.stale() == []
 
 
 # --- Experiments ------------------------------------------------------------------------
@@ -411,13 +434,24 @@ async def test_limits_that_change_later_count_too(world: World) -> None:
     assert (await world.run())["sources_allowed"].status == FAILED
 
 
+async def test_answers_of_a_connected_system_are_not_supplied_documents(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    await world.source("The price is 140 euros.", kind=SourceKind.TOOL, url=None)
+    await world.deliver("The price was looked up for you.\n")
+    assert (await world.run())["sources_allowed"].status == PASSED
+    await world.change(JobRow, world.job_id, limits={"source_mode": "supplied_only"})
+    check = (await world.run())["sources_allowed"]
+    assert check.status == FAILED
+    assert "a connected system" in check.summary
+
+
 async def test_an_uncited_fact(world: World, reviewer: ScriptedReviewer) -> None:
     fact = "Portugal had 10.6 million inhabitants in 2023."
     await world.job(clauses=["Describes the market"])
     await world.deliver(f"{fact}\n")
     reviewer.clause = lambda clause, content: (
         {"seen": "A population figure.", "quote": fact, "verdict": "not_met", "missing": "Cite it."}
-        if clause.startswith("None of the listed sentences")
+        if clause.startswith("Every listed sentence can stand without a source")
         else {"seen": "Yes.", "quote": fact, "verdict": "met", "missing": ""}
     )
     check = (await world.run())["facts_are_cited"]
@@ -523,6 +557,31 @@ async def test_what_the_outcome_admits(world: World) -> None:
     assert "Not every" not in told
 
 
+async def test_open_points_named_at_hand_in_are_passed_on_as_the_agents_words(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    await world.deliver("The price is not known.\n")
+    before = await world.decide()
+    assert not any("handed the work in" in each for each in before.disclosures)
+    report = "The price is missing; a quote from the maker would settle it."
+    await world.tool_call("submit", {"report": report}, {"report": report})
+    after = await world.decide()
+    assert f"The agent said when it handed the work in: “{report}”" in after.disclosures
+    assert after.status == before.status  # what an agent says decides nothing
+    # Handing in again after a repair without a word does not settle what was open.
+    await world.tool_call("submit", {}, {"report": ""})
+    assert (await world.decide()).disclosures == after.disclosures
+
+
+async def test_open_points_of_an_earlier_round_are_not_told_again(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    await world.deliver("The price is not known.\n")
+    report = {"report": "The price is missing."}
+    await world.tool_call("submit", report, report, finished_at=MOMENT)
+    assert any("The price is missing" in each for each in (await world.decide()).disclosures)
+    await world.change(JobRow, world.job_id, round=2)
+    assert not any("The price is missing" in e for e in (await world.decide()).disclosures)
+
+
 async def test_a_search_that_failed_is_not_one_that_found_nothing(world: World) -> None:
     await world.job(clauses=["Gives the price"])
     await world.deliver("No price was found anywhere.\n")
@@ -567,3 +626,52 @@ async def test_a_search_for_objections_that_the_budget_stopped(
     checks = await world.run()  # with money again, the search is made after all
     assert checks["citations_support"].status == PASSED
     assert checks["conflicts_disclosed"].status == PASSED
+
+
+async def test_results_of_checks_name_the_file_when_there_are_several(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await world.job(clauses=["Gives the price"])
+    await world.deliver("The price is not known, and nobody we asked would name one.\n")
+    await world.run()
+    assert not any("report.md): " in each for each in reviewer.shown)
+    await world.deliver("Nothing is open.\n", filename="notes.md")
+    await world.run()
+    facts = next(each for each in reversed(reviewer.shown) if "Requirement: Gives" in each)
+    assert "The file opens (report.md): " in facts
+    assert "The file opens (notes.md): " in facts
+
+
+async def test_a_reviewer_is_told_how_long_the_text_is(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    """No model can count, and "at most ten words" is a requirement like any other."""
+    await world.job(clauses=["Has at most ten words"])
+    offer = await world.source("The price is 140 euros per unit.")
+    await world.claim("The price is 140 euros.", offer, "The price is 140 euros per unit")
+    await world.deliver(
+        "# Price\n\nThe price is 140 euros.[^c1] See the [offer](https://example.com/offer).\n"
+    )
+    await world.run()
+    facts = next(each for each in reversed(reviewer.shown) if "Requirement: Has" in each)
+    assert "- Length of report.md: 9 words, 36 characters without spaces." in facts
+
+
+async def test_a_reviewer_that_quotes_our_own_heading_is_told_what_is_wrong(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    """The line that names a file looks like content to a model, and is a natural thing to quote."""
+    await world.job(clauses=["Has a file of notes"])
+    await world.deliver("The price is not known, and nobody we asked would name one.\n")
+    await world.deliver("Nobody has answered our letter so far.\n", filename="notes.md")
+
+    def judge(clause: str, content: str) -> dict[str, object]:
+        told = "Lines that start with ===" in reviewer.shown[-1]
+        heading = next((each for each in content.splitlines() if each.startswith("===")), "")
+        quote = "Nobody has answered our letter so far." if told or not heading else heading
+        return {"seen": "The notes.", "quote": quote, "verdict": "met", "missing": ""}
+
+    reviewer.clause = judge
+    check = (await world.run())["requirement_met"]
+    assert check.status == PASSED, check.summary
+    assert "Nobody has answered" in check.proofs[0].content

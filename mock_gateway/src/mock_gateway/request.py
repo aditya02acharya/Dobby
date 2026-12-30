@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-Wire = Literal["chat", "responses"]
+Wire = Literal["chat", "responses", "messages"]
 Schema = dict[str, Any]
 
 # "<!-- prompt: triage@3 -->", "prompt=triage version=3" and similar.

@@ -5,7 +5,7 @@ import { deskOf, emptyDesk } from "./desk.ts";
 import { decisionJobs } from "./jobs/decisions.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { jobs } from "./jobs/index.ts";
-import { emptyReport, memories, memoryVersions, prompts, report } from "./learning.ts";
+import { emptyReport, memories, memoryVersions, prompts, promptTrials, report } from "./learning.ts";
 import { brokenSystem, connections, demoGateway, demoModel, gateways, models, people, session, settings, signedOut, system } from "./setup.ts";
 import { standing } from "./standing.ts";
 
@@ -24,7 +24,7 @@ export const SCENARIOS = {
 
 export type Scenario = keyof typeof SCENARIOS;
 
-const usual = { jobs, memories, memoryVersions, prompts, report, connections, gateways, models, people, session, settings, standing, system };
+const usual = { jobs, memories, memoryVersions, prompts, promptTrials, report, connections, gateways, models, people, session, settings, standing, system };
 
 /** Everything the fixture server knows. Requests that change something change this copy only. */
 export type World = Omit<typeof usual, "jobs" | "session" | "gateways" | "memories" | "models"> & {

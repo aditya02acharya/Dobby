@@ -16,7 +16,7 @@ from dobby.core.crypto import KeyRing, SecretBox
 from dobby.core.errors import Invalid
 from dobby.sources.addresses import PrivateHosts
 from dobby.sources.transport import GuardedTransport
-from dobby.store.tables import ActionRow, EventRow
+from dobby.store.tables import ActionRow, EventRow, JobRow
 from tests.support.web import in_pieces, running_site
 
 from .conftest import permit
@@ -112,6 +112,8 @@ async def test_a_credential_is_used_and_never_shown(services, actions, site, job
         assert secret.encode() not in row.canonical
         events = await session.scalars(select(EventRow).where(EventRow.job_id == job))
         assert all(secret not in str(event.data) for event in events)
+        # Whoever signs in is told what others are not.
+        assert (await session.get_one(JobRow, job)).read_private
 
 
 async def test_a_credential_that_no_longer_opens_sends_nothing(

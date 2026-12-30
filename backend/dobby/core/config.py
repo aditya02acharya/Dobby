@@ -87,6 +87,31 @@ class Settings(BaseSettings):
     gateway_url: str | None = Field(default=None, description="Base URL ending in /v1.")
     gateway_key: SecretStr | None = Field(default=None, description="API key for that gateway.")
     model: str | None = Field(default=None, description="Default model id on that gateway.")
+    gateway_region: str | None = Field(default=None, description='For Bedrock: "us-east-1".')
+    gateway_project: str | None = Field(default=None, description="For Google Cloud.")
+    gateway_location: str | None = Field(default=None, description='For Google Cloud: "global".')
+    gateway_auth: str | None = Field(
+        default=None, description="How to sign in: key, aws, google, entra, oauth or none."
+    )
+    gateway_secret_headers: SecretStr | None = Field(
+        default=None, description="Headers that nobody may see, as a JSON object."
+    )
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: SecretStr | None = None
+    aws_session_token: SecretStr | None = None
+    google_service_account: SecretStr | None = Field(
+        default=None, description="The text of a service account's JSON file."
+    )
+    entra_cloud: str | None = Field(default=None, description="public, us_government or china.")
+    entra_tenant_id: str | None = None
+    entra_client_id: str | None = None
+    entra_client_secret: SecretStr | None = None
+    entra_scope: str | None = Field(default=None, description='"api://<application id>/.default".')
+    oauth_token_url: str | None = None
+    oauth_client_id: str | None = None
+    oauth_client_secret: SecretStr | None = None
+    oauth_scope: str | None = None
+    oauth_audience: str | None = None
 
     # Search with a key; any of these is preferred to SearXNG
     tavily_api_key: SecretStr | None = Field(default=None, validation_alias="TAVILY_API_KEY")

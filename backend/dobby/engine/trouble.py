@@ -9,11 +9,12 @@ from dobby.contract import JobStatus
 from dobby.core.errors import DobbyError, LimitReached, Unavailable
 from dobby.gateway.errors import InvalidAnswer, ModelError, ModelNotAllowed
 from dobby.jobs.state import move
+from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 
 from .context import ContextTooSmall
 from .forecast import in_words, next_day
-from .kit import Hold, ModelUnfit, Suspended
+from .kit import DatabaseGone, Hold, ModelUnfit, Suspended
 from .timekeeping import wait_for_person
 
 log = logging.getLogger(__name__)
@@ -37,6 +38,10 @@ async def handle(hold: Hold, error: Exception) -> None:
         error = error.exceptions[0]
     if isinstance(error, Suspended):
         error = error.cause
+    if isinstance(error, DATABASE_AWAY):
+        gone = DatabaseGone()
+        gone.__cause__ = error  # for the log
+        error = gone
     match error:
         case BudgetExceeded(scope="day"):
             # Raising the job's own budget would not help, so this is a wait of its own kind. It
@@ -67,8 +72,8 @@ async def _tomorrow(hold: Hold) -> datetime:
 async def _try_later(hold: Hold, why: str, stated: float | None) -> None:
     async with hold.write() as (session, job):
         now = hold.kit.clock.now()
-        job.failures += 1
-        wait = max(stated or 0.0, _backoff(job.failures))
+        job.outages += 1  # counted apart, because an outage may last and is nobody's mistake
+        wait = max(stated or 0.0, _backoff(job.outages))
         job.activity = f"{why} Trying again {_after(wait)}."
         await move(session, hold.kit.events, job, JobStatus.QUEUED, at=now)
         job.wake_at = now + timedelta(seconds=wait)
@@ -102,6 +107,6 @@ def _after(seconds: float) -> str:
 
 async def recovered(hold: Hold, job: JobRow) -> None:
     """A step went well, so the next failure starts counting from the beginning."""
-    if job.failures:
+    if job.failures or job.outages:
         async with hold.write() as (_, row):
-            row.failures = 0
+            row.failures = row.outages = 0

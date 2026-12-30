@@ -1,7 +1,8 @@
 """The HTTP application."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import AsyncGenerator, Iterable
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
 
@@ -13,6 +14,7 @@ from .delivery import send, send_when_ready
 from .errors import GatewayError, bad_request
 from .exchange import Exchange, finish_exchange
 from .fixture_web.routes import serve_fixture_web
+from .mail import start_mail_server
 from .model import Model
 from .relay.waiting import Relay
 from .rules import check_request
@@ -25,7 +27,16 @@ REJECTED_KEY = "invalid"  # lets a client test how it handles a bad key
 
 def create_app(settings: Settings | None = None, extra_models: Iterable[Model] = ()) -> FastAPI:
     settings = settings or Settings.from_env()
-    app = FastAPI(title="Mock gateway")
+
+    @asynccontextmanager
+    async def with_mail(_: FastAPI) -> AsyncGenerator[None]:
+        if not settings.mail_port:
+            yield
+            return
+        async with await start_mail_server(settings.host, settings.mail_port):
+            yield
+
+    app = FastAPI(title="Mock gateway", lifespan=with_mail)
     app.add_exception_handler(GatewayError, _error_response)
     app.add_exception_handler(Exception, _own_fault)
     app.include_router(Gateway(settings, extra_models).router())
@@ -78,7 +89,7 @@ class Gateway:
 
     async def _complete(self, http: Request, wire: WireFormat) -> Response:
         self._check_key(http)
-        request = wire.parse(await _json_object(http))
+        request = wire.parse(await json_object(http))
         model = self.catalogue.find(request.model)
         check_request(request, model)
         if model.respond is None:
@@ -98,7 +109,7 @@ class Gateway:
             raise GatewayError(401, "Invalid API key.", error_type="authentication")
 
 
-async def _json_object(request: Request) -> dict[str, Any]:
+async def json_object(request: Request) -> dict[str, Any]:
     try:
         body = await request.json()
         # Half of a surrogate pair is legal in a JSON escape but is not text.

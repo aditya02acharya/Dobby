@@ -1,22 +1,59 @@
 """Gateways, models, people, organisation policy, connections, learning and system health."""
 
+from datetime import date
+from enum import StrEnum
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 
 from .base import Amount, Contract, Money, Timestamp
 from .enums import MemoryKind, MemoryStatus, Permission, Profile, Provenance, Role, Verb
 from .jobs import ActionChange, Limits
 
 
+class SignInMethod(StrEnum):
+    """How Dobby shows a gateway who is calling."""
+
+    NONE = "none"
+    KEY = "key"
+    AWS = "aws"  # an IAM access key, with which every request is signed
+    GOOGLE = "google"  # a service account, exchanged for tokens
+    ENTRA = "entra"  # Microsoft Entra ID, which gives tokens
+    OAUTH = "oauth"  # another OAuth 2.0 server that gives tokens for client credentials
+
+
+class EntraCloud(StrEnum):
+    PUBLIC = "public"
+    US_GOVERNMENT = "us_government"
+    CHINA = "china"
+
+
+class PresetField(Contract):
+    """A part of a preset's address that the person fills in, sent back in `GatewayWrite.place`."""
+
+    name: str  # "region", "project", "location"
+    label: str
+    example: str
+    default: str = ""
+    required: bool = True
+
+
 class GatewayPreset(Contract):
-    key: str  # "openrouter", "agentrouter", "litellm", "ollama", ... "custom"
+    key: str  # "openrouter", "anthropic", "azure", "bedrock", "litellm", "ollama", ... "custom"
     name: str
-    base_url: str
+    base_url: str  # with {names} of `fields` in it, or empty when the person has to enter it
+    address_example: str = ""  # what an address looks like, where the person enters it
     needs_key: bool
+    sign_ins: list[SignInMethod] = []  # what it accepts, the usual one first
+    fields: list[PresetField] = []
+    lists_models: bool = True  # False: the person adds models by name
+    privacy: str = ""  # what the provider's terms say about training and retention, with a date
+    may_train: bool = False  # its usual terms allow it to learn from what is sent
     note: str = ""
     warning: str = ""
     suggested_model: str = ""  # its model to start with, as the gateway names it; empty if none
+    asked_each_time: bool = False  # every request asks for providers that do not train on the data
+    on_own_machine: bool = False  # nothing leaves the person's own machines
 
 
 class Gateway(Contract):
@@ -28,7 +65,11 @@ class Gateway(Contract):
     headers: dict[str, str] = {}
     data_policy: str = ""  # what we ask of the gateway, in words
     no_training: bool = True
+    keeps_from_training: bool = True  # stated by a person, or asked of it with every request
     zero_retention: bool = False
+    secret_headers: list[str] = []  # names only
+    sign_in: "GatewaySignIn"
+    tested: str = ""  # the last test in one or two sentences, step by step; empty unless it is ok
     status: str  # "untested" | "ok" | "error"
     status_detail: str = ""
     model_count: int = 0
@@ -36,14 +77,76 @@ class Gateway(Contract):
     is_demo: bool = False
 
 
+class GatewaySignIn(Contract):
+    """How a gateway is signed in to, without any secret. Fields of other methods are empty."""
+
+    method: SignInMethod
+    access_key_id: str = ""  # AWS
+    region: str = ""  # AWS
+    account: str = ""  # Google: the address of the service account
+    cloud: EntraCloud | None = None
+    tenant_id: str = ""
+    token_url: str = ""  # another OAuth server
+    client_id: str = ""
+    scope: str = ""
+    audience: str = ""  # another OAuth server; a few insist on it
+    uses_certificate: bool = False
+    secret_ends_on: date | None = None  # as entered by the person
+    warning: str = ""  # that the secret ends soon, or has ended
+    renews: bool = False  # tokens are fetched and renewed by Dobby
+    renewed_at: Timestamp | None = None  # the last attempt to get a token, by any process
+    renewal_works: bool | None = None  # None: not tried yet
+    valid_minutes: int | None = None  # how long that token was valid when it came
+    detail: str = ""  # why the last renewal failed
+
+
+class GatewaySignInWrite(Contract):
+    """Only the fields of its method are read. A secret that is None keeps the stored one."""
+
+    method: SignInMethod
+    access_key_id: str = ""
+    secret_access_key: str | None = None
+    session_token: str | None = None  # with temporary AWS keys, which begin with ASIA
+    region: str = ""  # only when the address does not name it
+    service_account: str | None = None  # the text of the JSON file
+    cloud: EntraCloud = EntraCloud.PUBLIC
+    tenant_id: str = ""
+    token_url: str = ""
+    client_id: str = ""
+    client_secret: str | None = None
+    certificate: str | None = None  # PEM: the private key and the certificate, instead of a secret
+    scope: str = ""
+    audience: str = ""
+    secret_ends_on: date | None = None
+
+
 class GatewayWrite(Contract):
     name: str = Field(min_length=1, max_length=100)
     preset: str = "custom"
-    base_url: str
+    base_url: str = ""  # empty: the preset's own, completed with `place`
+    place: dict[str, str] = {}  # values for the preset's `fields`
     api_key: str | None = None  # write-only; None keeps the stored key
+    sign_in: GatewaySignInWrite | None = None  # None: as before, or the key above
     headers: dict[str, str] = {}
+    secret_headers: dict[str, str | None] | None = None  # None keeps all, or the one it is for
     no_training: bool = True
     zero_retention: bool = False
+
+
+class PastedSecret(Contract):
+    text: SecretStr = Field(max_length=20_000)
+
+
+class SecretGuess(Contract):
+    """What a pasted text seems to be, judged by its form alone. Nobody was asked."""
+
+    preset: str | None = None  # None: not sure whose it is
+    method: SignInMethod | None = None
+    kind: str  # in words, such as "an Anthropic API key"
+    needs: list[str] = []  # fields still missing, by their names in the write contracts
+    found: dict[str, str] = {}  # what it says that is no secret, such as project or access_key_id
+    message: str
+    warning: str = ""
 
 
 class Capability(Contract):
@@ -51,6 +154,7 @@ class Capability(Contract):
     provenance: Provenance
     said: bool | None = None  # by the gateway or a public list, kept when a test found otherwise
     said_by: Provenance = Provenance.UNKNOWN
+    note: str = ""  # for one learned in use: the refusal that taught it
 
 
 class ModelInfo(Contract):
@@ -66,13 +170,16 @@ class ModelInfo(Contract):
     output_usd_per_million: Money | None = None
     cached_usd_per_million: Money | None = None
     price_provenance: Provenance = Provenance.UNKNOWN
+    context_provenance: Provenance = Provenance.UNKNOWN
     tools: Capability
     structured_output: Capability
     vision: Capability
     reasoning: Capability
     parallel_tools: Capability
     profile: Profile
-    wire: str  # "chat" | "responses"
+    profile_provenance: Provenance = Provenance.UNKNOWN  # unknown: worked out from the rest
+    wire: str  # "chat" | "responses" | "messages"
+    wire_provenance: Provenance = Provenance.UNKNOWN  # unknown: what most gateways understand
     probed_at: Timestamp | None = None
     probe_notes: list[str] = []
     enabled: bool = True
@@ -252,6 +359,7 @@ class Trial(Contract):
     id: str
     subject: str  # memory id or "prompt:<name>@<version>"
     status: str  # "running" | "done" | "failed"
+    planned: int = 0  # cases in the whole trial; 0 when nobody recorded it
     cases: int = 0
     better: int = 0
     worse: int = 0
@@ -286,7 +394,13 @@ class PromptActivate(Contract):
 
 
 class Rate(Contract):
+    """What it is a rate of: all work, one model, one kind of work or one version of a prompt."""
+
     label: str
+    model: str = ""
+    deliverable_kind: str = ""  # with a model: its work of this kind only
+    version: str = ""  # of the prompt that proposed the lessons
+    on: str = ""  # with a version: what it was tried on
     successes: int
     total: int
     low: float | None = None  # Wilson interval; None when there is too little evidence

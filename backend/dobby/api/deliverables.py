@@ -5,7 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
-from dobby.contract import Deliverable, DeliverableContent, Person, VersionCreate, VersionDiff
+from dobby.contract import (
+    Deliverable,
+    DeliverableContent,
+    PassageLock,
+    Person,
+    VersionCreate,
+    VersionDiff,
+)
 from dobby.deliverables.formats import media_type
 from dobby.organisation.access import Authority, require_job
 from dobby.store.blobs import Blobs
@@ -44,6 +51,14 @@ async def edit(
     edited = await services.deliverables.edit(job_id, deliverable_id, wanted, person)
     await services.gate.reconsider(job_id)  # a finished job was checked without this
     return edited
+
+
+@router.post("/locks", status_code=201)
+async def settle(
+    job_id: str, deliverable_id: str, passage: PassageLock, services: ServicesDep, person: Editor
+) -> Deliverable:
+    """Words of the current version that Dobby has to keep. A finished job stays finished."""
+    return await services.deliverables.settle(job_id, deliverable_id, passage.text, person)
 
 
 @router.delete("/locks/{lock_id}")

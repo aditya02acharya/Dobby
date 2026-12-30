@@ -119,7 +119,7 @@ class Sandbox:
         body |= {"shell": shell} if shell is not None else {"argv": list(argv or [])}
         result = await self._connection.work(f"/jobs/{job_id}/exec", body, timeout, ExecResult)
         kept = without_noise(result.changed_files)
-        hidden = len(result.changed_files) - len(kept)
+        hidden = len(result.changed_files) - len(kept) + result.changes_left_out
         return result.model_copy(update={"changed_files": kept, "hidden_changes": hidden})
 
     # --- Inspecting deliverables ------------------------------------------------

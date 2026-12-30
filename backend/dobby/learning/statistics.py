@@ -20,11 +20,13 @@ def wilson(successes: int, total: int) -> tuple[float, float]:
     return max(0.0, (middle - spread) / scale), min(1.0, (middle + spread) / scale)
 
 
-def rate(label: str, successes: int, total: int) -> Rate:
-    if total < ENOUGH:
-        return Rate(label=label, successes=successes, total=total, enough=False)
+def rate(label: str, successes: int, total: int, **of: str) -> Rate:
+    """`of` says in fields what the label says in words: see `Rate`."""
+    counted = Rate(label=label, successes=successes, total=total, enough=total >= ENOUGH, **of)
+    if not counted.enough:
+        return counted
     low, high = wilson(successes, total)
-    return Rate(label=label, successes=successes, total=total, low=low, high=high, enough=True)
+    return counted.model_copy(update={"low": low, "high": high})
 
 
 def sign_test(wins: int, losses: int) -> float:

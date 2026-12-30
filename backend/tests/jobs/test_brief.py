@@ -59,7 +59,8 @@ async def test_an_edit_makes_a_new_version_and_keeps_the_old_one(services, peopl
 async def test_confirming_an_assumption_leaves_its_words(services, people, agreed):
     job_id, [first, _] = agreed
     brief = await services.briefs.edit(job_id, first, ClauseEdit(confirm=True), people["Ann"])
-    assert (brief.clauses[0].text, brief.clauses[0].origin) == ("Cover 2025", ClauseOrigin.STATED)
+    line = brief.clauses[0]
+    assert (line.text, line.origin) == ("Cover 2025", ClauseOrigin.CONFIRMED), "not their words"
     again = await services.briefs.edit(job_id, first, ClauseEdit(confirm=True), people["Ann"])
     assert again.version == brief.version  # nothing changed, so there is no new version
 

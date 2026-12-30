@@ -83,13 +83,40 @@ def test_multipath_tcp_is_no_way_around_the_loopback_rule(job: Job) -> None:
     assert done["exit_code"] == 1 and "Protocol not supported" in done["stderr"], done
 
 
+@pytest.mark.parametrize("loopback", [False, True])
+def test_udp_is_no_way_out(job: Job, loopback: bool) -> None:
+    """Landlock has no rule for it, and a name server would carry a secret to the internet."""
+    code = """
+import socket as s
+for family in (s.AF_INET, s.AF_INET6):
+    for kind in (s.SOCK_DGRAM, s.SOCK_DGRAM | s.SOCK_CLOEXEC, s.SOCK_RAW, s.SOCK_SEQPACKET):
+        try:
+            s.socket(family, kind)
+            print('opened', family, kind)
+        except OSError:
+            pass
+s.socketpair()
+s.socket(s.AF_INET, s.SOCK_STREAM | s.SOCK_NONBLOCK)
+print('localhost', bool(s.getaddrinfo('localhost', 80)))
+"""
+    done = job.python(code, loopback=loopback)
+    assert (done["exit_code"], done["stdout"]) == (0, "localhost True\n"), done
+
+
 WATCH_OFFICE_SOCKETS = """
 import os, re, socket, time
 held, end = [], time.time() + 15
+def connected(guest):
+    guest.setblocking(False)
+    try:
+        return guest.recv(1) != b''
+    except BlockingIOError:
+        return True
 while time.time() < end:
-    for path in set(re.findall(r'/tmp/OSL_PIPE_\\S+', open('/proc/net/unix').read())):
+    for path in set(re.findall(r'/tmp/OSL_PIPE_\\d+_dobby\\S+', open('/proc/net/unix').read())):
         if not os.path.exists(path):
-            print('listens, but cannot be reached')
+            inside = any(connected(guest) for guest in held[1::2])
+            print('still in' if inside else 'listens, but cannot be reached')
             raise SystemExit
         if %s and path not in held:
             guest = socket.socket(socket.AF_UNIX)
@@ -100,7 +127,10 @@ while time.time() < end:
 
 
 def test_nobody_else_commands_the_office_worker(job: Job, neighbour: Job) -> None:
-    """The kernel's list of sockets shows one job where the LibreOffice of another listens."""
+    """The kernel's list of sockets shows one job where the LibreOffice of another listens.
+
+    Its second socket, for a second start of the program, hangs up on everybody by itself.
+    """
     book = openpyxl.Workbook()
     book.active.append([1, "=A1*2"])
     stream = io.BytesIO()
@@ -111,18 +141,24 @@ def test_nobody_else_commands_the_office_worker(job: Job, neighbour: Job) -> Non
         time.sleep(0.5)
         assert neighbour.post("recalculate", path="m.xlsx")["formula_count"] == 1
         assert watching.result()["stdout"] == "listens, but cannot be reached\n"
-        watching = pool.submit(job.python, WATCH_OFFICE_SOCKETS % True)
-        time.sleep(0.5)
-        status, message = neighbour.refusal("recalculate", path="m.xlsx")
-        assert status == 422 and "Another program connected" in message
+        for _ in range(8):  # on a busy machine the intruder may come too late
+            watching = pool.submit(job.python, WATCH_OFFICE_SOCKETS % True)
+            time.sleep(0.5)
+            answer = neighbour.session.post(f"{neighbour.url}/recalculate", json={"path": "m.xlsx"})
+            seen = watching.result()["stdout"]
+            if answer.status_code == 422:
+                break
+            assert seen == "listens, but cannot be reached\n"
+    assert answer.status_code == 422, answer.text
+    assert "Another program connected" in answer.json()["error"]["message"]
 
 
 def test_no_way_out_by_network(job: Job) -> None:
     code = """
 import socket
 for kind, address in ((1, ('1.1.1.1', 443)), (1, ('127.0.0.1', 8070)), (2, ('1.1.1.1', 53))):
-    s = socket.socket(socket.AF_INET, kind); s.settimeout(3)
     try:
+        s = socket.socket(socket.AF_INET, kind); s.settimeout(3)
         s.connect(address); print('connected', kind, address)
     except OSError:
         pass
@@ -131,5 +167,6 @@ try:
 except OSError:
     pass
 """
-    assert job.python(code)["stdout"] == ""
+    done = job.python(code)
+    assert (done["exit_code"], done["stdout"]) == (0, ""), done
     assert "connected" not in job.python(code.replace(", 8070", ", 9"), loopback=True)["stdout"]

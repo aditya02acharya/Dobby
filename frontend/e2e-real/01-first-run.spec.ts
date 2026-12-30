@@ -24,6 +24,7 @@ test("the models for the work, the judging and the sorting are chosen in the set
   await chooseModel(page, /^Model that does the work/, "Mock: Walkthrough");
   await expect(page.getByRole("combobox", { name: "Model that does the work: Mock: Walkthrough" })).toBeVisible();
   await chooseModel(page, /^Model that judges the evidence/, "Mock: Walkthrough");
+  await chooseModel(page, /^Model that sorts/, "Mock: Walkthrough");
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Model that does the work: Mock: Walkthrough" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Model that judges the evidence: Mock: Walkthrough" })).toBeVisible();

@@ -39,7 +39,7 @@ export function System() {
             <dl className={styles.parts}>
               {status.search.map((provider) => (
                 <Line key={provider.key} name={names[provider.key] ?? provider.key} working={provider.healthy} word={searchWord(provider)}>
-                  {provider.detail || missingKey(provider)}
+                  {provider.detail.replace(/^Running\. /, "") || missingKey(provider)}
                 </Line>
               ))}
             </dl>

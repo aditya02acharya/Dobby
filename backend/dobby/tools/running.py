@@ -7,15 +7,17 @@ from pydantic import Field
 
 from dobby.contract import Verb
 from dobby.deliverables import Deliverables
+from dobby.sandbox.errors import SandboxUnavailable
 from dobby.sandbox.models import BrowseResult, ExecResult, Step, Visit
 
-from .base import ToolContext, ToolResult, in_one_line, outside
+from .base import ToolContext, ToolFailed, ToolResult, in_one_line, outside
 from .builtin import Arguments, BuiltIn
 from .workspace import DELIVERABLES, Workspace
-from .writing import find_deliverable
+from .writing import named
 
 _MOST_OUTPUT = 12_000  # characters of each stream; the rest can be written to a file and read
 _MOST_FINDINGS = 12
+_MOST_FILES = 50  # named to the agent and in the record; a program can write hundreds of thousands
 
 
 class RunCodeArguments(Arguments):
@@ -43,18 +45,30 @@ class RunCode(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: RunCodeArguments) -> ToolResult:
         await ctx.say(args.purpose or "Running a program")
-        await self._workspace.prepare(ctx.job_id)
+        missing = await self._workspace.prepare(ctx.job_id, ctx.epoch)
         # Through standard input, because command lines are visible to other jobs' programs.
         argv = ["python", "-"] if args.language == "python" else ["bash", "-s"]
-        result = await self._workspace.sandbox.exec(
-            ctx.job_id, argv, stdin=args.code, timeout=args.timeout_seconds, loopback=args.server
-        )
+        try:
+            result = await self._workspace.sandbox.exec(
+                ctx.job_id,
+                argv,
+                stdin=args.code,
+                timeout=args.timeout_seconds,
+                loopback=args.server,
+            )
+        except SandboxUnavailable as error:
+            raise ToolFailed(
+                f"{error.message} The program may have run in part. Files it wrote before that "
+                "are still there: look with list_files, then run it again if it is needed."
+            ) from error
         data = {
             "exit_code": result.exit_code,
             "seconds": round(result.duration_ms / 1000, 1),
-            "files": [f"{file.change} {file.path}" for file in result.changed_files],
+            "files": [f"{file.change} {file.path}" for file in result.changed_files[:_MOST_FILES]],
         }
         report = _report(result, args.timeout_seconds)
+        if missing:
+            report += f"\n{missing}"
         if not_handed_over := await self._changed_deliverables(ctx.job_id, result):
             report += (
                 f"\nNot handed over yet: {', '.join(not_handed_over)}. What a program writes "
@@ -64,14 +78,15 @@ class RunCode(BuiltIn):
 
     async def _changed_deliverables(self, job_id: str, result: ExecResult) -> list[str]:
         """Files this run wrote that are deliverables, which only `register_file` makes current."""
-        paths = [file.path for file in result.changed_files if file.change != "deleted"]
-        known = [
-            path
-            for path in paths
-            if not path.startswith(f"{DELIVERABLES}/")
-            and await find_deliverable(self._deliverables, job_id, path)
+        known = await self._deliverables.of_job(job_id)
+        paths = [
+            file.path
+            for file in result.changed_files
+            if file.change != "deleted"
+            and not file.path.startswith(f"{DELIVERABLES}/")
+            and named(known, file.path)
         ]
-        return known[:10]
+        return paths[:10]
 
 
 def _report(result: ExecResult, limit: int) -> str:
@@ -80,8 +95,10 @@ def _report(result: ExecResult, limit: int) -> str:
         if output.strip():
             lines.append(f"{name}:\n{outside('the program', _middle_out(output))}")
     if result.changed_files:
-        files = "\n".join(f"- {file.change}: {file.path}" for file in result.changed_files[:50])
-        lines.append(f"Files:\n{files}")
+        files = [f"- {file.change}: {file.path}" for file in result.changed_files[:_MOST_FILES]]
+        if (more := len(result.changed_files) - _MOST_FILES) > 0:
+            files.append(f"- and {more:,} more")
+        lines.append("\n".join(["Files:", *files]))
     elif result.ok and not result.stdout.strip():
         lines.append("It printed nothing and changed no files.")
     return "\n".join(lines)
@@ -128,7 +145,7 @@ class BrowseLocal(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: BrowseLocalArguments) -> ToolResult:
         await ctx.say(f"Trying out {args.path} on a desktop and a phone")
-        await self._workspace.prepare(ctx.job_id)
+        await self._workspace.prepare(ctx.job_id, ctx.epoch)
         steps = [Step(do=step.do, target=step.target, value=step.value) for step in args.steps]
         result = await self._workspace.sandbox.browse(
             ctx.job_id, args.path, root=args.root, steps=steps

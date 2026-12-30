@@ -26,6 +26,9 @@ export function sourceWords(source: Source, locator: string, now: number): strin
   return who ? `${who}. ${where}` : where;
 }
 
+/** A heading and the text under it stay on lines of their own, without the gaps between them. */
+const lines = (text: string): string => text.replaceAll(/[^\S\n]*\n\s*/g, "\n");
+
 /** One passage behind a claim: where it is, its words in their context, and the two questions about it. */
 export function PassageView({ passage, titled }: { passage: Evidence; titled: boolean }) {
   const { job, go } = useProof();
@@ -48,9 +51,9 @@ export function PassageView({ passage, titled }: { passage: Evidence; titled: bo
         </p>
       )}
       <blockquote className={styles.quote}>
-        {passage.before && <span>{passage.before}</span>}
-        <mark data-missing={missing || undefined}>{passage.quote}</mark>
-        {passage.after && <span>{passage.after}</span>}
+        {passage.before && <span>{lines(passage.before)}</span>}
+        <mark data-missing={missing || undefined}>{lines(passage.quote)}</mark>
+        {passage.after && <span>{lines(passage.after)}</span>}
       </blockquote>
       <dl className={styles.verdicts}>
         <div>

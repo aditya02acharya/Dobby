@@ -60,7 +60,9 @@ def _proxy(setting: SecretStr | None) -> str | None:
 
 
 def build_fetcher(settings: Settings, clock: Clock) -> Fetcher:
-    return Fetcher(build_transport(settings), clock)
+    """The small invented web of the demonstration is inside too, and no secret."""
+    private = PrivateHosts.read(settings.allowed_private_hosts)
+    return Fetcher(build_transport(settings), clock, private_hosts=private)
 
 
 def build_search(

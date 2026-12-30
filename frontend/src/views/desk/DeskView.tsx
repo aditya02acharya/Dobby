@@ -48,7 +48,7 @@ function OnTheDesk({ desk, me }: { desk: Desk; me: Person | null }) {
         <PageHead title={headline(desk)}>
           <p>{`${fullMoment(now)}. ${daySpend(desk)}`}</p>
         </PageHead>
-        <Needs items={desk.attention} />
+        <Needs items={desk.attention} jobs={desk.running} />
         {calm && sheet}
         {newsUnderNeeds && <Changed desk={desk} />}
       </div>

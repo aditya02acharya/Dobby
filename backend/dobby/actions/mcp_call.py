@@ -81,8 +81,9 @@ class McpExecutor:
             f"\n\nThis tool only reads. But this job has read private material that "
             f"{tool.connection} does not have, and the agent wrote these parts itself: {shown}"
             f"{f' and {more} more' if more > 0 else ''}. They are not words from the request, from "
-            f"a public page or from {tool.connection}, and they would be sent there. Check that "
-            "they hold nothing that should stay here."
+            f"a public page or from {tool.connection}, or they are so many that together "
+            "they could say anything. They would be sent there. Check that they hold nothing that "
+            "should stay here."
         )
 
     async def objection(self, order: Order) -> str | None:

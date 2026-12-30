@@ -97,6 +97,8 @@ async def engine(
     gateway = await services.gateways.add(write, owner)
     settings = await services.preferences.get()
     settings.default_model = f"{gateway.id}/{MODEL}"
+    # Adding a demonstration gateway may have chosen its own models for these. The script plays all.
+    settings.small_model = settings.review_model = None
     await services.preferences.put(settings, owner.name)
     engine = Engine(product, clock, script, owner, gateway.id)
     yield engine

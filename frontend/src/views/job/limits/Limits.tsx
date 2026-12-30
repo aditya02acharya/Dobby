@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Verb } from "@/api/contract";
 import { useLimitsProblem, useSpend } from "@/api/jobs";
@@ -7,7 +8,7 @@ import { Gauge } from "@/components/Gauge";
 import { Panel } from "@/components/Panel";
 import { Problem } from "@/components/Said";
 import { modelName } from "@/lib/models";
-import { setBy, sourceRuleWords, verbList, VERBS } from "@/lib/limits";
+import { permissionSetBy, setBy, sourceRuleWords, verbList, VERBS } from "@/lib/limits";
 import { formatMoney, percentOf } from "@/lib/money";
 import { count, day, duration, future } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
@@ -158,12 +159,12 @@ function Details() {
         <h3>What it may do</h3>
         <dl className={styles.split}>
           {VERBS.map((verb) => (
-            <Row key={verb} term={permissionTerm(verb)}>
+            <Row key={verb} term={permissionTerm(verb)} by={permissionSetBy(verb, job) ?? undefined}>
               <PermissionLimit verb={verb} />
             </Row>
           ))}
         </dl>
-        <p className="quiet">{setBy("permissions", job)}. You can narrow these for this job, and not widen them.</p>
+        <p className="quiet">These start as your organisation and your defaults have them. You can narrow them for this job, and not widen them.</p>
       </section>
       <section aria-label="Sources and models">
         <h3>Sources and models</h3>
@@ -174,13 +175,36 @@ function Details() {
           {limits.freshness_days !== null && <Row term="No older than">{count(limits.freshness_days, "day")}</Row>}
           {limits.blocked_domains.length > 0 && <Row term="Never">{limits.blocked_domains.join(", ")}</Row>}
           <Row term="Written by">{modelName(job.model, models)}</Row>
+          <Row term="Judged by">{job.review_model === job.model ? "The same model" : modelName(job.review_model, models)}</Row>
         </dl>
         <p className="quiet">
           {limits.require_no_training ? "Only providers that do not train on what they are sent." : "Providers may train on what they are sent."}
         </p>
+        <Wordings />
       </section>
       <ThisJob />
     </div>
+  );
+}
+
+/** Which version of each prompt this job was done with, to compare it with a job done later. */
+function Wordings() {
+  const used = Object.entries(useProof().job.prompt_versions).toSorted(([a], [b]) => a.localeCompare(b));
+  if (used.length === 0) return null;
+  return (
+    <details className={styles.wordings}>
+      <summary>{`${count(used.length, "prompt")} used`}</summary>
+      <ul>
+        {used.map(([name, version]) => (
+          <li key={name}>
+            <Link to="/learning" search={{ part: "prompts", prompt: name }}>
+              {name}
+            </Link>
+            {`, version ${version}`}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -189,7 +213,7 @@ const tokens = (amount: number) => compact.format(amount);
 
 const permissionTerm = (verb: Verb) => verbWords[verb].replace(/^./, (first) => first.toUpperCase());
 
-function Row({ term, by, children }: { term: string; by?: string; children: React.ReactNode }) {
+function Row({ term, by, children }: { term: string; by?: string | undefined; children: React.ReactNode }) {
   return (
     <div>
       <dt>{term}</dt>

@@ -152,7 +152,13 @@ export function useMargin({ sheet, bench, ids, current, enabled, pageScrolls }: 
         old?.from.y === level && old.from.x === edge && Math.abs(old.to.y - to) < 0.5 ? old : { from: { x: edge, y: level }, to: { x: 0, y: to } },
       );
     };
-    draw();
+    // Notes slide to their places, and what they cover and where the line ends is only true on arrival.
+    let frame = 0;
+    const follow = () => {
+      draw();
+      frame = rail.getAnimations({ subtree: true }).length > 0 ? requestAnimationFrame(follow) : 0;
+    };
+    follow();
     // The current note sticks to the edge of the bench when it would leave it, and the line follows.
     bench.addEventListener("scroll", draw, { passive: true });
     const size = new ResizeObserver(() => {
@@ -160,6 +166,7 @@ export function useMargin({ sheet, bench, ids, current, enabled, pageScrolls }: 
     });
     for (const id of drawn) size.observe(notes.current.get(id)!, { box: "border-box" });
     return () => {
+      cancelAnimationFrame(frame);
       bench.removeEventListener("scroll", draw);
       size.disconnect();
     };
@@ -196,6 +203,7 @@ export function useMargin({ sheet, bench, ids, current, enabled, pageScrolls }: 
 /** Where the current note is held in view, those it would half cover are put away. */
 function coverOthers(current: HTMLElement | undefined, all: readonly (HTMLElement | undefined)[]): void {
   const own = current?.getBoundingClientRect();
+  current?.removeAttribute("data-covered"); // another one may have covered it a moment ago
   for (const note of all) {
     if (!note || note === current) continue;
     const { top, bottom } = note.getBoundingClientRect();

@@ -1,16 +1,10 @@
 import type { Permission, Verb } from "@/api/contract";
+import { narrower } from "@/lib/limits";
 import { formatMoney, readMoney } from "@/lib/money";
-
-const FREEDOM: Record<Permission, number> = { deny: 0, ask: 1, allow: 2 };
 
 /** What a job may still be given when the organisation has set `ceiling`. */
 export function within(ceiling: Permission): Permission[] {
-  return (["allow", "ask", "deny"] as const).filter((each) => FREEDOM[each] <= FREEDOM[ceiling]);
-}
-
-/** The narrower of the two, which is what counts. */
-export function narrower(one: Permission, other: Permission): Permission {
-  return FREEDOM[one] <= FREEDOM[other] ? one : other;
+  return (["allow", "ask", "deny"] as const).filter((each) => narrower(each, ceiling) === each);
 }
 
 export const VERBS: readonly { verb: Verb; name: string; means: string }[] = [

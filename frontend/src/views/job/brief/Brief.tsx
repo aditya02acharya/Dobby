@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { Clause } from "@/api/contract";
+import type { Check, Clause } from "@/api/contract";
 import { TextButton } from "@/components/Button";
 import { Panel } from "@/components/Panel";
 import { PatchStrip } from "@/components/Patches";
@@ -25,6 +25,9 @@ export function Brief() {
   const list = useRef<HTMLOListElement>(null);
   const active = job.brief.clauses.filter((clause) => clause.active);
   const general = job.checks.filter((check) => check.clause_id === null);
+  // While it works, a check that has yet to run is no news. Once it has ended, it is a gap, unless somebody stopped it.
+  const missed = ended && job.status !== "cancelled";
+  const quiet = (check: Check) => check.status === "passed" || (check.status === "not_run" && !missed);
   const questions = job.questions.filter((question) => question.answer === null).length;
   const waiting = ended ? 0 : toConfirm(active, questions);
 
@@ -48,7 +51,7 @@ export function Brief() {
       ) : (
         <>
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- its buttons take the keys */}
-          <ol ref={list} className={styles.clauses} onKeyDown={(event) => moveBetween(event, list.current)}>
+          <ol ref={list} className={styles.clauses} aria-label="Lines of the brief" onKeyDown={(event) => moveBetween(event, list.current)}>
             {active.map((clause) => (
               <ClauseItem key={clause.id} clause={clause} />
             ))}
@@ -63,12 +66,13 @@ export function Brief() {
           <PatchStrip checks={general} ended={ended} />
           <ul className={styles.checks}>
             {general
-              .filter((check) => check.status !== "passed" || search.check === check.id)
+              .filter((check) => !quiet(check) || search.check === check.id)
               .map((check) => (
                 <CheckLine key={check.id} check={check} />
               ))}
           </ul>
-          <AllOf checks={general} />
+          <Folded checks={general.filter(quiet).filter((check) => check.status === "not_run")} one={ended ? "The one not run" : "The one still to run"} many={(number) => `The ${number} ${ended ? "not run" : "still to run"}`} />
+          <Folded checks={general.filter((check) => check.status === "passed")} one="The one that passed" many={(number) => `The ${number} that passed`} />
         </section>
       )}
       <Answered />
@@ -79,15 +83,14 @@ export function Brief() {
   );
 }
 
-/** Passing checks are listed only when somebody asks. Anything else is already on the page. */
-function AllOf({ checks }: { checks: readonly Parameters<typeof CheckLine>[0]["check"][] }) {
-  const passed = checks.filter((check) => check.status === "passed");
-  if (passed.length === 0) return null;
+/** Checks that ask for nothing are listed only when somebody opens them. */
+function Folded({ checks, one, many }: { checks: readonly Check[]; one: string; many: (number: number) => string }) {
+  if (checks.length === 0) return null;
   return (
     <details className={styles.more}>
-      <summary>{passed.length === 1 ? "The one that passed" : `The ${passed.length} that passed`}</summary>
+      <summary>{checks.length === 1 ? one : many(checks.length)}</summary>
       <ul className={styles.checks}>
-        {passed.map((check) => (
+        {checks.map((check) => (
           <CheckLine key={check.id} check={check} />
         ))}
       </ul>
@@ -118,11 +121,11 @@ function Purpose() {
 
 /** Before Dobby has read the request there are no numbered lines, only the words as they came. */
 function AsAsked() {
-  const { job } = useProof();
+  const { job, ended } = useProof();
   return (
     <div className={styles.asked}>
       <p className="ink">{job.request}</p>
-      <p className="quiet small">Your words. Dobby turns them into numbered lines before it starts.</p>
+      <p className="quiet small">{ended ? "Your words." : "Your words. Dobby turns them into numbered lines before it starts."}</p>
     </div>
   );
 }

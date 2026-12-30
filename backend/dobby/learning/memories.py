@@ -22,6 +22,7 @@ from dobby.contract import (
 )
 from dobby.core.clock import Clock
 from dobby.core.errors import Forbidden, Invalid, NotFound
+from dobby.jobs.removal import EVIDENCE_GONE
 from dobby.organisation.access import visible_to
 from dobby.organisation.preferences import Preferences
 from dobby.store.events import EventLog
@@ -33,8 +34,8 @@ from .guard import overreach
 _LONGEST_SUBJECTS = 500  # characters of `applies_to`
 
 _WHERE_INSTEAD = {
-    "permissions": "Permissions are set under Settings, and approvals are given one by one.",
-    "limits": "Limits are set under Settings or for each job.",
+    "permissions": "Permissions are set under Setup, and approvals are given one by one.",
+    "limits": "Limits are set under Setup or for each job.",
     "checks": "Checks are the same for every job and cannot be changed by advice.",
     "secrets": "Secrets do not belong in memory, because it is shown to models.",
 }
@@ -211,7 +212,8 @@ class Memories:
         for row in rows:
             view = _view(row, counts.get(row.id, (0, 0)), trials.get(row.id))
             # The evidence quotes the job, and a method is seen by people who may not see that job.
-            if row.person_id is None and row.job_id not in open_jobs and person.role != Role.OWNER:
+            hidden = row.job_id not in open_jobs and row.evidence != EVIDENCE_GONE
+            if row.person_id is None and hidden and person.role != Role.OWNER:
                 view = view.model_copy(update={"evidence": "", "job_id": None})
             views.append(view)
         return views

@@ -35,7 +35,7 @@ def _measured(body: dict[str, Any]) -> tuple[str, int]:
     def without_images(value: Any) -> Any:
         nonlocal images
         if isinstance(value, dict):
-            if value.get("type") in ("image_url", "input_image"):
+            if value.get("type") in ("image_url", "input_image", "image"):
                 images += 1
                 return None
             return {key: without_images(item) for key, item in value.items()}

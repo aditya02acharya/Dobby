@@ -4,6 +4,7 @@ import type {
   ClauseOrigin,
   CommandKind,
   DeliverableKind,
+  JobCard,
   JobStatus,
   NotifyWhen,
   Permission,
@@ -17,6 +18,7 @@ import type {
 export const originWords: Record<ClauseOrigin, string> = {
   stated: "You said",
   assumed: "Dobby assumed",
+  confirmed: "You confirmed",
   amended: "You changed",
 };
 
@@ -45,6 +47,12 @@ export const jobStatusWords: Record<JobStatus, string> = {
   blocked: "Blocked",
   cancelled: "Stopped",
 };
+
+/** What a job is doing, or why it is doing nothing. The last step of a paused one is not what it does now. */
+export function nowWords(job: Pick<JobCard, "status" | "activity">, live?: unknown): string {
+  if (job.status === "paused") return jobStatusWords.paused;
+  return (typeof live === "string" && live) || job.activity || jobStatusWords[job.status];
+}
 
 export const actionStatusWords: Record<ActionStatus, string> = {
   proposed: "Waiting for your decision",
@@ -105,6 +113,9 @@ export const roleWords: Record<Role, string> = {
   viewer: "Viewer",
 };
 
+/** For a phrase in the middle of a sentence of ours, whether or not it came with a full stop. */
+export const phrase = (words: string): string => words.replace(/\.$/, "");
+
 /** Joins words as a sentence does: "read, draft or change". */
 export function list(words: readonly string[], last: "and" | "or" = "and"): string {
   if (words.length < 2) return words.join("");
@@ -118,8 +129,10 @@ export function numberWord(n: number): string {
   return small[n] ?? String(n);
 }
 
-/** An action as a question. The server names an email in words, and other effects by what they call. */
+/** What stands before a title that names only what is called. Other titles are words already. */
+const openings: Record<string, string> = { web_request: "Send a ", mcp: "Use " };
+
+/** An action as a question. */
 export function askWords({ title, tool }: Pick<Action, "title" | "tool">): string {
-  const opening = { email: "", web_request: "Send a ", mcp_call: "Use " }[tool];
-  return `${opening}${title.replace(/\?$/, "")}?`;
+  return `${openings[tool] ?? ""}${title.replace(/\?$/, "")}?`;
 }

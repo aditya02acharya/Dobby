@@ -1,13 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { conclusionWords, worthTrying } from "@/views/learning/lessons/trial";
+import { conclusionWords, progressWords, worthTrying } from "@/views/learning/lessons/trial";
 import { endOfDay, lastDay } from "@/views/learning/memory/until";
 import { appliesWords, untilWords, usesWords } from "@/views/learning/memory/words";
-import { inUseWords, isChanged, isTool, promptsOf, scoreWords, standingWords } from "@/views/learning/prompts/versions";
+import { caseWords, inUseWords, isChanged, isTool, promptsOf, rejectedOf, scoreWords, standingWords, trialsOf } from "@/views/learning/prompts/versions";
 import { Intervals } from "@/views/learning/record/Intervals";
 import { improverRows, openingWords, workRows } from "@/views/learning/record/rates";
 import { STORY_NOW } from "../fixtures/clock.ts";
-import { emptyReport, memories, newTrial, prompts, report } from "../fixtures/learning.ts";
+import { emptyReport, memories, newTrial, prompts, promptTrials, report } from "../fixtures/learning.ts";
 
 const nameOf = (ref: string) => (ref.endsWith("heron-large") ? "Heron Large" : ref);
 
@@ -44,6 +44,12 @@ describe("a trial", () => {
     expect(worthTrying(null)).toBe(true);
     expect(worthTrying(newTrial("me_offer", STORY_NOW))).toBe(false);
   });
+
+  it("says how far it is, as far as the server knows", () => {
+    expect(progressWords(trialOf("me_dates"))).toBe("5 of 12 tasks done, 2 better and 0 worse.");
+    expect(progressWords(newTrial("me_offer", STORY_NOW))).toBe("None of its 12 tasks is done yet.");
+    expect(progressWords({ ...trialOf("me_dates"), planned: 0 })).toBe("5 tasks done, 2 better and 0 worse.");
+  });
 });
 
 describe("prompts", () => {
@@ -64,6 +70,13 @@ describe("prompts", () => {
     expect([lead, guided, triage].map((each) => standingWords(each!))).toEqual(["lead, changed since Dobby came", "lead.guided", "triage, with other versions"]);
   });
 
+  it("keep apart what was tried with a version and what was tried and dropped", () => {
+    const [trial] = trialsOf(lead!.others[1]!, promptTrials);
+    expect(caseWords(trial!, nameOf)).toBe("Of 60 cases, 9 went better, 2 worse and 49 the same, with Heron Large.");
+    expect(rejectedOf(lead!, promptTrials).map((each) => each.version)).toEqual(["1.c07d"]);
+    expect([trialsOf(lead!.shipped, promptTrials), rejectedOf(guided!, promptTrials)]).toEqual([[], []]);
+  });
+
   it("give a score with what it was measured against", () => {
     expect(scoreWords(lead!.others[1]!)).toBe("Scored 81 of 100, against 74 for the words before it, on 60 cases.");
     expect(scoreWords(lead!.shipped)).toBeNull();
@@ -75,12 +88,12 @@ describe("the track record", () => {
     expect(openingWords(report)).toBe(
       "People judged 71 finished jobs. Of these, 58 were complete and right, which is 82%. With this many jobs, the true rate is probably between 71% and 89%.",
     );
-    const few = { ...report, verified_completion: [{ label: "All work", successes: 1, total: 4, low: null, high: null, enough: false }] };
+    const few = { ...report, verified_completion: [{ ...report.verified_completion[0]!, successes: 1, total: 4, low: null, high: null, enough: false }] };
     expect(openingWords(few)).toBe("People judged 4 finished jobs. Of these, 1 was complete and right. That is too little evidence for a rate.");
     expect(openingWords(emptyReport)).toContain("Nobody has judged a finished job yet");
   });
 
-  it("reads the server's labels, and passes on one it does not know", () => {
+  it("names each rate by what the server says it is of", () => {
     expect(workRows(report.verified_completion, nameOf).slice(0, 5).map(({ name, within }) => [name, within])).toEqual([
       ["All work", false],
       ["Heron Large", false],
@@ -88,9 +101,10 @@ describe("the track record", () => {
       ["Document", true],
       ["Workbook", true],
     ]);
-    expect(improverRows([{ ...report.improver[0]!, label: "something else" }, report.improver[1]!]).map((each) => each.name)).toEqual([
-      "something else",
+    expect(improverRows(report.improver).map((each) => each.name)).toEqual([
+      "Version 1, lessons from real jobs",
       "Version 1, same problems for every version",
+      "Version 2, same problems for every version",
     ]);
   });
 

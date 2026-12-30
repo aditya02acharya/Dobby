@@ -18,7 +18,7 @@ from dobby.checks.registry import (
     failed,
     passed,
 )
-from dobby.checks.suites import Suite, other_runner, passed_tests, suites
+from dobby.checks.suites import Recorded, Suite, other_runner, recorded, suites
 from dobby.checks.words import count, listed
 from dobby.contract import DeliverableKind, Proof
 from dobby.sandbox.errors import SandboxFileMissing
@@ -83,15 +83,17 @@ async def _run_tests(ctx: CheckContext, project: Project, note: str = "") -> Che
             f"Its tests are written for {runner}, which is not installed where they run.",
             resolution=f"its tests have run somewhere that has {runner}",
         )
-    logs, made = [], 0
+    logs, made, skipped, tried = [], 0, 0, set()
     async with ctx.workspace() as space:
         await _fill(space, ctx, project)
         for each in suites(project):
             run = await space.sandbox.exec(space.id, _shell(each.command), timeout=_TEST_SECONDS)
             logs.append(_log("Test run", each.command, run))
             if run.ok:
-                if number := await _recorded(space, each):
-                    made += number
+                tried |= set(each.files)
+                if (record := await _record_of(space, each)).passed:
+                    made += record.passed
+                    skipped += record.skipped
                     continue
                 return failed(
                     "The test run ended well, and its runner recorded no test that passed.",
@@ -111,15 +113,23 @@ async def _run_tests(ctx: CheckContext, project: Project, note: str = "") -> Che
                 else (last or ["no output"])[-1]
             )
             return failed(f"Tests fail: {why.strip()[:300]}", *logs)
-    return passed(f"{count(made, 'test')} passed{note}.", *logs)
+    said = f"{count(made, 'test')} passed{note}"
+    said += f", and {skipped} skipped or expected to fail" if skipped else ""
+    if left := [path for path in project.test_files if path not in tried]:
+        return could_not_run(
+            f"{said}. Those in {listed(_endings(left))} files cannot run here.",
+            *logs,
+            resolution="those tests have run where their language is installed",
+        )
+    return passed(f"{said}.", *logs)
 
 
-async def _recorded(space: Workspace, suite: Suite) -> int:
-    """How many tests passed according to the runner's own record, and not to what was printed."""
+async def _record_of(space: Workspace, suite: Suite) -> Recorded:
+    """What the runner itself wrote down, and not what was printed."""
     try:
-        return passed_tests(await space.sandbox.get(space.id, suite.report))
+        return recorded(await space.sandbox.get(space.id, suite.report))
     except SandboxFileMissing:
-        return 0
+        return Recorded()
 
 
 class TestsPass(Checker):

@@ -22,6 +22,7 @@ class Settings:
     max_file_bytes: int = 256 * MB
     max_job_bytes: int = 2048 * MB
     min_free_bytes: int = 512 * MB  # runs are stopped before the volume fills up
+    min_free_files: int = 100_000  # as above: a volume can hold only so many, even empty ones
     max_processes: int = 400  # keep below the container's pids_limit
     workspace_ttl_s: float = 72 * 3600
     result_ttl_s: float = 6 * 3600
@@ -47,6 +48,7 @@ def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
         max_timeout_s=read("MAX_TIMEOUT_S", base.max_timeout_s),
         max_job_bytes=int(read("MAX_JOB_MB", base.max_job_bytes / MB) * MB),
         min_free_bytes=int(read("MIN_FREE_MB", base.min_free_bytes / MB) * MB),
+        min_free_files=int(read("MIN_FREE_FILES", base.min_free_files)),
         max_processes=int(read("MAX_PROCESSES", base.max_processes)),
         workspace_ttl_s=read("WORKSPACE_TTL_HOURS", base.workspace_ttl_s / 3600) * 3600,
     )

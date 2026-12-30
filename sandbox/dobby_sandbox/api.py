@@ -117,7 +117,8 @@ async def execute(job: Name, body: ExecRequest, request: Request, service: Share
     if (body.argv is None) == (body.shell is None):
         raise SandboxError("Give either `argv` or `shell`.")
     workspace = service.workspaces.open(job)
-    await asyncio.to_thread(service.workspaces.check_space, workspace)
+    # In a full workspace programs still run, because only they can say which files may go.
+    has_space = await asyncio.to_thread(service.workspaces.has_space, workspace)
     root = workspace.files.root
     cwd = root if body.cwd in (".", "") else root.joinpath(*split(body.cwd))
     run_id = body.run_id or new_name()
@@ -131,9 +132,16 @@ async def execute(job: Name, body: ExecRequest, request: Request, service: Share
         env=body.env,
         stdin=body.stdin.encode(),
         loopback=body.loopback,
+        may_write=has_space,
     )
     outcome = await _while_connected(request, service.runner.run(job, run_id, program))
     after = service.workspaces.existing(job)  # it may have been deleted meanwhile
+    disk_full = outcome.stopped_by == "disk"
+    if outcome.exit_code != 0 and not disk_full:  # it may have failed for want of space
+        disk_full = not has_space or not await asyncio.to_thread(
+            service.workspaces.has_space, after
+        )
+    changed, left_out = await asyncio.to_thread(after.changes_since, before)
     return ExecResult(
         run_id=run_id,
         exit_code=outcome.exit_code,
@@ -142,10 +150,11 @@ async def execute(job: Name, body: ExecRequest, request: Request, service: Share
         truncated=outcome.stdout.truncated or outcome.stderr.truncated,
         timed_out=outcome.stopped_by == "timeout",
         cancelled=outcome.stopped_by == "cancel",
-        disk_full=outcome.stopped_by == "disk",
+        disk_full=disk_full,
         out_of_memory=outcome.out_of_memory,
         duration_ms=outcome.duration_ms,
-        changed_files=await asyncio.to_thread(after.changes_since, before),
+        changed_files=changed,
+        changes_left_out=left_out,
         processes_left=outcome.processes_left,
     )
 

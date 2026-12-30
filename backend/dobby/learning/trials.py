@@ -63,7 +63,7 @@ class Trials:
             raise Invalid("A personal fact cannot be tried. Correct it if it is wrong.")
         model = (await self._preferences.get()).default_model
         if model is None:
-            raise Invalid("Choose a default model under Settings first: a trial needs one.")
+            raise Invalid("Choose a default model under Setup first: a trial needs one.")
         async with self._database.session() as session:
             row = await session.get(MemoryRow, memory_id, with_for_update=True)
             if row is None:
@@ -76,7 +76,13 @@ class Trials:
                     "It has met every task by now, and a task that is not new to it proves nothing."
                 )
             session.add(
-                TrialRow(subject=memory_id, candidate=row.text, model=model, at=self._clock.now())
+                TrialRow(
+                    subject=memory_id,
+                    candidate=row.text,
+                    model=model,
+                    planned=TASKS,
+                    at=self._clock.now(),
+                )
             )
             await self._events.append(
                 session, None, "memory.changed", {"id": memory_id, "trial": "running"}, person.name

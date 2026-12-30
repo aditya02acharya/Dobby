@@ -73,6 +73,7 @@ class JobRow(Base):
     stall_level: Mapped[int] = mapped_column(default=0)  # engine.stall.Level
     stall_step: Mapped[int] = mapped_column(default=0)  # the step at which it got there
     failures: Mapped[int] = mapped_column(default=0)  # attempts in a row that ended in an error
+    outages: Mapped[int] = mapped_column(default=0)  # and in a neighbour that was down
 
     # Two clocks. The one named by `clock` has been running since `clock_since`.
     clock: Mapped[str] = mapped_column(default="waiting")  # "working" | "waiting" | "stopped"

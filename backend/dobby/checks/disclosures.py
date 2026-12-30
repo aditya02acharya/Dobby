@@ -3,11 +3,20 @@
 from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import ActionStatus, CheckStatus
-from dobby.store.tables import EvidenceRow, ToolCallRow, ToolCallState
+from dobby.actions.records import BY_LIMITS
+from dobby.contract import ActionStatus, CheckStatus, StrandRole
+from dobby.store.tables import (
+    ActionRow,
+    EvidenceRow,
+    JobRow,
+    OutcomeRow,
+    StrandRow,
+    ToolCallRow,
+    ToolCallState,
+)
 
 from .plan import PlannedCheck
 from .records import JobRecords
@@ -15,17 +24,23 @@ from .words import count, effect, listed, quoted
 
 _SEARCH, _OPEN = "search_web", "open_page"
 _LOOKING = (_SEARCH, _OPEN)
+_HAND_IN = "submit"
 _MOST_NAMED = 3
 _LONGEST_NAMED = 80
+_LONGEST_REPORT = 600
 
 
 @dataclass(frozen=True)
 class Looked:
-    """What the job could not look at. "Nothing was found" means less when some of this is set."""
+    """What the job could not look at, and what the agent itself said about its result.
+
+    "Nothing was found" means less when some of the first three are set.
+    """
 
     left_out: int = 0  # search results published after the as-of date
     failed_searches: tuple[str, ...] = ()  # queries that never got an answer
     unopened: tuple[str, ...] = ()  # addresses that never opened
+    report: str = ""  # with which the work was handed in: open points, or doubts about a check
 
 
 async def looked(session: AsyncSession, job_id: str) -> Looked:
@@ -46,7 +61,34 @@ async def looked(session: AsyncSession, job_id: str) -> Looked:
             missed[wanted] = None
         elif state == ToolCallState.DONE:
             missed.pop(wanted, None)
-    return Looked(left_out, tuple(failed), tuple(unopened))
+    return Looked(left_out, tuple(failed), tuple(unopened), await _last_report(session, job_id))
+
+
+async def _last_report(session: AsyncSession, job_id: str) -> str:
+    """What the lead said at hand-in, in this round. An agent that hands in again after a repair
+    often says nothing more, which does not settle the open points it named before."""
+    text = ToolCallRow.data["report"].as_string()
+    in_an_earlier_round = exists().where(
+        JobRow.id == job_id,
+        OutcomeRow.job_id == job_id,
+        OutcomeRow.round < JobRow.round,
+        OutcomeRow.decided_at >= ToolCallRow.finished_at,
+    )
+    report = await session.scalar(
+        select(text)
+        .join(StrandRow, StrandRow.id == ToolCallRow.strand_id)
+        .where(
+            ToolCallRow.job_id == job_id,
+            ToolCallRow.tool == _HAND_IN,
+            ToolCallRow.state == ToolCallState.DONE,
+            StrandRow.role == StrandRole.LEAD,
+            func.btrim(text) != "",
+            ~in_an_earlier_round,
+        )
+        .order_by(ToolCallRow.step.desc(), ToolCallRow.id.desc())
+        .limit(1)
+    )
+    return (report or "").strip()
 
 
 def disclosures(records: JobRecords, planned: list[PlannedCheck], seen: Looked) -> list[str]:
@@ -59,6 +101,7 @@ def disclosures(records: JobRecords, planned: list[PlannedCheck], seen: Looked) 
         *_costs(records),
         *_left_out(records, seen.left_out),
         *_not_looked_at(seen),
+        *_reported(seen.report),
     ]
 
 
@@ -91,6 +134,10 @@ def _actions(records: JobRecords) -> list[str]:
         for action in records.abandoned_actions
         if not records.cut_short(action)  # which is a gap
     ]
+    said += dict.fromkeys(  # the same one can have been proposed and refused again
+        f"{_who_refused(action)}, so it was not done: {effect(action)}."
+        for action in records.refused_actions
+    )
     for action in records.actions:
         where = effect(action)
         match action.status:
@@ -105,6 +152,11 @@ def _actions(records: JobRecords) -> list[str]:
             case _:
                 pass
     return said
+
+
+def _who_refused(action: ActionRow) -> str:
+    by = action.decided_by
+    return f"{by} refused this" if by and by != BY_LIMITS else "The limits of this job forbid this"
 
 
 def _assumptions(records: JobRecords) -> list[str]:
@@ -174,6 +226,13 @@ def _not_looked_at(seen: Looked) -> list[str]:
             f"({_some(seen.unopened)}). Nothing on them was read."
         )
     return said
+
+
+def _reported(report: str) -> list[str]:
+    """In the agent's own words and named as such, because nothing here has checked them."""
+    if not report:
+        return []
+    return [f"The agent said when it handed the work in: {quoted(report, most=_LONGEST_REPORT)}"]
 
 
 def _some(items: tuple[str, ...]) -> str:

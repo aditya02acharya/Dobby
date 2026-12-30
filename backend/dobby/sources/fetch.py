@@ -15,7 +15,7 @@ from dobby import __version__
 from dobby.contract import EffectiveLimits
 from dobby.core.clock import Clock
 
-from .addresses import AddressRefused, BadAddress, NameNotFound, read_target
+from .addresses import AddressRefused, BadAddress, NameNotFound, PrivateHosts, read_target
 from .domains import belongs_to, refusal
 from .fetched import Fetched, FetchOutcome, FetchStopped
 from .response import ACCEPT_ENCODING, MEGABYTE, check_status, content_type, read_body
@@ -43,17 +43,22 @@ _MOST_ROBOTS = 500  # sites whose rules are remembered
 
 
 class Fetcher:
-    """`transport` is what keeps requests out of private networks: see `GuardedTransport`."""
+    """`transport` is what keeps requests out of private networks: see `GuardedTransport`.
+
+    What comes from one of the `private_hosts`, such as a company wiki, is marked as private.
+    """
 
     def __init__(
         self,
         transport: httpx2.AsyncBaseTransport,
         clock: Clock,
         *,
+        private_hosts: PrivateHosts | None = None,
         max_bytes: int = 30 * MEGABYTE,
         seconds: float = 45,
     ) -> None:
         self._clock = clock
+        self._private_hosts = private_hosts or PrivateHosts.read([])
         self._max_bytes = max_bytes
         self._seconds = seconds
         self._client = httpx2.AsyncClient(
@@ -158,6 +163,7 @@ class Fetcher:
                 media_type=media_type,
                 charset=charset,
                 data=await read_body(response, self._max_bytes),
+                private=self._private_hosts.include(read_target(url)),
             )
 
     async def _rules(self, url: str) -> Robots | None:

@@ -1,5 +1,6 @@
 """Refusals in the words of real gateways, and what is made of them."""
 
+import traceback
 from typing import Any
 
 import httpx2
@@ -8,6 +9,8 @@ import pytest
 from dobby.contract import ModelEdit
 from dobby.gateway.errors import (
     ContextOverflow,
+    KeyRejected,
+    ModelError,
     ModelInterrupted,
     ModelUnavailable,
 )
@@ -148,3 +151,31 @@ async def test_openrouter_is_told_not_to_cut_and_not_to_share(
     sent = gateway.requests[-1]
     assert sent["provider"] == {"data_collection": "deny", "require_parameters": True}
     assert sent["plugins"] == [{"id": "context-compression", "enabled": False}]
+
+
+async def test_a_repeated_key_is_hidden_where_the_answer_was_cut_and_in_the_log(
+    services: Services, job: JobRow
+) -> None:
+    key = "0123456789abcdef" * 8
+    gateway = await scripted_gateway(services, job.id, key=key)
+    for said in (f"No such key: {key}", f"{'x' * 250} {key}"):
+        with pytest.raises(KeyRejected) as error:
+            await ask(gateway, httpx2.Response(401, json={"error": said}))
+        assert "[key]" in error.value.message
+        trace = "".join(traceback.format_exception(error.value))
+        assert key[:12] not in error.value.message + trace
+
+
+async def test_a_gateway_that_sends_on_elsewhere_is_explained(gateway: ScriptedGateway) -> None:
+    moved = httpx2.Response(307, headers={"location": "https://new.example/v1/chat/completions"})
+    with pytest.raises(ModelError, match=r"sends on to https://new\.example.* does not follow"):
+        await ask(gateway, moved)
+    assert len(gateway.requests) == 1
+
+
+async def test_a_wrong_key_of_azure_is_not_taken_for_one_that_is_missing(
+    gateway: ScriptedGateway,
+) -> None:
+    said = "Access denied due to invalid subscription key or wrong API endpoint."
+    with pytest.raises(KeyRejected, match="did not accept the key"):
+        await ask(gateway, refusal(401, said))

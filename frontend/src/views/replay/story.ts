@@ -144,6 +144,8 @@ function tell({ type, data }: TraceEvent, job: JobDetail, models: readonly Model
       return { title: `Planned ${text("title")}` };
     case "deliverable.version":
       return { title: `Saved version ${number("version")} of ${text("title")}`, detail: text("note"), turning: true };
+    case "deliverable.passages":
+      return { title: text("note"), detail: text("title") };
     case "deliverable.rendered":
       return { title: "Drew its pages", detail: count(number("pages"), "page"), small: true };
     case "deliverable.stale":

@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter
 
-from dobby.contract import Gateway, GatewayPreset, GatewayWrite
+from dobby.contract import Gateway, GatewayPreset, GatewayWrite, PastedSecret, SecretGuess
+from dobby.gateway.recognise import recognise
 
 from .dependencies import CurrentPerson, Owner, ServicesDep
 
@@ -12,6 +13,12 @@ router = APIRouter(prefix="/gateways", tags=["gateways"])
 @router.get("/presets")
 async def list_presets(services: ServicesDep, _: CurrentPerson) -> list[GatewayPreset]:
     return await services.gateways.presets()
+
+
+@router.post("/recognise")
+async def recognise_secret(pasted: PastedSecret, _: Owner) -> SecretGuess:
+    """What a pasted text seems to be, by its form. It is not stored, logged or sent anywhere."""
+    return recognise(pasted.text.get_secret_value())
 
 
 @router.get("")

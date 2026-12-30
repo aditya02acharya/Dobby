@@ -114,3 +114,4 @@ class Feature(StrEnum):
     REASONING = "reasoning"
     STREAM_USAGE = "stream_usage"
     VISION = "vision"
+    THOUGHTS = "returned_thoughts"  # earlier thinking that does not fit the conversation any more

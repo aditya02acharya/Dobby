@@ -65,3 +65,21 @@ def test_an_impatient_caller_cannot_leave_a_program_behind(
         return descendants(os.getpid())
 
     assert asyncio.run(scenario()) == set()
+
+
+def test_a_program_ends_before_its_empty_files_use_up_the_volume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """They take no space, yet a disk without room for one more file stops everything on it."""
+    monkeypatch.setattr(runner, "_SHARED_FOLDERS", ())
+    left = os.statvfs(tmp_path).f_favail
+    if not left:
+        pytest.skip("this file system does not count its files")
+    settings = Settings(token="t", workspaces=tmp_path, min_free_bytes=0, min_free_files=left * 2)
+    settings.scratch.mkdir()
+
+    async def scenario() -> str:
+        program = Program(argv=["sleep", "987"], cwd=tmp_path, timeout_s=60, write=[tmp_path])
+        return (await runner.Runner(settings).run("job", "run", program)).stopped_by
+
+    assert asyncio.run(scenario()) == "disk"

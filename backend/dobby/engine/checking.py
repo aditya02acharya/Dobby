@@ -24,7 +24,7 @@ async def check(hold: Hold, job: JobRow) -> None:
     """Afterwards the job is either done or back at work with the failures in words."""
     await carry_out_what_was_approved(hold)
     await hold.say("Checking the result against the brief")
-    checks = await hold.kit.checks.run(hold.job_id, patient=job.failures < _OUTAGES)
+    checks = await hold.kit.checks.run(hold.job_id, patient=job.outages < _OUTAGES)
     failed = [each for each in checks if each.status == CheckStatus.FAILED and each.required]
     async with hold.kit.database.session() as session:
         if await received(session, hold.job_id):

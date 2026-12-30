@@ -13,13 +13,14 @@ from dobby.contract import SpendPurpose, StrandRole
 from dobby.core.errors import DobbyError
 from dobby.gateway.types import Finish, ModelTurn
 from dobby.jobs.state import elapsed
+from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import StrandRow, StrandStatus, ToolCallState
 from dobby.tools.base import ToolContext
 from dobby.tools.finishing import Assignment, Submit
 
 from .calls import run_calls
 from .forecast import time_left
-from .kit import Hold, Suspended
+from .kit import DatabaseGone, Hold, Suspended
 from .lease import LeaseLost
 from .log import open_calls
 from .silence import LEAST_TEXT, MOST_SILENT, remind, silent_turns
@@ -83,6 +84,8 @@ class Team:
             result, status = await self._work(strand), StrandStatus.DONE
         except LeaseLost, Suspended:
             raise
+        except DATABASE_AWAY as error:
+            raise Suspended(DatabaseGone()) from error
         except Exception as error:
             if isinstance(error, DobbyError) and stops_the_job(error):
                 raise Suspended(error) from error

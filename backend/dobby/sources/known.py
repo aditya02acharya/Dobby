@@ -5,7 +5,8 @@ material with it: an address with the figures in its query, a search phrase for 
 the job was given cannot. An address in the request, in a search result or on a page that was read
 is the same whatever the agent knows. So those go out freely, and the rest is for a person to see.
 
-Choosing among known things still says a little. That cannot be closed here, and it is slow.
+Choosing among known things still says a little. That cannot be closed here, and it is slow. What
+many choices or many short pieces say together is much, so one question may have only a few.
 """
 
 import re
@@ -22,6 +23,7 @@ from dobby.core.canonical import sha256
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import (
+    ActionRow,
     ClauseRow,
     CommandRow,
     FileRow,
@@ -37,7 +39,9 @@ from .addresses import AddressRefused, read_target
 _ADDRESS = re.compile(r"https?://[^\s<>\"'`\\^{}|\[\]]+", re.IGNORECASE)
 _AFTER_AN_ADDRESS = ".,;:!?)*_"  # punctuation of the sentence around it
 _MOST_REMEMBERED = 5_000  # addresses of one page or one text
-_SHORT_NUMBER = 6  # characters. A page, a count, a year, a share: too little to carry anything
+_SHORT = 6  # characters. A page, a count, a year, a share: too little to carry anything alone
+_MOST_SHORT = 40  # characters in all such pieces of one question
+_MOST_PARTS = 60  # of any kind: many choices among known words, or yes and no, can spell anything
 _ROWS_AT_ONCE = 1_000
 
 
@@ -98,8 +102,8 @@ class Known:
         """The parts of `arguments` for the tool of another `system` that could carry private
         material to it. Empty when the job has read none from elsewhere, or when every word is one
         that people said, that a public page says, or that this system wrote itself."""
-        wanted = list(dict.fromkeys(_words(arguments)))
-        if not wanted:
+        words = list(_words(arguments))
+        if not words:
             return []
         async with self._database.session() as session:
             job = await session.get(JobRow, job_id)
@@ -107,15 +111,21 @@ class Known:
                 return []
             declared = set(_words(schema))
             said = await _said_by_people(session, job)
+            public = and_(SourceRow.kind == SourceKind.WEB, SourceRow.private.is_(False))
             readable = select(SourceRow.text_sha256).where(
-                SourceRow.job_id == job_id,
-                or_(SourceRow.kind == SourceKind.WEB, _from_system(system)),
+                SourceRow.job_id == job_id, or_(public, _from_system(system))
             )
             text_shas = list(await session.scalars(readable))
+        if sum(1 for _ in _parts(arguments)) > _MOST_PARTS:
+            return list(dict.fromkeys(words))
+        words = [word for word in words if word not in declared]
+        short = [word for word in words if len(word) <= _SHORT]
+        if sum(map(len, short)) > _MOST_SHORT:
+            return list(dict.fromkeys(words))
         wanted = [
             word
-            for word in wanted
-            if word not in declared and not any(word in text for text in said)
+            for word in dict.fromkeys(words)
+            if not _is_short_number(word) and not any(word in text for text in said)
         ]
         for text_sha in text_shas:
             if not wanted:
@@ -130,29 +140,47 @@ def _from_system(system: str) -> ColumnElement[bool]:
 
 
 async def _has_private_from_elsewhere(session: AsyncSession, job: JobRow, system: str) -> bool:
-    """What `system` returned itself is no secret to it. Everything else that is private is."""
+    """What `system` returned itself is no secret to it. Everything else that is private is.
+
+    A run of standing work is told what the run before it found, so what those read counts too.
+    """
     if not job.read_private:
         return False
-    sources = select(SourceRow.id).where(
-        SourceRow.job_id == job.id, SourceRow.private, ~_from_system(system)
+    jobs = JobRow.id == job.id
+    if job.standing_id is not None:
+        jobs = JobRow.standing_id == job.standing_id
+    sources = (
+        select(SourceRow.id)
+        .join(JobRow, JobRow.id == SourceRow.job_id)
+        .where(jobs, SourceRow.private, ~_from_system(system))
     )
     files = (
         select(FileRow.id)
         .join(JobFileRow, JobFileRow.file_id == FileRow.id)
-        .where(JobFileRow.job_id == job.id, FileRow.private)
+        .join(JobRow, JobRow.id == JobFileRow.job_id)
+        .where(jobs, FileRow.private)
     )
-    return (
-        await session.scalar(sources.limit(1)) is not None
-        or await session.scalar(files.limit(1)) is not None
+    # The agent reads what an action was answered. The title says which system that was.
+    receipts = (
+        select(ActionRow.id)
+        .join(JobRow, JobRow.id == ActionRow.job_id)
+        .where(
+            jobs,
+            ActionRow.tool.in_(("mcp", "web_request")),
+            ActionRow.receipt != "",
+            ~ActionRow.title.endswith(f" in {system}"),
+        )
     )
+    for query in (sources, files, receipts):
+        if await session.scalar(query.limit(1)) is not None:
+            return True
+    return False
 
 
 async def _said_by_people(session: AsyncSession, job: JobRow) -> list[str]:
     """The request and everything people added to it. Lines of the brief that the agent worded
-    are not among them."""
-    commands = await session.execute(
-        select(CommandRow.text, CommandRow.passage).where(CommandRow.job_id == job.id)
-    )
+    are not among them, nor are passages people pointed at: the agent may have written those."""
+    commands = await session.scalars(select(CommandRow.text).where(CommandRow.job_id == job.id))
     answers = await session.scalars(
         select(QuestionRow.answer).where(
             QuestionRow.job_id == job.id, QuestionRow.answer.is_not(None)
@@ -163,25 +191,35 @@ async def _said_by_people(session: AsyncSession, job: JobRow) -> list[str]:
             ClauseRow.job_id == job.id, ClauseRow.origin == ClauseOrigin.AMENDED
         )
     )
-    said = [job.request, *(part for row in commands for part in row), *answers, *amended]
+    said = [job.request, *commands, *answers, *amended]
     return [text for text in said if text]
 
 
+def _is_short_number(word: str) -> bool:
+    return len(word) <= _SHORT and word.isascii() and word.lstrip("-").replace(".", "").isdigit()
+
+
 def _words(value: Any) -> Iterator[str]:
-    """Everything in a JSON value that can say something: its texts, its names, its long numbers."""
-    match value:
-        case str():
-            if value.strip():
-                yield value.strip()
-        case bool() | None:
-            return
-        case int() | float():
-            if len(repr(value)) > _SHORT_NUMBER:
-                yield repr(value)
-        case Mapping():
-            for key, item in value.items():
-                yield from _words(key)
-                yield from _words(item)
-        case Sequence():
-            for item in value:
-                yield from _words(item)
+    """Everything in a JSON value that can say something by itself: its texts, names and numbers.
+
+    Just as they are sent, because spaces after a harmless word can say something too.
+    """
+    for part in _parts(value):
+        match part:
+            case Mapping():
+                yield from filter(None, part)
+            case str() if part:
+                yield part
+            case int() | float() if not isinstance(part, bool):
+                yield repr(part)
+
+
+def _parts(value: Any) -> Iterator[Any]:
+    """A JSON value and every value inside it, however deep."""
+    yield value
+    if isinstance(value, Mapping):
+        value = value.values()
+    elif isinstance(value, str) or not isinstance(value, Sequence):
+        return
+    for item in value:
+        yield from _parts(item)

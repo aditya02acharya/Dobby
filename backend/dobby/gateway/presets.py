@@ -1,50 +1,15 @@
 """Gateways we know something about, told honestly."""
 
-from dataclasses import dataclass
+from dobby.contract import SignInMethod
+from dobby.core.config import Settings
+from dobby.core.errors import Invalid
 
-from dobby.contract import GatewayPreset
-
-from .addresses import for_this_machine
-
-
-@dataclass(frozen=True)
-class Helpers:
-    """Models to begin with beside `first_model`, when nobody has chosen any."""
-
-    reviewer: str
-    small: str
-
-
-@dataclass(frozen=True)
-class Preset:
-    key: str
-    name: str
-    base_url: str
-    needs_key: bool = True
-    note: str = ""
-    warning: str = ""
-    first_model: str = ""  # the one to start with, where a gateway has an obvious one
-
-    is_local: bool = False  # runs on the person's own machines, so a call costs them nothing
-    price_list: str = ""  # its name in the public price list, for gateways that publish no prices
-    routes_providers: bool = False  # understands OpenRouter's `provider`, `reasoning` and caching
-    output_field: str = "max_tokens"
-    cache_key_field: str = ""  # keeps the calls of one conversation on one cache
-    helpers: Helpers | None = None
-
-    def public(self) -> GatewayPreset:
-        return GatewayPreset(
-            key=self.key,
-            name=self.name,
-            base_url=for_this_machine(self.base_url),
-            needs_key=self.needs_key,
-            note=self.note,
-            warning=self.warning,
-            suggested_model=self.first_model,
-        )
-
+from .addresses import host_of, normalise
+from .preset import Helpers, Preset
+from .providers import PROVIDERS
 
 CUSTOM, DEMO = "custom", "demo"
+_ANY_SIGN_IN = (SignInMethod.KEY, SignInMethod.ENTRA, SignInMethod.OAUTH, SignInMethod.NONE)
 _OWN_SERVER = "Runs on your own machine. Models that call tools well work best."
 
 PRESETS: dict[str, Preset] = {
@@ -75,6 +40,7 @@ PRESETS: dict[str, Preset] = {
             "LiteLLM",
             "http://localhost:4000/v1",
             note="Your own LiteLLM proxy. Prices and abilities come from its model settings.",
+            sign_ins=_ANY_SIGN_IN,
         ),
         Preset(
             "vercel",
@@ -82,29 +48,20 @@ PRESETS: dict[str, Preset] = {
             "https://ai-gateway.vercel.sh/v1",
             note="One key for models of many providers. Publishes prices.",
         ),
-        Preset(
-            "openai",
-            "OpenAI",
-            "https://api.openai.com/v1",
-            note="Publishes no prices itself, so Dobby reads them from LiteLLM's public price "
-            "list. Compare them with your contract.",
-            price_list="openai",
-            output_field="max_completion_tokens",
-            cache_key_field="prompt_cache_key",
-        ),
+        *PROVIDERS,
         Preset(
             "groq",
             "Groq",
             "https://api.groq.com/openai/v1",
             note="Dobby reads its prices from LiteLLM's public price list.",
-            price_list="groq",
+            price_lists=("groq",),
         ),
         Preset(
             "together",
             "Together AI",
             "https://api.together.xyz/v1",
             note="Dobby reads its prices from LiteLLM's public price list.",
-            price_list="together_ai",
+            price_lists=("together_ai",),
         ),
         Preset(
             "ollama",
@@ -116,6 +73,7 @@ PRESETS: dict[str, Preset] = {
             warning="Ollama cuts long conversations without saying so. Start it with "
             "OLLAMA_CONTEXT_LENGTH=32768 or more, and enter the same number under Models.",
             is_local=True,
+            sign_ins=_ANY_SIGN_IN,
         ),
         Preset(
             "lmstudio",
@@ -124,6 +82,7 @@ PRESETS: dict[str, Preset] = {
             needs_key=False,
             note=f"{_OWN_SERVER} Turn on the server in LM Studio, and let it serve on the network.",
             is_local=True,
+            sign_ins=_ANY_SIGN_IN,
         ),
         Preset(
             "vllm",
@@ -133,13 +92,16 @@ PRESETS: dict[str, Preset] = {
             note=f"{_OWN_SERVER} For tools, start vLLM with --enable-auto-tool-choice and the "
             "tool parser of the model.",
             is_local=True,
+            sign_ins=_ANY_SIGN_IN,
         ),
         Preset(
             CUSTOM,
             "Another gateway",
             "",
             needs_key=False,
+            address_example="https://gateway.example/v1",
             note="Anything that speaks the OpenAI API. Paste its address in any form.",
+            sign_ins=_ANY_SIGN_IN,
         ),
         Preset(
             DEMO,
@@ -153,6 +115,7 @@ PRESETS: dict[str, Preset] = {
             routes_providers=True,
             cache_key_field="session_id",
             helpers=Helpers(reviewer="demo/reviewer", small="demo/small"),
+            sign_ins=_ANY_SIGN_IN,
         ),
     )
 }
@@ -161,3 +124,22 @@ PRESETS: dict[str, Preset] = {
 def preset_named(key: str) -> Preset:
     """Unknown keys are treated as a custom gateway, which assumes nothing."""
     return PRESETS.get(key, PRESETS[CUSTOM])
+
+
+def preset_wanted(settings: Settings) -> str:
+    """What the environment names, which need not be a preset we know.
+
+    The demonstration only where it really runs. Whoever adds a real address and forgets to change
+    the preset would otherwise see real answers under the label of invented ones.
+    """
+    wanted = (settings.gateway_preset or CUSTOM).strip().lower()
+    address, its_own = settings.gateway_url, settings.demo_gateway_url
+    elsewhere = address and its_own and _host(address) != _host(its_own)
+    return CUSTOM if wanted == DEMO and elsewhere else wanted
+
+
+def _host(address: str) -> str:
+    try:
+        return host_of(normalise(address))
+    except Invalid:
+        return ""

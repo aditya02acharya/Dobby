@@ -5,6 +5,8 @@ import { placeNotes } from "@/lib/margin";
 import { formatMoney, percentOf, readMoney } from "@/lib/money";
 import { triggerWords } from "@/lib/schedule";
 import { ago, duration, future, past } from "@/lib/time";
+import { asWritten } from "@/lib/findWords";
+import { askWords, nowWords, phrase } from "@/lib/words";
 import { check, passage } from "../fixtures/build.ts";
 import { standing } from "../fixtures/standing.ts";
 
@@ -33,6 +35,18 @@ describe("time", () => {
   it("says how long", () => {
     expect([0, 20, 1_560, 6_480, 10_800].map(duration)).toEqual(["0 min", "under a minute", "26 min", "1 h 48 min", "3 h"]);
   });
+});
+
+describe("an action as a question", () => {
+  it.each([
+    ["email", "Email “Figures” to clerk@council.example", "Email “Figures” to clerk@council.example?"],
+    ["web_request", "POST to api.example", "Send a POST to api.example?"],
+    ["mcp", "order_part in Fleet register", "Use order_part in Fleet register?"],
+    ["open_page", "Open a page on news.example", "Open a page on news.example?"],
+    ["something_new", "Do it", "Do it?"],
+  ])("names a %s by its title", (tool, title, words) => expect(askWords({ tool, title })).toBe(words));
+
+  it("fits a phrase that came as a sentence into one of ours", () => expect(phrase("Only the buses.")).toBe("Only the buses"));
 });
 
 describe("money", () => {
@@ -120,4 +134,30 @@ describe("placeNotes", () => {
     expect(tops.get("b")! - tops.get("a")!).toBeGreaterThanOrEqual(62);
     expect(Math.min(...tops.values())).toBeGreaterThanOrEqual(0);
   });
+});
+
+describe("what a job is doing", () => {
+  it("is what it said last", () => {
+    expect(nowWords({ status: "running", activity: "Reading the offer" }, "Reading the plan")).toBe("Reading the plan");
+    expect(nowWords({ status: "running", activity: "Reading the offer" })).toBe("Reading the offer");
+    expect(nowWords({ status: "queued", activity: "" })).toBe("Waiting to start");
+  });
+
+  it("is nothing while it is paused, whatever it did before", () => {
+    expect(nowWords({ status: "paused", activity: "Reading the offer" }, "Reading the plan")).toBe("Paused");
+  });
+});
+
+describe("words selected on the sheet, as the file has them", () => {
+  const text = "# Buses\n\nOnly **104** run.[^c1] The rest waits.\n\n- One waits for a charger\n\n| Depot | Buses |\n|---|---|\n| North | 12 |\n";
+
+  it.each([
+    ["Only 104 run. The rest waits.", "Only **104** run.[^c1] The rest waits."],
+    ["est wai", "rest waits"],
+    ["104", "104"],
+    ["The rest waits.\n\nOne waits", "The rest waits.\nOne waits"],
+    ["Depot\tBuses\nNorth\t12", "Depot | Buses\nNorth | 12"],
+  ])("finds %j", (selected, written) => expect(asWritten(text, selected)).toBe(written));
+
+  it.each(["Words that are not there", "Buses\nand trams", " "])("does not find %j", (selected) => expect(asWritten(text, selected)).toBeNull());
 });

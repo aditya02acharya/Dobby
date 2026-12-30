@@ -83,6 +83,9 @@ test("a prompt goes back to the words that Dobby came with", async ({ page }) =>
   const optimised = inPart(page, "Version 1.a41f");
   await expect(optimised.getByText("Scored 81 of 100, against 74 for the words before it, on 60 cases.")).toBeVisible();
   await expect(optimised.locator("ins").first()).toContainText("do it once more with other numbers");
+  await expect(optimised.getByText(/9 went better, 2 worse and 49 the same/)).toBeVisible();
+  await page.getByText("One other wording was tried and not kept").click();
+  await expect(page.getByText(/It lost a case about instructions hidden in a source/)).toBeVisible();
   if (isPhone(page)) await accessible(page);
 
   await optimised.getByRole("button", { name: "Go back to the words Dobby came with" }).click();

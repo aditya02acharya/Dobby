@@ -52,6 +52,12 @@ class Uncited:
 
 
 @dataclass(frozen=True)
+class NotedTable:
+    rows: list[dict[int, str]]  # by column; the first row is the heading
+    claim_numbers: list[int]  # those in its source note
+
+
+@dataclass(frozen=True)
 class CitationReport:
     """How the markers in one deliverable relate to the claims of its job."""
 
@@ -157,21 +163,41 @@ def uncited(text: str) -> list[Uncited]:
     return found
 
 
+def noted_tables(text: str) -> list[NotedTable]:
+    """Tables that rest on one source note as a whole, instead of on markers in their rows."""
+    visible = without_code(text)
+    every_block = list(blocks(visible))
+    rows = _rows(every_block)
+    found = []
+    for table, note in _source_notes(visible, every_block):
+        own = [cells for (start, _), cells in rows.items() if start == table.table]
+        # A row with a marker of its own is a statement, like any sentence with one.
+        resting = [row for row in own if not any(_cited(visible, cell) for cell in row)]
+        words = [{c.column: _plain(visible[c.start : c.end]) for c in row} for row in resting]
+        found.append(NotedTable(words, markers(visible[note.start : note.end])))
+    return found
+
+
 def _cited(text: str, block: Block) -> bool:
     return MARKER.search(text, block.start, block.end) is not None
 
 
 def _tables_with_source(text: str, every_block: list[Block]) -> set[int]:
-    """Those with a cited note such as "Source: annual report [^c4]" directly before or after."""
-    return {
-        table.table
+    return {table.table for table, _ in _source_notes(text, every_block)}
+
+
+def _source_notes(text: str, every_block: list[Block]) -> list[tuple[Block, Block]]:
+    """A cell of each table with the cited note, such as "Source: annual report [^c4]", that
+    stands directly before or after it."""
+    return [
+        (table, note)
         for block, following in pairwise(every_block)
         for table, note in ((block, following), (following, block))
         if table.table >= 0
         and note.table != table.table
         and _cited(text, note)
         and _SOURCE_NOTE.match(text, note.start)
-    }
+    ]
 
 
 def _why_checkable(sentence: str) -> str:

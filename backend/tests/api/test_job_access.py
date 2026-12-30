@@ -43,6 +43,7 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("PATCH", "/jobs/{job_id}/clauses/{clause_id}", CLAUSE, CHANGES),
     ("PATCH", "/jobs/{job_id}/limits", {"budget_usd": "2"}, CHANGES),
     ("PATCH", "/jobs/{job_id}/model", {"model": MODEL}, CHANGES),
+    ("PUT", "/jobs/{ended_id}/people", {}, CHANGES),
     ("POST", "/jobs/{job_id}/questions/{question_id}/answer", {"answer": "2026"}, CHANGES),
     ("PUT", "/jobs/{ended_id}/verdict", {"correct": True}, CHANGES),
     ("DELETE", "/jobs/{job_id}", None, CHANGES),

@@ -30,6 +30,11 @@ def test_cached_input_without_a_price_of_its_own_is_charged_in_full() -> None:
     assert prices.cost(Usage(input_tokens=1000, cached_tokens=900)) == Decimal("0.002")
 
 
+def test_writing_to_a_cache_without_a_known_price_is_not_taken_for_cheap() -> None:
+    prices = Prices(input=Decimal("0.000002"), output=Decimal(0))
+    assert prices.cost(Usage(input_tokens=1000, cache_write_tokens=800)) == Decimal("0.0024")
+
+
 def test_the_most_a_call_can_cost_includes_higher_prices_for_long_input() -> None:
     prices = Prices(
         input=Decimal("0.000001"),

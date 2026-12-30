@@ -18,6 +18,7 @@ from dobby.store.tables import GatewayRow, ModelFactRow, ModelRow
 
 from .cards import ListedModel, family_of
 from .facts import Facts, Field
+from .presets import preset_named
 
 _MILLION = Decimal(1_000_000)
 _BATCH = 1_000  # rows in one statement
@@ -47,7 +48,7 @@ class ModelRegistry:
 
     async def find(self, query: str = "", gateway_id: str | None = None) -> list[ModelInfo]:
         """Models that a gateway still offers or a person edited, by name."""
-        wanted = select(ModelRow, GatewayRow.name).join(
+        wanted = select(ModelRow, GatewayRow.name, GatewayRow.preset).join(
             GatewayRow, GatewayRow.id == ModelRow.gateway_id
         )
         if gateway_id:
@@ -61,10 +62,10 @@ class ModelRegistry:
             )
         async with self._database.session() as session:
             rows = (await session.execute(wanted.order_by(ModelRow.name, ModelRow.ref))).all()
-            facts = await self._facts(session, [model.ref for model, _ in rows])
+            facts = await self._facts(session, [model.ref for model, *_ in rows])
         return [
-            _info(model, gateway, facts[model.ref])
-            for model, gateway in rows
+            _info(model, gateway, preset, facts[model.ref])
+            for model, gateway, preset in rows
             if model.listed or _is_edited(facts[model.ref])
         ]
 
@@ -73,7 +74,7 @@ class ModelRegistry:
             model = await self._require(session, ref)
             gateway = await session.get_one(GatewayRow, model.gateway_id)
             facts = await self._facts(session, [ref])
-        return _info(model, gateway.name, facts[ref])
+        return _info(model, gateway.name, gateway.preset, facts[ref])
 
     async def known(self, ref: str) -> KnownModel:
         """The same for the client, with everything it decides from."""
@@ -87,8 +88,8 @@ class ModelRegistry:
 
         This also adds a model that its gateway does not list.
         """
-        if edit.wire not in (None, "chat", "responses"):
-            raise Invalid('`wire` is "chat" or "responses".')
+        if edit.wire not in (None, "chat", "responses", "messages"):
+            raise Invalid('`wire` is "chat", "responses" or "messages".')
         if edit.context_tokens is not None and edit.context_tokens < 1:
             raise Invalid("The context needs at least one token.")
         given = {name: getattr(edit, name) for name in edit.model_fields_set}
@@ -138,6 +139,12 @@ class ModelRegistry:
         await self._add(session, ref)
         return ref
 
+    async def names(self, gateway_id: str) -> list[str]:
+        """Of all models that this gateway was ever known to have."""
+        wanted = select(ModelRow.model_id).where(ModelRow.gateway_id == gateway_id)
+        async with self._database.session() as session:
+            return list(await session.scalars(wanted))
+
     async def replace_list(
         self,
         session: AsyncSession,
@@ -154,7 +161,8 @@ class ModelRegistry:
         known = await session.scalars(select(ModelRow).where(ModelRow.gateway_id == gateway_id))
         rows = {row.model_id: row for row in known}
         for row in rows.values():
-            row.listed = False
+            # Without any list, those that people named are all there is.
+            row.listed = row.listed and not models
         for model in models:
             row = rows.get(model.id)
             if row is None:
@@ -271,7 +279,7 @@ def _is_edited(facts: Facts) -> bool:
     return any(fact.provenance == Provenance.PERSON for fact in facts.known.values())
 
 
-def _info(row: ModelRow, gateway_name: str, facts: Facts) -> ModelInfo:
+def _info(row: ModelRow, gateway_name: str, preset: str, facts: Facts) -> ModelInfo:
     prices = facts.prices()
     return ModelInfo(
         ref=row.ref,
@@ -286,13 +294,16 @@ def _info(row: ModelRow, gateway_name: str, facts: Facts) -> ModelInfo:
         output_usd_per_million=_per_million(prices.output) if prices else None,
         cached_usd_per_million=_per_million(prices.cached) if prices else None,
         price_provenance=facts.price_provenance(),
+        context_provenance=facts.provenance(Field.CONTEXT),
         tools=facts.capability(Field.TOOLS),
         structured_output=facts.capability(Field.SCHEMA),
         vision=facts.capability(Field.VISION),
         reasoning=facts.capability(Field.REASONING),
         parallel_tools=facts.capability(Field.PARALLEL_TOOLS),
         profile=facts.profile(),
-        wire=facts.get(Field.WIRE) or "chat",
+        profile_provenance=facts.provenance(Field.PROFILE),
+        wire=facts.get(Field.WIRE) or preset_named(preset).wire_of(row.model_id),
+        wire_provenance=facts.provenance(Field.WIRE),
         probed_at=row.probed_at,
         probe_notes=row.probe_notes,
         enabled=row.enabled,

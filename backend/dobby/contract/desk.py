@@ -98,6 +98,7 @@ class TypicalCost(Contract):
 
 
 class Desk(Contract):
+    at: Timestamp  # when it was read; `POST /desk/seen` takes it back
     attention: list[Attention]
     changes: list[Change]
     since: Timestamp | None  # start of the "since you left" window

@@ -7,6 +7,7 @@ from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 
 import uvicorn
+from fastapi import FastAPI
 
 from .app import create_app
 from .model import Model
@@ -18,7 +19,13 @@ def running_gateway(
     settings: Settings | None = None, extra_models: Iterable[Model] = ()
 ) -> Generator[str]:
     """Serve on a free local port and yield the root URL, without /v1."""
-    app = create_app(settings or Settings(slow_seconds=1.0), extra_models)
+    with running(create_app(settings or Settings(slow_seconds=1.0), extra_models)) as url:
+        yield url
+
+
+@contextmanager
+def running(app: FastAPI) -> Generator[str]:
+    """Serve any app, such as the imitation of a provider, on a free local port."""
     # Without a limit, one unanswered relay request would keep the server and its client for ever.
     server = uvicorn.Server(
         uvicorn.Config(app, log_level="warning", lifespan="off", timeout_graceful_shutdown=1)

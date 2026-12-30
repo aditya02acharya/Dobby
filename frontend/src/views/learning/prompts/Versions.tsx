@@ -1,5 +1,5 @@
 import type { PromptVersion } from "@/api/contract";
-import { useActivatePrompt } from "@/api/learning";
+import { useActivatePrompt, usePromptTrials } from "@/api/learning";
 import { Button } from "@/components/Button";
 import { Differences } from "@/components/Differences";
 import { Problem } from "@/components/Said";
@@ -8,13 +8,15 @@ import { compareTexts } from "@/lib/diff";
 import { useRights } from "../rights";
 import styles from "./Prompts.module.css";
 import type { Prompt } from "./versions";
-import { inUseWords, scoreWords } from "./versions";
+import { caseWords, inUseWords, rejectedOf, scoreWords, trialsOf } from "./versions";
 
 const ORIGINS: Record<string, string> = { optimised: "Found by the optimiser", person: "Written by a person" };
 
 export function Versions({ prompt, nameOf }: { prompt: Prompt; nameOf: (model: string) => string }) {
   const { owns } = useRights();
   const activate = useActivatePrompt();
+  const trials = usePromptTrials().data ?? [];
+  const rejected = rejectedOf(prompt, trials);
   const use = (version: PromptVersion, model: string) => activate.mutate({ name: prompt.name, version: version.version, model });
   const { shipped, others } = prompt;
   const only = others.length === 0;
@@ -30,6 +32,11 @@ export function Versions({ prompt, nameOf }: { prompt: Prompt; nameOf: (model: s
             <p>
               {ORIGINS[each.origin] ?? each.origin}, <When at={each.created_at} />. {scoreWords(each) ?? "It was not scored."} {each.origin === "person" && each.note}
             </p>
+            {trialsOf(each, trials).map((trial) => (
+              <p key={trial.id} className="small">
+                {caseWords(trial, nameOf)}
+              </p>
+            ))}
             {owns && (
               <Button size="lesser" busy={activate.isPending} onClick={() => use(next, each.model)}>
                 {label}
@@ -46,6 +53,22 @@ export function Versions({ prompt, nameOf }: { prompt: Prompt; nameOf: (model: s
           {shipped.text}
         </Words>
       </Version>
+      {rejected.length > 0 && (
+        <details className={styles.rejected}>
+          <summary>{rejected.length === 1 ? "One other wording was tried and not kept" : `${rejected.length} other wordings were tried and not kept`}</summary>
+          <ul>
+            {rejected.map(({ version, trial }) => (
+              <li key={trial.id}>
+                <p>
+                  {`Version ${version}, `}
+                  <When at={trial.at} />. {caseWords(trial, nameOf)}
+                </p>
+                <p className="quiet small">{trial.explanation}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {!owns && !only && <p className="quiet small">Only an owner can put another version in use.</p>}
     </>
   );

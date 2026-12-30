@@ -1,19 +1,23 @@
 """Asking a gateway which models it has, and what it knows about them."""
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
-from .addresses import endpoint, root_of, with_version
-from .cards import Card, ListedModel, read_cards, read_price_list_entry
+from .addresses import endpoint, host_of, root_of, with_version
+from .cards import Card, ListedModel, family_of, read_cards, read_price_list_entry
 from .facts import Field
 from .failures import RequestFailed
+from .preset import Listing, Preset
+from .sign_in.aws import service_and_region
 from .transport import Connection, Transport
 
 _PRICE_LIST = (
     "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 )
 _MOST_LOCAL_MODELS = 100  # asked one by one
+_ADD_BY_NAME = "Add the models you use by name under Models"
 
 
 @dataclass(frozen=True)
@@ -24,17 +28,43 @@ class Discovery:
     remark: str = ""
 
 
-async def discover(transport: Transport, connection: Connection) -> Discovery:
-    """Raises RequestFailed when the gateway cannot be used."""
+async def discover(
+    transport: Transport, connection: Connection, known: Sequence[str] = ()
+) -> Discovery:
+    """Raises RequestFailed when the gateway cannot be used.
+
+    `known` are models it has or had, some of them named by a person. They get prices too.
+    """
+    preset = connection.preset
+    if preset.listing == Listing.NONE:
+        await connection.sign_in.ready()  # all that can be tried without paying for an answer
+        catalog, remark = await _from_elsewhere(transport, connection, known)
+        nobody = f"It lists no models. {_ADD_BY_NAME}. The first call will show whether they work."
+        return Discovery(connection.base_url, [], catalog, " ".join(filter(None, (nobody, remark))))
     connection, listing = await _list(transport, connection)
-    if connection.preset.routes_providers:
+    if preset.routes_providers:
         await _check_key(transport, connection)
-    models = read_cards(_cards_in(listing))
+    models = [_named(model, preset) for model in read_cards(_cards_in(listing))]
+    if preset.listing == Listing.ONLY_A_TEST:
+        models = []
     models = await _with_own_details(transport, connection, models)
-    catalog, remark = await _from_elsewhere(transport, connection, models)
-    if not models:
+    names = list(dict.fromkeys([*(model.id for model in models), *known]))
+    catalog, remark = await _from_elsewhere(transport, connection, names)
+    if preset.listing == Listing.ONLY_A_TEST:
+        only = f"It does not say which models you have deployed. {_ADD_BY_NAME} of the deployment."
+        remark = " ".join(filter(None, (only, remark)))
+    elif not models:
         remark = "It answers, but it lists no models. Add one by its name under Models."
     return Discovery(connection.base_url, models, catalog, remark)
+
+
+def _named(model: ListedModel, preset: Preset) -> ListedModel:
+    """Without what the list puts before the name, and with its maker."""
+    short = model.id.removeprefix(preset.id_prefix)
+    name = short if model.name == model.id else model.name
+    # On Bedrock the maker stands before a dot: anthropic.claude-…, openai.gpt-…
+    before = short.partition(".")[0] if preset.aws_service and "." in short else ""
+    return replace(model, id=short, name=name, family=family_of(short) or preset.maker or before)
 
 
 async def _check_key(transport: Transport, connection: Connection) -> None:
@@ -47,9 +77,15 @@ async def _check_key(transport: Transport, connection: Connection) -> None:
 
 
 async def _list(transport: Transport, connection: Connection) -> tuple[Connection, Any]:
+    preset = connection.preset
+    url = endpoint(connection.base_url, "/models")
+    if preset.list_query:
+        url += f"{'&' if '?' in url else '?'}{preset.list_query}"
     try:
-        return connection, await transport.get(connection, endpoint(connection.base_url, "/models"))
+        return connection, await transport.get(connection, url)
     except RequestFailed as failure:
+        if failure.status == 404 and preset.price_lists and _is_at_home(connection):
+            return connection, []  # the address is right, so there is just no list
         longer = with_version(connection.base_url)
         if failure.status != 404 or longer is None:
             raise
@@ -58,6 +94,10 @@ async def _list(transport: Transport, connection: Connection) -> tuple[Connectio
             return connection, await transport.get(connection, endpoint(longer, "/models"))
         except RequestFailed:
             raise failure from None  # the address as the person wrote it
+
+
+def _is_at_home(connection: Connection) -> bool:
+    return host_of(connection.base_url) == host_of(connection.preset.base_url)
 
 
 def _cards_in(listing: object) -> list[object]:
@@ -150,15 +190,15 @@ async def _ollama_details(
 
 
 async def _from_elsewhere(
-    transport: Transport, connection: Connection, models: list[ListedModel]
+    transport: Transport, connection: Connection, names: Sequence[str]
 ) -> tuple[dict[str, dict[Field, Any]], str]:
     """Prices for gateways that do not publish their own."""
     preset = connection.preset
     if preset.is_local:
         free = {Field.INPUT_USD: "0", Field.OUTPUT_USD: "0"}
         # Ollama lists models that it runs on its maker's servers among the others.
-        return {m.id: free for m in models if not m.id.endswith(("-cloud", ":cloud"))}, ""
-    if not preset.price_list or not models:
+        return {name: free for name in names if not name.endswith(("-cloud", ":cloud"))}, ""
+    if not preset.price_lists or not names:
         return {}, ""
     try:
         entries = await transport.get_public(_PRICE_LIST)
@@ -167,11 +207,30 @@ async def _from_elsewhere(
     if not isinstance(entries, dict):
         return {}, "The public price list could not be read, so enter the prices under Models."
     catalog = {}
-    for model in models:
-        entry = entries.get(model.id) or entries.get(f"{preset.price_list}/{model.id}")
-        if isinstance(entry, dict) and entry.get("litellm_provider") == preset.price_list:
-            catalog[model.id] = read_price_list_entry(entry)
+    region = service_and_region(connection.base_url)[1]
+    for name in names:
+        known = (entries.get(key) for key in _price_list_keys(preset, region, name))
+        entry = next((each for each in known if _is_of(preset, each)), None)
+        if isinstance(entry, dict):
+            catalog[name] = read_price_list_entry(entry)
     return catalog, ""
+
+
+def _price_list_keys(preset: Preset, region: str, name: str) -> Iterable[str]:
+    """How the public price list may call a model, the most exact first."""
+    short = name.removeprefix(preset.price_prefix)
+    if region:
+        yield from (f"{each}/{region}/{short}" for each in preset.price_lists)
+    yield short
+    yield from (f"{each}/{short}" for each in preset.price_lists)
+
+
+def _is_of(preset: Preset, entry: object) -> bool:
+    """Whether it is this provider's price, or that of a part of it: "vertex_ai-qwen_models"."""
+    provider = entry.get("litellm_provider") if isinstance(entry, dict) else None
+    return isinstance(provider, str) and any(
+        provider == each or provider.startswith(f"{each}-") for each in preset.price_lists
+    )
 
 
 def generation_url(connection: Connection, generation_id: str) -> str:

@@ -1,23 +1,24 @@
 import type { Permission, Settings, SettingsInput, Verb } from "@/api/contract";
 import { BlankChoice } from "@/components/Blank";
+import { mostAllowed, narrower, usuallyAllowed } from "@/lib/limits";
 import { permissionWords } from "@/lib/words";
 import styles from "../Setup.module.css";
-import { narrower, VERBS, within } from "./bounds";
+import { VERBS, within } from "./bounds";
 
 const words: Record<Permission, string> = { allow: "Goes ahead", ask: "Asks first", deny: "Never does it" };
 
 /** Six kinds of effect, each in words, with the outer bound and what a new job starts with. */
 export function PermissionTable({ settings, onChange }: { settings: Settings; onChange: (settings: SettingsInput) => void }) {
   const { organisation, defaults } = settings;
-  const ceiling = (verb: Verb) => organisation.permissions[verb] ?? "deny";
-  const usual = (verb: Verb) => narrower(defaults.permissions[verb] ?? "deny", ceiling(verb));
+  const most = mostAllowed(organisation);
+  const usual = usuallyAllowed(organisation, defaults);
 
   const setCeiling = (verb: Verb, permission: Permission) =>
     onChange({
       ...settings,
       organisation: { ...organisation, permissions: { ...organisation.permissions, [verb]: permission } },
       // The start of a new job follows when the bound is drawn in, so that the two never disagree.
-      defaults: { ...defaults, permissions: { ...defaults.permissions, [verb]: narrower(defaults.permissions[verb] ?? "deny", permission) } },
+      defaults: { ...defaults, permissions: { ...defaults.permissions, [verb]: narrower(usual[verb], permission) } },
     });
   const setUsual = (verb: Verb, permission: Permission) =>
     onChange({ ...settings, defaults: { ...defaults, permissions: { ...defaults.permissions, [verb]: permission } } });
@@ -43,8 +44,8 @@ export function PermissionTable({ settings, onChange }: { settings: Settings; on
                 <BlankChoice
                   label={`${name}, in a new job`}
                   set
-                  value={usual(verb)}
-                  options={within(ceiling(verb)).map((value) => ({ value, label: words[value] }))}
+                  value={usual[verb]}
+                  options={within(most[verb]).map((value) => ({ value, label: words[value] }))}
                   onChange={(permission) => setUsual(verb, permission)}
                 />
               </td>
@@ -52,7 +53,7 @@ export function PermissionTable({ settings, onChange }: { settings: Settings; on
                 <BlankChoice
                   label={`${name}, in any job at most`}
                   set
-                  value={ceiling(verb)}
+                  value={most[verb]}
                   options={(["allow", "ask", "deny"] as const).map((value) => ({ value, label: permissionWords[value] }))}
                   onChange={(permission) => setCeiling(verb, permission)}
                 />

@@ -34,5 +34,6 @@ export const keys = {
   memory: ["memory"],
   learning: ["learning"],
   prompts: ["prompts"],
+  promptTrials: ["prompts", "trials"],
   system: ["system"],
 } as const;

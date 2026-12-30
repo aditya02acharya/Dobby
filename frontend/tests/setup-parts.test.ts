@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { hostOf, readSites } from "@/lib/sites";
 import { readHeaders, writeHeaders } from "@/views/setup/gateways/address";
-import { narrower, readAmount, readWhole, within } from "@/views/setup/limits/bounds";
+import { narrower } from "@/lib/limits";
+import { readAmount, readWhole, within } from "@/views/setup/limits/bounds";
 import { parameterChanges, parametersOf } from "@/views/setup/connections/schema";
 import { evidence, inOrder, standingOf } from "@/views/setup/models/ability";
 import { models, settings } from "../fixtures/setup.ts";
@@ -50,9 +51,9 @@ describe("a gateway's address", () => {
 
 describe("what a model can do", () => {
   it("keeps what was said apart from what was found", () => {
-    expect(evidence({ value: false, provenance: "probe", said: true, said_by: "gateway" })).toEqual({ said: "Yes", found: "No", disagree: true });
-    expect(evidence({ value: true, provenance: "gateway", said: true, said_by: "gateway" })).toEqual({ said: "Yes", found: null, disagree: false });
-    expect(standingOf({ value: null, provenance: "unknown", said: null, said_by: "unknown" })).toBe("unknown");
+    expect(evidence({ value: false, provenance: "probe", said: true, said_by: "gateway", note: "" })).toEqual({ said: "Yes", found: "No", disagree: true });
+    expect(evidence({ value: true, provenance: "gateway", said: true, said_by: "gateway", note: "" })).toEqual({ said: "Yes", found: null, disagree: false });
+    expect(standingOf({ value: null, provenance: "unknown", said: null, said_by: "unknown", note: "" })).toBe("unknown");
   });
 
   it("lists the models with a role first and those that are switched off last", () => {

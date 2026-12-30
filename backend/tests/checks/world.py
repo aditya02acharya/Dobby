@@ -3,6 +3,7 @@
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import openpyxl
@@ -186,6 +187,7 @@ class World:
         arguments: dict[str, Any],
         data: dict[str, Any] | None = None,
         state: ToolCallState = ToolCallState.DONE,
+        finished_at: datetime | None = None,
     ) -> None:
         """A tool that the agent has used."""
         strand = StrandRow(
@@ -212,6 +214,7 @@ class World:
             effect=True,
             state=state,
             data=data or {},
+            finished_at=finished_at,
         )
         await self.add(call)
 

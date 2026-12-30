@@ -11,6 +11,7 @@ inside it and could rewrite the record. The reviewer reads the test files for th
 
 import json
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
 from shlex import quote
 
@@ -21,7 +22,10 @@ from .project import Project
 
 _NODE_RUNS = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts")
 _SCRIPTS = (*_NODE_RUNS, ".tsx", ".jsx")
-_NOT_PASSED = ("failure", "error", "skipped")
+# Our pytest is loaded before the project's folder is searched, or a `pytest.py` in it would run
+# instead. The folder comes first afterwards, where `python -m pytest` puts it as well.
+_START = "import os, sys, pytest; sys.path.insert(0, os.getcwd()); sys.exit(pytest.main())"
+_PYTEST = f"python -P -c {quote(_START)}"
 # Runners that are not installed where tests run. `node --test` cannot stand in for them: their
 # tests use words that only they define.
 _OTHER_RUNNERS = ("jest", "vitest", "mocha", "ava", "jasmine", "playwright", "cypress")
@@ -31,27 +35,34 @@ _OTHER_RUNNERS = ("jest", "vitest", "mocha", "ava", "jasmine", "playwright", "cy
 class Suite:
     command: str
     report: str  # the file in the workspace that the runner writes
+    files: tuple[str, ...]  # named one by one, so that no setting of the project leaves one out
+
+
+@dataclass(frozen=True)
+class Recorded:
+    passed: int = 0
+    skipped: int = 0
 
 
 def suites(project: Project) -> list[Suite]:
     """One run for each language the project has tests in."""
     found = []
-    if any(path.endswith(".py") for path in project.test_files):
-        found.append(_pytest(""))
+    if python := [path for path in project.test_files if path.endswith(".py")]:
+        found.append(_pytest(python))
     scripts = [path for path in project.test_files if suffix(path) in _NODE_RUNS]
     if scripts:
         report = _report()
         found.append(
             Suite(
                 "node --test --test-reporter=spec --test-reporter-destination=stdout "
-                f"--test-reporter=junit --test-reporter-destination={report} "
-                + " ".join(quote(path) for path in scripts),
+                f"--test-reporter=junit --test-reporter-destination={report} " + _quoted(scripts),
                 report,
+                tuple(scripts),
             )
         )
     documented = project.documented
     if documented and not found:
-        found.append(_pytest(" --doctest-modules " + " ".join(quote(path) for path in documented)))
+        found.append(_pytest(documented, "--doctest-modules "))
     return found
 
 
@@ -69,21 +80,28 @@ def other_runner(project: Project) -> str:
     return next((name for name in _OTHER_RUNNERS if name in script.split() or name in needed), "")
 
 
-def passed_tests(report: bytes) -> int:
-    """Tests that ran and passed, as the runner recorded them. Zero when it recorded nothing."""
+def recorded(report: bytes) -> Recorded:
+    """How many tests ran and passed, and how many did not run, as the runner wrote it down."""
     parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
     try:
-        root = etree.fromstring(report, parser)
+        cases = list(etree.fromstring(report, parser).iter("testcase"))
     except etree.XMLSyntaxError:
-        return 0
-    return sum(
-        not any(case.find(tag) is not None for tag in _NOT_PASSED) for case in root.iter("testcase")
+        return Recorded()
+    skipped = sum(case.find("skipped") is not None for case in cases)
+    wrong = sum(
+        case.find("failure") is not None or case.find("error") is not None for case in cases
     )
+    return Recorded(max(0, len(cases) - skipped - wrong), skipped)
 
 
-def _pytest(what: str) -> Suite:
+def _pytest(paths: Sequence[str], options: str = "") -> Suite:
     report = _report()
-    return Suite(f"python -m pytest -q -p no:cacheprovider{what} --junitxml={report}", report)
+    command = f"{_PYTEST} -q -p no:cacheprovider --rootdir=. --junitxml={report} {options}"
+    return Suite(command + _quoted(paths), report, tuple(paths))
+
+
+def _quoted(paths: Sequence[str]) -> str:
+    return " ".join(quote(f"./{path}") for path in paths)
 
 
 def _report() -> str:

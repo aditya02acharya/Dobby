@@ -53,7 +53,9 @@ def _explain_http(_: Request, error: Exception) -> JSONResponse:
 
 def _explain_crash(_: Request, error: Exception) -> JSONResponse:
     # The traceback goes to the log: Starlette raises the error again after this answer.
-    return _error(500, "internal_error", f"The sandbox failed: {type(error).__name__}.", {})
+    answer = _error(500, "internal_error", f"The sandbox failed: {type(error).__name__}.", {})
+    answer.headers["Connection"] = "close"  # which the server then does, so nobody may reuse it
+    return answer
 
 
 def _error(status: int, code: str, message: str, detail: dict[str, object]) -> JSONResponse:

@@ -10,7 +10,11 @@ from .usage import Price
 
 Behaviour = Callable[[ModelRequest], Reply]
 
-WIRE_PATHS: dict[Wire, str] = {"chat": "/v1/chat/completions", "responses": "/v1/responses"}
+WIRE_PATHS: dict[Wire, str] = {
+    "chat": "/v1/chat/completions",
+    "responses": "/v1/responses",
+    "messages": "/v1/messages",
+}
 USUAL_PRICE = Price.per_million("1", "4")
 CREATED = 1_798_588_800  # 30 December 2026
 

@@ -30,6 +30,7 @@ class RawCall:
     id: str = ""
     name: str = ""
     arguments: str = ""  # JSON text that may be broken or cut off
+    extra: dict[str, Any] = field(default_factory=dict)  # Google: the thought behind the call
 
 
 @dataclass
@@ -45,7 +46,8 @@ class Answer:
     generation_id: str = ""
     error: dict[str, Any] | None = None
     message: dict[str, Any] = field(default_factory=dict)  # private parts to send back
-    items: list[dict[str, Any]] = field(default_factory=list)  # Responses API only
+    # What to send back as it was, in the form of the Responses or the Messages API.
+    items: list[dict[str, Any]] = field(default_factory=list)
     reached_end: bool = False  # something came that only comes at the end
     stream_closed: bool = False  # the gateway ended its stream with [DONE]
 

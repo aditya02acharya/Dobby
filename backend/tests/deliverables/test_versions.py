@@ -107,6 +107,32 @@ async def test_a_released_passage_may_change(desk: Desk) -> None:
         await desk.services.deliverables.unlock(desk.job.id, report, lock.id, person)
 
 
+async def test_wording_of_the_agent_can_be_settled_as_it_stands(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    person = await _person(desk)
+    make = desk.services.deliverables
+
+    after = await make.settle(desk.job.id, report, "The rest waits for chargers.", person)
+    again = await make.settle(desk.job.id, report, "The rest waits for chargers.", person)
+
+    assert [each.text for each in after.locked] == ["The rest waits for chargers."]
+    assert again.locked == after.locked
+    assert after.current_version == 1
+    with pytest.raises(LockedPassageMissing, match="waits for chargers"):
+        await desk.deliver(DRAFT.replace("The rest waits for chargers.", "The rest is parked."))
+    await desk.deliver(DRAFT + "One more line.\n")
+
+
+@pytest.mark.parametrize("words", ["Words that nobody wrote.", "he rest waits for charg", "**"])
+async def test_only_whole_words_of_the_current_version_can_be_settled(
+    desk: Desk, words: str
+) -> None:
+    report = await desk.deliver(DRAFT)
+
+    with pytest.raises(Invalid, match="not in the current version"):
+        await desk.services.deliverables.settle(desk.job.id, report, words, await _person(desk))
+
+
 async def test_an_edit_can_leave_its_changes_open(desk: Desk) -> None:
     await desk.deliver(DRAFT)
 

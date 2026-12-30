@@ -5,10 +5,12 @@ from collections.abc import Generator
 
 import httpx2
 import pytest
+from starlette.responses import Response
 
 from dobby.contract import CheckStatus, CommandKind, DeliverableKind, JobStatus, Support
 from dobby.services import Services
 from tests.support import sandbox
+from tests.support.web import Site
 
 from .harness import Engine
 from .script import Script, submits, use, writes
@@ -140,6 +142,33 @@ async def test_a_program_that_was_interrupted_is_not_run_again(
     await engine.tell(job_id, CommandKind.RESUME)
     await engine.until_done(job_id)
     assert await engine.text(job_id) == "It was interrupted."
+
+
+async def test_a_data_file_from_the_web_is_there_for_programs(
+    engine: Engine, script: Script, site: Site
+) -> None:
+    site.pages["/fleet.csv"] = Response("depot,buses\nA,16\nB,88\n", media_type="text/csv")
+    program = """
+import csv
+print("total", sum(int(row["buses"]) for row in csv.DictReader(open("sources/1.csv"))))
+"""
+
+    def work(request):
+        if not (opened := request.results("open_page")):
+            return use(request, "open_page", url=f"{site.url}/fleet.csv")
+        assert "sources/1.csv" in opened[0].text
+        if not request.results("run_code"):
+            return use(request, "run_code", code=program)
+        if not request.results("write_deliverable"):
+            return writes(request, "There are 104 buses.")
+        return submits(request)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+    await engine.until_done(job_id)
+    (ran,) = script.work_requests[-1].results("run_code")
+    assert "total 104" in ran.text, ran.text
 
 
 async def test_a_page_of_its_own_is_opened_in_a_browser(engine: Engine, script: Script) -> None:

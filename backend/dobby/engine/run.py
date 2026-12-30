@@ -10,6 +10,7 @@ from datetime import datetime
 
 from dobby.contract import JobStatus, Phase
 from dobby.jobs.state import move, run_clock
+from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 
 from . import inbox, trouble
@@ -103,6 +104,14 @@ class JobRun:
             notice.cancel()
             self.wake.clear()
             late = self._ends_at is not None and self._ends_at <= self.hold.kit.clock.now()
-            if not steps.done() and (late or await inbox.is_urgent(self.hold)):
+            if not steps.done() and (late or await self._must_stop()):
                 return True
         return False
+
+    async def _must_stop(self) -> bool:
+        """A database that is away for a moment is no reason to throw away an answer that a model
+        is still writing. If it stays away, the lease ends, and the work with it."""
+        try:
+            return await inbox.is_urgent(self.hold)
+        except DATABASE_AWAY:
+            return False

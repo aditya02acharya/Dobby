@@ -10,11 +10,14 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from ...request import ModelRequest, ToolResult
+from . import story
 from .story import Finding, Page
 
 _ADDRESS = re.compile(r"https?://[^\s<>\"')\]]+")
 _SOURCE = re.compile(r"\bsource (\d+)\b", re.IGNORECASE)
 _MARKER = re.compile(r"\[\^c(\d+)\]")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_NO_ONE = re.compile(r"\b(nobody|no one|no email|none|do not|don.t)\b", re.IGNORECASE)
 _MOST_TRIES = 2  # of one step; then the script goes on without it
 
 
@@ -78,6 +81,17 @@ class Seen:
         results = "\n".join(result.text for result in self.request.results())
         found = re.search(loose, f"{results}\n{self.everything_told}", re.IGNORECASE)
         return found[0] if found else filename
+
+    @property
+    def receiver(self) -> str:
+        """Who gets the email: the clerk, unless the person answered with another or with nobody."""
+        for line in reversed(self.everything_told.splitlines()):
+            _, asked, rest = line.partition(story.RECEIVER_QUESTION)
+            answered = rest.replace(story.RECEIVER_ASSUMED, "")
+            if asked and (_NO_ONE.search(answered) or _EMAIL.search(answered)):
+                found = _EMAIL.search(answered)
+                return found[0] if found else ""
+        return story.CLERK
 
     @cached_property
     def told_since_handing_in(self) -> str:

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import type { CommandCreate } from "@/api/contract";
 import { useSendCommand } from "@/api/commands";
-import { aboutPassage, askForProof, useProof } from "../proof";
+import { useSettlePassage } from "@/api/deliverables";
+import { Problem } from "@/components/Said";
+import { asWritten } from "@/lib/findWords";
+import { askForProof, useProof } from "../proof";
 import styles from "./Sheet.module.css";
 
 interface Selected {
@@ -15,23 +17,36 @@ const HEIGHT = 44;
 const done = () => getSelection()?.removeAllRanges();
 
 /** Three things to do with words selected on the sheet, right where they are. */
-export function SelectionVerbs({ sheet, deliverable }: { sheet: HTMLElement | null; deliverable: string }) {
+export function SelectionVerbs({ sheet, deliverable, text }: { sheet: HTMLElement | null; deliverable: string; text: string }) {
   const { job, mayAct, ended, instruct } = useProof();
   const [selected, setSelected] = useState<Selected | null>(null);
+  const [problem, setProblem] = useState<Error | null>(null);
   const send = useSendCommand(job.id);
+  const settle = useSettlePassage(job.id, deliverable);
 
   useEffect(() => {
     if (!sheet || !mayAct) return undefined;
-    const read = () => setSelected(selectionIn(sheet));
+    const read = () => {
+      setSelected(selectionIn(sheet));
+      setProblem(null);
+    };
     document.addEventListener("selectionchange", read);
     return () => document.removeEventListener("selectionchange", read);
   }, [sheet, mayAct]);
 
-  if (!selected) return null;
+  if (!selected) {
+    // The words turn to ink where they stand. Somebody who does not see that is told.
+    return (
+      <p className="visually-hidden" role="status">
+        {settle.isSuccess && "Settled. Dobby does not change these words."}
+      </p>
+    );
+  }
   const { words } = selected;
-  const tell = (command: CommandCreate) => {
-    send.mutate(command);
-    done();
+  const keep = () => {
+    const written = asWritten(text, words);
+    if (written === null) setProblem(new Error("These words are not in the text of the file as they stand here. Select fewer of them, or edit the text."));
+    else settle.mutate({ text: written }, { onSuccess: done, onError: setProblem });
   };
   return (
     <div
@@ -52,12 +67,19 @@ export function SelectionVerbs({ sheet, deliverable }: { sheet: HTMLElement | nu
       >
         Change this
       </button>
-      <button type="button" onClick={() => tell(aboutPassage("Keep this wording exactly as it is.", words, deliverable, ended))}>
+      <button type="button" disabled={settle.isPending} onClick={keep}>
         Keep this wording
       </button>
-      <button type="button" onClick={() => tell(askForProof(words, deliverable, ended))}>
+      <button
+        type="button"
+        onClick={() => {
+          send.mutate(askForProof(words, deliverable, ended));
+          done();
+        }}
+      >
         Ask for proof
       </button>
+      {problem && <Problem error={problem} />}
     </div>
   );
 }

@@ -79,8 +79,8 @@ function effortWords(report: LearningReport): string[] {
   const { cost_per_verified_usd: cost, median_minutes: minutes, interruptions_per_job: stops, approval_rate: approved } = report;
   return [
     cost !== null && `Each job that was right cost ${formatMoney(cost)}, with the cost of those that were not shared among them.`,
-    minutes !== null && `Half of the complete jobs took less than ${duration(minutes * 60)} of work.`,
-    stops !== null && `Dobby stopped to ask ${stops} times in a job on average.`,
+    minutes !== null && `Half of the complete jobs took ${minutes < 1 ? "less than a minute" : `less than ${duration(minutes * 60)}`} of work.`,
+    stops !== null && (stops === 0 ? "Dobby has not stopped to ask anybody yet." : `Dobby stopped to ask ${stops === 1 ? "once" : `${stops} times`} in a job on average.`),
     approved !== null && `People approved ${Math.round(approved * 100)}% of what it asked to do.`,
   ].filter((each) => each !== false);
 }

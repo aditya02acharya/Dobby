@@ -54,6 +54,7 @@ class DeliverableKind(StrEnum):
 class ClauseOrigin(StrEnum):
     STATED = "stated"  # the person said it
     ASSUMED = "assumed"  # the agent inferred it
+    CONFIRMED = "confirmed"  # the agent inferred it, and the person agreed to its words
     AMENDED = "amended"  # changed after work began, by a person
 
 

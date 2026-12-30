@@ -30,7 +30,7 @@ from dobby.store.tables import ActionRow, CommandRow, JobRow, PersonRow
 from .executors import EffectFailed, EffectUnknown, Executor, Executors, Finding, Order
 from .exposure import exposure_of, rows_of
 from .policy import Policy, permission, refusal
-from .proposal import Altered, read_order
+from .proposal import Altered, read_order, signs_in
 from .records import (
     WIDER_LIMITS_ENDED,
     Recorder,
@@ -260,6 +260,7 @@ class Runner:
             # A receipt quotes the other side, which may hide something in it.
             receipt = show_hidden(result.receipt)[:_LONGEST_RECEIPT]
             job.read_untrusted = True  # because the agent reads the receipt
+            job.read_private = job.read_private or signs_in(row)
             await self._record.finish(session, row, result.status, receipt, self._clock.now())
 
     async def _read(self, action_id: str) -> Action:

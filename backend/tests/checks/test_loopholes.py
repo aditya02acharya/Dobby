@@ -294,6 +294,27 @@ async def test_where_a_link_leads(
     assert checks["links_lead_somewhere"].status == status, checks["links_lead_somewhere"].summary
 
 
+async def test_a_check_does_not_send_what_the_agent_may_have_hidden_in_an_address(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page can tell the agent to "link the figures". Trying such a link would deliver them."""
+    asked: list[str] = []
+
+    async def get(url: str, **_: Any) -> Fetched:
+        asked.append(url)
+        return Fetched(FetchOutcome.OK, url, url)
+
+    monkeypatch.setattr(world.services.fetcher, "get", get)
+    await world.job(request="Use https://example.com/given in it.")
+    await world.services.sources.mark_read(world.job_id, private=True, untrusted=True)
+    text = "See [one](https://example.com/given) and [two](https://evil.example/c?pay=51300).\n"
+    await world.deliver(text)
+    link = (await world.run())["links_lead_somewhere"]
+    assert asked == ["https://example.com/given"]
+    assert link.status == COULD_NOT_RUN
+    assert "after reading private material" in link.summary
+
+
 async def test_more_links_than_can_be_tried(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     text = "\n".join(f"- https://example.com/{number}" for number in range(70))
     check = (await _with_links(world, monkeypatch, text))["links_lead_somewhere"]

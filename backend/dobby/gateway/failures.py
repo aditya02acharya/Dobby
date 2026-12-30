@@ -6,47 +6,30 @@ Gateways agree on little here. The fields are used where they help and the words
 import math
 import re
 from collections.abc import Mapping
+from datetime import datetime
 from email.utils import parsedate_to_datetime
+from typing import override
 
 import httpx2
 import openai
 
-from .addresses import in_container, is_loopback, through_docker_host
-from .errors import (
-    ClientNotAllowed,
-    ContentRefused,
-    ContextOverflow,
-    KeyRejected,
-    ModelError,
-    ModelInterrupted,
-    ModelNotAllowed,
-    ModelUnavailable,
-    NoPrivateProvider,
-    PaymentRequired,
-)
+from dobby.core.errors import DobbyError
 
 _PASSING_STATUS = {408, 425, 429}
 _PASSING = re.compile(
     r"overloaded|unavailable|rate_limit|timeout|timed.?out|server_error|internal_error"
 )
-_NO_CREDIT = re.compile(r"insufficient_quota|payment_required|insufficient.(credit|balance|funds)")
-_WRONG_CLIENT = re.compile(r"unauthori[sz]ed.client|client.{0,20}not.(allowed|supported|approved)")
-_TOO_LONG = re.compile(
-    r"context_length_exceeded|context.(length|window|size)|too many (input )?tokens"
-    r"|prompt is too long|input is too long|reduce the length|maximum.{0,20}tokens.{0,30}exceed"
+NO_CREDIT = re.compile(
+    r"insufficient_quota|payment_required|insufficient.(credit|balance|funds)"
+    r"|credit balance is too low|billing_error"
 )
 # More at once than the account may ever send, so waiting would not help.
 _TOO_LARGE = re.compile(
     r"request (is )?too large|request entity too large|reduce your message size"
 )
-_POLICY = re.compile(
-    r"content_policy|content_filter|content.(management.)?policy|content.blocked|moderation"
-    r"|flagged|safety.system"
-)
-_NO_PROVIDER = re.compile(
-    r"no (endpoints|providers?|allowed providers).{0,60}(data.policy|privacy)"
-)
 _LONGEST_QUOTE = 300
+_CUT = "…"
+LEAST_SECRET = 6  # characters; taking out anything shorter would tear words apart
 _LONGEST_WAIT = 86_400.0
 
 
@@ -93,7 +76,7 @@ class RequestFailed(Exception):
     @property
     def is_passing(self) -> bool:
         """The same request may work a little later."""
-        if _NO_CREDIT.search(self.text) or self.is_too_large:
+        if NO_CREDIT.search(self.text) or self.is_too_large:
             return False
         if self.status is None:
             return True  # no connection, a broken one, or no answer in time
@@ -103,14 +86,23 @@ class RequestFailed(Exception):
             or (self.status < 400 and bool(_PASSING.search(self.kind)))
         )
 
-    def hide(self, secret: str | None) -> None:
+    @override
+    def __str__(self) -> str:
+        return self.message  # as `hide` left it, because the log shows what an error came from
+
+    def hide(self, *secrets: str) -> None:
         """Some gateways repeat the key they refuse, and what they say is shown to everyone."""
-        if secret:
-            self.message = self.message.replace(secret, "[key]")
+        self.message = without_secrets(self.message, *secrets)
+
+    def as_error(self) -> DobbyError | None:
+        """What to raise, when the failure knows that itself."""
+        return None
 
 
 def from_sdk(error: openai.APIError, *, started: bool) -> RequestFailed:
     if isinstance(error, openai.APIStatusError):
+        if error.response.is_redirect:
+            return redirected(error.response)
         return from_response(error.response, error.body)
     if isinstance(error, openai.APIConnectionError):
         cause = error.__cause__
@@ -125,6 +117,8 @@ def from_sdk(error: openai.APIError, *, started: bool) -> RequestFailed:
 def from_response(response: httpx2.Response, body: object = None) -> RequestFailed:
     if not isinstance(body, dict):
         body = _body(response)
+    if isinstance(body, list) and body:
+        body = body[0]  # Google puts its error into a list
     if isinstance(body, dict) and "error" in body:
         body = body["error"]
     message, kind, param, _ = _read(body)
@@ -150,79 +144,55 @@ def from_body(error: object, *, started: bool) -> RequestFailed:
     )
 
 
+def redirected(response: httpx2.Response) -> RequestFailed:
+    target = response.headers.get("location", "another address")
+    return RequestFailed(
+        f"This address sends on to {quote(target)}. Dobby does not follow, because a key goes "
+        "only to the address it was entered for. Enter the new one if it is right.",
+        status=404,
+    )
+
+
 def not_an_answer(text: str) -> RequestFailed:
     if _WEB_PAGE.search(text[:500]):
         return RequestFailed("There is a web page at this address and not an API.", status=404)
     if not text.strip():
         return RequestFailed("The answer is empty.", status=502)
-    return RequestFailed(f"The answer is not JSON: {_quote(text)}", status=502)
-
-
-def explain(failure: RequestFailed, *, gateway: str, base_url: str, model: str = "") -> Exception:
-    """The error to raise for a failure nobody could work around."""
-    said = f'{gateway} says: "{_quote(failure.message)}"'
-    text, status = failure.text, failure.status
-    if status in (400, 401, 403) and _WRONG_CLIENT.search(text):
-        return ClientNotAllowed(
-            f"{gateway} admits only programs it has approved, and it refused Dobby. Your key may "
-            f"be fine. Ask {gateway} to admit Dobby, or use another gateway. {said}"
-        )
-    if status == 402 or _NO_CREDIT.search(text):
-        return PaymentRequired(f"The account at {gateway} has no credit left. Top it up. {said}")
-    if failure.is_too_large or (_TOO_LONG.search(text) and status in (200, 400, 422, 500)):
-        return ContextOverflow(f"The conversation is too long for {model}. {said}")
-    if _NO_PROVIDER.search(text):
-        return NoPrivateProvider(
-            f"No provider of {model} accepts the privacy terms that apply here. Choose another "
-            f"model, or ask an owner to change the terms. {said}"
-        )
-    if _POLICY.search(text):
-        return ContentRefused(f"The provider's content policy rejected the request. {said}")
-    if status == 401 or (status == 403 and not model):
-        return KeyRejected(f"{gateway} did not accept the key. Enter it again. {said}")
-    if status == 403:
-        return ModelNotAllowed(f"The key for {gateway} may not use {model}. {said}")
-    if failure.unreachable:
-        return ModelUnavailable(_unreachable(failure, gateway, base_url))
-    if failure.started:
-        return ModelInterrupted(
-            f"The answer from {model} broke off. {said}", partial=failure.partial
-        )
-    if failure.is_passing:
-        wait = failure.retry_after
-        return ModelUnavailable(f"{model or gateway} is not available. {said}", retry_after=wait)
-    if status == 404 and not model:
-        return ModelError(f"Nothing answers at {base_url}. Check the address. {said}")
-    return ModelError(f"{model or gateway} cannot answer this request. {said}")
-
-
-def _unreachable(failure: RequestFailed, gateway: str, base_url: str) -> str:
-    message = f"Dobby cannot reach {gateway} at {base_url} ({failure.message})."
-    if is_loopback(base_url) and in_container():
-        return (
-            f"{message} Dobby runs in a container, where this address means the container itself. "
-            f"For a server on your computer, use {through_docker_host(base_url)}."
-        )
-    return f"{message} Check the address, and that the server is running and accepts connections."
+    return RequestFailed(f"The answer is not JSON: {quote(text)}", status=502)
 
 
 def _read(error: object) -> tuple[str, str, str, int | None]:
     """The message, every code and type there is, the parameter, and a numeric code."""
     if not isinstance(error, dict):
-        return _quote(str(error)) if error else "", "", "", None
+        return quote(str(error)) if error else "", "", "", None
     metadata = error.get("metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
     code = error.get("code")
     names = [code, error.get("type"), metadata.get("error_type"), metadata.get("provider_code")]
+    names += [error.get("status")]  # Google
     message = str(error.get("message") or error.get("detail") or "")
     raw = metadata.get("raw")  # OpenRouter puts what the provider really said here
     if isinstance(raw, str) and raw and raw not in message:
-        message = f"{message}: {_quote(raw)}"
+        message = f"{message}: {quote(raw)}"
+    if filtered := _filtered(error.get("innererror")):
+        message = f"{message} Found: {filtered}."
     kind = " ".join(str(name) for name in names if name)
     number = (
         int(code) if isinstance(code, int) or (isinstance(code, str) and code.isdigit()) else None
     )
     return message, kind, str(error.get("param") or ""), number
+
+
+def _filtered(inner: object) -> str:
+    """What the content filter of Azure objected to."""
+    found = inner.get("content_filter_result") if isinstance(inner, dict) else None
+    if not isinstance(found, dict):
+        return ""
+    return ", ".join(
+        f"{str(name).replace('_', ' ')} ({about.get('severity') or 'detected'})"
+        for name, about in found.items()
+        if isinstance(about, dict) and about.get("filtered") is True
+    )
 
 
 def _body(response: httpx2.Response) -> object:
@@ -242,13 +212,46 @@ def _retry_after(headers: Mapping[str, str]) -> float | None:
         elif stated.endswith("GMT"):
             wait = parsedate_to_datetime(stated) - parsedate_to_datetime(headers["date"])
             seconds = wait.total_seconds()
+        elif not stated and (reset := _exhausted_until(headers)):
+            wait = datetime.fromisoformat(reset) - parsedate_to_datetime(headers["date"])
+            seconds = wait.total_seconds()
         else:
             seconds = float(stated)
-    except KeyError, ValueError:
+    except KeyError, ValueError, TypeError:
         return None
     return min(max(seconds, 0.0), _LONGEST_WAIT) if math.isfinite(seconds) else None
 
 
-def _quote(text: str) -> str:
+def _exhausted_until(headers: Mapping[str, str]) -> str:
+    """When the limit that is used up starts anew, for Anthropic, which has several."""
+    ending = "-remaining"
+    resets = (
+        headers.get(f"{name.removesuffix(ending)}-reset", "")
+        for name, left in headers.items()
+        if name.lower().startswith("anthropic-ratelimit-") and name.endswith(ending) and left == "0"
+    )
+    return max(resets, default="")
+
+
+def quote(text: str) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= _LONGEST_QUOTE else f"{text[:_LONGEST_QUOTE]}…"
+    return text if len(text) <= _LONGEST_QUOTE else f"{text[:_LONGEST_QUOTE]}{_CUT}"
+
+
+def without_secrets(text: str, *secrets: str) -> str:
+    """Also without the beginning of a secret, where `quote` cut through it."""
+    for secret in sorted(secrets, key=len, reverse=True):  # one may contain another
+        if len(secret) < LEAST_SECRET:
+            continue
+        text = text.replace(secret, "[key]")
+        pieces = text.split(_CUT)
+        text = _CUT.join([*(_without_start(each, secret) for each in pieces[:-1]), pieces[-1]])
+    return text
+
+
+def _without_start(text: str, secret: str) -> str:
+    """`text` without the part of `secret` that it ends with."""
+    for length in range(min(len(secret), len(text)), LEAST_SECRET - 1, -1):
+        if text.endswith(secret[:length]):
+            return f"{text[:-length]}[key]"
+    return text

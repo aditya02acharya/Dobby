@@ -171,11 +171,10 @@ def _reads_it_through(seen: Seen) -> Reply | None:
 def _hands_in_first(seen: Seen) -> Reply | None:
     if seen.results("submit") or not seen.may_try("submit"):
         return None
-    return use(
-        seen.request,
-        "submit",
-        report="Open: whether the timetable holds depends on charging at Harrow Lane.",
-    )
+    open_points = ["Open: whether the timetable holds depends on charging at Harrow Lane."]
+    if not _is_direct(seen) and seen.request.tool("propose_email") is None:
+        open_points.append(writing.NO_EMAIL)
+    return use(seen.request, "submit", report=" ".join(open_points))
 
 
 # --- after the checks ---------------------------------------------------------------------------
@@ -208,16 +207,16 @@ def _prepares_the_email(seen: Seen) -> Reply | None:
         return None
     if not seen.results("write_deliverable", filename=story.BRIEFING):
         return None
-    if not seen.may_try("propose_email"):
+    if not seen.receiver or not seen.may_try("propose_email"):
         return None
     return use(
         seen.request,
         "propose_email",
-        to=[story.CLERK],
+        to=[seen.receiver],
         subject=writing.EMAIL_SUBJECT,
         body=writing.EMAIL_BODY,
         attachments=[{"filename": seen.stored_name(story.BRIEFING)}],
-        reason="The committee clerk passes papers on to the members, as the brief assumes.",
+        reason="The briefing is for this address, as the question about the email settled.",
     )
 
 

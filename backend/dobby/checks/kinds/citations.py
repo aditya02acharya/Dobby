@@ -1,5 +1,6 @@
 """Claims and their passages, as far as code can tell whether they are right."""
 
+import asyncio
 import re
 from collections import defaultdict
 
@@ -13,6 +14,7 @@ from dobby.evidence.locate import SearchableText, locate
 from dobby.evidence.marks import statements
 
 from .every_file import text_proof
+from .shown_data import NotedData, noted_data, strangers
 
 FACTUAL = frozenset(DeliverableKind) - WITHOUT_WORDS
 _ON_ITS_OWN = frozenset({ClaimKind.FINDING, ClaimKind.ESTIMATE})  # these need a passage
@@ -76,8 +78,8 @@ class FiguresMatchSources(Checker):
     key = "figures_match_sources"
     name = "Cited figures match"
     description = (
-        "Numbers, units and dates in the text are the ones in the passages they cite, and "
-        "calculations add up."
+        "Numbers, units and dates in the text are the ones in the passages they cite, those in "
+        "charts and tables come from the sources under them, and calculations add up."
     )
     closes_when = "each cited figure is the one its source gives"
     kinds = FACTUAL
@@ -101,10 +103,30 @@ class FiguresMatchSources(Checker):
             for warning in figure_warnings(claim.text, _behind(claim, by_number))
             if warning.startswith(_HARD)
         ]
-        problems += _text_against_claims(await ctx.text(), by_number)
+        text = await ctx.text()
+        problems += _text_against_claims(text, by_number)
+        for block in noted_data(text):
+            behind = await self._behind_note(ctx, block, by_number)
+            problems += await asyncio.to_thread(strangers, block, behind, text)
         if problems:
             return failed(problems[0], text_proof("Differences", problems))
         return passed("Every cited figure and date is in the passage it cites.")
+
+    @staticmethod
+    async def _behind_note(ctx: CheckContext, block: NotedData, claims: dict[int, Claim]) -> str:
+        """All that a chart or table with this source note can have its numbers from."""
+        numbers = [n for n in block.claim_numbers if n in claims]
+        for number in numbers:  # grows while it is read
+            numbers += [n for n in claims[number].inputs if n in claims and n not in numbers]
+        cited = [claims[number] for number in numbers]
+        source_ids = {each.source_id for claim in cited for each in claim.evidence}
+        sources = [source for source in ctx.records.sources if source.id in source_ids]
+        return "\n".join(
+            [
+                *(f"{claim.text}\n{claim.working}" for claim in cited),
+                *[await ctx.source_text(source) for source in sources],
+            ]
+        )
 
 
 def _behind(claim: Claim, claims: dict[int, Claim]) -> list[str]:

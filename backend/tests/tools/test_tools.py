@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from dobby.contract import DeliverableKind, SourceKind, VersionCreate
 from dobby.core.canonical import sha256
-from dobby.sandbox.errors import SandboxFileMissing
+from dobby.sandbox.errors import SandboxFileMissing, SandboxTooLarge
 from dobby.sandbox.models import ChangedFile, ExecResult, FileList, SandboxFile
 from dobby.sources.library import NewSource
 from dobby.sources.search.results import ProviderError, SearchResult, SearchStatus
@@ -254,6 +254,70 @@ async def test_a_file_the_agent_changed_survives_a_listing_that_was_cut(
     assert written == ["supplied/costs.csv"]
 
 
+async def test_programs_find_what_was_opened_and_need_no_figures_typed_off_it(
+    services, job, use, monkeypatch
+) -> None:
+    rows = "depot,buses\nHarrow Lane,16\n"
+    for url, text in (
+        ("https://example.com/data/fleet.csv", rows),
+        ("https://example.com/about", "Velmora"),
+    ):
+        new = NewSource(kind=SourceKind.WEB, title=url, text=text, url=url)
+        await services.sources.add(job.id, new, limits=limits())
+    written: dict[str, bytes] = {}
+
+    async def nothing_yet(_: str) -> FileList:
+        return FileList(files=[], total_bytes=0)
+
+    async def put(_: str, path: str, data: bytes) -> SandboxFile:
+        written[path] = data
+        return SandboxFile(path=path, size=len(data), sha256=sha256(data))
+
+    async def runs(*_, **__) -> ExecResult:
+        return ExecResult(run_id="r", exit_code=0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(services.sandbox, "list", nothing_yet)
+    monkeypatch.setattr(services.sandbox, "put", put)
+    monkeypatch.setattr(services.sandbox, "exec", runs)
+    await use("run_code", code="print('ok')")
+    assert written == {"sources/1.csv": rows.encode(), "sources/2.txt": b"Velmora"}
+
+
+async def test_a_program_runs_in_a_full_workspace_because_only_it_can_make_room(
+    services, job, use, monkeypatch
+) -> None:
+    new = NewSource(kind=SourceKind.WEB, title="Fleet", text="a,b", url="https://example.com/f.csv")
+    await services.sources.add(job.id, new, limits=limits())
+
+    async def nothing_yet(_: str) -> FileList:
+        return FileList(files=[], total_bytes=0)
+
+    async def full(*_) -> SandboxFile:
+        raise SandboxTooLarge("This workspace would grow past its limit of 1024 MB.")
+
+    async def runs(*_, **__) -> ExecResult:
+        return ExecResult(run_id="r", exit_code=0, stdout="removed", stderr="")
+
+    monkeypatch.setattr(services.sandbox, "list", nothing_yet)
+    monkeypatch.setattr(services.sandbox, "put", full)
+    monkeypatch.setattr(services.sandbox, "exec", runs)
+    result = await use("run_code", code="rm big.bin", language="bash")
+    assert not result.failed
+    assert "removed" in result.text
+    assert "Not up to date in the workspace: sources/1.csv. This workspace would" in result.text
+
+
+async def test_an_opened_source_can_be_read_by_the_path_that_programs_use(
+    services, job, use
+) -> None:
+    """`open_page` names the path, and nothing is there before the first program runs."""
+    new = NewSource(kind=SourceKind.WEB, title="Fleet", text="a,b", url="https://example.com/f.csv")
+    await services.sources.add(job.id, new, limits=limits())
+    result = await use("read_file", name="sources/1.csv")
+    assert result.text.startswith("[source 1]")
+    assert "a,b" in result.text
+
+
 async def test_a_program_that_rewrites_a_deliverable_is_told_to_hand_it_over(
     services, job, use, monkeypatch
 ) -> None:
@@ -275,6 +339,34 @@ async def test_a_program_that_rewrites_a_deliverable_is_told_to_hand_it_over(
     assert "Not handed over yet: depots.xlsx." in said
     assert "register_file" in said
     assert "notes.txt." not in said
+
+
+async def test_a_program_that_writes_a_flood_of_files_floods_nothing_else(
+    services, job, use, monkeypatch
+) -> None:
+    """The record of the call goes into the database and to every open page."""
+    changed = [ChangedFile(path=f"out/{n}.txt", change="created") for n in range(3_000)]
+    asked = 0
+    look = services.deliverables.of_job
+
+    async def of_job(job_id: str):
+        nonlocal asked
+        asked += 1
+        return await look(job_id)
+
+    async def nothing_yet(_: str) -> FileList:
+        return FileList(files=[], total_bytes=0)
+
+    async def runs(*_, **__) -> ExecResult:
+        return ExecResult(run_id="r", exit_code=0, stdout="", stderr="", changed_files=changed)
+
+    monkeypatch.setattr(services.sandbox, "list", nothing_yet)
+    monkeypatch.setattr(services.sandbox, "exec", runs)
+    monkeypatch.setattr(services.deliverables, "of_job", of_job)
+    result = await use("run_code", code="flood()")
+    assert len(result.data["files"]) == 50
+    assert "- and 2,950 more" in result.text
+    assert asked == 1
 
 
 @pytest.mark.parametrize(

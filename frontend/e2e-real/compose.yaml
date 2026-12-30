@@ -1,5 +1,5 @@
 # What the tests against a real stack add to ../../compose.yaml: a scripted model whose work they
-# know in advance, and a mail server that accepts every message and delivers none.
+# know in advance, a mail server that accepts every message and delivers none, and a system to connect.
 #   docker compose -f compose.yaml -f frontend/e2e-real/compose.yaml --profile demo up --build
 x-mail: &mail
   DOBBY_SMTP_HOST: mail
@@ -7,6 +7,18 @@ x-mail: &mail
   DOBBY_SMTP_FROM: dobby@velmora.example
   DOBBY_SMTP_STARTTLS: "false"
   DOBBY_OWN_DOMAINS: '["velmora.example"]'
+
+# One file run by plain Python, in the network of the services that call it.
+x-small: &small
+  profiles: [demo]
+  image: python:3.14-slim
+  init: true
+  restart: unless-stopped
+  networks: [data]
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   api: {environment: *mail}
@@ -17,13 +29,11 @@ services:
       - ./frontend/e2e-real/stack/walkthrough.py:/app/.venv/lib/python3.14/site-packages/mock_gateway/scenarios/walkthrough.py:ro
 
   mail:
-    profiles: [demo]
-    image: python:3.14-slim
+    <<: *small
     command: ["python", "/mail_sink.py"]
-    restart: unless-stopped
-    networks: [data]
     volumes: ["./frontend/e2e-real/stack/mail_sink.py:/mail_sink.py:ro"]
-    user: "10001:10001"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+
+  fleet-register:
+    <<: *small
+    command: ["python", "/fleet_register.py"]
+    volumes: ["./frontend/e2e-real/stack/fleet_register.py:/fleet_register.py:ro"]

@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import select
 
 from dobby.contract import (
-    CheckMethod,
     CheckStatus,
     CommandKind,
     CommandTiming,
@@ -24,7 +23,6 @@ from dobby.prompts.files import shipped
 from dobby.prompts.registry import Prompts
 from dobby.prompts.schemas import Lesson
 from dobby.store.tables import (
-    CheckRow,
     CommandRow,
     DeliverableRow,
     DeliverableVersionRow,
@@ -149,23 +147,24 @@ async def test_the_record_holds_failed_checks_and_what_a_person_changed(services
                     sha256=sha256, created_at=now,
                 )
             )  # fmt: skip
-        for name, status, attempts in (
-            ("Numbers", CheckStatus.FAILED, 1),
-            ("Quotes", CheckStatus.PASSED, 3),
-            ("Links", CheckStatus.PASSED, 1),
+        failed, passed = CheckStatus.FAILED, CheckStatus.PASSED
+        for name, status, summary in (
+            ("Numbers", failed, "The total is wrong."),
+            ("Quotes", failed, "The source does not say “cheap”."),
+            ("Links", passed, "All 3 links open."),
+            # Repairs make every check again, whether or not it had failed.
+            ("Numbers", failed, "The total is wrong."),
+            ("Quotes", passed, "2 quotations compared."),
+            ("Links", passed, "All 3 links open."),
         ):
-            session.add(
-                CheckRow(
-                    job_id=job.id, runner="x", name=name, method=CheckMethod.CODE, status=status,
-                    attempts=attempts, summary="The total is wrong.", created_at=now,
-                )
-            )  # fmt: skip
+            data = {"check_id": name, "name": name, "status": status, "summary": summary}
+            await services.events.append(session, job.id, "check.finished", data)
     async with services.database.session() as session:
         record, edits = await read_record(session, job)
     await add_edits(record, job.requested_by, services.blobs, edits)
     assert set(record.events) == {
         "Check failed: Numbers. The total is wrong.",
-        "Check needed 3 attempts: Quotes. The total is wrong.",
+        "Check failed at first: Quotes. The source does not say “cheap”.",
         f"Ann said: {SAID}",
         'Ann edited pumps.md: "is cheap" became "costs 2,400 euros"',
     }

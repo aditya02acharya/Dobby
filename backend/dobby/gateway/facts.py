@@ -34,7 +34,9 @@ class Field(StrEnum):
     TEMPERATURE = "temperature"
     STREAM_USAGE = "stream_usage"
     OUTPUT_FIELD = "output_field"  # "max_tokens" or "max_completion_tokens"
-    WIRE = "wire"  # "chat" or "responses"
+    WIRE = "wire"  # "chat", "responses" or "messages"
+    THINKING = "thinking"  # Messages API: "adaptive" or "none"
+    THOUGHTS = "returned_thoughts"  # Messages API: whether earlier thinking may come back changed
     PROFILE = "profile"
 
 
@@ -58,6 +60,7 @@ _SMALL_CONTEXT = 32_000
 class Fact:
     value: Any
     provenance: Provenance
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,10 @@ class Facts:
         fact = self.known.get(field)
         return None if fact is None else fact.value
 
+    def provenance(self, field: Field) -> Provenance:
+        fact = self.known.get(field)
+        return Provenance.UNKNOWN if fact is None else fact.provenance
+
     def capability(self, field: Field) -> Capability:
         fact = self.known.get(field)
         if fact is None:
@@ -91,6 +98,7 @@ class Facts:
             provenance=fact.provenance,
             said=bool(said.value) if said else None,
             said_by=said.provenance if said else Provenance.UNKNOWN,
+            note=fact.note,
         )
 
     def prices(self) -> Prices | None:
@@ -141,7 +149,7 @@ def _best(rows: Iterable[ModelFactRow]) -> dict[str, Fact]:
         rival = best.get(row.field)
         if rival is None or _rank(row) > _rank(rival):
             best[row.field] = row
-    return {field: Fact(row.value, row.provenance) for field, row in best.items()}
+    return {field: Fact(row.value, row.provenance, row.note) for field, row in best.items()}
 
 
 def _rank(row: ModelFactRow) -> tuple[int, datetime]:

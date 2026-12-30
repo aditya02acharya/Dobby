@@ -130,8 +130,12 @@ export function useSavePerson() {
   );
 }
 
+/** Without a `successor`, the person's unfinished jobs stop and their standing work is paused. */
 export function useDeletePerson() {
-  return useChange((id: string) => api.delete(["people", id]), afterPeople);
+  return useChange(
+    ({ id, successor }: { id: string; successor: string | undefined }) => api.delete(["people", id], { query: { successor } }),
+    afterPeople,
+  );
 }
 
 export function useConnections() {

@@ -36,6 +36,7 @@ DEFAULT_RELAY_MODELS = (RelayModel("lead"), RelayModel("reviewer"), RelayModel("
 class Settings:
     host: str = "127.0.0.1"
     port: int = 9000
+    mail_port: int = 0  # of the mail server that delivers nothing; 0 starts none
     api_key: str = ""  # empty accepts any key except the literal "invalid"
     slow_seconds: float = 20.0  # how long mock/slow takes to answer
     relay_dir: Path = field(default_factory=lambda: Path(".local/relay"))
@@ -61,6 +62,7 @@ class Settings:
         return cls(
             host=env.get("MOCK_HOST", cls.host),
             port=int(env.get("MOCK_PORT", cls.port)),
+            mail_port=int(env.get("MOCK_MAIL_PORT", cls.mail_port)),
             api_key=env.get("MOCK_API_KEY", cls.api_key),
             slow_seconds=float(env.get("MOCK_SLOW_SECONDS", cls.slow_seconds)),
             relay_dir=Path(env.get("RELAY_DIR", ".local/relay")),

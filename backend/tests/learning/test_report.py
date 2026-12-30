@@ -70,7 +70,8 @@ async def test_enough_verdicts_give_an_interval(services, people):
     everything, by_model = report.verified_completion[:2]
     assert everything.enough
     assert (round(everything.low, 2), round(everything.high, 2)) == (0.70, 0.97)
-    assert by_model.label == MODEL
+    assert (everything.model, everything.deliverable_kind) == ("", "")
+    assert (by_model.label, by_model.model, by_model.deliverable_kind) == (MODEL, MODEL, "")
     assert not any("Too little" in note for note in report.notes)
 
 
@@ -138,6 +139,10 @@ async def test_the_improver_is_judged_by_what_its_lessons_proved(services):
     assert [(rate.label, rate.successes, rate.total) for rate in report.improver] == [
         ("learn@1, lessons from real jobs", 1, 1),
         ("learn@2, same problems for every version", 1, 2),
+    ]
+    assert [(rate.version, rate.on) for rate in report.improver] == [
+        ("learn@1", "lessons from real jobs"),
+        ("learn@2", "same problems for every version"),
     ]
 
 

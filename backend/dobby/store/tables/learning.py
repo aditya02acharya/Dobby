@@ -68,6 +68,7 @@ class TrialRow(Base):
     candidate: Mapped[str] = mapped_column(default="")  # the words that were tried
     status: Mapped[str] = mapped_column(default="running")
     model: Mapped[str] = mapped_column(default="")
+    planned: Mapped[int] = mapped_column(default=0)  # cases in the whole trial
     cases: Mapped[int] = mapped_column(default=0)
     better: Mapped[int] = mapped_column(default=0)
     worse: Mapped[int] = mapped_column(default=0)

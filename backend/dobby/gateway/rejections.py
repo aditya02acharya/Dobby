@@ -13,7 +13,9 @@ _NOT_SUPPORTED = re.compile(
     r"|only the default|not available|not enabled|--enable|invalid (parameter|value|type|schema)"
     r"|instead|only supported"
 )
-_THIS_SCHEMA = re.compile(r"invalid schema for (response_format|text\.format)")
+_THIS_SCHEMA = re.compile(
+    r"invalid schema for (response_format|text\.format)|output_config\.format"
+)
 _THIS_TOOL = re.compile(r"invalid schema for function|invalid tool name")
 _NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+)"
 _OUTPUT_LIMIT = re.compile(
@@ -28,6 +30,10 @@ _WINDOW = re.compile(
     r"(?:context|sequence) (?:length|window|size)(?: is| of| \()? ?" + _NUMBER
     + r"|context limit: \d+ \+ \d+ > " + _NUMBER
 )  # fmt: skip
+_THOUGHTS = re.compile(
+    r"block_binding|thinking-binding|bound to a different|invalid .?signature.? in .?thinking"
+    r"|expected .?thinking.? or .?redacted_thinking|thinking.? blocks? .{0,60}cannot be modified"
+)
 _LEAST_LIMIT = 100  # tokens; a smaller number was not meant as a limit
 _ANY_PARAMETER = re.compile(r"handle the requested parameters")
 
@@ -86,7 +92,7 @@ class FeatureRejected(Exception):
 
 
 def find_rejection(
-    failure: RequestFailed, path: str, body: dict[str, Any]
+    failure: RequestFailed, wire: str, body: dict[str, Any]
 ) -> FeatureRejected | None:
     text = failure.text
     if failure.status == 402 and (affordable := _AFFORDABLE.search(text)):
@@ -94,7 +100,10 @@ def find_rejection(
         return FeatureRejected(Feature.CREDIT, failure, lasting=False, limit=limit)
     if failure.started or failure.status not in (400, 404, 405, 422, 500, 501):
         return None
-    used = _features_in(path, body)
+    used = _features_in(wire, body)
+    if wire == "messages" and _THOUGHTS.search(text):
+        # The setting that lets the provider drop such thoughts itself may be what is not known.
+        return FeatureRejected(Feature.THOUGHTS, failure, lasting="signature" not in text)
     if _THIS_TOOL.search(text):
         return None
     if _THIS_SCHEMA.search(text) and Feature.SCHEMA in used:
@@ -107,23 +116,31 @@ def find_rejection(
     if _ANY_PARAMETER.search(text):
         chosen = next((feature for feature in _LEAST_MISSED if feature in used), None)
         return FeatureRejected(chosen, failure, guessed=True) if chosen else None
-    named = f"{failure.param.lower()} {text}"
-    if not failure.param.startswith("messages") or Feature.VISION in used:
-        for feature, words in _WORDS:
-            if feature in used and words.search(named) and _NOT_SUPPORTED.search(text):
-                return FeatureRejected(feature, failure)
+    if named := _named_in(failure, used):
+        return FeatureRejected(named, failure)
     if Feature.RESPONSES in used and failure.status in (404, 405, 501) and "model" not in text:
         return FeatureRejected(Feature.RESPONSES, failure)
     return None
+
+
+def _named_in(failure: RequestFailed, used: set[Feature]) -> Feature | None:
+    if not _NOT_SUPPORTED.search(failure.text):
+        return None
+    if failure.param.startswith("messages") and Feature.VISION not in used:
+        return None
+    named = f"{failure.param.lower()} {failure.text}"
+    return next((each for each, words in _WORDS if each in used and words.search(named)), None)
 
 
 def _read_number(match: re.Match[str]) -> int:
     return int(next(filter(None, match.groups())).replace(",", ""))
 
 
-def _features_in(path: str, body: dict[str, Any]) -> set[Feature]:
+def _features_in(wire: str, body: dict[str, Any]) -> set[Feature]:
     """Only what was sent can have been rejected."""
-    used = {Feature.RESPONSES if path == "/responses" else Feature.CHAT}
+    if wire == "messages":
+        return _features_in_messages(body)
+    used = {Feature.RESPONSES if wire == "responses" else Feature.CHAT}
     simple = {
         "stream_options": Feature.STREAM_USAGE,
         "parallel_tool_calls": Feature.PARALLEL_TOOLS,
@@ -145,6 +162,22 @@ def _features_in(path: str, body: dict[str, Any]) -> set[Feature]:
     return used
 
 
+def _features_in_messages(body: dict[str, Any]) -> set[Feature]:
+    choice, settings = body.get("tool_choice") or {}, body.get("output_config") or {}
+    used = {
+        Feature.TOOLS: "tools" in body,
+        Feature.TOOL_CHOICE: choice.get("type") in ("any", "tool"),
+        Feature.PARALLEL_TOOLS: "disable_parallel_tool_use" in choice,
+        Feature.SCHEMA: "format" in settings,
+        Feature.REASONING: "effort" in settings or "thinking" in body,
+        Feature.VISION: has_images(body["messages"]),
+    }
+    return {feature for feature, is_used in used.items() if is_used}
+
+
 def has_images(messages: list[dict[str, Any]]) -> bool:
-    parts = (part for m in messages if isinstance(m.get("content"), list) for part in m["content"])
-    return any(part.get("type") in ("image_url", "input_image") for part in parts)
+    parts = [part for m in messages if isinstance(m.get("content"), list) for part in m["content"]]
+    kinds = ("image_url", "input_image", "image")
+    return any(part.get("type") in kinds for part in parts) or (
+        any("tool_use_id" in part for part in parts) and has_images(parts)
+    )

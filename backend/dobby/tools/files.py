@@ -1,10 +1,12 @@
 """Files the person supplied and files the agent made."""
 
+from contextlib import suppress
 from pathlib import PurePosixPath
 
 from pydantic import Field
 
 from dobby.contract import Deliverable
+from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables
 from dobby.sandbox.errors import SandboxUnavailable
 from dobby.sources.library import Sources
@@ -14,7 +16,7 @@ from dobby.store.tables import FileRow
 from .base import ToolContext, ToolFailed, ToolResult, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 from .reading import describe_source
-from .workspace import SUPPLIED, Workspace, supplied_files
+from .workspace import SUPPLIED, Workspace, source_number, supplied_files
 from .writing import find_deliverable
 
 _LENGTH = 12_000
@@ -39,11 +41,7 @@ class ListFiles(BuiltIn):
         await ctx.say("Looking at the files")
         supplied = await supplied_files(self._database, ctx.job_id)
         lines = ["Supplied by the person:"]
-        lines += [
-            f"- {file.name} ({file.media_type}, {file.size_bytes:,} bytes)"
-            f"{f'. {file.note}' if file.note else ''}"
-            for file in supplied
-        ] or ["- none"]
+        lines += [file_line(file) for file in supplied] or ["- none"]
         lines += ["", "In your workspace:", *await self._workspace_files(ctx.job_id)]
         return ToolResult("\n".join(lines), {"supplied": len(supplied)})
 
@@ -56,6 +54,11 @@ class ListFiles(BuiltIn):
         if len(listed.files) > _MOST_FILES or listed.truncated:
             shown.append("- and more; use run_code to look further")
         return shown or ["- empty"]
+
+
+def file_line(file: FileRow) -> str:
+    note = f". {file.note}" if file.note else ""
+    return f"- {file.name} ({file.media_type}, {file.size_bytes:,} bytes){note}"
 
 
 class ReadFileArguments(Arguments):
@@ -89,6 +92,10 @@ class ReadFile(BuiltIn):
         file = next((file for file in files if file.name.casefold() == wanted), None)
         if file is not None:
             return await self._read_supplied(ctx, file, args.start)
+        number = source_number(name)
+        if number is not None:
+            with suppress(NotFound):  # then it may be a file that the agent made itself
+                return await self._read_opened(ctx, number, args.start)
         deliverable = await find_deliverable(self._deliverables, ctx.job_id, name)
         if deliverable is not None and deliverable.current_version:
             return await self._read_deliverable(ctx, deliverable, args.start)
@@ -101,8 +108,12 @@ class ReadFile(BuiltIn):
         )
         if opened.source is None:
             raise ToolFailed(f"{file.name} has no text to read. {opened.message}")
-        source = opened.source
-        part = await self._sources.read(ctx.job_id, source.number, start=start, length=_LENGTH)
+        return await self._read_opened(ctx, opened.source.number, start)
+
+    async def _read_opened(self, ctx: ToolContext, number: int, start: int) -> ToolResult:
+        """Something that is a source already. It is in the workspace only once a program ran."""
+        part = await self._sources.read(ctx.job_id, number, start=start, length=_LENGTH)
+        source = part.source
         lines = [describe_source(source)]
         if part.start == 0 and len(part.sections) > 1:
             lines.append(f"Parts: {'; '.join(part.sections[:40])}.")

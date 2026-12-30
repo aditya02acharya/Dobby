@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Deliverable, DeliverableContent, VersionCreate, VersionDiff } from "./contract";
+import type { Deliverable, DeliverableContent, PassageLock, VersionCreate, VersionDiff } from "./contract";
 import { ApiError, api, apiPath, fetchFile } from "./http";
 import { keys } from "./keys";
 
@@ -89,6 +89,15 @@ export function useSaveVersion(job: string, deliverable: string) {
     mutationFn: (version: VersionCreate) =>
       api.post<Deliverable>(["jobs", job, "deliverables", deliverable, "versions"], version),
     onSettled: () => client.invalidateQueries({ queryKey: keys.job(job) }),
+  });
+}
+
+/** Keeps words of the current version as they stand. Nothing is asked of the job, so a finished one stays finished. */
+export function useSettlePassage(job: string, deliverable: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (passage: PassageLock) => api.post<Deliverable>(["jobs", job, "deliverables", deliverable, "locks"], passage),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.job(job) }),
   });
 }
 

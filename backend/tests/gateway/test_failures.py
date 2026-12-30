@@ -15,7 +15,8 @@ from dobby.gateway.errors import (
     NoPrivateProvider,
     PaymentRequired,
 )
-from dobby.gateway.failures import explain, from_response
+from dobby.gateway.explanations import explain
+from dobby.gateway.failures import from_response
 from dobby.gateway.rejections import find_rejection
 
 TOOLS = {"tools": [{}], "messages": []}
@@ -110,5 +111,5 @@ def test_what_the_provider_really_said_is_quoted() -> None:
 def test_the_refused_part_of_a_request_is_found(
     status: int, message: str, body: dict[str, Any], expected: Feature | None
 ) -> None:
-    found = find_rejection(from_response(refusal(status, message)), "/chat/completions", body)
+    found = find_rejection(from_response(refusal(status, message)), "chat", body)
     assert (found.feature if found else None) == expected

@@ -68,7 +68,10 @@ test("the lines of time can be read as a table", async ({ page }) => {
 
 test("what changed can be put away", async ({ page }) => {
   await open(page, "/");
+  const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/desk/seen");
   await page.getByRole("button", { name: "I have seen these" }).click();
+  // The moment at which the desk was read, so that what came later stays new.
+  expect(new URL((await sent).url()).searchParams.get("at")).toBe("2026-12-30T10:40:00Z");
   await expect(page.getByRole("region", { name: /^Changed since/ })).toBeHidden();
 });
 

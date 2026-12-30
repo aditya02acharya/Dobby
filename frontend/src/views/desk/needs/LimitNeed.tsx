@@ -3,7 +3,6 @@ import { useState } from "react";
 import { afterwards } from "@/api/afterwards";
 import type { JobDetail, LimitsInput } from "@/api/contract";
 import { useSendCommand } from "@/api/commands";
-import { useDesk } from "@/api/desk";
 import { useChangeLimits, useJob } from "@/api/jobs";
 import { useSettings } from "@/api/setup";
 import { BlankText } from "@/components/Blank";
@@ -11,6 +10,7 @@ import { Button } from "@/components/Button";
 import { Problem } from "@/components/Said";
 import { formatMoney, readMoney } from "@/lib/money";
 import { duration } from "@/lib/time";
+import type { Reached } from "./limit";
 import { largerBudget, longerWork, reachedLimit } from "./limit";
 import type { NeedProps } from "./Needs";
 import styles from "./Needs.module.css";
@@ -20,18 +20,22 @@ export function LimitNeed({ item, onSettled }: NeedProps) {
   return (
     <>
       {item.detail && <p>{item.detail}</p>}
-      {job && <Choice job={job} suggested={item.suggested_limit_usd} onSettled={onSettled} />}
+      {job && <Choice job={job} reached={reachedLimit(job, item.kind)} suggested={item.suggested_limit_usd} onSettled={onSettled} />}
     </>
   );
 }
 
-function Choice({ job, suggested, onSettled }: { job: JobDetail; suggested: string | null; onSettled: NeedProps["onSettled"] }) {
+interface ChoiceProps {
+  job: JobDetail;
+  reached: Reached;
+  suggested: string | null;
+  onSettled: NeedProps["onSettled"];
+}
+
+function Choice({ job, reached, suggested, onSettled }: ChoiceProps) {
   const change = useChangeLimits(job.id);
   const command = useSendCommand(job.id);
-  const desk = useDesk().data;
   const most = useSettings().data?.organisation.max_job_usd ?? null;
-  const dayIsSpent = desk !== undefined && desk.day_limit_usd !== null && Number(desk.day_spent_usd) >= Number(desk.day_limit_usd);
-  const reached = reachedLimit(job, dayIsSpent);
   const [chosen, setChosen] = useState<string | null>(null);
   const budget = chosen ?? largerBudget(job, suggested, most);
   const minutes = longerWork(job);

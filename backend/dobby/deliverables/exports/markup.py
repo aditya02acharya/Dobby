@@ -3,7 +3,7 @@
 import html
 import re
 from collections.abc import Iterator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
@@ -68,6 +68,23 @@ def data_lines(text: str) -> set[str]:
     }
 
 
+def data_blocks(text: str) -> list[DataBlock]:
+    """The chart and table blocks that can be read, as they are written."""
+    found = []
+    for token in _PARSER.parse(text):
+        language = token.info.strip().lower()
+        try:
+            if token.type == "fence" and language == "chart":
+                chart = parse_chart(token.content)
+                found.append(DataBlock(chart.title, chart.rows, chart.source, chart.unit))
+            elif token.type == "fence" and language == "table":
+                rows, source = parse_table(token.content)
+                found.append(DataBlock("", rows, source))
+        except Invalid:
+            continue  # refused when it was written
+    return found
+
+
 def problems(text: str) -> list[str]:
     """What cannot be shown as it is written, for whoever wrote it."""
     found = [
@@ -88,6 +105,16 @@ def problems(text: str) -> list[str]:
         except Invalid as problem:
             found.append(problem.message)
     return found
+
+
+@dataclass(frozen=True)
+class DataBlock:
+    """What a chart or table block shows."""
+
+    title: str
+    rows: list[list[str]]  # the first is the heading
+    source: str  # with its citation markers
+    unit: str = ""
 
 
 class _Reader:

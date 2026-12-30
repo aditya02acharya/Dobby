@@ -4,7 +4,7 @@ from typing import Any
 
 from .answer import Answer, RawCall, as_object, as_text, objects, read_usage
 from .chat import ANSWER_TOOL, described
-from .conversation import OWN_KEY, Message, text_of
+from .conversation import Message, kept_items, text_of
 from .json_schema import parameters_of
 from .plan import Plan, Rung
 from .types import ModelCall, ToolSpec
@@ -75,7 +75,7 @@ def _items(message: Message) -> list[dict[str, Any]]:
             output = _parts(content) if isinstance(content, list) else content
             return [{"type": "function_call_output", "call_id": call_id, "output": output}]
         case "assistant":
-            if kept := (message.get(OWN_KEY) or {}).get("items"):
+            if kept := kept_items(message, "responses"):
                 return kept
             said = [{"type": "output_text", "text": text_of(content)}]
             words = [{"type": "message", "role": "assistant", "content": said}] if content else []

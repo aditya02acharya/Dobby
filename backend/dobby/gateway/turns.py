@@ -1,6 +1,7 @@
 """Making a turn of an answer: tool calls that can be run, and an honest reason for the end."""
 
 import json
+from dataclasses import replace
 from typing import Any
 
 from dobby.core.ids import new_id
@@ -14,6 +15,7 @@ from .types import Finish, ModelCall, ModelTurn, ToolCall
 
 _FINISHES = {
     "length": Finish.LENGTH,
+    "schema_enforcement_failed": Finish.LENGTH,  # Anthropic's own name for it in the chat format
     "max_tokens": Finish.LENGTH,
     "max_output_tokens": Finish.LENGTH,
     "model_length": Finish.LENGTH,
@@ -48,7 +50,9 @@ def make_turn(answer: Answer, call: ModelCall, plan: Plan, notes: tuple[str, ...
     calls = answer.calls
     if call.tools and not plan.native_tools and plan.shape is None:
         text, calls = tool_text.read(text)
+    given_ids = [call.id for call in calls]
     calls = _with_ids(calls)
+    keeps_ids = given_ids == [call.id for call in calls]
     finish = _FINISHES.get(answer.finish or "", Finish.STOP)
     cut = finish == Finish.LENGTH
     if calls:
@@ -60,7 +64,13 @@ def make_turn(answer: Answer, call: ModelCall, plan: Plan, notes: tuple[str, ...
     return ModelTurn(
         text=text,
         tool_calls=[_read_call(raw, offered, cut=cut and raw is calls[-1]) for raw in calls],
-        raw=_message(answer, call.model_ref, text, calls),
+        raw=_message(
+            answer if keeps_ids else replace(answer, items=[]),
+            call.model_ref,
+            text,
+            calls,
+            plan.wire,
+        ),
         finish=finish,
         usage=answer.usage,
         model=answer.model or call.model_ref.partition("/")[2],
@@ -115,7 +125,9 @@ def _read_arguments(written: str) -> tuple[dict[str, Any], str | None]:
     return value, None
 
 
-def _message(answer: Answer, author: str, text: str, calls: list[RawCall]) -> dict[str, Any]:
+def _message(
+    answer: Answer, author: str, text: str, calls: list[RawCall], wire: str
+) -> dict[str, Any]:
     message: dict[str, Any] = {"role": "assistant", "content": text or None}
     if calls:
         message["tool_calls"] = [
@@ -123,11 +135,13 @@ def _message(answer: Answer, author: str, text: str, calls: list[RawCall]) -> di
                 "id": call.id,
                 "type": "function",
                 "function": {"name": call.name or "unnamed", "arguments": _repeatable(call)},
+                **({"extra_content": call.extra} if call.extra else {}),
             }
             for call in calls
         ]
-    returnable = all(is_json_object(call.arguments) for call in calls)
-    return sign(message | answer.message, author, answer.items if returnable else None)
+    # A call without arguments may come with none at all.
+    returnable = all(not c.arguments.strip() or is_json_object(c.arguments) for c in calls)
+    return sign(message | answer.message, author, answer.items if returnable else None, wire)
 
 
 def _repeatable(call: RawCall) -> str:

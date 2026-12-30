@@ -37,5 +37,9 @@ async def change_person(
 
 
 @router.delete("/{person_id}", status_code=204)
-async def remove_person(person_id: str, services: ServicesDep, owner: Owner) -> None:
-    await services.people.remove(person_id, owner)
+async def remove_person(
+    person_id: str, services: ServicesDep, owner: Owner, successor: str | None = None
+) -> None:
+    """Their unfinished jobs stop and their standing work pauses, unless `successor`, the id of
+    another person, takes them over."""
+    await services.people.remove(person_id, owner, successor)

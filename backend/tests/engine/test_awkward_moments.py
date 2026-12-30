@@ -24,7 +24,14 @@ from dobby.contract import (
 from dobby.engine import drafting, team
 from dobby.engine import triage as triage_phase
 from dobby.engine.kit import MAX_REPAIRS
-from dobby.store.tables import CommandRow, DecisionRow, OutcomeRow, StrandRow, ToolCallRow
+from dobby.store.tables import (
+    ClauseRow,
+    CommandRow,
+    DecisionRow,
+    OutcomeRow,
+    StrandRow,
+    ToolCallRow,
+)
 from tests.support.smtp import MailServer
 
 from .harness import MODEL, Engine
@@ -438,7 +445,7 @@ async def test_an_outage_while_checking_is_waited_out(engine: Engine, script: Sc
 
     await engine.until(waits)
     job = await engine.job(job_id)
-    assert (job.phase, job.failures) == (Phase.CHECK, 1)
+    assert (job.phase, job.outages) == (Phase.CHECK, 1)
     assert "Trying again" in job.activity
     script.review = is_met
     engine.clock.advance(60)
@@ -475,6 +482,44 @@ async def test_a_brief_that_changes_during_the_last_checks_is_worked_on(
     changed.set()
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
     assert "Harrow Lane" in await engine.text(job_id, "Bus report.md")
+
+
+async def test_a_brief_that_changes_during_a_repair_is_met_and_checked_again(
+    engine: Engine, script: Script
+) -> None:
+    """The line whose check had passed is a different one now, so that check counts for nothing."""
+    repairing, changed = asyncio.Event(), asyncio.Event()
+
+    def work(request):
+        told = str(request.messages)
+        written = len(request.results("write_deliverable"))
+        if not written:
+            return writes(request, f"{GOOD} TODO: say where.", "Bus report.md")
+        if "Checks found problems" in told and written == 1:
+            repairing.set()
+            slowly = 0 if changed.is_set() else 3
+            return writes(request, GOOD, "Bus report.md").delivered(seconds=slowly)
+        if "is now “Name the depot" in told and written == 2:
+            return writes(request, f"{GOOD}\n\nHarrow Lane has 16 buses.", "Bus report.md")
+        return submits(request)
+
+    script.triage, script.work = substantial(), work
+    engine.start()
+    job_id = await engine.add_job()
+
+    async def is_repairing() -> bool:
+        return repairing.is_set()
+
+    await engine.until(is_repairing)
+    (line,) = await engine.rows(ClauseRow, job_id)
+    edit = ClauseEdit(text="Name the depot with most buses")
+    await engine.services.briefs.edit(job_id, line.id, edit, engine.owner)
+    changed.set()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE, outcome.gaps
+    assert "Harrow Lane" in await engine.text(job_id, "Bus report.md")
+    reviews = [each.last_user for each in script.seen if each.wants("verdict", "quote")]
+    assert any("Name the depot" in each and "Harrow Lane" in each for each in reviews)
 
 
 async def test_half_a_character_in_an_argument_does_no_harm(engine: Engine, script: Script) -> None:

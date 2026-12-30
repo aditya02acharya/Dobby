@@ -3,10 +3,10 @@
 import re
 
 from dobby.checks.context import CheckContext
+from dobby.checks.records import JobRecords
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
 from dobby.checks.words import listed
-from dobby.contract import DeliverableKind, NotifyWhen
-from dobby.store.tables import StandingWorkRow
+from dobby.contract import DeliverableKind, NotifyWhen, Trigger, TriggerKind
 
 from .every_file import text_proof
 
@@ -31,7 +31,7 @@ class MonitoringIsSet(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         text, standing = await ctx.text(), ctx.records.standing
-        set_up = _set_up(standing) if standing else {}
+        set_up = _set_up(ctx.records)
         sentences = re.split(r"[.\n]", text)
         lines, absent = [], []
         for aspect, label in (
@@ -58,24 +58,41 @@ def _sentence_with(pattern: str, sentences: list[str]) -> str:
     return next((s.strip() for s in sentences if re.search(pattern, s, re.IGNORECASE)), "")
 
 
-def _set_up(row: StandingWorkRow) -> dict[str, str]:
-    """What the scheduler really has, which counts more than what the text says."""
-    trigger = ", ".join(f"{key} {value}" for key, value in row.trigger.items() if value)
+def _set_up(records: JobRecords) -> dict[str, str]:
+    """What the scheduler really has, which counts more than what the text says.
+
+    A person chose all of it. So a notice after every run, or no end, is an answer and no gap.
+    """
+    row = records.standing
+    if row is None:
+        return {}
     ends = (
         f"on {row.ends_at:%-d %B %Y}"
         if row.ends_at
         else f"after {row.max_runs} runs"
         if row.max_runs
-        else ""
+        else "when somebody stops it, because no end was chosen"
     )
     rules = {
         NotifyWhen.ON_CHANGE: "a notice only when something changed",
         NotifyWhen.ON_PROBLEM: "a notice only when there is a problem",
-        NotifyWhen.ALWAYS: "",
+        NotifyWhen.ALWAYS: "one notice for each run, as chosen",
     }
     return {
-        "trigger": trigger if row.active else "",
-        "recipients": listed(row.recipients),
+        "trigger": _in_words(Trigger.model_validate(row.trigger)),
+        "recipients": listed(records.told),
         "repeats": rules[row.notify],
         "end": ends,
     }
+
+
+def _in_words(trigger: Trigger) -> str:
+    match trigger.kind:
+        case TriggerKind.CRON:
+            return f"the schedule “{trigger.cron}” in the time zone {trigger.timezone}"
+        case TriggerKind.ONCE:
+            return f"one chosen time, {trigger.at:%-d %B %Y at %H:%M %Z}"
+        case TriggerKind.PAGE_CHANGE:
+            return f"a change of {trigger.url}, looked at every {trigger.every_minutes} minutes"
+        case TriggerKind.WEBHOOK:
+            return "a message from another system"

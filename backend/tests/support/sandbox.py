@@ -6,6 +6,7 @@ use a network is tested with the service itself, in `sandbox/tests`.
 """
 
 import secrets
+import socket
 import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -26,21 +27,36 @@ def available() -> bool:
 
 
 @contextmanager
-def running_sandbox() -> Generator[tuple[str, str]]:
-    """The address and the token of a sandbox that is still starting."""
+def running_sandbox(name: str = "") -> Generator[tuple[str, str]]:
+    """The address and the token of a sandbox that is still starting.
+
+    Its port is chosen here and not by Docker, which would choose another one at a restart.
+    """
     token = secrets.token_hex(16)
-    name = f"dobby-client-test-{secrets.token_hex(4)}"
+    name = name or f"dobby-client-test-{secrets.token_hex(4)}"
+    port = _free_port()
     started = _docker(
-        "run", "--detach", "--rm", "--name", name, "--publish", "127.0.0.1::8070",
+        "run", "--detach", "--rm", "--name", name, "--publish", f"127.0.0.1:{port}:8070",
         "--volume", "/workspaces", "--env", f"DOBBY_SANDBOX_TOKEN={token}", *_RESTRICTIONS, IMAGE,
     )  # fmt: skip
     if started.returncode:
         raise RuntimeError(started.stderr)
     try:
-        address = _docker("port", name, "8070/tcp").stdout.splitlines()[0]
-        yield f"http://{address}", token
+        yield f"http://127.0.0.1:{port}", token
     finally:
         _docker("rm", "--force", "--volumes", name)
+
+
+def restart(name: str) -> None:
+    """At once, whatever it is doing, and with the files in the workspaces kept."""
+    done = _docker("restart", "--timeout", "0", name)
+    if done.returncode:
+        raise RuntimeError(done.stderr)
+
+
+def _free_port() -> int:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        return listener.getsockname()[1]
 
 
 def _docker(*arguments: str) -> subprocess.CompletedProcess[str]:

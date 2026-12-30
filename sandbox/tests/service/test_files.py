@@ -42,11 +42,13 @@ def test_links_planted_by_a_program_are_not_followed(job: Job, other_job: Job) -
     other_job.put("secret.txt", "secret")
     job.shell(
         f"ln -s /etc/passwd file; ln -s /run/dobby/token token; ln -s /etc folder;"
-        f"ln -s ../../{other_job.id}/files other; mkfifo pipe; echo ok > real"
+        f"ln -s ../../{other_job.id}/files other; mkfifo pipe; echo ok > real;"
+        "python -c 'import socket; socket.socket(socket.AF_UNIX).bind(\"plug\")'"
     )
     for path in ("file", "token", "folder/passwd", "other/secret.txt"):
         assert job.session.get(f"{job.url}/files/{path}").status_code == 403, path
-    assert job.session.get(f"{job.url}/files/pipe").status_code == 404
+    for path in ("pipe", "plug"):
+        assert job.session.get(f"{job.url}/files/{path}").status_code == 404, path
     assert job.session.put(f"{job.url}/files/other/new", data=b"x").status_code == 403
     assert list(job.files()) == ["real"]
     job.put("file", "replaces the link, not its target")
@@ -92,3 +94,18 @@ def test_deleting_a_job_removes_even_unreadable_folders(job: Job) -> None:
     assert job.session.delete(job.url).status_code == 204
     assert job.session.get(f"{job.url}/files/a").status_code == 404
     assert job.files() == {}
+
+
+def test_a_program_that_fails_because_it_filled_the_workspace_is_told_so(job: Job) -> None:
+    done = job.shell("truncate -s 2G big; truncate -s 1M more; false")
+    assert (done["exit_code"], done["disk_full"]) == (1, True), done
+
+
+def test_a_full_workspace_can_be_cleared_by_a_program(job: Job) -> None:
+    job.shell("truncate -s 2G big; truncate -s 1M more")
+    assert job.session.put(f"{job.url}/files/new", data=b"x").status_code == 413
+    done = job.shell("echo x > new")
+    assert done["exit_code"] != 0 and done["disk_full"], done
+    done = job.shell("rm big")
+    assert (done["exit_code"], done["disk_full"]) == (0, False), done
+    assert job.shell("echo x > new")["exit_code"] == 0

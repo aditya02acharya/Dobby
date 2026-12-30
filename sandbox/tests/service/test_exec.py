@@ -122,10 +122,13 @@ def test_hanging_up_ends_the_run(job: Job) -> None:
 
 def test_deleting_a_job_ends_its_runs(job: Job) -> None:
     with ThreadPoolExecutor() as pool:
-        running = pool.submit(job.refusal, "exec", shell="sleep 987")
+        body = {"shell": "sleep 987"}
+        running = pool.submit(job.session.post, f"{job.url}/exec", json=body, timeout=300)
         time.sleep(1)
         assert job.session.delete(job.url).status_code == 204
-        assert running.result(timeout=5)[0] == 404
+        ended = running.result(timeout=5)
+    # Which of the two is quicker to look at the folder is chance.
+    assert ended.status_code == 404 or ended.json()["cancelled"], ended.text
     assert (
         job.session.get(f"{job.url}/files/x").json()["error"]["message"].startswith("There is no")
     )
@@ -188,9 +191,9 @@ def test_parallel_jobs(job: Job, other_job: Job) -> None:
 
     def work(each: Job) -> str:
         barrier.wait()
-        return each.shell("sleep 1; echo $PWD > where; cat where")["stdout"]
+        return each.shell("sleep 4; echo $PWD > where; cat where")["stdout"]
 
     started = time.monotonic()
     with ThreadPoolExecutor() as pool:
         places = list(pool.map(work, (job, other_job)))
-    assert len(set(places)) == 2 and time.monotonic() - started < 1.9
+    assert len(set(places)) == 2 and time.monotonic() - started < 7

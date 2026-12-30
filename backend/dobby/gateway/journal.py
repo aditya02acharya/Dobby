@@ -23,6 +23,8 @@ _CHANGES = {
     Feature.RESPONSES: "Asked through chat completions, because there is no Responses API here.",
     Feature.TEMPERATURE: "The model uses its own temperature.",
     Feature.REASONING: "The model decides itself how much it thinks.",
+    Feature.THOUGHTS: "The model works without its earlier thinking, because the conversation "
+    "around it was shortened or changed.",
     Feature.OUTPUT_SIZE: "The model gives shorter answers than were asked for.",
     Feature.CREDIT: "Asked for a shorter answer, because the credit at the gateway is running out.",
 }

@@ -37,6 +37,16 @@ class ModelUnfit(DobbyError):
     code = "model_unfit"
 
 
+class DatabaseGone(DobbyError):
+    """It went away in the middle of something. Trying the same again is right, but not for ever:
+    whoever can write that down has the database back."""
+
+    code = "database_gone"
+
+    def __init__(self) -> None:
+        super().__init__("The database could not be reached.")
+
+
 class Suspended(Exception):
     """A tool cannot go on, for a reason that stops the whole job. The call stays open."""
 

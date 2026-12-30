@@ -20,10 +20,17 @@ class GatewayRow(Base):
     sealed_key: Mapped[str | None] = mapped_column(default=None, repr=False)
     key_hint: Mapped[str] = mapped_column(default="")
     headers: Mapped[dict[str, str]] = mapped_column(default_factory=dict)
+    # Headers that nobody may see, by name; each value is sealed.
+    secret_headers: Mapped[dict[str, str]] = mapped_column(default_factory=dict, repr=False)
+    sign_in: Mapped[JsonDict] = mapped_column(default_factory=dict)  # the method, and no secret
+    sealed_parts: Mapped[dict[str, str]] = mapped_column(default_factory=dict, repr=False)
     no_training: Mapped[bool] = mapped_column(default=True)
     zero_retention: Mapped[bool] = mapped_column(default=False)
     status: Mapped[str] = mapped_column(default="untested")
     status_detail: Mapped[str] = mapped_column(default="")
+    renewed_at: Mapped[datetime | None] = mapped_column(default=None)  # last asked for a token
+    renewed_for: Mapped[int | None] = mapped_column(default=None)  # seconds; None: it failed
+    renewal_detail: Mapped[str] = mapped_column(default="")
     is_demo: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime]
     refreshed_at: Mapped[datetime | None] = mapped_column(default=None)

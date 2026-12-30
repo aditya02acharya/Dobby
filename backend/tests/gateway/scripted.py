@@ -52,7 +52,7 @@ async def scripted_gateway(
         return answer if isinstance(answer, httpx2.Response) else answer(body)
 
     transport = Transport(httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
-    parts = (services.database, services.events, services.clock, services.secrets, transport)
+    parts = (services.database, services.events, services.clock, services.credentials, transport)
     gateways = Gateways(*parts, services.models)
     owner = (await services.people.everyone())[0]
     write = GatewayWrite(

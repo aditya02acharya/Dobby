@@ -18,6 +18,7 @@ from dobby.tools.base import (
     remote_schema,
 )
 
+from .problems import CallRefused, NoAnswer
 from .results import as_source, result_text
 from .servers import AcceptedTool, Servers
 
@@ -93,7 +94,11 @@ class ReadingTool(_RemoteTool):
             await ctx.say(f"Preparing a question for {self._tool.connection}")
             return await _propose(self._actions, ctx, self._tool, args)
         await ctx.say(f"Looking in {self._tool.connection}")
-        result = await self._servers.call(self._tool, args.values())
+        try:
+            result = await self._servers.call(self._tool, args.values())
+        except CallRefused, NoAnswer:  # these repeat what the server said, and the agent reads it
+            await self._sources.mark_read(ctx.job_id, private=True, untrusted=True, epoch=ctx.epoch)
+            raise
         text = result_text(result)
         if result.is_error:
             await self._sources.mark_read(ctx.job_id, private=True, untrusted=True, epoch=ctx.epoch)

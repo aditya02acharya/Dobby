@@ -52,6 +52,7 @@ async def test_changing_the_model_returns_the_job_with_the_reasons(services, cli
     answer = await client.patch(f"/jobs/{job.id}/model", json={"model": OTHER_MODEL})
     changed = answer.json()
     assert changed["model"] == OTHER_MODEL
+    assert changed["review_model"] == OTHER_MODEL, "the same model judges, as nobody chose another"
     assert "Gateway B instead of Gateway A" in changed["decisions"][0]["rationale"]
 
 
@@ -68,3 +69,29 @@ async def test_amounts_beyond_reason_are_refused(client, model):
     for limits in ({"working_minutes": 10**30}, {"freshness_days": 10**9}):
         answer = await client.post("/jobs", json={"request": "Compare.", "limits": limits})
         assert answer.status_code == 422
+
+
+async def test_people_of_a_job_are_named_by_id_after_it_began(services, client, people, model):
+    job = await add_job(services, people["Olga"])
+    wanted = {"viewers": [people["Vic"].id], "approvers": [people["Pat"].id]}
+    changed = await client.put(f"/jobs/{job.id}/people", json=wanted)
+    assert changed.status_code == 200, changed.text
+    assert (changed.json()["viewers"], changed.json()["approvers"]) == (["Vic"], ["Pat"])
+    unknown = await client.put(f"/jobs/{job.id}/people", json={"viewers": ["per_nobody"]})
+    assert unknown.json()["error"]["detail"]["person_ids"] == ["per_nobody"]
+
+
+async def test_removing_a_person_can_hand_their_work_to_another(services, client, people, model):
+    job = await add_job(services, people["Ann"])
+    ann, max_ = people["Ann"].id, people["Max"].id
+    assert (await client.delete(f"/people/{ann}", params={"successor": max_})).status_code == 204
+    assert (await client.get(f"/jobs/{job.id}")).json()["requested_by"] == "Max"
+
+
+async def test_the_desk_is_marked_as_seen_up_to_when_it_was_read(services, client, people, model):
+    read_at = (await client.get("/desk")).json()["at"]
+    services.clock.advance(600)
+    desk = await client.post("/desk/seen", params={"at": read_at})
+    assert desk.status_code == 200, desk.text
+    assert desk.json()["since"] == read_at
+    assert desk.json()["at"] != read_at

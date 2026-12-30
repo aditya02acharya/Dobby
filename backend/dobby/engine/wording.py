@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from datetime import datetime
+from pathlib import PurePosixPath
 from zoneinfo import ZoneInfo
 
 from dobby.budget.ledger import CHECKING_SHARE
@@ -22,14 +23,19 @@ from dobby.store.tables import (
     ClauseRow,
     CommandRow,
     DecisionRow,
+    FileRow,
     QuestionRow,
     SourceRow,
 )
 from dobby.tools.base import in_one_line
+from dobby.tools.files import file_line
 from dobby.tools.keeping import action_line, decision_line
+from dobby.tools.workspace import SUPPLIED
 
 from .forecast import TimeLeft, in_words
 
+_WRITTEN_AS_TEXT = (".md", ".txt")  # with write_deliverable
+_MOST_FILES = 40
 RECENT_DECISIONS = 12
 RECENT_ACTIONS = 8
 OPEN_ACTIONS = (
@@ -43,6 +49,7 @@ _PERMISSIONS = {Permission.ALLOW: "allowed", Permission.ASK: "a person decides"}
 _ORIGINS = {
     ClauseOrigin.STATED: "stated",
     ClauseOrigin.ASSUMED: "assumed",
+    ClauseOrigin.CONFIRMED: "assumed, and confirmed by the person",
     ClauseOrigin.AMENDED: "changed by the person after work began",
 }
 
@@ -142,6 +149,22 @@ def _earlier(count: int, what: str, place: str) -> str:
     )
 
 
+def supplied(files: Sequence[FileRow]) -> str:
+    """Requests often do not mention what was attached, and then nobody would look for it."""
+    if not files:
+        return ""
+    lines = [file_line(file) for file in files[:_MOST_FILES]]
+    if len(files) > _MOST_FILES:
+        lines.append(f"- and {len(files) - _MOST_FILES} more; list_files names them all")
+    return "\n".join(
+        [
+            "Files that came with the request. read_file opens them, and programs find them in "
+            f"{SUPPLIED}/:",
+            *lines,
+        ]
+    )
+
+
 def questions(rows: Iterable[QuestionRow]) -> str:
     lines = []
     for row in rows:
@@ -167,8 +190,7 @@ def deliverables(items: Iterable[Deliverable]) -> str:
     """What exists of each. Locked passages are quoted whole, because they must survive."""
     lines = []
     for item in items:
-        state = f"version {item.current_version}" if item.current_version else "not written yet"
-        lines.append(f"- {item.filename} ({item.kind}, “{item.title}”): {state}")
+        lines.append(f"- {item.filename} ({item.kind}, “{item.title}”): {_state(item)}")
         if item.stale_reason:
             lines.append(f"  Needs correcting: {item.stale_reason}")
         lines += [
@@ -176,6 +198,17 @@ def deliverables(items: Iterable[Deliverable]) -> str:
             for lock in item.locked
         ]
     return "\n".join(lines)
+
+
+def _state(item: Deliverable) -> str:
+    if item.current_version:
+        return f"version {item.current_version}"
+    ending = PurePosixPath(item.filename).suffix
+    if ending in _WRITTEN_AS_TEXT:
+        return "not written yet"
+    if ending == ".zip":  # which we make of the folder that was handed over
+        return "not made yet; register_file with the folder that holds it fills it"
+    return "not made yet; register_file with a file of this name fills it"
 
 
 def actions(rows: Sequence[ActionRow]) -> str:

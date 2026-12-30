@@ -26,16 +26,17 @@ export function Changed({ desk }: { desk: Desk }) {
   // On the very first visit there is nothing to compare with, so the comparing begins now.
   const { mutate: markSeen } = seen;
   const firstVisit = desk.since === null;
+  const { at } = desk;
   useEffect(() => {
-    if (firstVisit) markSeen([]);
-  }, [firstVisit, markSeen]);
+    if (firstVisit) markSeen({ at, notices: [] });
+  }, [firstVisit, at, markSeen]);
 
   if (news.length === 0) return null;
   return (
     <Section
       title={desk.since ? `Changed since ${past(desk.since, now)}` : "News"}
       aside={
-        <TextButton className="small" disabled={seen.isPending} onClick={() => seen.mutate(notices.map((notice) => notice.id))}>
+        <TextButton className="small" disabled={seen.isPending} onClick={() => seen.mutate({ at, notices: notices.map((notice) => notice.id) })}>
           I have seen these
         </TextButton>
       }

@@ -1,14 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { JobDetail } from "@/api/contract";
+import type { Gap, JobDetail, Outcome } from "@/api/contract";
 import type { JobSearch } from "@/app/search";
 import { Answered } from "@/views/job/brief/Answered";
+import { Brief } from "@/views/job/brief/Brief";
+import { OutcomeOrNotice } from "@/views/job/Outcome";
 import { ClaimNote } from "@/views/job/evidence/ClaimNote";
 import { WorkbookSheet } from "@/views/job/sheet/WorkbookSheet";
 import type { ProofValue } from "@/views/job/proof";
 import { Proof } from "@/views/job/proof";
+import { check } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 
 function draw(children: ReactNode, more: Partial<ProofValue> = {}) {
@@ -40,6 +43,7 @@ describe("ClaimNote", () => {
   it("shows the working of a calculation, and leads to what it rests on", () => {
     const { go } = draw(<ClaimNote claim={claim(2)} current onSelect={nothing} />);
     expect(screen.getByText("9,778,076 − 7,423,634 = 2,354,442")).toBeTruthy();
+    expect(screen.getByText("The working adds up.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^8\. Option A/ }));
     expect(go).toHaveBeenCalledWith({ claim: 8, check: undefined });
   });
@@ -71,6 +75,34 @@ describe("WorkbookSheet", () => {
     const { go } = draw(<WorkbookSheet content={content} onSheet={nothing} />);
     fireEvent.click(chosen());
     expect(go).toHaveBeenCalledWith({ check: "ck_inputs", claim: undefined });
+  });
+});
+
+describe("Brief", () => {
+  const checks = ["The file opens", "Links lead somewhere"].map((name) => check(name, null, name, "not_run"));
+  const pending: JobDetail = { ...depot.detail, checks };
+
+  it("folds checks that have yet to run while the job works, and lists them as gaps once it has ended", () => {
+    draw(<Brief />, { job: pending });
+    expect(screen.getByText("The file opens").closest("details")?.open).toBe(false);
+    expect(screen.getByText("The 2 still to run")).toBeTruthy();
+    cleanup();
+    draw(<Brief />, { job: pending, ended: true });
+    expect(screen.getByText("The file opens").closest("details")).toBeNull();
+  });
+});
+
+describe("OutcomeOrNotice", () => {
+  const checks = [check("cost", null, "The total is right", "failed"), check("opens", null, "The file opens", "stale"), check("links", null, "Links lead somewhere", "stale")];
+  const gaps: Gap[] = checks.map((each) => ({ text: `${each.name}: open`, check_id: each.id, clause_id: null, resolution: "" }));
+  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], decided_at: "2026-12-30T10:00:00Z" };
+
+  it("makes one thing to do of the checks that a change put out of date", () => {
+    draw(<OutcomeOrNotice />, { job: { ...depot.detail, status: "partial", checks, outcome }, ended: true });
+    expect(screen.getByText("The total is right: open").closest("details")).toBeNull();
+    expect(screen.getByText("Something changed after 2 checks had been made, so they no longer count.")).toBeTruthy();
+    expect(screen.getByText("The file opens: open").closest("details")?.open).toBe(false);
+    expect(screen.getAllByRole("button", { name: "Check it again" })).toHaveLength(1);
   });
 });
 

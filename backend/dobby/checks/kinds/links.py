@@ -18,6 +18,7 @@ from dobby.checks.words import count, quoted
 from dobby.contract import DeliverableKind, SourceKind
 from dobby.evidence.marks import without_markers
 from dobby.sources.fetched import Fetched, FetchOutcome
+from dobby.sources.known import Known
 
 from .documents import PAGED, headings, without_fences
 from .every_file import text_proof
@@ -144,10 +145,16 @@ def _anchor(heading: str) -> str:
 
 
 async def _tried(ctx: CheckContext, urls: Sequence[str]) -> list[Fetched]:
+    """Trying an address sends it, and the agent wrote these. So after the job has read private
+    material, one that it was not given is left for a person to try."""
+    known = Known(ctx.bench.database, ctx.bench.blobs)
     room = asyncio.Semaphore(_AT_ONCE)
 
     async def one(url: str) -> Fetched:
         async with room:
+            if await known.made_up_address(ctx.records.job.id, url):
+                message = "Not opened, because the agent wrote it after reading private material."
+                return Fetched(FetchOutcome.NEEDS_A_PERSON, url, url, message)
             return await ctx.bench.fetcher.get(url, limits=ctx.records.limits)
 
     return list(await asyncio.gather(*(one(url) for url in urls)))

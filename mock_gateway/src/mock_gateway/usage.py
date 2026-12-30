@@ -34,6 +34,8 @@ class Usage:
     completion: int
     reasoning: int = 0
     cost: Decimal | None = None  # None when the gateway does not say
+    cache_read: int = 0  # both are part of `prompt`
+    cache_written: int = 0
 
     @property
     def total(self) -> int:

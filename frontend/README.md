@@ -15,6 +15,7 @@ npm run dev              # the same, with /api from a backend on port 8000
 |---|---|
 | `npm run check` | Types, lint, unit tests and a build |
 | `npm run test:e2e` | Playwright against a built app with fixtures. Set `E2E_PORT` when someone else is testing too |
+| `npm run test:real` | Playwright against a running stack. See [Against a real stack](#against-a-real-stack) |
 | `npm run shots -- --path /archive --base http://127.0.0.1:5173 --out /tmp/shots` | Pictures at 1440 and 390 wide, light and dark. `--full` takes the whole page |
 | `npm run codegen` | Writes `src/api/contract.ts` from the backend's models. Needs `uv` |
 | `npm run check:api` | Lists routes the web app calls that the backend does not have |
@@ -139,6 +140,24 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 
 To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on
 its card are worked out from its records. Names of models, people and companies are invented.
+
+## Against a real stack
+
+`e2e-real/` goes through a person's day on the real API, worker and sandbox: first run, a question, a
+larger job with approvals, files, replay, standing work, learning, a connected system and people. A
+scripted model answers (`e2e-real/stack/walkthrough.py`), so that every page is known in advance.
+From the root of the repository, as a project of its own that holds nothing else:
+
+```sh
+export COMPOSE_FILE=compose.yaml:frontend/e2e-real/compose.yaml COMPOSE_PROJECT_NAME=dobby-e2e
+DOBBY_GATEWAY_PRESET=demo DOBBY_PORT=8099 docker compose --profile demo up --build --detach --wait
+cd frontend && DOBBY_URL=http://127.0.0.1:8099 npm run test:real
+```
+
+Every file builds on the ones before it, and the last sets a passcode. Before going through the day
+again, start from nothing with `docker compose --profile demo down --volumes`. Without
+`DOBBY_GATEWAY_PRESET` the day begins at the first-run page. At the end, `look.spec.ts` checks every
+page in both sizes and both modes, and takes pictures of them when `DOBBY_SHOTS` names a folder.
 
 ## Image
 

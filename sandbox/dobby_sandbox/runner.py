@@ -5,7 +5,6 @@ import contextlib
 import json
 import os
 import re
-import shutil
 import signal
 import sys
 import time
@@ -19,9 +18,10 @@ from .launcher import Spec
 from .output import Captured, capture
 from .processes import children, kill_descendants
 from .settings import Settings
-from .tree import new_name, remove, reopen
+from .tree import has_room, new_name, remove, reopen
 
 _SHARED_FOLDERS = (Path("/dev/shm"), Path("/tmp"))
+_LOOK_EVERY_S = 0.25  # at the volume, which a program can fill quickly
 _MEMORY_EVENTS = (
     Path("/sys/fs/cgroup/memory.events"),
     Path("/sys/fs/cgroup/memory/memory.oom_control"),
@@ -141,7 +141,7 @@ class Runner:
                 feeding = asyncio.create_task(_feed(process.stdin, program.stdin))
                 stdout = asyncio.create_task(capture(process.stdout, limit))
                 stderr = asyncio.create_task(capture(process.stderr, limit))
-                stopped_by = await self._watch(process, program.timeout_s, run.stop)
+                stopped_by = await self._watch(process, program, run.stop)
                 if stopped_by:
                     await _end(process)
                 ending = _read_report(report)
@@ -194,15 +194,15 @@ class Runner:
         return process, report
 
     async def _watch(
-        self, process: asyncio.subprocess.Process, timeout_s: float, stop: asyncio.Event
+        self, process: asyncio.subprocess.Process, program: Program, stop: asyncio.Event
     ) -> str:
         """Return "" when the program ended by itself, or the reason why it must be ended."""
-        deadline = time.monotonic() + timeout_s
+        deadline = time.monotonic() + program.timeout_s
         ended = asyncio.create_task(process.wait())
         stopped = asyncio.create_task(stop.wait())
         try:
             while True:
-                pause = min(1.0, max(0.0, deadline - time.monotonic()))
+                pause = min(_LOOK_EVERY_S, max(0.0, deadline - time.monotonic()))
                 await asyncio.wait({ended, stopped}, timeout=pause, return_when="FIRST_COMPLETED")
                 if ended.done():
                     return ""
@@ -210,8 +210,10 @@ class Runner:
                     return "cancel"
                 if time.monotonic() >= deadline:
                     return "timeout"
-                free = shutil.disk_usage(self._settings.workspaces).free
-                if free < self._settings.min_free_bytes:
+                settings = self._settings
+                if program.may_write and not has_room(
+                    settings.workspaces, settings.min_free_bytes, settings.min_free_files
+                ):
                     return "disk"
         finally:
             ended.cancel()

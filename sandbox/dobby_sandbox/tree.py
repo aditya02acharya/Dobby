@@ -72,6 +72,8 @@ class Tree:
             if error.errno in (errno.EACCES, errno.EPERM):
                 message = f"The permissions of {path!r} do not allow this. Change them with chmod."
                 raise NotAllowed(message, path=path) from None
+            if error.errno == errno.ENXIO:  # a socket that a program left behind
+                raise NotFound(f"{path!r} is not a regular file.", path=path) from None
             if error.errno in (errno.EISDIR, errno.ENOTEMPTY):
                 raise Conflict(f"{path!r} is a folder.", path=path) from None
             raise
@@ -100,6 +102,12 @@ class Tree:
 
     def entries(self) -> Iterator[Entry]:
         """Regular files only, sorted within each folder. Links are never followed."""
+        try:
+            yield from self._entries()
+        except FileNotFoundError:  # only the root itself: the walk passes over what is gone below
+            raise NotFound("This workspace was removed.") from None
+
+    def _entries(self) -> Iterator[Entry]:
         for folder, folders, names, descriptor in os.fwalk(self.root, follow_symlinks=False):
             folders.sort()
             for name in sorted(names):
@@ -132,6 +140,16 @@ def chunks(stream: BufferedReader, size: int) -> Iterator[bytes]:
         while size > 0 and (chunk := stream.read(min(size, _CHUNK))):
             size -= len(chunk)
             yield chunk
+
+
+def has_room(folder: Path, free_bytes: int, free_files: int) -> bool:
+    """Whether the volume still has this much. Empty files use it up as well: a disk can hold only
+    so many, and everything else on it shares that number."""
+    volume = os.statvfs(folder)
+    counts_files = volume.f_files > 0  # some file systems have no such limit
+    return volume.f_bavail * volume.f_frsize >= free_bytes and (
+        not counts_files or volume.f_favail >= free_files
+    )
 
 
 def reopen(*folders: Path) -> None:

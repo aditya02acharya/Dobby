@@ -47,10 +47,11 @@ class ExecResult:
     exit_code: int | None       # negative: ended by that signal; None: cancelled before it started
     stdout: str; stderr: str    # each at most 200 kB: the start and the end are kept
     truncated: bool
-    timed_out: bool; cancelled: bool; disk_full: bool
+    timed_out: bool; cancelled: bool; disk_full: bool  # also: it failed in a workspace that is full
     out_of_memory: bool         # this run failed while memory ran out in the sandbox
     duration_ms: int
     changed_files: list[ChangedFile]   # path, change: created | modified | deleted, size
+    changes_left_out: int       # over 20,000 changes; files deep down in folders go first
     processes_left: int         # always 0 unless something is wrong
 ```
 
@@ -179,7 +180,7 @@ the sandbox could not check that part.
 | 403 | `path_not_allowed` | Outside the workspace, through a link, or closed by its permissions |
 | 404 | `not_found` | No such file, job or run |
 | 409 | `conflict` | The run id is in use, or a folder is in the way |
-| 413 | `too_large` | File over 256 MB, or workspace over 2 GB. Then `exec` is refused too: delete files through this interface first |
+| 413 | `too_large` | File over 256 MB, or workspace over 2 GB. `exec` still runs then, but no file can grow, so that a program can delete what is not needed |
 | 422 | `could_not_process` | Broken or unsupported file, wrong cell, time limit; `detail.log` has more |
 | 507 | `no_space` | The volume is almost full |
 | 500 | `internal_error` | A defect in the sandbox; its log has the details |

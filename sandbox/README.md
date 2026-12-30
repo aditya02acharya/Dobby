@@ -20,8 +20,9 @@ fonts/           stand-ins for Office fonts
 
 `DOBBY_SANDBOX_TOKEN`, or `DOBBY_SANDBOX_TOKEN_FILE`: a file that is created with a random token when
 it is missing, for a volume shared with the worker. Optional: `DOBBY_SANDBOX_` + `CONCURRENCY` (3),
-`MAX_TIMEOUT_S` (900), `MAX_JOB_MB` (2048), `MIN_FREE_MB` (512), `MAX_PROCESSES` (400, keep it below
-`pids_limit`), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070), `WORKSPACES` (`/workspaces`).
+`MAX_TIMEOUT_S` (900), `MAX_JOB_MB` (2048), `MIN_FREE_MB` (512), `MIN_FREE_FILES` (100000),
+`MAX_PROCESSES` (400, keep it below `pids_limit`), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070),
+`WORKSPACES` (`/workspaces`).
 
 ## Running it
 
@@ -45,7 +46,7 @@ What Landlock does not cover, even when it is on:
   LibreOffice started by a job's own code stays reachable while it runs.
 - **`chmod`** works on any folder, as all programs have the service's user id. The service reopens its
   folders before each use, so this can disturb a neighbour but not lock the sandbox.
-- **Multipath TCP** escapes its TCP rules, so `socket_filter.py` refuses such sockets.
+- **UDP and Multipath TCP** escape its rules, so `socket_filter.py` leaves programs ordinary TCP only.
 
 ## Tests
 

@@ -71,6 +71,11 @@ def _order(row: ActionRow, content: dict[str, Any]) -> Order | None:
         return None
 
 
+def signs_in(row: ActionRow) -> bool:
+    """Whether it goes to a system that knows us, whose answer is therefore not for everyone."""
+    return row.tool == "mcp" or bool(_content(row.canonical).get("secrets"))
+
+
 def _content(canonical: bytes) -> dict[str, Any]:
     """What the stored bytes say. Damaged bytes say nothing, which no record matches."""
     try:

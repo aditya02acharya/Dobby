@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .landlock import Rules, restrict
 from .processes import adopt_orphans, hide_from_peers, kill_descendants
-from .socket_filter import refuse_multipath_tcp
+from .socket_filter import allow_only_tcp
 
 
 @dataclass(frozen=True)
@@ -65,8 +65,7 @@ def _become(spec: Spec, report_fd: int) -> None:
             resource.setrlimit(getattr(resource, name), (value, value))
         os.chdir(spec.cwd)
         restrict(spec.rules)
-        if not spec.rules.tcp:
-            refuse_multipath_tcp()
+        allow_only_tcp()
         stage = f"Could not start {spec.argv[0]!r}"
         os.execvpe(spec.argv[0], spec.argv, spec.env)
     except BaseException as error:

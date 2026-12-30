@@ -3,6 +3,7 @@
 import pytest
 
 from dobby.prompts.files import shipped
+from dobby.store.tables import TrialRow
 from tests.support.company import become, need_sign_in, owner, people
 
 __all__ = ["owner", "people"]
@@ -67,3 +68,21 @@ async def test_the_report_and_the_prompts_can_be_read(client, signed_in):
     prompts = (await client.get("/prompts")).json()
     assert {each["name"] for each in prompts} == set(shipped())
     assert all(each["active"] for each in prompts)
+
+
+async def test_wordings_that_were_rejected_are_on_record(services, client, signed_in):
+    now = services.clock.now()
+    async with services.database.session() as session:
+        for subject, conclusion in (("prompt:lead@1.ab", "worse"), ("mem_1", "better")):
+            session.add(
+                TrialRow(
+                    subject=subject, status="done", model="m", cases=40, better=2, worse=9,
+                    same=29, conclusion=conclusion, explanation="It lost a safety case.", at=now,
+                )
+            )  # fmt: skip
+    await signed_in("Vic")
+    [trial] = (await client.get("/prompts/trials")).json()
+    assert (trial["subject"], trial["conclusion"], trial["better"], trial["worse"]) == (
+        "prompt:lead@1.ab", "worse", 2, 9,
+    )  # fmt: skip
+    assert trial["explanation"] == "It lost a safety case."

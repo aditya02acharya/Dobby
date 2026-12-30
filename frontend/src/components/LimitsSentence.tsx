@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { Limits, LimitsInput, OrganisationPolicy, Permission, SourceMode } from "@/api/contract";
+import type { Permissions } from "@/lib/limits";
+import { narrower, usuallyAllowed } from "@/lib/limits";
 import { formatMoney, readMoney } from "@/lib/money";
 import { readSites } from "@/lib/sites";
 import { durationInFull, future } from "@/lib/time";
@@ -13,7 +15,7 @@ export interface LimitsSentenceProps {
   onChange: (limits: LimitsInput) => void;
   defaults: Limits;
   /** The organisation's outer bound, stated under the sentence. */
-  organisation?: Pick<OrganisationPolicy, "max_job_usd"> | undefined;
+  organisation: Pick<OrganisationPolicy, "max_job_usd" | "permissions">;
   /** Work that repeats has no deadline: a fixed one would only suit the first run. */
   repeats?: boolean;
 }
@@ -29,7 +31,7 @@ export function LimitsSentence({ value, onChange, defaults, organisation, repeat
     onChange(isDefault ? rest : { ...rest, [field]: next });
   };
   const isSet = (field: keyof Limits) => value[field] !== undefined;
-  const ceiling = organisation?.max_job_usd ?? null;
+  const ceiling = organisation.max_job_usd;
   const changed = Object.keys(value).length > 0;
 
   return (
@@ -62,7 +64,7 @@ export function LimitsSentence({ value, onChange, defaults, organisation, repeat
         {repeats && " each time"}. Use{" "}
         <SourcesBlank value={value} defaults={defaults} onChange={onChange} />. Before it shares, publishes or spends,
         Dobby must{" "}
-        <OutsideBlank value={value} defaults={defaults} onChange={(permissions) => change("permissions", permissions)} />.
+        <OutsideBlank value={value} defaults={defaults} usually={usuallyAllowed(organisation, defaults)} onChange={(permissions) => change("permissions", permissions)} />.
       </p>
       <p className="quiet small">
         {changed ? `What is in ink is for this ${repeats ? "work" : "job"} only. The rest are your defaults.` : "These are your defaults."}
@@ -231,8 +233,8 @@ function SourcesBlank({ value, defaults, onChange }: Pick<LimitsSentenceProps, "
 const OUTSIDE = ["share", "publish", "spend"] as const;
 type OutsideRule = "ask" | "deny" | "mixed";
 
-function outsideRule(permissions: Record<string, Permission>): OutsideRule {
-  const rules = new Set(OUTSIDE.map((verb) => permissions[verb] ?? "ask"));
+function outsideRule(permissions: Permissions): OutsideRule {
+  const rules = new Set(OUTSIDE.map((verb) => permissions[verb]));
   if (rules.size > 1 || rules.has("allow")) return "mixed";
   return rules.has("deny") ? "deny" : "ask";
 }
@@ -241,10 +243,14 @@ function outsideRule(permissions: Record<string, Permission>): OutsideRule {
 function OutsideBlank(props: {
   value: LimitsInput;
   defaults: Limits;
+  /** What a job may do without a word here, with what the organisation says counted in. */
+  usually: Permissions;
   onChange: (permissions: Record<string, Permission>) => void;
 }) {
-  const { value, defaults, onChange } = props;
-  const usual = outsideRule(defaults.permissions);
+  const { value, defaults, usually, onChange } = props;
+  const usual = outsideRule(usually);
+  const narrowed = (rule: Permission) => Object.fromEntries(OUTSIDE.map((verb) => [verb, narrower(rule, usually[verb])]));
+  const chosen = (["ask", "deny"] as const).find((rule) => OUTSIDE.every((verb) => value.permissions?.[verb] === narrower(rule, usually[verb])));
   const words: Record<OutsideRule, string> = {
     mixed: "follow my usual rules",
     ask: "ask me",
@@ -256,14 +262,14 @@ function OutsideBlank(props: {
   return (
     <BlankChoice
       label="Outside actions"
-      value={value.permissions ? outsideRule(value.permissions) : usual}
+      value={chosen ?? usual}
       set={value.permissions !== undefined}
       options={offered.map((rule) => ({ value: rule, label: words[rule] }))}
       onChange={(rule) =>
         onChange(
           rule === usual
             ? defaults.permissions
-            : { ...defaults.permissions, ...Object.fromEntries(OUTSIDE.map((verb) => [verb, rule as Permission])) },
+            : { ...defaults.permissions, ...narrowed(rule as Permission) },
         )
       }
     />

@@ -185,9 +185,9 @@ def changes(before: str, after: str) -> Changes:
     removed: list[str] = []
     for tag, start, end, first, last in _steps(old, new):
         if tag in ("replace", "insert"):
-            written += _paragraphs("".join(new[first:last]))
+            written += paragraphs("".join(new[first:last]))
         elif tag == "delete":
-            gone = _paragraphs("".join(old[start:end]))
+            gone = paragraphs("".join(old[start:end]))
             removed += [
                 each
                 for each in gone
@@ -196,7 +196,7 @@ def changes(before: str, after: str) -> Changes:
     return Changes(written, [each for each in removed if not holds(after, each)])
 
 
-def _paragraphs(text: str) -> list[str]:
+def paragraphs(text: str) -> list[str]:
     return [line.strip() for line in text.split("\n") if _LETTER.search(line)]
 
 

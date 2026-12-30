@@ -19,12 +19,13 @@ _LONGEST_QUESTION = 160
 def read_request(request: ModelRequest) -> Reply:
     asked = _asked(request.last_user)
     is_question = len(asked) <= _LONGEST_QUESTION and asked.rstrip().endswith("?")
+    title = story.TITLE if story.is_rehearsed(asked) else story.OTHER_TITLE
     if is_question and not _WORK_WORDS.search(asked):
-        return answer(request, mode="direct", title=story.TITLE, deliverables=[], questions=[])
+        return answer(request, mode="direct", title=title, deliverables=[], questions=[])
     return answer(
         request,
         mode="substantial",
-        title=story.TITLE,
+        title=title,
         purpose="Show how Dobby carries out and checks a job, without a real model.",
         audience="The transport committee of Velmora, an invented town.",
         success="The committee can see how many electric buses really run, why the published "
@@ -37,12 +38,11 @@ def read_request(request: ModelRequest) -> Reply:
         limits=[],
         questions=[
             {
-                "text": "Who should receive the briefing by email when it is ready?",
+                "text": story.RECEIVER_QUESTION,
                 "why": "The email is prepared for that address and for nobody else.",
-                "options": ["The committee clerk", "Nobody: do not prepare an email"],
+                "options": ["The committee clerk", story.NO_RECEIVER],
                 "blocking": False,
-                "assumption": f"The committee clerk, {story.CLERK}. Nothing is sent before you "
-                "approve it.",
+                "assumption": story.RECEIVER_ASSUMED,
             }
         ],
     )
@@ -54,7 +54,8 @@ def _asked(prompt: str) -> str:
 
 
 def _clauses(asked: str) -> list[dict[str, str]]:
-    said = asked.casefold()
+    """A line is the person's own only when they asked for this job in the first place."""
+    said = asked.casefold() if story.is_rehearsed(asked) else ""
     return [
         {
             "text": clause.text,

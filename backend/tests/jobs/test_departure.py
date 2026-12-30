@@ -7,6 +7,8 @@ from dobby.contract import (
     CommandKind,
     JobStatus,
     NotifyWhen,
+    PersonWrite,
+    Role,
     StandingWrite,
     Trigger,
     TriggerKind,
@@ -16,12 +18,13 @@ from dobby.store.tables import CommandRow, DecisionRow, JobGrantRow, NoticeRow, 
 from tests.support.company import add_job, read_job
 
 
-async def _standing(services, person) -> str:
+async def _standing(services, person, recipients=()) -> str:
     write = StandingWrite(
         title="Prices every morning",
         request="Look up the prices.",
         trigger=Trigger(kind=TriggerKind.CRON, cron="0 7 * * *"),
         notify=NotifyWhen.ALWAYS,
+        recipients=list(recipients),
     )
     return (await services.standing.add(write, person)).id
 
@@ -103,3 +106,54 @@ async def test_a_removal_that_is_refused_stops_nothing(services, people, model):
     async with services.database.session() as session:
         assert list(await session.scalars(select(CommandRow))) == []
     assert (await read_job(services, job.id)).status == JobStatus.WAITING
+
+
+async def test_whoever_starts_orphaned_standing_work_again_answers_for_it(services, people, model):
+    ann, olga = people["Ann"], people["Olga"]
+    standing_id = await _standing(services, ann)
+    await services.people.remove(ann.id, olga)
+    write = StandingWrite(
+        title="Prices every morning",
+        request="Look up the prices.",
+        trigger=Trigger(kind=TriggerKind.CRON, cron="0 7 * * *"),
+    )
+    assert (await services.standing.change(standing_id, write, olga)).active
+    services.clock.advance(24 * 3600)
+    assert await services.scheduler.run_due() == 1
+    [job] = await services.jobs.find(olga, standing_id=standing_id)
+    assert job.requested_by == "Owner"
+
+
+async def test_the_news_does_not_leave_with_the_one_who_was_told(services, people, model):
+    """Standing work that only told the person who set it up."""
+    ann, max_, olga = people["Ann"], people["Max"], people["Olga"]
+    paused = await _standing(services, ann, recipients=[ann.id])
+    await services.people.remove(ann.id, olga)
+    async with services.database.session() as session:
+        row = await session.get_one(StandingWorkRow, paused)
+        told = [n.person_id for n in await session.scalars(select(NoticeRow))]
+    assert (row.recipients, told) == ([], [olga.id])
+
+    taken_over = await _standing(services, max_, recipients=[max_.id, olga.id])
+    await services.people.remove(max_.id, olga, successor_id=olga.id)
+    async with services.database.session() as session:
+        assert (await session.get_one(StandingWorkRow, taken_over)).recipients == [olga.id]
+
+
+async def test_the_work_of_somebody_who_may_only_read_now_stops(services, people, model):
+    ann, olga = people["Ann"], people["Olga"]
+    running = await add_job(services, ann, status=JobStatus.WAITING)
+    done = await add_job(services, ann, status=JobStatus.COMPLETE, finished_at=services.clock.now())
+    standing_id = await _standing(services, ann)
+
+    await services.people.change(ann.id, PersonWrite(name="Ann B", role=Role.MEMBER), olga)
+    assert (await read_job(services, running.id)).status == JobStatus.WAITING
+
+    await services.people.change(ann.id, PersonWrite(name="Ann B", role=Role.VIEWER), olga)
+    async with services.database.session() as session:
+        commands = list(await session.scalars(select(CommandRow)))
+        standing = await session.get_one(StandingWorkRow, standing_id)
+    assert [(c.job_id, c.kind) for c in commands] == [(running.id, CommandKind.CANCEL)]
+    assert (await read_job(services, done.id)).status == JobStatus.COMPLETE
+    assert (standing.active, standing.created_by_id) == (False, ann.id)
+    assert standing.end_reason == "Paused: Ann B may no longer start jobs."

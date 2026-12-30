@@ -35,7 +35,7 @@ async def pass_on(hold: Hold, strand_id: str) -> bool:
     """Add what is new to the conversation. True when the work may have to change because of it."""
     async with hold.kit.database.session() as session:
         strand = await session.get_one(StrandRow, strand_id)
-    events = await hold.kit.events.read(strand.told_seq, job_id=hold.job_id)
+    events = await _since(hold, strand.told_seq)
     if not events:
         return False
     async with hold.write() as (session, job):
@@ -47,6 +47,16 @@ async def pass_on(hold: Hold, strand_id: str) -> bool:
             text = "\n\n".join(texts)
             await tell(session, strand, text, step=job.step, at=hold.kit.clock.now())
     return news.changes_work
+
+
+async def _since(hold: Hold, seq: int) -> list[TraceEvent]:
+    """All of them: a step with assistants can bring more events than one page holds, and what a
+    person said may be the last."""
+    events: list[TraceEvent] = []
+    while page := await hold.kit.events.read(seq, job_id=hold.job_id):
+        events += page
+        seq = page[-1].seq
+    return events
 
 
 async def is_brief_newer(session: AsyncSession, strand: StrandRow) -> bool:

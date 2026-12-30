@@ -65,7 +65,9 @@ def _read_card(card: Card) -> ListedModel | None:
         return None  # Vercel and Together name the kind of model
     if _OTHER_PURPOSE.search(model_id.lower()):
         return None
-    facts = _sizes(card) | _prices(card) | _abilities(card)
+    if _dict(card, "capabilities").get("completion_chat") is False:
+        return None  # Mistral
+    facts = _sizes(card) | _prices(card) | _abilities(card) | _capabilities(card)
     name = card.get("name") or card.get("display_name") or model_id
     return ListedModel(model_id, str(name), facts, card, family_of(model_id))
 
@@ -151,6 +153,32 @@ def _abilities(card: Card) -> dict[Field, Any]:
     return facts
 
 
+def _capabilities(card: Card) -> dict[Field, Any]:
+    """Anthropic says {"supported": true} for each, and Mistral says true."""
+    stated = _dict(card, "capabilities")
+
+    def can(name: str) -> bool | None:
+        value = stated.get(name)
+        value = value.get("supported") if isinstance(value, dict) else value
+        return value if isinstance(value, bool) else None
+
+    facts: dict[Field, Any] = {
+        Field.TOOLS: can("function_calling"),
+        Field.VISION: _first(can("image_input"), can("vision")),
+        Field.SCHEMA: can("structured_outputs"),
+        Field.REASONING: _first(can("thinking"), can("reasoning")),
+        Field.EFFORT: can("effort"),
+    }
+    kinds = _dict(_dict(stated, "thinking"), "types")
+    if adaptive := _dict(kinds, "adaptive"):
+        facts[Field.THINKING] = "adaptive" if adaptive.get("supported") is True else "none"
+    return _present(facts)
+
+
+def _first(*values: bool | None) -> bool | None:
+    return next((value for value in values if value is not None), None)
+
+
 def read_price_list_entry(entry: Card) -> dict[Field, Any]:
     """One model as LiteLLM describes it, in its public price list and in `/model/info`."""
     facts = _present(
@@ -167,6 +195,10 @@ def read_price_list_entry(entry: Card) -> dict[Field, Any]:
     )
     if entry.get("mode") == "responses":
         facts[Field.WIRE] = "responses"
+    if entry.get("supports_forced_tool_use") is False:
+        facts[Field.TOOL_CHOICE] = False
+    if entry.get("supports_adaptive_thinking") is True:
+        facts[Field.THINKING] = "adaptive"
     prices = {name: per_token(entry.get(own)) for name, own in _LITELLM.items()}
     incoming, outgoing = prices["prompt"], prices["completion"]
     if incoming is None or outgoing is None:

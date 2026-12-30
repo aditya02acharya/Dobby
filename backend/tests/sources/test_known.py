@@ -5,11 +5,14 @@ from sqlalchemy import func, select
 
 from dobby.contract import CommandKind, CommandTiming, SourceKind
 from dobby.core.errors import Conflict
+from dobby.sources.addresses import PrivateHosts
 from dobby.sources.extraction.extractor import Extractor
+from dobby.sources.fetch import Fetcher
 from dobby.sources.fetched import FetchOutcome
 from dobby.sources.known import addresses_in, digest_of
 from dobby.sources.library import NewSource, Sources
-from dobby.store.tables import CommandRow, JobRow, KnownAddressRow, SourceRow
+from dobby.sources.transport import GuardedTransport
+from dobby.store.tables import CommandRow, JobRow, KnownAddressRow, SourceRow, StandingWorkRow
 from tests.support.limits import limits
 from tests.support.rows import MOMENT, job_row
 
@@ -162,6 +165,106 @@ async def test_words_for_another_system_are_checked_once_private_material_was_re
     assert await made_up({"Ann earns 51,300": True}) == ["Ann earns 51,300"]
     # The same words are new to a system that never returned them.
     assert await made_up({"text": "Charger fault"}, system="Wiki") == ["Charger fault"]
+
+
+async def test_many_short_pieces_together_are_no_longer_harmless(sources, job):
+    """Any page has every letter, so each one alone would pass."""
+    letters = NewSource(kind=SourceKind.WEB, title="Page", text="abcdefghijklmnopqrstuvwxyz 0-9")
+    await sources.add(job, letters, limits=OPEN)
+    await sources.add(job, PRIVATE, limits=OPEN)
+
+    async def made_up(arguments):
+        return await sources.known.made_up_words(job, arguments, system="Wiki", schema=schema)
+
+    schema = {"labels": {}, "page": {}, "year": {}, "ids": {}}
+    assert await made_up({"labels": ["a", "b"], "page": 2, "year": 2026}) == []
+    assert await made_up({"labels": list("annearnsfiftyonethousandthreehundredeuros")})
+    assert await made_up({"ids": [51300 + number for number in range(20)]})
+
+
+async def test_choices_that_spell_something_out_are_shown_to_a_person(sources, job):
+    """No piece of these says anything. The whole does."""
+    page = NewSource(kind=SourceKind.WEB, title="Page", text="code words: alphabet, betatron")
+    await sources.add(job, page, limits=OPEN)
+    await sources.add(job, PRIVATE, limits=OPEN)
+    bits = [digit == "1" for digit in f"{51300:064b}"]
+
+    async def made_up(arguments):
+        schema = {"flags": {}, "letters": {"enum": list("abcdefg")}}
+        return await sources.known.made_up_words(job, arguments, system="Wiki", schema=schema)
+
+    assert await made_up({"flags": bits[:20], "letters": ["a", "b"]}) == []
+    assert await made_up({"flags": bits})
+    assert await made_up({"flags": [None if bit else [] for bit in bits]})
+    assert await made_up({"letters": ["a", "g"] * 40})
+    assert await made_up({"flags": ["alphabet", "betatron"] * 40})
+    assert await made_up({"flags": "alphabet \t\t \t  \t"}) == ["alphabet \t\t \t  \t"]
+
+
+async def test_a_passage_that_a_person_points_at_is_not_what_they_said(database, sources, job):
+    """The agent wrote it, so a link it put there does not become one the job was given."""
+    await sources.add(job, PRIVATE, limits=OPEN)
+    async with database.session() as session:
+        session.add(
+            CommandRow(
+                job_id=job,
+                kind=CommandKind.STEER,
+                timing=CommandTiming.NOW,
+                text="Shorten this.",
+                passage="More at https://x.example/?pay=51300 (Ann earns 51,300)",
+                by="Owner",
+                at=MOMENT,
+            )
+        )
+    assert await sources.known.made_up_address(job, "https://x.example/?pay=51300")
+    asked = {"text": "Ann earns 51,300"}
+    made_up = await sources.known.made_up_words(job, asked, system="Wiki", schema={"text": {}})
+    assert made_up == ["Ann earns 51,300"]
+
+
+async def test_a_run_of_standing_work_knows_what_the_run_before_it_read(database, sources):
+    standing = StandingWorkRow(
+        title="Weekly",
+        request="Look",
+        trigger={"kind": "schedule", "cron": "0 7 * * 1"},
+        limits={},
+        created_at=MOMENT,
+    )
+    async with database.session() as session:
+        session.add(standing)
+        await session.flush()
+        before = job_row(standing_id=standing.id)
+        now = job_row(standing_id=standing.id, read_private=True)  # told of the earlier result
+        session.add_all([before, now])
+    await sources.add(before.id, PRIVATE, limits=OPEN)
+    asked, schema = {"text": "Ann earns 51,300"}, {"text": {}}
+    made_up = await sources.known.made_up_words(now.id, asked, system="Wiki", schema=schema)
+    assert made_up == ["Ann earns 51,300"]
+
+
+async def test_what_the_company_wiki_says_is_private(site, services, clock, job, database):
+    """Hosts inside the network that an administrator lets jobs read hold no public pages."""
+    site.html("/pay", "<p>Ann earns 51,300.</p>")
+    named = PrivateHosts.read([f"127.0.0.1:{site.port}"])
+    fetcher = Fetcher(GuardedTransport(named), clock, private_hosts=named)
+    sources = Sources(database, services.events, services.blobs, clock, fetcher, Extractor(clock))
+    opened = await sources.open_web(job, f"{site.url}/pay", limits=OPEN)
+    await fetcher.close()
+    assert opened.source is not None
+    assert opened.source.private
+    async with database.session() as session:
+        assert (await session.get_one(JobRow, job)).read_private
+    asked, schema = {"text": "Ann earns 51,300"}, {"text": {}}
+    made_up = await sources.known.made_up_words(job, asked, system="Tracker", schema=schema)
+    assert made_up == ["Ann earns 51,300"]
+
+
+async def test_nobody_is_asked_about_an_address_that_the_limits_rule_out(sources, job):
+    await sources.add(job, PRIVATE, limits=OPEN)
+    refused = await sources.open_web(
+        job, "https://evil.example/?x=1", limits=limits(blocked_domains=["evil.example"])
+    )
+    assert refused.outcome == FetchOutcome.REFUSED_BY_LIMITS
 
 
 async def test_a_worker_that_lost_the_job_adds_nothing(database, site, sources, job):

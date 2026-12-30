@@ -6,7 +6,7 @@ from .answer import Answer, RawCall, as_object, as_text, objects, read_usage
 from .conversation import OWN_KEY, Message, text_of
 from .json_schema import is_json_object, parameters_of
 from .plan import Plan, Rung, Shape
-from .presets import Preset
+from .preset import Preset
 from .types import ModelCall, ToolSpec
 
 PATH = "/chat/completions"
@@ -145,6 +145,7 @@ class ChatReader:
         call.id = call.id or call_id
         call.name = call.name or name
         call.arguments += as_text(function.get("arguments"))
+        call.extra = call.extra or as_object(piece.get("extra_content"))
 
     def _call_for(self, index: object, call_id: str, name: str) -> RawCall | None:
         """The call this piece continues, or None when it starts a new one.

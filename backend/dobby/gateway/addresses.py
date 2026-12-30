@@ -9,11 +9,17 @@ from dobby.core.errors import Invalid
 
 DOCKER_HOST = "host.docker.internal"
 
-_ENDPOINTS = ("/chat/completions", "/completions", "/responses", "/embeddings", "/models")
+_ENDPOINTS = (
+    "/chat/completions", "/completions", "/responses", "/embeddings", "/models", "/messages",
+)  # fmt: skip
 _HOST = re.compile(r"[\w.-]+|[0-9a-f:.]+(%\w+)?")  # a name, or an IPv6 address
+_SECRET = ("key", "token", "secret", "password", "signature")
 _KNOWN = {  # where the API lives on hosts whose front page people paste
     "openrouter.ai": "/api/v1",
     "api.groq.com": "/openai/v1",
+    "generativelanguage.googleapis.com": "/v1beta/openai",
+    "api.fireworks.ai": "/inference/v1",
+    "api.deepseek.com": "",
 }
 
 
@@ -27,7 +33,7 @@ def normalise(pasted: str) -> str:
     text = pasted.strip()
     try:
         if "://" not in text:
-            text = f"{'http' if _is_nearby(text) else 'https'}://{text}"
+            text = f"{'http' if is_nearby(text) else 'https'}://{text}"
         parts = urlsplit(text)
         host, _ = parts.hostname, parts.port
     except ValueError as error:
@@ -37,6 +43,11 @@ def normalise(pasted: str) -> str:
         raise Invalid(f'"{pasted}" is not a web address. It should look like https://host/v1.')
     if parts.username or parts.password:
         raise Invalid("Leave the user name and password out of the address. Use the key instead.")
+    if any(word in name.lower() for name in query_of(text) for word in _SECRET):
+        raise Invalid(
+            "Take the key out of the address and put it in the key field: an address is visible to "
+            "everyone who is signed in."
+        )
     path = parts.path.rstrip("/")
     for endpoint in _ENDPOINTS:
         path = path.removesuffix(endpoint)
@@ -76,6 +87,11 @@ def root_of(base_url: str) -> str:
     return without_query(base_url).removesuffix("/v1")
 
 
+def at_path(base_url: str, path: str) -> str:
+    """Another place on the same host."""
+    return urlunsplit(urlsplit(base_url)._replace(path=path))
+
+
 def is_loopback(base_url: str) -> bool:
     return _is_loopback_host(urlsplit(base_url).hostname or "")
 
@@ -97,7 +113,7 @@ def in_container() -> bool:
     return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
 
 
-def _is_nearby(address: str) -> bool:
+def is_nearby(address: str) -> bool:
     """Whether an address without a scheme is on this machine or network, where TLS is rare."""
     host = urlsplit(f"//{address}").hostname or ""
     if _is_loopback_host(host) or host == DOCKER_HOST or (host and "." not in host):

@@ -14,7 +14,7 @@ No address for such reports has been set up yet: the owner has to add one here.
 |---|---|---|
 | The people of an installation | Do what their role allows: an owner everything; a member start jobs and steer their own; an approver also decide on actions in jobs they requested or are named for; a viewer look at jobs that name them | See jobs they have no part in, or change jobs of others |
 | The model | Propose: text, tool calls, statements with quotes | Decide anything. Completion, permission, spending and whether a quote is in its source are computed by code from records, never read from the model's words |
-| The gateway | Receive what the model is given to read, and answer | Keep it private beyond what its own terms say. Dobby can ask OpenRouter for providers that do not train on your data; for other gateways it records what you stated |
+| The gateway | Receive what the model is given to read, and answer | Keep it private beyond what its own terms say. Dobby can ask OpenRouter for providers that do not train on your data. For other gateways it goes by what you state, and naming one in `.env` counts as stating that it does not train on your data |
 | Web pages, files, emails, results of tools | Be read as material | Give instructions. Text from outside is marked as such for the model, and no rule in Dobby gets authority from content |
 | MCP servers | Offer tools | Have them used unseen. Each tool is held back until a person has accepted its exact definition; a changed definition has to be accepted again. What a server says about its tools' effects is shown as a claim nobody has verified |
 | Code that a job writes and runs | Run in the sandbox | Reach the internet, a key, the database, other services, or this computer |

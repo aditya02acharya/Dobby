@@ -7,7 +7,10 @@ import pytest
 from dobby.contract import ClaimKind, ConflictPosition, Located, Support
 from dobby.core.errors import DobbyError, Invalid, NotFound
 from dobby.evidence import QuoteIn
+from dobby.evidence.records import ClaimRecord, as_contract
+from dobby.store.tables import ClaimRow, EvidenceRow
 from tests.support.buses import AUDIT, Desk
+from tests.support.rows import MOMENT
 
 IN_SERVICE = "104 were in passenger service on 12 September 2026"
 
@@ -194,3 +197,22 @@ async def test_the_same_quote_given_twice_is_one_passage(desk: Desk) -> None:
     )
 
     assert len(claim.evidence) == 1
+
+
+def test_what_stands_around_a_passage_is_shown_in_whole_sentences() -> None:
+    row = EvidenceRow(
+        claim_id="clm_1",
+        source_id="src_1",
+        quote="Harrow Lane ran 41 buses",
+        located=Located.EXACT,
+        start=900,
+        end=924,
+        before="ived late. The audit took a week.\n\n## Buses in service\n\nIn September ",
+        after=" and parked 16. Elm Street ran 63.\n\n### Costs\n\nThe depots cost ab",
+    )
+    claim = ClaimRow(
+        id="clm_1", job_id="job_1", number=1, text="x", kind=ClaimKind.FINDING, created_at=MOMENT
+    )
+    [shown] = as_contract([ClaimRecord(claim, [row])])[0].evidence
+    assert shown.before == "The audit took a week.\n\nBuses in service\n\nIn September "
+    assert shown.after == " and parked 16. Elm Street ran 63.\n\nCosts"

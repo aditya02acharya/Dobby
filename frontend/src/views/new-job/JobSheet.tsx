@@ -185,7 +185,7 @@ export function JobSheet({ me, layout, size = "usual", typical, titled = true }:
                 Start later, or repeat
               </Link>
             ) : (
-              <TextButton onClick={() => changeDraft({ plan: firstPlan(settings?.timezone ?? "UTC") })}>Start later, or repeat</TextButton>
+              <TextButton onClick={() => changeDraft({ plan: firstPlan() })}>Start later, or repeat</TextButton>
             )}
           </span>
         </div>

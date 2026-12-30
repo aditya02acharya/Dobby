@@ -1,6 +1,7 @@
 """The first page."""
 
 from fastapi import APIRouter
+from pydantic import AwareDatetime
 
 from dobby.contract import Desk
 
@@ -15,9 +16,12 @@ async def read_desk(services: ServicesDep, person: CurrentPerson) -> Desk:
 
 
 @router.post("/desk/seen")
-async def mark_seen(services: ServicesDep, person: CurrentPerson) -> Desk:
-    """The person has seen what changed. The list starts again from here."""
-    await services.desks.seen(person)
+async def mark_seen(
+    services: ServicesDep, person: CurrentPerson, at: AwareDatetime | None = None
+) -> Desk:
+    """The person has seen what changed up to `at`, which is `Desk.at` of the desk they looked at.
+    What arrived later stays new."""
+    await services.desks.seen(person, at)
     return await services.desks.read(person)
 
 

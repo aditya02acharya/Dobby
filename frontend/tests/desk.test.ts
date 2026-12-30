@@ -71,9 +71,9 @@ describe("the headline", () => {
 
 describe("a job at its limit", () => {
   it("tells time from money and from the day", () => {
-    expect(reachedLimit(facts("1", "6", 3600, 3600), false)).toBe("time");
-    expect(reachedLimit(facts("6", "6", 10, 3600), false)).toBe("money");
-    expect(reachedLimit(facts("1", "6", 10, 3600), true)).toBe("day");
+    expect(reachedLimit(facts("1", "6", 3600, 3600), "limit")).toBe("time");
+    expect(reachedLimit(facts("6", "6", 10, 3600), "limit")).toBe("money");
+    expect(reachedLimit(facts("1", "6", 10, 3600), "day_limit")).toBe("day");
   });
 
   it("offers more than there was, and never more than is allowed", () => {

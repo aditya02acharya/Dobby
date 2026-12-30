@@ -9,7 +9,7 @@ from dobby.contract import Provenance
 from .errors import Feature
 from .facts import Facts, Field
 from .json_schema import Schema
-from .presets import Preset
+from .preset import Preset
 from .rejections import FeatureRejected
 from .types import ModelCall
 
@@ -52,6 +52,8 @@ class Plan:
     stream_usage: bool
     temperature: float | None
     effort: str | None
+    thinking: str | None = None  # Messages API: "adaptive" or "none"; None: not known
+    return_thoughts: bool = True
     shape: Shape | None = None
     rung: Rung | None = None
     refused: frozenset[Feature] = frozenset()
@@ -91,8 +93,13 @@ class Plan:
         if self.rung is None or self.rung == Rung.PROMPT:
             return None
         lower = LADDER[LADDER.index(self.rung) + 1 :]
-        possible = (r for r in lower if r != Rung.TOOL or (self.native_tools and self.force_tools))
-        return replace(self, rung=next(possible))
+        return replace(self, rung=next(rung for rung in lower if self._can_use(rung)))
+
+    def _can_use(self, rung: Rung) -> bool:
+        if rung == Rung.TOOL:
+            return self.native_tools and self.force_tools
+        # The Messages API takes a schema only in the strict form, and has no mode for any JSON.
+        return self.wire != "messages" or rung not in (Rung.LOOSE, Rung.JSON)
 
 
 _MAY_COME_AGAIN = (Feature.SCHEMA, Feature.OUTPUT_SIZE)
@@ -100,14 +107,17 @@ _SMALL_CHANGES: dict[Feature, dict[str, Any]] = {
     Feature.MAX_TOKENS: {"output_field": "max_completion_tokens"},
     Feature.MAX_COMPLETION_TOKENS: {"output_field": "max_tokens"},
     Feature.TEMPERATURE: {"temperature": None},
-    Feature.REASONING: {"effort": None},
+    Feature.REASONING: {"effort": None, "thinking": "none"},
+    Feature.THOUGHTS: {"return_thoughts": False},
     Feature.STREAM_USAGE: {"stream_usage": False},
     Feature.PARALLEL_TOOLS: {"parallel_field": False},
 }
 
 
 def make_plan(call: ModelCall, facts: Facts, preset: Preset, shape: Shape | None = None) -> Plan:
-    wire = facts.known.get(Field.WIRE)
+    stated = facts.known.get(Field.WIRE)
+    wire = stated.value if stated else preset.wire_of(call.model_ref.partition("/")[2])
+    native = wire == "messages"
     usual = _USUAL_OUTPUT_REASONING if facts.get(Field.REASONING) else _USUAL_OUTPUT
     limit = facts.get(Field.MAX_OUTPUT)
     wanted = call.max_output or usual
@@ -115,16 +125,19 @@ def make_plan(call: ModelCall, facts: Facts, preset: Preset, shape: Shape | None
     if call.tools and (only := facts.get(Field.TOOL_EFFORT)):
         effort = only
     plan = Plan(
-        wire=wire.value if wire else "chat",
-        wire_is_fixed=wire is not None and wire.provenance == Provenance.PERSON,
+        wire=wire,
+        wire_is_fixed=stated is not None and stated.provenance == Provenance.PERSON,
         max_output=min(wanted, limit) if limit else wanted,
         output_field=facts.get(Field.OUTPUT_FIELD) or preset.output_field,
         native_tools=facts.get(Field.TOOLS) is not False,
         force_tools=facts.get(Field.TOOL_CHOICE) is not False,
         parallel_field=facts.get(Field.PARALLEL_TOOLS) is not False,
         stream_usage=not preset.routes_providers and facts.get(Field.STREAM_USAGE) is not False,
-        temperature=call.temperature if facts.get(Field.TEMPERATURE) is not False else None,
+        # The Messages API takes no temperature any more, for any model.
+        temperature=None if native or facts.get(Field.TEMPERATURE) is False else call.temperature,
         effort=effort,
+        thinking=facts.get(Field.THINKING) if native else None,
+        return_thoughts=facts.get(Field.THOUGHTS) is not False,
         shape=shape,
     )
     return plan if shape is None else replace(plan, rung=_first_rung(plan, shape, facts))
@@ -132,12 +145,15 @@ def make_plan(call: ModelCall, facts: Facts, preset: Preset, shape: Shape | None
 
 def _first_rung(plan: Plan, shape: Shape, facts: Facts) -> Rung:
     if facts.get(Field.SCHEMA) is not False:
-        strict = shape.strict is not None and facts.get(Field.STRICT) is not False
-        return Rung.STRICT if strict else Rung.LOOSE
+        if shape.strict is not None and facts.get(Field.STRICT) is not False:
+            return Rung.STRICT
+        if plan.wire != "messages":
+            return Rung.LOOSE
     # Not knowing about tools is different from knowing that they do not work.
     if plan.native_tools and plan.force_tools and facts.get(Field.TOOLS):
         return Rung.TOOL
-    return Rung.PROMPT if facts.get(Field.JSON_MODE) is False else Rung.JSON
+    no_json_mode = plan.wire == "messages" or facts.get(Field.JSON_MODE) is False
+    return Rung.PROMPT if no_json_mode else Rung.JSON
 
 
 def lessons_of(rejection: FeatureRejected, before: Plan) -> dict[Field, object]:
@@ -162,7 +178,8 @@ def lessons_of(rejection: FeatureRejected, before: Plan) -> dict[Field, object]:
         case Feature.MAX_COMPLETION_TOKENS:
             return {Field.OUTPUT_FIELD: "max_tokens"}
         case Feature.REASONING:
-            return {Field.EFFORT: False}
+            also = {Field.THINKING: "none"} if before.wire == "messages" else {}
+            return {Field.EFFORT: False} | also
         case Feature.SCHEMA if before.rung == Rung.STRICT:
             return {Field.STRICT: False}
     return {Field(rejection.feature.value): False}

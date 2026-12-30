@@ -96,6 +96,8 @@ export interface components {
             said: boolean | null;
             /** @default unknown */
             said_by: components["schemas"]["Provenance"];
+            /** @default  */
+            note: string;
         };
         Change: {
             job_id: string;
@@ -189,7 +191,7 @@ export interface components {
             /** @default [] */
             deliverable_ids: string[];
         };
-        /** @description Edit, confirm (assumed becomes stated), add (no id in the path) or withdraw a clause. */
+        /** @description Edit, confirm (an assumption becomes the person's own), add (no id in the path) or withdraw a clause. */
         ClauseEdit: {
             /** @default null */
             text?: string | null;
@@ -201,7 +203,7 @@ export interface components {
             confirm?: boolean;
         };
         /** @enum {string} */
-        ClauseOrigin: "stated" | "assumed" | "amended";
+        ClauseOrigin: "stated" | "assumed" | "confirmed" | "amended";
         Command: {
             id: string;
             kind: components["schemas"]["CommandKind"];
@@ -369,6 +371,8 @@ export interface components {
             render_note: string;
         };
         Desk: {
+            /** Format: date-time */
+            at: string;
             attention: components["schemas"]["Attention"][];
             changes: components["schemas"]["Change"][];
             since: string | null;
@@ -427,6 +431,8 @@ export interface components {
             /** @default [] */
             sources: components["schemas"]["LimitSource"][];
         };
+        /** @enum {string} */
+        EntraCloud: "public" | "us_government" | "china";
         /** @description What every failed request returns. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -521,8 +527,15 @@ export interface components {
             data_policy: string;
             /** @default true */
             no_training: boolean;
+            /** @default true */
+            keeps_from_training: boolean;
             /** @default false */
             zero_retention: boolean;
+            /** @default [] */
+            secret_headers: string[];
+            sign_in: components["schemas"]["GatewaySignIn"];
+            /** @default  */
+            tested: string;
             status: string;
             /** @default  */
             status_detail: string;
@@ -537,25 +550,122 @@ export interface components {
             key: string;
             name: string;
             base_url: string;
+            /** @default  */
+            address_example: string;
             needs_key: boolean;
+            /** @default [] */
+            sign_ins: components["schemas"]["SignInMethod"][];
+            /** @default [] */
+            fields: components["schemas"]["PresetField"][];
+            /** @default true */
+            lists_models: boolean;
+            /** @default  */
+            privacy: string;
+            /** @default false */
+            may_train: boolean;
             /** @default  */
             note: string;
             /** @default  */
             warning: string;
             /** @default  */
             suggested_model: string;
+            /** @default false */
+            asked_each_time: boolean;
+            /** @default false */
+            on_own_machine: boolean;
+        };
+        /** @description How a gateway is signed in to, without any secret. Fields of other methods are empty. */
+        GatewaySignIn: {
+            method: components["schemas"]["SignInMethod"];
+            /** @default  */
+            access_key_id?: string;
+            /** @default  */
+            region?: string;
+            /** @default  */
+            account?: string;
+            /** @default null */
+            cloud?: components["schemas"]["EntraCloud"] | null;
+            /** @default  */
+            tenant_id?: string;
+            /** @default  */
+            token_url?: string;
+            /** @default  */
+            client_id?: string;
+            /** @default  */
+            scope?: string;
+            /** @default  */
+            audience?: string;
+            /** @default false */
+            uses_certificate?: boolean;
+            /** @default null */
+            secret_ends_on?: string | null;
+            /** @default  */
+            warning?: string;
+            /** @default false */
+            renews?: boolean;
+            /** @default null */
+            renewed_at?: string | null;
+            /** @default null */
+            renewal_works?: boolean | null;
+            /** @default null */
+            valid_minutes?: number | null;
+            /** @default  */
+            detail?: string;
+        };
+        /** @description Only the fields of its method are read. A secret that is None keeps the stored one. */
+        GatewaySignInWrite: {
+            method: components["schemas"]["SignInMethod"];
+            /** @default  */
+            access_key_id?: string;
+            /** @default null */
+            secret_access_key?: string | null;
+            /** @default null */
+            session_token?: string | null;
+            /** @default  */
+            region?: string;
+            /** @default null */
+            service_account?: string | null;
+            /** @default public */
+            cloud?: components["schemas"]["EntraCloud"];
+            /** @default  */
+            tenant_id?: string;
+            /** @default  */
+            token_url?: string;
+            /** @default  */
+            client_id?: string;
+            /** @default null */
+            client_secret?: string | null;
+            /** @default null */
+            certificate?: string | null;
+            /** @default  */
+            scope?: string;
+            /** @default  */
+            audience?: string;
+            /** @default null */
+            secret_ends_on?: string | null;
         };
         GatewayWrite: {
             name: string;
             /** @default custom */
             preset?: string;
-            base_url: string;
+            /** @default  */
+            base_url?: string;
+            /** @default {} */
+            place?: {
+                [key: string]: string;
+            };
             /** @default null */
             api_key?: string | null;
+            /** @default null */
+            sign_in?: components["schemas"]["GatewaySignInWrite"] | null;
             /** @default {} */
             headers?: {
                 [key: string]: string;
             };
+            /** @default null */
+            secret_headers?: {
+                [key: string]: string | null;
+            } | null;
             /** @default true */
             no_training?: boolean;
             /** @default false */
@@ -708,6 +818,8 @@ export interface components {
             verdict: components["schemas"]["Verdict"] | null;
             /** @default [] */
             lessons_used: string[];
+            /** @default  */
+            review_model: string;
             /** @default {} */
             prompt_versions: {
                 [key: string]: string;
@@ -719,6 +831,13 @@ export interface components {
         };
         /** @enum {string} */
         JobMode: "direct" | "substantial";
+        /** @description Who else may see a job and who may approve its actions, by their ids. */
+        JobPeople: {
+            /** @default [] */
+            viewers: string[];
+            /** @default [] */
+            approvers: string[];
+        };
         /**
          * @description What a job is doing now. The last four are outcomes; only the completion gate writes them.
          * @enum {string}
@@ -958,13 +1077,19 @@ export interface components {
             cached_usd_per_million: string | null;
             /** @default unknown */
             price_provenance: components["schemas"]["Provenance"];
+            /** @default unknown */
+            context_provenance: components["schemas"]["Provenance"];
             tools: components["schemas"]["Capability"];
             structured_output: components["schemas"]["Capability"];
             vision: components["schemas"]["Capability"];
             reasoning: components["schemas"]["Capability"];
             parallel_tools: components["schemas"]["Capability"];
             profile: components["schemas"]["Profile"];
+            /** @default unknown */
+            profile_provenance: components["schemas"]["Provenance"];
             wire: string;
+            /** @default unknown */
+            wire_provenance: components["schemas"]["Provenance"];
             /** @default null */
             probed_at: string | null;
             /** @default [] */
@@ -1035,6 +1160,14 @@ export interface components {
             /** Format: date-time */
             decided_at: string;
         };
+        /** @description Wording that is there already and has to stay as it is. */
+        PassageLock: {
+            text: string;
+        };
+        PastedSecret: {
+            /** Format: password */
+            text: string;
+        };
         /** @enum {string} */
         Permission: "allow" | "ask" | "deny";
         Person: {
@@ -1056,6 +1189,16 @@ export interface components {
          * @enum {string}
          */
         Phase: "triage" | "brief" | "work" | "check" | "done";
+        /** @description A part of a preset's address that the person fills in, sent back in `GatewayWrite.place`. */
+        PresetField: {
+            name: string;
+            label: string;
+            example: string;
+            /** @default  */
+            default: string;
+            /** @default true */
+            required: boolean;
+        };
         /**
          * @description How much scaffolding a model gets. Gates and checks are identical for both.
          * @enum {string}
@@ -1123,8 +1266,17 @@ export interface components {
         QuestionAnswer: {
             answer: string;
         };
+        /** @description What it is a rate of: all work, one model, one kind of work or one version of a prompt. */
         Rate: {
             label: string;
+            /** @default  */
+            model: string;
+            /** @default  */
+            deliverable_kind: string;
+            /** @default  */
+            version: string;
+            /** @default  */
+            on: string;
             successes: number;
             total: number;
             /** @default null */
@@ -1141,6 +1293,23 @@ export interface components {
             healthy: boolean | null;
             /** @default  */
             detail: string;
+        };
+        /** @description What a pasted text seems to be, judged by its form alone. Nobody was asked. */
+        SecretGuess: {
+            /** @default null */
+            preset: string | null;
+            /** @default null */
+            method: components["schemas"]["SignInMethod"] | null;
+            kind: string;
+            /** @default [] */
+            needs: string[];
+            /** @default {} */
+            found: {
+                [key: string]: string;
+            };
+            message: string;
+            /** @default  */
+            warning: string;
         };
         Session: {
             person: components["schemas"]["Person"] | null;
@@ -1197,6 +1366,11 @@ export interface components {
             /** @default  */
             passcode?: string;
         };
+        /**
+         * @description How Dobby shows a gateway who is calling.
+         * @enum {string}
+         */
+        SignInMethod: "none" | "key" | "aws" | "google" | "entra" | "oauth";
         Source: {
             id: string;
             number: number;
@@ -1398,6 +1572,8 @@ export interface components {
             subject: string;
             status: string;
             /** @default 0 */
+            planned: number;
+            /** @default 0 */
             cases: number;
             /** @default 0 */
             better: number;
@@ -1537,6 +1713,7 @@ export type DeliverableVersion = components['schemas']['DeliverableVersion'];
 export type Desk = components['schemas']['Desk'];
 export type DiffPart = components['schemas']['DiffPart'];
 export type EffectiveLimits = components['schemas']['EffectiveLimits'];
+export type EntraCloud = components['schemas']['EntraCloud'];
 export type ErrorBody = components['schemas']['ErrorBody'];
 export type ErrorDetail = components['schemas']['ErrorDetail'];
 export type Evidence = components['schemas']['Evidence'];
@@ -1545,12 +1722,15 @@ export type FileInfo = components['schemas']['FileInfo'];
 export type Gap = components['schemas']['Gap'];
 export type Gateway = components['schemas']['Gateway'];
 export type GatewayPreset = components['schemas']['GatewayPreset'];
+export type GatewaySignIn = components['schemas']['GatewaySignIn'];
+export type GatewaySignInWrite = components['schemas']['GatewaySignInWrite'];
 export type GatewayWrite = components['schemas']['GatewayWrite'];
 export type Health = components['schemas']['Health'];
 export type JobCard = components['schemas']['JobCard'];
 export type JobCreate = components['schemas']['JobCreate'];
 export type JobDetail = components['schemas']['JobDetail'];
 export type JobMode = components['schemas']['JobMode'];
+export type JobPeople = components['schemas']['JobPeople'];
 export type JobStatus = components['schemas']['JobStatus'];
 export type LaneSegment = components['schemas']['LaneSegment'];
 export type LaneState = components['schemas']['LaneState'];
@@ -1576,10 +1756,13 @@ export type NotifyWhen = components['schemas']['NotifyWhen'];
 export type OrganisationPolicy = components['schemas']['OrganisationPolicy'];
 export type OrganisationPolicyInput = components['schemas']['OrganisationPolicyInput'];
 export type Outcome = components['schemas']['Outcome'];
+export type PassageLock = components['schemas']['PassageLock'];
+export type PastedSecret = components['schemas']['PastedSecret'];
 export type Permission = components['schemas']['Permission'];
 export type Person = components['schemas']['Person'];
 export type PersonWrite = components['schemas']['PersonWrite'];
 export type Phase = components['schemas']['Phase'];
+export type PresetField = components['schemas']['PresetField'];
 export type Profile = components['schemas']['Profile'];
 export type PromptActivate = components['schemas']['PromptActivate'];
 export type PromptVersion = components['schemas']['PromptVersion'];
@@ -1590,11 +1773,13 @@ export type QuestionAnswer = components['schemas']['QuestionAnswer'];
 export type Rate = components['schemas']['Rate'];
 export type Role = components['schemas']['Role'];
 export type SearchProvider = components['schemas']['SearchProvider'];
+export type SecretGuess = components['schemas']['SecretGuess'];
 export type Session = components['schemas']['Session'];
 export type Settings = components['schemas']['Settings'];
 export type SettingsInput = components['schemas']['SettingsInput'];
 export type SheetPreview = components['schemas']['SheetPreview'];
 export type SignIn = components['schemas']['SignIn'];
+export type SignInMethod = components['schemas']['SignInMethod'];
 export type Source = components['schemas']['Source'];
 export type SourceKind = components['schemas']['SourceKind'];
 export type SourceMode = components['schemas']['SourceMode'];

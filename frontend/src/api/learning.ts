@@ -7,6 +7,7 @@ import type {
   MemoryWrite,
   PromptActivate,
   PromptVersion,
+  Trial,
 } from "./contract";
 import { api } from "./http";
 import { keys } from "./keys";
@@ -74,6 +75,14 @@ export function usePrompts() {
   return useQuery({
     queryKey: keys.prompts,
     queryFn: ({ signal }) => api.get<PromptVersion[]>(["prompts"], { signal }),
+  });
+}
+
+/** How other wordings compared with those in use, the latest first. Rejected ones are only here. */
+export function usePromptTrials() {
+  return useQuery({
+    queryKey: keys.promptTrials,
+    queryFn: ({ signal }) => api.get<Trial[]>(["prompts", "trials"], { signal }),
   });
 }
 

@@ -6,10 +6,12 @@ To add a service: add a field, and build it in `build_services` from the ones ab
 from dataclasses import dataclass
 from functools import partial
 
+import httpx2
+
 from dobby.actions.email import EmailExecutor
 from dobby.actions.executors import Executors
 from dobby.actions.ledger import Actions
-from dobby.actions.mail import Mailer
+from dobby.actions.mail import Mailer, demonstration_mail
 from dobby.actions.mcp_call import McpExecutor
 from dobby.actions.opening import OpeningExecutor
 from dobby.actions.policy import Policy
@@ -29,6 +31,7 @@ from dobby.deliverables import Deliverables, Facts, Originals, Sites
 from dobby.evidence import Conflicts, Evidences
 from dobby.gateway.admission import Admission
 from dobby.gateway.client import ModelClient
+from dobby.gateway.credentials import Credentials
 from dobby.gateway.environment import EnvironmentGateways
 from dobby.gateway.gateways import Gateways
 from dobby.gateway.journal import Journal
@@ -36,6 +39,7 @@ from dobby.gateway.payments import Payments
 from dobby.gateway.probe import Probe
 from dobby.gateway.receipts import Receipts
 from dobby.gateway.registry import ModelRegistry
+from dobby.gateway.sign_in.tokens import Tokens
 from dobby.gateway.starter import StarterModels
 from dobby.gateway.transport import Transport
 from dobby.jobs.brief import Briefs
@@ -51,7 +55,7 @@ from dobby.jobs.sharing import Sharing
 from dobby.jobs.terms import Terms
 from dobby.jobs.verdicts import Verdicts
 from dobby.jobs.workspaces import Workspaces
-from dobby.learning import Lessons, Memories, Recall, Reports, Trials, Upkeep
+from dobby.learning import Lessons, Memories, PromptTrials, Recall, Reports, Trials, Upkeep
 from dobby.learning.comparison import Comparison
 from dobby.organisation.people import People
 from dobby.organisation.preferences import Preferences
@@ -107,10 +111,13 @@ class Services:
     recall: Recall
     trials: Trials
     learning_reports: Reports
+    prompt_trials: PromptTrials
     upkeep: Upkeep
     policy: Policy
     budget: Budget
     transport: Transport
+    tokens: Tokens
+    credentials: Credentials
     gateways: Gateways
     environment_gateways: EnvironmentGateways
     starter_models: StarterModels
@@ -152,6 +159,7 @@ class Services:
         await self.fetcher.close()
         await self.search.close()
         await self.sandbox.close()
+        await self.tokens.close()
         await self.transport.close()
         await self.events.close()
         await self.database.close()
@@ -175,13 +183,16 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     policy = Policy(database, preferences)
     budget = Budget(database, events, clock, preferences, policy)
     transport = Transport()
+    # Token servers are addresses that owners type in, like those of connected servers.
+    tokens = Tokens(httpx2.AsyncClient(transport=build_connection_transport(settings)), clock)
+    credentials = Credentials(secrets, tokens, clock)
     models = ModelRegistry(database, events, clock)
     starter_models = StarterModels(database, preferences, models)
     gateways = Gateways(
         database,
         events,
         clock,
-        secrets,
+        credentials,
         transport,
         models,
         settings.demo_gateway_url,
@@ -209,7 +220,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     facts = Facts(database, events, blobs, clock)
     conflicts = Conflicts(database, events, clock)
     evidences = Evidences(database, events, blobs, clock, prompts, model_client, conflicts)
-    mailer = Mailer(settings)
+    mailer = Mailer(demonstration_mail(settings))
     servers = Servers(
         database, events, clock, secrets, McpClient(partial(build_connection_transport, settings))
     )
@@ -286,10 +297,13 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         recall=recall,
         trials=trials,
         learning_reports=Reports(database),
+        prompt_trials=PromptTrials(database),
         upkeep=Upkeep(memories, lessons, trials),
         policy=policy,
         budget=budget,
         transport=transport,
+        tokens=tokens,
+        credentials=credentials,
         gateways=gateways,
         environment_gateways=EnvironmentGateways(
             settings, database, gateways, models, preferences, starter_models

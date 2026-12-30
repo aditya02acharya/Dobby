@@ -152,6 +152,7 @@ export function deskOf({ jobs, seen, standing, memories, readNotices }: DeskFact
   const cards = jobs.map(({ detail }) => card(detail));
   const running = cards.filter((each) => !hasEnded(each));
   return {
+    at: at("10:40"),
     attention: undecided({ jobs, seen, standing, memories, readNotices }),
     changes: seen
       ? []
@@ -177,6 +178,7 @@ export function deskOf({ jobs, seen, standing, memories, readNotices }: DeskFact
 
 /** Nothing has ever happened here. `ready` is false until a gateway and a model are set up. */
 export const emptyDesk: Desk = {
+  at: at("10:40"),
   attention: [],
   changes: [],
   since: null,

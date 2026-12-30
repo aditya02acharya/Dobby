@@ -9,9 +9,10 @@
 .clauseNumber:hover { border-color: var(--text-2); color: var(--text); }
 .clauseNumber[aria-pressed="true"] { background: var(--text); color: var(--sheet); }
 
-.selection { position: absolute; z-index: 5; display: flex; background: var(--text); color: var(--sheet); font-size: var(--t-small); max-width: 100%; }
+.selection { position: absolute; z-index: 5; display: flex; flex-wrap: wrap; background: var(--text); color: var(--sheet); font-size: var(--t-small); max-width: 100%; }
 .selection button { min-height: 40px; padding: 0 var(--s4); border: 0; background: none; color: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .selection button + button { border-inline-start: 1px solid color-mix(in srgb, var(--sheet) 40%, transparent); }
+.selection > div { flex-basis: 100%; width: 0; padding: var(--s2) var(--s4); }
 .selection button:hover { background: color-mix(in srgb, var(--sheet) 16%, transparent); }
 .selection button:focus-visible { outline-color: var(--sheet); outline-offset: -4px; }
 

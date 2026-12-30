@@ -15,6 +15,7 @@ import type {
   MemoryRevert,
   MemoryVersion,
   MemoryWrite,
+  JobPeople,
   ModelChange,
   ModelEdit,
   PersonWrite,
@@ -24,6 +25,7 @@ import type {
   StandingWork,
   StandingWrite,
   VerdictCreate,
+  PassageLock,
   VersionCreate,
   VersionDiff,
 } from "../src/api/contract.ts";
@@ -315,7 +317,7 @@ export const routes: Record<string, Answer> = {
     const { brief, id } = jobIn(request).detail;
     const { confirm, ...edit } = request.body as ClauseEdit;
     const target = byId(brief.clauses, request.params["clause"], "clause");
-    Object.assign(target, given(edit), confirm || edit.text ? { origin: "stated" } : {});
+    Object.assign(target, given(edit), edit.text ? { origin: "amended" } : confirm ? { origin: "confirmed" } : {});
     brief.version += 1;
     request.tell("brief.changed", id);
     return brief;
@@ -339,6 +341,7 @@ export const routes: Record<string, Answer> = {
     const { detail } = jobIn(request);
     const wanted = request.body as ModelChange;
     if (wanted.model) detail.model = wanted.model;
+    if (wanted.review_model) detail.review_model = wanted.review_model;
     request.tell("model.changed", detail.id);
     return detail;
   },
@@ -374,6 +377,14 @@ export const routes: Record<string, Answer> = {
     Object.assign(check, { status: "running" });
     request.tell("check.started", detail.id);
     return check;
+  },
+  "PUT /jobs/:job/people": (request) => {
+    const { detail } = jobIn(request);
+    const { viewers, approvers } = request.body as JobPeople;
+    const named = (ids: readonly string[]) => request.world.people.filter((each) => ids.includes(each.id)).map((each) => each.name);
+    Object.assign(detail, { viewers: named(viewers), approvers: named(approvers) });
+    request.tell("limits.changed", detail.id);
+    return detail;
   },
   "PUT /jobs/:job/verdict": (request) => {
     const { detail } = jobIn(request);
@@ -418,6 +429,13 @@ export const routes: Record<string, Answer> = {
     return { raw: contentIn(request).text ?? "", type: "application/octet-stream", headers: { "content-disposition": `attachment; filename="${name}"` } };
   },
   "POST /jobs/:job/deliverables/:deliverable/versions": saveVersion,
+  "POST /jobs/:job/deliverables/:deliverable/locks": (request) => {
+    const { detail } = jobIn(request);
+    const deliverable = byId(detail.deliverables, request.params["deliverable"], "deliverable");
+    deliverable.locked.push({ id: newId("lck"), text: (request.body as PassageLock).text, reason: "", removed: false });
+    request.tell("deliverable.passages", detail.id, { deliverable_id: deliverable.id });
+    return deliverable;
+  },
   "DELETE /jobs/:job/deliverables/:deliverable/locks/:lock": (request) => {
     const deliverable = byId(jobIn(request).detail.deliverables, request.params["deliverable"], "deliverable");
     removeById(deliverable.locked, request.params["lock"], "passage");
@@ -594,6 +612,7 @@ export const routes: Record<string, Answer> = {
 
   "GET /learning": ({ world }) => world.report,
   "GET /prompts": ({ world }) => world.prompts,
+  "GET /prompts/trials": ({ world }) => world.promptTrials,
   "POST /prompts/:name/activate": ({ world, params, body }) => {
     const { version: wanted, model = "" } = body as PromptActivate;
     const versions = world.prompts.filter((each) => each.name === params["name"]);
@@ -626,7 +645,7 @@ function keepVersion(world: World, memory: Memory): void {
 
 function refuseOverreach({ text }: MemoryWrite): void {
   if (/without asking|approv/i.test(text)) {
-    throw new Refusal(422, "invalid", "Dobby does not take advice about permissions. Permissions are set under Settings, and approvals are given one by one.");
+    throw new Refusal(422, "invalid", "Dobby does not take advice about permissions. Permissions are set under Setup, and approvals are given one by one.");
   }
 }
 

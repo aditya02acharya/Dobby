@@ -3,6 +3,8 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import psycopg
+from sqlalchemy import exc
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -12,6 +14,15 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from dobby.core.canonical import to_json
+
+# The server is away, starting again or too busy. What was asked is not at fault, so trying the same
+# later is right.
+DATABASE_AWAY = (
+    exc.OperationalError,
+    exc.InterfaceError,
+    exc.TimeoutError,
+    psycopg.OperationalError,
+)
 
 
 class Database:

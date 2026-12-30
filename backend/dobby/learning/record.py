@@ -15,10 +15,10 @@ from dobby.contract import CheckStatus, CommandKind
 from dobby.deliverables.passages import compare
 from dobby.store.blobs import Blobs
 from dobby.store.tables import (
-    CheckRow,
     CommandRow,
     DeliverableRow,
     DeliverableVersionRow,
+    EventRow,
     JobRow,
 )
 
@@ -28,6 +28,7 @@ _LONGEST = 12_000  # characters of record shown to the model
 _LONGEST_PART = 600
 _LONGEST_TEXT = 100_000  # characters; a repetitive longer one takes minutes to compare
 _MOST_CHANGES = 6
+_MOST_PROBLEMS = 3  # of one check
 _AGENT = "agent"
 
 
@@ -89,13 +90,32 @@ async def add_edits(record: JobRecord, requester: str, blobs: Blobs, edits: list
 
 
 async def _checks(session: AsyncSession, job_id: str) -> list[str]:
-    failed = CheckRow.status == CheckStatus.FAILED
-    query = select(CheckRow).where(CheckRow.job_id == job_id, failed | (CheckRow.attempts > 1))
+    """What went wrong at each check, also when it passed in the end.
+
+    Taken from the events, because the row of a check has only its last result. That a check was
+    made several times says nothing: every round of repairs makes them all again.
+    """
+    query = (
+        select(EventRow.data)
+        .where(EventRow.job_id == job_id, EventRow.type == "check.finished")
+        .order_by(EventRow.seq)
+    )
+    names: dict[str, str] = {}
+    problems: dict[str, dict[str, None]] = {}
+    still_failing: set[str] = set()
+    for data in await session.scalars(query):
+        check_id = data["check_id"]
+        if data["status"] == CheckStatus.PASSED:
+            still_failing.discard(check_id)
+        if data["status"] != CheckStatus.FAILED:
+            continue
+        names[check_id] = data["name"]
+        problems.setdefault(check_id, {})[_short(data["summary"])] = None
+        still_failing.add(check_id)
     return [
-        f"Check failed: {check.name}. {_short(check.summary)}"
-        if check.status == CheckStatus.FAILED
-        else f"Check needed {check.attempts} attempts: {check.name}. {_short(check.summary)}"
-        for check in await session.scalars(query.order_by(CheckRow.created_at))
+        f"Check failed{'' if check_id in still_failing else ' at first'}: {names[check_id]}. "
+        + " Then: ".join(list(found)[:_MOST_PROBLEMS])
+        for check_id, found in problems.items()
     ]
 
 

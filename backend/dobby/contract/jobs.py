@@ -519,6 +519,7 @@ class JobDetail(JobCard):
     if_stopped_now: Outcome | None = None  # what the gate would decide at this moment
     verdict: "Verdict | None" = None
     lessons_used: list[str] = []
+    review_model: str = ""  # judges the evidence and the result; the same as `model` if no other
     prompt_versions: dict[str, str] = {}
     viewers: list[str] = []
     approvers: list[str] = []
@@ -558,6 +559,13 @@ class JobCreate(Contract):
     approvers: list[str] = []
 
 
+class JobPeople(Contract):
+    """Who else may see a job and who may approve its actions, by their ids."""
+
+    viewers: list[str] = []
+    approvers: list[str] = []
+
+
 class CommandCreate(Contract):
     kind: CommandKind
     timing: CommandTiming = CommandTiming.AFTER_STEP
@@ -575,7 +583,7 @@ class ModelChange(Contract):
 
 
 class ClauseEdit(Contract):
-    """Edit, confirm (assumed becomes stated), add (no id in the path) or withdraw a clause."""
+    """Edit, confirm (an assumption becomes the person's own), add (no id in the path) or withdraw a clause."""
 
     text: str | None = None
     required: bool | None = None
@@ -595,6 +603,12 @@ class ActionDecision(Contract):
 
 class CheckWaiver(Contract):
     reason: str = Field(min_length=3, max_length=2_000)
+
+
+class PassageLock(Contract):
+    """Wording that is there already and has to stay as it is."""
+
+    text: str = Field(min_length=1, max_length=20_000)  # as the file has it, markers included
 
 
 class VersionCreate(Contract):

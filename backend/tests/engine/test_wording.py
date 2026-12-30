@@ -2,7 +2,16 @@
 
 from decimal import Decimal
 
-from dobby.contract import Check, CheckMethod, CheckStatus, ClauseOrigin, Proof, SpendSummary
+from dobby.contract import (
+    Check,
+    CheckMethod,
+    CheckStatus,
+    ClauseOrigin,
+    Deliverable,
+    DeliverableKind,
+    Proof,
+    SpendSummary,
+)
 from dobby.engine import wording
 from dobby.engine.checking import failures_text
 from dobby.engine.forecast import TimeLeft
@@ -76,3 +85,30 @@ def test_the_money_left_says_that_a_part_is_kept_for_checking() -> None:
     spend = SpendSummary(spent_usd=Decimal("0.01"), reserved_usd=Decimal(0), limit_usd=Decimal(5))
     left = wording.left(spend, TimeLeft(None, None))
     assert left == "$4.24 of $5.00 for the work (the rest is kept for checking)"
+
+
+def test_a_promised_file_says_how_it_is_filled() -> None:
+    """Models wrote the workbook in the workspace and took it for delivered."""
+
+    def planned(filename: str, kind: DeliverableKind, version: int = 0) -> Deliverable:
+        return Deliverable(
+            id="dlv_1",
+            kind=kind,
+            title="Depots",
+            filename=filename,
+            media_type="text/plain",
+            current_version=version,
+        )
+
+    lines = wording.deliverables(
+        [
+            planned("report.md", DeliverableKind.DOCUMENT),
+            planned("depots.xlsx", DeliverableKind.SPREADSHEET),
+            planned("fleet.xlsx", DeliverableKind.SPREADSHEET, 2),
+            planned("game.zip", DeliverableKind.SOFTWARE),
+        ]
+    ).splitlines()
+    assert lines[0].endswith(": not written yet")
+    assert lines[1].endswith("register_file with a file of this name fills it")
+    assert lines[2].endswith(": version 2")
+    assert lines[3].endswith("register_file with the folder that holds it fills it")

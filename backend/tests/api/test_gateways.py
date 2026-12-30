@@ -63,3 +63,37 @@ async def test_members_use_models_and_owners_set_them_up(client: httpx2.AsyncCli
     write = {"name": "X", "base_url": "https://x.example"}
     assert (await client.post("/gateways", json=write)).status_code == 403
     assert (await client.patch("/models", params={"ref": "a/b"}, json={})).status_code == 403
+
+
+async def test_a_pasted_secret_is_recognised_and_not_repeated(client: httpx2.AsyncClient) -> None:
+    secret = "sk-ant-api03-not-a-real-key-0001"
+    answer = await client.post("/gateways/recognise", json={"text": secret})
+    guess = answer.json()
+    assert (answer.status_code, guess["preset"], guess["method"]) == (200, "anthropic", "key")
+    assert secret not in answer.text
+    too_long = await client.post("/gateways/recognise", json={"text": secret * 1_000})
+    assert too_long.status_code == 422
+    assert secret not in too_long.text
+
+
+async def test_parts_of_a_credential_never_come_back(
+    client: httpx2.AsyncClient, mock_url: str
+) -> None:
+    sign_in = {"method": "aws", "access_key_id": "AKIAABCDEFGHIJKLMNOP", "region": "us-east-1"}
+    write = {
+        "name": "AWS",
+        "preset": "bedrock",
+        "base_url": mock_url,
+        "sign_in": sign_in | {"secret_access_key": "not/a/real/secret"},
+    }
+    added = await client.post("/gateways", json=write)
+    assert added.status_code == 201, added.text
+    assert added.json()["sign_in"]["access_key_id"] == "AKIAABCDEFGHIJKLMNOP"
+    listed = await client.get("/gateways")
+    assert "not/a/real/secret" not in added.text + listed.text
+    # Without the secret it stays, and for another key id it is wanted again.
+    same = await client.put(f"/gateways/{added.json()['id']}", json=write | {"sign_in": sign_in})
+    assert same.status_code == 200, same.text
+    other = sign_in | {"access_key_id": "AKIAZZZZZZZZZZZZZZZZ"}
+    refused = await client.put(f"/gateways/{added.json()['id']}", json=write | {"sign_in": other})
+    assert refused.status_code == 422

@@ -111,5 +111,5 @@ export const api = {
   put: <T>(parts: readonly (string | number)[], body: unknown) => request<T>("PUT", parts, { body }),
   patch: <T>(parts: readonly (string | number)[], body: unknown, options?: RequestOptions) =>
     request<T>("PATCH", parts, { ...options, body }),
-  delete: <T = void>(parts: readonly (string | number)[]) => request<T>("DELETE", parts),
+  delete: <T = void>(parts: readonly (string | number)[], options?: RequestOptions) => request<T>("DELETE", parts, options),
 };

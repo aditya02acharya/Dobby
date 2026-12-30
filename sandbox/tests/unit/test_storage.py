@@ -54,7 +54,7 @@ def test_changes_are_noticed_even_when_time_and_size_are_restored(spaces: Worksp
     time.sleep(0.01)
     file.write_text("two")
     os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
-    assert [change.change for change in workspace.changes_since(before)] == ["modified"]
+    assert [change.change for change in workspace.changes_since(before)[0]] == ["modified"]
 
 
 def test_a_job_has_a_size_limit(spaces: Workspaces) -> None:
@@ -77,6 +77,35 @@ def test_reaper_removes_only_what_is_old_and_idle(tmp_path: Path, spaces: Worksp
     assert len(list((tmp_path / "jobs/busy/results").iterdir())) == 1
     with pytest.raises(NotFound):
         spaces.existing("old")
+
+
+def test_a_workspace_removed_while_it_is_looked_up_does_not_come_back(
+    tmp_path: Path, spaces: Workspaces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spaces.open("job")
+    look = os.utime
+
+    def removed_meanwhile(path: Path) -> None:
+        look(path)
+        assert spaces.remove("job")
+
+    monkeypatch.setattr("dobby_sandbox.workspace.os.utime", removed_meanwhile)
+    with pytest.raises(NotFound):
+        spaces.existing("job").snapshot()
+    assert not (tmp_path / "jobs" / "job").exists()
+
+
+def test_of_a_flood_of_changes_the_deepest_are_left_out(
+    spaces: Workspaces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("dobby_sandbox.workspace._MAX_CHANGES", 2)
+    workspace = spaces.open("job")
+    before = workspace.snapshot()
+    (workspace.files.root / "a" / "b").mkdir(parents=True)
+    for path in ("a/b/1", "a/b/2", "a/result.csv", "z.txt"):
+        (workspace.files.root / path).touch()
+    changed, left_out = workspace.changes_since(before)
+    assert ([file.path for file in changed], left_out) == (["a/result.csv", "z.txt"], 2)
 
 
 def test_starts_again_after_a_program_locked_its_folders(tmp_path: Path) -> None:

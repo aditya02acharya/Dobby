@@ -4,8 +4,10 @@ import re
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 
 from dobby.gateway.presets import PRESETS
+from dobby.organisation.preferences import first_settings
 
 ROOT = Path(__file__).parents[3]
 PAGES = [
@@ -17,6 +19,7 @@ PAGES = [
 ]
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
+_ROUTE = re.compile(r"`(GET|POST|PUT|PATCH|DELETE) (/[^`?]*)[^`]*`")
 _VARIABLE = re.compile(r"\$\{([A-Z_]+)")
 
 
@@ -81,6 +84,35 @@ def test_the_architecture_names_no_volume_that_does_not_exist() -> None:
     named = re.findall(r"`([\w-]+)`", sentence.split(". A backup is")[0])
 
     assert set(named) == set(_volumes())
+
+
+def test_the_readme_says_what_a_new_installation_may_spend() -> None:
+    first = first_settings()
+
+    paragraph = _read("README.md").split("look at what Dobby may spend")[1].split("\n\n")[0]
+
+    assert f"${first.defaults.budget_usd} " in paragraph
+    assert f"{first.defaults.working_minutes} minutes" in " ".join(paragraph.split())
+    assert f"${first.organisation.max_job_usd}," in paragraph
+    assert f"${first.organisation.max_day_usd} a day" in " ".join(paragraph.split())
+
+
+def test_the_architecture_lists_the_routes_that_there_are(app: FastAPI) -> None:
+    table = _read("docs/ARCHITECTURE.md").split("## HTTP API")[1].split("### Event types")[0]
+    listed = {(method, _shape(f"/api{path}")) for method, path in _ROUTE.findall(table)}
+
+    offered = {
+        (method.upper(), _shape(path))
+        for path, methods in app.openapi()["paths"].items()
+        for method in methods
+    }
+
+    assert listed == offered
+
+
+def _shape(path: str) -> str:
+    """The page shortens the names of parameters, so only their places count."""
+    return re.sub(r"{[^}]*}", "{}", path)
 
 
 def _leads_somewhere(page: Path, link: str) -> bool:

@@ -24,8 +24,8 @@ export function PastJob({ job, me }: { job: JobCard; me: Person | null }) {
       </span>
       <p>{job.headline || job.activity}</p>
       <p className={styles.facts}>
-        <time dateTime={ended} title={fullMoment(ended)}>{`Ended ${pastAfterVerb(ended, now)}`}</time>. {kinds.length > 0 && `${list(kinds)}. `}
-        {formatMoney(job.spent_usd)}. {job.requested_by !== me?.name && `Asked by ${job.requested_by}. `}
+        <time dateTime={ended} title={fullMoment(ended)}>{`Ended ${pastAfterVerb(ended, now)}`}</time>. {`${kinds.length > 0 ? `${list(kinds)},` : "It cost"} ${formatMoney(job.spent_usd)}. `}
+        {job.requested_by !== me?.name && `Asked by ${job.requested_by}. `}
         {me?.role !== "viewer" && (
           <Link to="/new" search={{ from: job.id }} aria-describedby={job.id}>
             Start another like it

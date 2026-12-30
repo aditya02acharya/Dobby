@@ -2,25 +2,39 @@
 
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Gateway, GatewayPreset, GatewayWrite, Person
+from dobby.contract import (
+    Gateway,
+    GatewayPreset,
+    GatewaySignIn,
+    GatewayWrite,
+    Person,
+    SignInMethod,
+)
 from dobby.core.clock import Clock
-from dobby.core.crypto import SecretBox, SecretUnreadable
+from dobby.core.crypto import SecretUnreadable
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import EnvironmentGatewayRow, GatewayRow, ModelRow
 
 from .addresses import endpoint, host_of, normalise, with_version
+from .cloud_addresses import settle
+from .credentials import Credentials
 from .discovery import Discovery, discover
+from .environment_sign_in import project_of
 from .errors import ClientNotAllowed, KeyRejected, PaymentRequired
-from .failures import RequestFailed, explain
+from .explanations import explain
+from .failures import RequestFailed
+from .preset import Listing
 from .presets import DEMO, PRESETS, preset_named
 from .registry import ModelRegistry
+from .sign_in.tokens import Renewal
 from .starter import StarterModels
 from .transport import Connection, Transport
 
@@ -28,11 +42,8 @@ _KEEP_FRESH = timedelta(hours=24)
 _PAUSE_AFTER_FAILURE = timedelta(minutes=10)
 _STARTING = timedelta(minutes=10)  # after a gateway was added
 _RETRY_STARTING = timedelta(seconds=30)
-_MOST_HEADERS = 20
 _QUICK = 2.0  # seconds; somebody is waiting for a page
 _UNKNOWN = "There is no such gateway."
-# Headers are shown to everyone who is signed in, and one of them says who is calling.
-_NOT_AS_HEADER = ("authorization", "cookie", "key", "token", "secret", "password")
 
 
 class Gateways:
@@ -41,7 +52,7 @@ class Gateways:
         database: Database,
         events: EventLog,
         clock: Clock,
-        secrets: SecretBox,
+        credentials: Credentials,
         transport: Transport,
         registry: ModelRegistry,
         demo_url: str | None = None,
@@ -50,7 +61,7 @@ class Gateways:
         self._database = database
         self._events = events
         self._clock = clock
-        self._secrets = secrets
+        self._credentials = credentials
         self._transport = transport
         self._registry = registry
         self._demo_url = demo_url
@@ -72,11 +83,11 @@ class Gateways:
     async def all(self) -> list[Gateway]:
         async with self._database.session() as session:
             rows = await session.scalars(select(GatewayRow).order_by(GatewayRow.created_at))
-            return [await _public(session, row) for row in rows]
+            return [await self._public(session, row) for row in rows]
 
     async def get(self, gateway_id: str) -> Gateway:
         async with self._database.session() as session:
-            return await _public(session, await _require(session, gateway_id))
+            return await self._public(session, await _require(session, gateway_id))
 
     async def add(self, write: GatewayWrite, by: Person) -> Gateway:
         """Store it and ask for its models. A gateway that does not answer is kept, and says why."""
@@ -89,15 +100,14 @@ class Gateways:
 
     async def insert(self, session: AsyncSession, write: GatewayWrite, by: str) -> str:
         """Store it in the caller's transaction, without contacting it. Returns its id."""
-        preset = preset_named(write.preset)
-        if preset.needs_key and not (write.api_key or "").strip():
-            raise Invalid(f"{preset.name} needs an API key.")
         row = GatewayRow(
-            name=write.name.strip(), preset=preset.key, base_url="", created_at=self._clock.now()
+            name=write.name, preset=write.preset, base_url="", created_at=self._clock.now()
         )
-        self._write(row, write)
+        model_id = self._write(row, write)
         session.add(row)
         await session.flush()
+        if model_id:
+            await self._registry.ensure(session, row.id, model_id)
         await self._changed(session, row.id, by)
         return row.id
 
@@ -105,7 +115,8 @@ class Gateways:
         try:
             async with self._database.session() as session:
                 row = await _require(session, gateway_id)
-                self._write(row, write)
+                if model_id := self._write(row, write):
+                    await self._registry.ensure(session, gateway_id, model_id)
                 # It is the person's now, and no longer follows the environment.
                 await session.execute(
                     update(EnvironmentGatewayRow)
@@ -117,19 +128,17 @@ class Gateways:
             raise _taken(write.name) from error
         return await self._connected(await self.refresh(gateway_id), by)
 
-    async def follow(self, session: AsyncSession, gateway_id: str, base_url: str, key: str) -> None:
-        """Take over an address or key that changed in the environment."""
+    async def follow(self, session: AsyncSession, gateway_id: str, write: GatewayWrite) -> None:
+        """Take over a kind, address or credential that changed in the environment."""
         row = await _require(session, gateway_id)
-        try:
-            known_key = self._key(row)
-        except SecretUnreadable:
-            known_key = None  # the master key was replaced, so seal it again
+        settled = settle(write.preset, write.base_url, _place(write))
         # The address may have been completed when its models were first asked for.
-        same_address = row.base_url in (base_url, with_version(base_url))
-        if same_address and (known_key or "") == key:
+        same_address = row.base_url in (settled.base_url, with_version(settled.base_url))
+        write = write.model_copy(update={"preset": settled.preset.key, "name": row.name})
+        if same_address and row.preset == write.preset and self._credentials.is_same(row, write):
             return
-        row.base_url, row.status = base_url, "untested"
-        self._seal(row, key)
+        self._write(row, write)
+        row.status = "untested"
         await self._changed(session, gateway_id, "environment")
 
     async def remove(self, gateway_id: str, by: Person) -> None:
@@ -137,15 +146,22 @@ class Gateways:
         async with self._database.session() as session:
             await session.delete(await _require(session, gateway_id))
             await self._changed(session, gateway_id, by.name)
+        self._credentials.forget(gateway_id)
 
     async def refresh(self, gateway_id: str) -> Gateway:
         """Ask for the models again. Problems become the gateway's status and are not raised."""
         try:
             connection = await self.connection(gateway_id)
-            found = await discover(self._transport, connection)
+            known = await self._registry.names(gateway_id)
+            found = await discover(self._transport, connection, known)
         except RequestFailed as failure:
-            failure.hide(connection.key)
-            error = explain(failure, gateway=connection.name, base_url=connection.base_url)
+            failure.hide(*connection.secrets())
+            error = explain(
+                failure,
+                gateway=connection.name,
+                base_url=connection.base_url,
+                refusal=connection.sign_in.refusal(connection.name),
+            )
             await self._set_status(gateway_id, "error", str(error))
         except SecretUnreadable as error:
             await self._set_status(gateway_id, "error", error.message)
@@ -180,7 +196,7 @@ class Gateways:
                 pass  # removed meanwhile
 
     async def connection(self, gateway_id: str) -> Connection:
-        """Everything needed to call it, with the key in the clear. Never store or log this."""
+        """Everything needed to call it, with secrets in the clear. Never store or log this."""
         async with self._database.session() as session:
             row = await _require(session, gateway_id)
         return Connection(
@@ -188,8 +204,9 @@ class Gateways:
             name=row.name,
             preset=preset_named(row.preset),
             base_url=row.base_url,
-            key=self._key(row),
+            sign_in=self._credentials.sign_in(row, partial(self._note_renewal, row.id)),
             headers=row.headers,
+            secret_headers=self._credentials.secret_headers(row),
             no_training=row.no_training,
             zero_retention=row.zero_retention,
             status=row.status,
@@ -200,13 +217,26 @@ class Gateways:
         if isinstance(error, KeyRejected | ClientNotAllowed | PaymentRequired):
             await self._set_status(connection.id, "error", error.message)
 
+    async def _note_renewal(self, gateway_id: str, renewal: Renewal) -> None:
+        """When a token was last asked for, and whether one came. Never the token itself."""
+        async with self._database.session() as session:
+            row = await session.get(GatewayRow, gateway_id, with_for_update=True)
+            if row is None:
+                return
+            news = row.renewed_at is None or row.renewal_detail != renewal.problem
+            row.renewed_at, row.renewed_for = self._clock.now(), renewal.seconds
+            row.renewal_detail = renewal.problem
+            if news:
+                await self._changed(session, gateway_id, "gateway")
+
     async def note_success(self, connection: Connection) -> None:
         if connection.status == "error":
             await self._set_status(connection.id, "ok", "")
 
     async def _connected(self, gateway: Gateway, by: Person) -> Gateway:
         """A person's own gateway that answers takes the place of the demonstration."""
-        real = gateway.status == "ok" and gateway.model_count and not gateway.is_demo
+        has_models = gateway.model_count or preset_named(gateway.preset).listing != Listing.MODELS
+        real = gateway.status == "ok" and has_models and not gateway.is_demo
         if self._starter and real:
             await self._starter.leave_demonstration(by.name)
         return gateway
@@ -241,52 +271,49 @@ class Gateways:
     async def _changed(self, session: AsyncSession, gateway_id: str, by: str) -> None:
         await self._events.append(session, None, "gateway.changed", {"gateway": gateway_id}, by)
 
-    def _write(self, row: GatewayRow, write: GatewayWrite) -> None:
-        base_url = normalise(write.base_url)
-        _check_headers(write.headers)
-        moved = bool(row.sealed_key) and host_of(row.base_url) != host_of(base_url)
-        if moved and write.api_key is None:
-            raise Invalid(
-                "Enter the key again: the address now belongs to another server, and a key is "
-                "only sent to the one it was entered for."
-            )
-        row.name, row.preset = write.name.strip(), preset_named(write.preset).key
-        row.base_url, row.headers = base_url, write.headers
+    async def _public(self, session: AsyncSession, row: GatewayRow) -> Gateway:
+        count = select(func.count()).where(ModelRow.gateway_id == row.id, ModelRow.listed)
+        found = await session.scalar(count) or 0
+        sign_in = self._credentials.public(row)
+        return Gateway(
+            id=row.id,
+            name=row.name,
+            preset=row.preset,
+            base_url=row.base_url,
+            key_hint=row.key_hint,
+            headers=row.headers,
+            secret_headers=sorted(row.secret_headers),
+            sign_in=sign_in,
+            tested=_tested(row, sign_in, found) if row.status == "ok" else "",
+            data_policy=_data_policy(row),
+            no_training=row.no_training,
+            keeps_from_training=row.no_training or preset_named(row.preset).routes_providers,
+            zero_retention=row.zero_retention,
+            status=row.status,
+            status_detail=row.status_detail,
+            model_count=found,
+            refreshed_at=row.refreshed_at,
+            is_demo=row.is_demo,
+        )
+
+    def _write(self, row: GatewayRow, write: GatewayWrite) -> str:
+        """Take over what a person entered. Returns a model that the address named, if any."""
+        self._credentials.check_method(row, write)
+        settled = settle(write.preset, write.base_url, _place(write))
+        write = write.model_copy(update={"preset": settled.preset.key})
+        self._credentials.write(row, write, settled.base_url)  # compares with the old address
+        row.name, row.preset = write.name.strip(), settled.preset.key
+        row.base_url = settled.base_url
         row.no_training, row.zero_retention = write.no_training, write.zero_retention
         row.is_demo = row.preset == DEMO
-        if write.api_key is not None:
-            self._seal(row, write.api_key.strip())
-
-    def _seal(self, row: GatewayRow, key: str) -> None:
-        """Bound to this gateway and host. An empty key removes the one there was."""
-        row.sealed_key = self._secrets.seal(key, context=_context(row)) if key else None
-        row.key_hint = key[-4:] if len(key) >= 12 else ""
-
-    def _key(self, row: GatewayRow) -> str | None:
-        if row.sealed_key is None:
-            return None
-        return self._secrets.open(row.sealed_key, context=_context(row))
+        return settled.model_id
 
 
-def _context(row: GatewayRow) -> str:
-    return f"gateway:{row.id}:{host_of(row.base_url)}"
-
-
-def _check_headers(headers: dict[str, str]) -> None:
-    if len(headers) > _MOST_HEADERS:
-        raise Invalid(f"A gateway can have at most {_MOST_HEADERS} headers.")
-    for name, value in headers.items():
-        if not name.isascii() or not name.replace("-", "").replace("_", "").isalnum():
-            raise Invalid(f'"{name}" is not a name for a header.')
-        if not value.isascii() or not value.isprintable():
-            raise Invalid(f'The header "{name}" has characters that cannot be sent.')
-        if name.lower() == "user-agent":
-            raise Invalid("Dobby always says that it is Dobby, so this header cannot be set.")
-        if any(word in name.lower() for word in _NOT_AS_HEADER):
-            raise Invalid(
-                f'Put the credential in the key field and not in the header "{name}": headers are '
-                "visible to everyone who is signed in."
-            )
+def _place(write: GatewayWrite) -> dict[str, str]:
+    """A service account's file names its project, so nobody has to enter that again."""
+    if write.place.get("project"):
+        return write.place
+    return write.place | {"project": project_of(write.sign_in)}
 
 
 async def _require(session: AsyncSession, gateway_id: str) -> GatewayRow:
@@ -296,24 +323,19 @@ async def _require(session: AsyncSession, gateway_id: str) -> GatewayRow:
     return row
 
 
-async def _public(session: AsyncSession, row: GatewayRow) -> Gateway:
-    count = select(func.count()).where(ModelRow.gateway_id == row.id, ModelRow.listed)
-    return Gateway(
-        id=row.id,
-        name=row.name,
-        preset=row.preset,
-        base_url=row.base_url,
-        key_hint=row.key_hint,
-        headers=row.headers,
-        data_policy=_data_policy(row),
-        no_training=row.no_training,
-        zero_retention=row.zero_retention,
-        status=row.status,
-        status_detail=row.status_detail,
-        model_count=await session.scalar(count) or 0,
-        refreshed_at=row.refreshed_at,
-        is_demo=row.is_demo,
-    )
+def _tested(row: GatewayRow, sign_in: GatewaySignIn, models: int) -> str:
+    """What the last test went through, step by step."""
+    listing = preset_named(row.preset).listing
+    steps = []
+    if sign_in.renews and sign_in.valid_minutes is not None:
+        who = {SignInMethod.GOOGLE: "Google", SignInMethod.ENTRA: "Entra"}
+        name = who.get(sign_in.method, "The token server")
+        steps.append(f"{name} gave a token, valid for {sign_in.valid_minutes} minutes.")
+    if listing != Listing.NONE:
+        steps.append("The gateway accepted it." if steps else "The gateway answers.")
+    if listing == Listing.MODELS:
+        steps.append(f"{models} model{'' if models == 1 else 's'} found.")
+    return " ".join(steps)
 
 
 def _data_policy(row: GatewayRow) -> str:

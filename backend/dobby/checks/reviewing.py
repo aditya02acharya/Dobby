@@ -162,6 +162,7 @@ async def _ask[T: BaseModel](
         {
             "role": "user",
             "content": f"These words are not in the content:\n{listed}\n"
+            "Lines that start with === name a file and are not part of it. "
             "Answer again. Copy the words exactly, or change your answer if they are not there.",
         },
     ]

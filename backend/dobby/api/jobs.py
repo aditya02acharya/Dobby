@@ -17,6 +17,7 @@ from dobby.contract import (
     JobCard,
     JobCreate,
     JobDetail,
+    JobPeople,
     JobStatus,
     Limits,
     ModelChange,
@@ -124,6 +125,15 @@ async def change_limits(
 ) -> EffectiveLimits:
     """Only the fields given change. An empty value goes back to the default."""
     return await services.terms.change_limits(job_id, change, person)
+
+
+@router.put("/{job_id}/people")
+async def share_job(
+    job_id: str, wanted: JobPeople, services: ServicesDep, person: Member
+) -> JobDetail:
+    """Replaces everyone who was named. Somebody who is left out loses sight of the job."""
+    await services.jobs.share(job_id, wanted.viewers, wanted.approvers, person)
+    return await services.jobs.detail(job_id)
 
 
 @router.patch("/{job_id}/model")

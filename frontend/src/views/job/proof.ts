@@ -33,10 +33,11 @@ export function useProof(): ProofValue {
   return proof;
 }
 
-/** Something to tell the job about words of its own. After it has ended, that is a revision. */
-export function aboutPassage(text: string, passage: string, deliverable: string | undefined, ended: boolean): CommandCreate {
-  return { kind: ended ? "revise" : "steer", text, passage, deliverable_id: deliverable ?? null, timing: "after_step" };
-}
-
-export const askForProof = (passage: string, deliverable: string | undefined, ended: boolean): CommandCreate =>
-  aboutPassage("Show the proof for this, or take it out.", passage, deliverable, ended);
+/** Something for the job to do about words of its own. After it has ended, that is a revision. */
+export const askForProof = (passage: string, deliverable: string | undefined, ended: boolean): CommandCreate => ({
+  kind: ended ? "revise" : "steer",
+  text: "Show the proof for this, or take it out.",
+  passage,
+  deliverable_id: deliverable ?? null,
+  timing: "after_step",
+});

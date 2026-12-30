@@ -217,7 +217,7 @@ def _change(job: JobRow, clause: ClauseRow, edit: ClauseEdit, text: str | None) 
         clause.text, clause.origin = text, _origin(job)
         changes.append("reworded")
     elif edit.confirm and clause.origin == ClauseOrigin.ASSUMED:
-        clause.origin = ClauseOrigin.STATED
+        clause.origin = ClauseOrigin.CONFIRMED
         changes.append("confirmed")
     if edit.required is not None and edit.required != clause.required:
         clause.required = edit.required

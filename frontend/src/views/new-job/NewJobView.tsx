@@ -4,7 +4,6 @@ import type { Person } from "@/api/contract";
 import { useDesk } from "@/api/desk";
 import { useJob } from "@/api/jobs";
 import { useSession } from "@/api/session";
-import { useSettings } from "@/api/setup";
 import { useTitle } from "@/app/title";
 import { Button } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
@@ -42,15 +41,14 @@ function Writing({ me }: { me: Person | null }) {
   const { from, repeat } = route.useSearch();
   const navigate = useNavigate();
   const { plan } = useDraft();
-  const zone = useSettings().data?.timezone;
   const typical = useDesk().data?.typical ?? null;
 
   // The address asks for a schedule once. After that the draft remembers it.
   useEffect(() => {
-    if (!repeat || zone === undefined) return;
-    if (!currentDraft().plan) changeDraft({ plan: firstPlan(zone) });
+    if (!repeat) return;
+    if (!currentDraft().plan) changeDraft({ plan: firstPlan() });
     void navigate({ to: "/new", search: from ? { from } : {}, replace: true });
-  }, [repeat, zone, from, navigate]);
+  }, [repeat, from, navigate]);
 
   return (
     <>

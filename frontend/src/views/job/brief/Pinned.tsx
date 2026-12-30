@@ -5,7 +5,7 @@ import { Button, ButtonLink, TextButton } from "@/components/Button";
 import { TextField } from "@/components/Field";
 import { Hatching } from "@/components/Gauge";
 import { Problem, Said } from "@/components/Said";
-import { askWords } from "@/lib/words";
+import { askWords, phrase } from "@/lib/words";
 import { useProof } from "../proof";
 import styles from "./Brief.module.css";
 
@@ -45,7 +45,7 @@ function Asked({ question }: { question: Question }) {
       <h3>{question.text}</h3>
       {question.assumption && (
         <p>
-          Until you answer, Dobby works with <em className={styles.assumption}>{question.assumption}</em>.
+          Until you answer, Dobby works with <em className={styles.assumption}>{phrase(question.assumption)}</em>.
         </p>
       )}
       {question.why && <p className="quiet">{question.why}</p>}

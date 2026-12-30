@@ -76,7 +76,7 @@ export function ModelEvidence({ model, settings }: { model: ModelInfo; settings:
           </p>
           <p className="quiet small">
             {priceless && !settings.defaults.allow_unknown_price && "It cannot work under a firm limit until an owner enters a price. "}
-            {priceSource(model)}
+            {priceSources[model.price_provenance]} {contextSources[model.context_provenance]}
           </p>
           {owner && <TextButton onClick={() => setEditing(true)}>Change them</TextButton>}
         </>
@@ -105,8 +105,9 @@ export function ModelEvidence({ model, settings }: { model: ModelInfo; settings:
             ]}
             onChange={(wire) => change({ wire })}
           />
-          .
+          . {setBy[model.profile_provenance]}
         </p>
+        {model.wire_provenance === "learned" && <p className="quiet small">Its gateway refused the other kind of request, so Dobby changed over by itself.</p>}
         {owner && (
           <TextButton onClick={() => change({ enabled: !model.enabled })}>
             {model.enabled ? "Switch it off, so that no job can use it" : "Switch it on"}
@@ -124,16 +125,21 @@ function Finding({ label, capability }: { label: string; capability: Capability 
   return (
     <tr data-disagree={disagree || undefined}>
       <th scope="row">{label}</th>
-      <td>{said ?? <span className="quiet">Nothing</span>}</td>
+      <td>
+        {said ?? <span className="quiet">Nothing</span>}
+        {said !== null && capability.said_by === "catalog" && <span className={styles.aside}>from a public list</span>}
+      </td>
       <td>
         {found ?? <span className="quiet">Not tested</span>}
-        {capability.provenance === "learned" && <span className={styles.aside}>seen in use</span>}
+        {capability.provenance === "learned" && <span className={styles.aside}>seen in use{capability.note && `: ${capability.note}`}</span>}
       </td>
     </tr>
   );
 }
 
-const sources: Record<ModelInfo["price_provenance"], string> = {
+type Sources = Record<ModelInfo["price_provenance"], string>;
+
+const priceSources: Sources = {
   gateway: "The gateway publishes this price.",
   catalog: "This price is from a public list. Compare it with your contract.",
   probe: "",
@@ -142,6 +148,21 @@ const sources: Record<ModelInfo["price_provenance"], string> = {
   unknown: "",
 };
 
-function priceSource(model: ModelInfo): string {
-  return sources[model.price_provenance];
-}
+const contextSources: Sources = {
+  gateway: "It also says how much the model reads.",
+  catalog: "How much it reads is from a public list.",
+  probe: "",
+  learned: "How much it reads was seen in use.",
+  person: "An owner entered how much it reads.",
+  unknown: "",
+};
+
+/** Who settled how much guidance it gets. */
+const setBy: Sources = {
+  gateway: "",
+  catalog: "",
+  probe: "The test suggested how much guidance it needs.",
+  learned: "",
+  person: "An owner chose how much guidance it gets.",
+  unknown: "",
+};

@@ -1,6 +1,7 @@
 """Making and changing deliverables. A version never changes; each edit stores another one."""
 
 import re
+from collections.abc import Sequence
 from pathlib import PurePosixPath
 
 from pydantic import Field
@@ -19,9 +20,12 @@ _NOTE = Field(default="", max_length=500, description="What this version changes
 async def find_deliverable(
     deliverables: Deliverables, job_id: str, filename: str
 ) -> Deliverable | None:
+    return named(await deliverables.of_job(job_id), filename)
+
+
+def named(known: Sequence[Deliverable], filename: str) -> Deliverable | None:
     """By file name, also when the model writes it a little differently or gives a path."""
     wanted = _plain(PurePosixPath(filename.strip()).name)
-    known = await deliverables.of_job(job_id)
     same = [each for each in known if _plain(each.filename) == wanted]
     stem = [each for each in known if _plain(PurePosixPath(each.filename).stem) == wanted]
     return next(iter(same or stem), None)

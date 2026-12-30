@@ -1,7 +1,10 @@
 """The command a person runs to find out what works with their gateway and model."""
 
+import pytest
+
 from dobby.contract import GatewayWrite
-from dobby.gateway.check import check
+from dobby.gateway.check import _answer, check
+from dobby.gateway.types import Finish, ModelTurn, Usage
 from dobby.services import Services
 
 
@@ -25,7 +28,7 @@ async def test_a_gateway_that_works_is_told_in_plain_words(
     fine, said = await said_about(services, "mock/plain")
     assert fine, said
     for expected in (
-        "The gateway answers, accepts the key and lists",
+        "The gateway answers and lists",
         "works   A short answer: “Mock reply to: Count from one to five in words.”",
         "works   Streaming: the answer arrived in",
         "the gateway reports $",
@@ -64,6 +67,17 @@ async def test_a_gateway_that_admits_only_its_own_clients_is_explained(
     assert (
         "admits only programs it has approved, and it refused Dobby. Your key may be fine" in said
     )
+
+
+@pytest.mark.parametrize(
+    ("finish", "said"), [(Finish.LENGTH, "probably for thinking"), (Finish.STOP, "came back empty")]
+)
+def test_an_empty_answer_is_a_failure_with_a_reason(finish: Finish, said: str) -> None:
+    turn = ModelTurn(
+        text="", tool_calls=[], raw={}, finish=finish, usage=Usage(), model="m", provider=""
+    )
+    works, text = _answer(turn)
+    assert (works, said in text) == (False, True), text
 
 
 async def test_what_is_missing_is_said_without_calling_it_broken(

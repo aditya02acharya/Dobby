@@ -13,14 +13,16 @@ from dobby.contract import (
     ActionDecision,
     ActionStatus,
     CheckStatus,
+    CommandKind,
     DeliverableKind,
     JobMode,
     JobStatus,
+    Outcome,
     Support,
 )
 from dobby.jobs.brief import read_brief
 from dobby.services import Services
-from dobby.store.tables import ActionRow, SourceRow, ToolCallRow
+from dobby.store.tables import ActionRow, OutcomeRow, QuestionRow, SourceRow, ToolCallRow
 from tests.support import sandbox
 from tests.support.smtp import MailServer
 
@@ -166,3 +168,37 @@ async def test_a_request_about_something_else_is_not_called_complete(demo: Engin
     outcome = await engine.until_done(job_id)
     assert outcome.status == JobStatus.PARTIAL, f"{outcome}\n{await about(engine, job_id)}"
     assert any("rehearsed" in gap.text for gap in outcome.gaps), outcome.gaps
+
+
+async def test_an_instruction_the_script_cannot_follow_is_not_called_done(demo: Engine) -> None:
+    engine = demo
+    engine.start()
+    job_id = await add_job(engine, "How many electric buses run in Velmora?")
+    await engine.until_done(job_id)
+    await engine.tell(job_id, CommandKind.REVISE, "Add the number of trams.")
+
+    async def second() -> Outcome | None:
+        rows = await engine.rows(OutcomeRow, job_id)
+        return await engine.outcome(job_id) if len(rows) == 2 else None
+
+    outcome = await engine.until(second, "a second outcome")
+    assert outcome.status == JobStatus.PARTIAL, f"{outcome}\n{await about(engine, job_id)}"
+    assert any("cannot follow it" in gap.text for gap in outcome.gaps), outcome.gaps
+
+
+async def test_no_email_is_prepared_when_the_person_wants_none(
+    demo: Engine, mail: MailServer
+) -> None:
+    engine = demo
+    engine.start()
+    job_id = await add_job(engine, REQUEST)
+
+    async def asked() -> QuestionRow | None:
+        return next(iter(await engine.questions(job_id)), None)
+
+    question = await engine.until(asked, "the question")
+    answer = "Nobody: do not prepare an email"
+    await engine.services.briefs.answer(job_id, question.id, answer, engine.owner)
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE, f"{outcome}\n{await about(engine, job_id)}"
+    assert not await engine.rows(ActionRow, job_id)

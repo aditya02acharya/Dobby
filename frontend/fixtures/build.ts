@@ -390,6 +390,7 @@ export function job(given: Given): JobDetail {
     activity: "",
     headline: given.outcome?.headline ?? "",
     model: WRITER,
+    review_model: REVIEWER,
     requested_by: ME,
     created_at: at("08:52"),
     updated_at: at("10:38"),

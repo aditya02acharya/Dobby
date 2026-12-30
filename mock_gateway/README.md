@@ -38,6 +38,7 @@ Any API key works except `invalid`, which always gets a 401.
 | Variable | Default | Meaning |
 |---|---|---|
 | `MOCK_HOST`, `MOCK_PORT` | `127.0.0.1`, `9000` | Where to listen |
+| `MOCK_MAIL_PORT` | `0` | Port of the [mail server](#mail-server); `0` starts none. The image uses `2525` |
 | `MOCK_API_KEY` | empty | When set, the only key that works |
 | `MOCK_SLOW_SECONDS` | `20` | How long `mock/slow` takes |
 | `RELAY_DIR` | `.local/relay` | Queue directory. The gateway and the `relay` command must share it |
@@ -59,16 +60,26 @@ three behave alike: each answers whichever part it is asked to play.
   city and its auditor, cites exact quotes, works out a difference in the sandbox, builds the
   workbook from the opened dataset and writes the briefing. The first draft leaves one line
   unfinished on purpose. When a check quotes it back, the line is written with its citation, and
-  an email to the committee clerk is prepared, which waits for approval.
+  an email is prepared, which waits for approval. It goes to the committee clerk, unless the
+  person answered the question about it with another address or with nobody.
 - **Reviewing.** A requirement is met only when a sentence of the result shows it, and that
   sentence is quoted. A requirement the script does not know cannot be judged, and a request about
-  anything else is not answered: Dobby then ends the job as partial and says why.
+  anything but Velmora is not answered: the title says so from the start, and Dobby ends the job as
+  partial. The same goes for an instruction that is added later.
 
 They go by the tools on offer and by what results hold (an address, `source 3`, a marker such as
 `[^c3]`), not by the wording of prompts. A tool that is missing or keeps failing is done without,
 and nothing is stated that was not read. The code is in `src/mock_gateway/scenarios/demo/`, with the
 facts of the story in `story.py`. `tests/test_demo.py` drives it with a stand-in engine, and Dobby's
 `backend/tests/engine/test_demonstration.py` with the real one.
+
+### Mail server
+
+The demonstration ends with an email that waits for approval, so the gateway brings a mail server
+to hand it to. It delivers nothing and keeps nothing, and its answer says so. It accepts only
+invented addresses (`….example`, `example.com`) and refuses every other with a 550, so nobody can
+take an email for sent that was meant to arrive. Dobby uses it with `DOBBY_GATEWAY_PRESET=demo` as
+long as no mail server is set.
 
 ## Scripted models
 
@@ -220,6 +231,24 @@ mock-gateway:
 
 The pages live in `src/mock_gateway/fixture_web/content/`. After editing the report, run
 `uv run python tools/build_audit_pdf.py`.
+
+## Imitations of providers
+
+`mock_gateway.providers` has one app for each provider that is signed in to, or spoken to, in a way
+of its own. They serve scripted models and hold requests to the rules in the provider's
+documentation of December 2026. Nobody has compared them with the real services.
+
+| App | Imitates |
+|---|---|
+| `anthropic.Anthropic` | The Messages API: a key, the list with abilities, thinking blocks that have to come back unchanged and in their place, prompt caching with real counts, refusals, errors in the middle of a stream |
+| `google.Google` | Gemini in the OpenAI format: the signature that has to come back with a tool call, errors inside a list, and the same on Google Cloud with a token |
+| `azure.Azure` | Deployments, the content filter, Claude beside them; a key or a token |
+| `bedrock.Bedrock` | Three formats on three paths; an API key or requests signed with an access key |
+| `tokens.TokenServer` | Microsoft Entra ID with its error codes, Google's token endpoint, any OAuth server. Tokens end, can be withdrawn, and the server can be slow or down |
+| `company.Company` | A company's own gateway that takes only such tokens, and a subscription key |
+
+In tests: `with running(Anthropic().app()) as url:` from `mock_gateway.testing`. By hand:
+`python -m mock_gateway.providers anthropic 9100`, which also prints what to sign in with.
 
 ## Develop
 

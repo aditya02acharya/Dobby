@@ -79,6 +79,8 @@ class StandingWorks:
             if other_trigger or (resumed and write.trigger.kind == TriggerKind.ONCE):
                 require_possible(write.trigger, self._clock.now())
             self._apply(row, write)
+            if write.active and row.created_by_id is None:
+                row.created_by_id = person.id  # who set it up has gone, and it needs somebody
             if other_trigger:
                 await _forget_deliveries(session, row.id)
             if other_trigger or write.active != row.active:

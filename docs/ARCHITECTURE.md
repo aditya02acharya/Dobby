@@ -175,7 +175,7 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 ## Gateway
 
-`openai` 3.x is transport only (`max_retries=0`); it uses **httpx2**, so tests use `httpx2.MockTransport` or the mock gateway, never respx. Own accumulator: a new non-empty id at the same or missing index starts a new call; ids and names are set once; only arguments append. Adapters `chat` and `responses`, both stateless. Prices are `Decimal` per token; missing, null and `-1` mean unknown, never zero. Cost basis: reported → computed → unknown. Retries only for 408/429/5xx/connection errors before output is committed, honouring `Retry-After`, each one in the ledger. Errors learned in use (no tools, no schema, tools need Responses) update the model's capabilities as `learned`.
+`openai` 3.x is transport only (`max_retries=0`); it uses **httpx2**, so tests use `httpx2.MockTransport` or the mock gateway, never respx. Own accumulator: a new non-empty id at the same or missing index starts a new call; ids and names are set once; only arguments append. Adapters `chat`, `responses` and `messages` (Anthropic), all stateless; presets are data that choose the format, the path and the sign-in. Signing in is one small interface (`gateway/sign_in/`): a key, an AWS signature, or a token from Entra, Google or another OAuth server, renewed ahead of its end by one request for all callers and kept in memory only. Redirects are not followed. Prices are `Decimal` per token; missing, null and `-1` mean unknown, never zero. Cost basis: reported → computed → unknown. Retries only for 408/429/5xx/connection errors before output is committed, honouring `Retry-After`, each one in the ledger. Errors learned in use (no tools, no schema, tools need Responses) update the model's capabilities as `learned`.
 
 ## Prompts
 
@@ -190,7 +190,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | Method and path | Body → Response |
 |---|---|
 | `GET /session` · `POST /session` · `DELETE /session` | → `Session` · `SignIn` → `Session` |
-| `GET /desk` · `POST /desk/seen` · `POST /notices/{id}/read` | → `Desk` |
+| `GET /desk` · `POST /desk/seen?at=` · `POST /notices/{id}/read` | → `Desk` |
 | `GET /jobs?status=&q=&standing=&before=&limit=` · `POST /jobs` | → `list[JobCard]` · `JobCreate` → `JobDetail` |
 | `GET /jobs/{id}` · `DELETE /jobs/{id}` | → `JobDetail` |
 | `GET /jobs/{id}/trace?after=&limit=` | → `list[TraceEvent]` |
@@ -198,6 +198,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `POST /jobs/{id}/commands` | `CommandCreate` → `Command` |
 | `POST /jobs/{id}/clauses` · `PATCH /jobs/{id}/clauses/{cid}` | `ClauseEdit` → `Brief` |
 | `PATCH /jobs/{id}/limits` | `Limits` → `EffectiveLimits` |
+| `PUT /jobs/{id}/people` | `JobPeople` → `JobDetail`; replaces everyone who was named |
 | `PATCH /jobs/{id}/model` | `{"model": ref, "review_model": ref}` → `JobDetail` |
 | `POST /jobs/{id}/questions/{qid}/answer` | `QuestionAnswer` → `Question` |
 | `POST /jobs/{id}/actions/{aid}/decision` | `ActionDecision` → `Action` (409 if the fingerprint changed) |
@@ -209,7 +210,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}` | → `DeliverableContent` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/diff?before={m}` | → `VersionDiff` |
 | `POST /jobs/{id}/deliverables/{did}/versions` | `VersionCreate` → `Deliverable` |
-| `DELETE /jobs/{id}/deliverables/{did}/locks/{lid}` | → `Deliverable` |
+| `POST /jobs/{id}/deliverables/{did}/locks` · `DELETE /jobs/{id}/deliverables/{did}/locks/{lid}` | `PassageLock` → `Deliverable`; settles or releases wording without a new version |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pages/{p}` | → `image/png` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pictures/{name}` | → a picture that the Markdown shows |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → redirect to `/site/~{token}/{path}`: the site with a sandboxing CSP, for a frame that sends no cookies |
@@ -218,12 +219,13 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` | `StandingWrite` → `StandingWork` |
 | `POST /hooks/{token}` | any JSON → 202; one run per delivery id |
 | `GET /gateways/presets` · `GET /gateways` · `POST /gateways` · `PUT /gateways/{id}` · `DELETE /gateways/{id}` · `POST /gateways/{id}/refresh` | `GatewayWrite` → `Gateway` |
+| `POST /gateways/recognise` | `PastedSecret` → `SecretGuess`, by the form of the text alone; nothing is stored, logged or sent on |
 | `GET /models?q=&gateway=` · `PATCH /models?ref=` · `POST /models/probe?ref=` | → `list[ModelInfo]` / `ModelInfo` |
 | `GET /settings` · `PUT /settings` | `Settings` |
-| `GET /people` · `POST /people` · `PUT /people/{id}` · `DELETE /people/{id}` | `PersonWrite` → `Person` |
+| `GET /people` · `POST /people` · `PUT /people/{id}` · `DELETE /people/{id}?successor=` | `PersonWrite` → `Person` |
 | `GET /connections` · `POST /connections` · `DELETE /connections/{id}` · `POST /connections/{id}/refresh` · `PATCH /connections/{id}/tools/{name}` | → `Connection` |
 | `GET /memory` · `POST /memory` · `PUT /memory/{id}` · `DELETE /memory/{id}` · `POST /memory/{id}/trial` · `GET /memory/{id}/versions` · `POST /memory/{id}/revert` | → `Memory` / `list[MemoryVersion]` |
-| `GET /learning` · `GET /prompts` · `POST /prompts/{name}/activate` | → `LearningReport` / `list[PromptVersion]` |
+| `GET /learning` · `GET /prompts` · `GET /prompts/trials` · `POST /prompts/{name}/activate` | → `LearningReport` / `list[PromptVersion]` / `list[Trial]` |
 | `GET /system` · `GET /health` (no sign-in) | → `SystemStatus` · → `Health` |
 | `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` carries a `LiveEvent` and has no id. The stream opens with `event: ready`, whose id is where it starts. It closes after five minutes and whenever people change, so that reconnecting checks again who is listening |
 
@@ -231,7 +233,7 @@ Errors are `{"error": {"code": str, "message": str, "detail": {}}}`. Messages sa
 
 ### Event types
 
-`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.version deliverable.rendered deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
+`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.version deliverable.rendered deliverable.passages deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
 
 The web app treats an event as "something about this job changed" and refetches; only `live` carries content to draw directly.
 

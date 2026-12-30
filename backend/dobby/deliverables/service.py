@@ -29,6 +29,7 @@ from .exports.exporter import export_name
 from .exports.stamped import stamped
 from .formats import MARKDOWN, WORKBOOKS, ending, formats_of, media_type, safe_filename
 from .intake import Draft, Intake
+from .locks import settled
 from .originals import Loaded, Originals
 from .pages import Pages, Pdf
 from .passages import compare
@@ -163,6 +164,21 @@ class Deliverables:
         await self._versions.write(record, writing)
         return (await self._record(job_id, deliverable_id)).as_contract()
 
+    async def settle(
+        self, job_id: str, deliverable_id: str, text: str, person: Person
+    ) -> Deliverable:
+        """Keep wording that is there already, word for word, in every later version."""
+        async with self._database.session() as session:
+            record = await load_record(session, deliverable_id, job_id=job_id, lock=True)
+            sha = record.version().text_sha256
+            current = await self._blobs.get_text(sha) if sha else ""
+            now = self._clock.now()
+            if locks := settled(record.row, text, current, record.locks, person.name, now):
+                session.add_all(locks)
+                note = f"{person.name} settled the wording of a passage"
+                await self._versions.announce_passages(session, record, note, person.name)
+        return (await self._record(job_id, deliverable_id)).as_contract()
+
     async def unlock(
         self, job_id: str, deliverable_id: str, lock_id: str, person: Person
     ) -> Deliverable:
@@ -172,9 +188,8 @@ class Deliverables:
             if lock is None:
                 raise NotFound("That passage is not locked any more.")
             await session.delete(lock)
-            await self._versions.announce(
-                session, record, f"{person.name} released a passage", person.name
-            )
+            note = f"{person.name} released a passage"
+            await self._versions.announce_passages(session, record, note, person.name)
         record.locks.remove(lock)
         return record.as_contract()
 

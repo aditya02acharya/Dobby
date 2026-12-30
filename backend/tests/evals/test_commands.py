@@ -37,7 +37,10 @@ async def test_a_run_is_graded_saved_and_paid_for(evaluated, order, heard):
     assert "The verdict should be" in wrong.feedback
 
     report = "\n".join(heard)
-    assert "What went wrong" in report
+    assert "What went wrong" not in report, "dev cases stay unseen by whoever writes prompts"
+    assert "in dev went wrong" in report
+    assert wrong.case not in report
+    assert wrong.case in results.describe(run, detailed=[Split.DEV])
     assert f"Cost: ${run.cost.usd:.4f}" in report
     async with evaluated.database.session() as session:
         spent = (await session.scalars(select(SpendEntryRow))).all()

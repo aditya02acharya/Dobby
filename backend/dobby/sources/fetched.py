@@ -32,6 +32,7 @@ class Fetched:
     media_type: str = ""
     charset: str = ""
     data: bytes = field(default=b"", repr=False)
+    private: bool = False  # from a host inside the network, which strangers cannot read
     retry_after: float | None = None  # seconds, when the site said so
 
     @property

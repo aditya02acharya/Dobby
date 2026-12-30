@@ -25,6 +25,7 @@ from dobby.contract import (
     Source,
     Stall,
     Strand,
+    StrandRole,
     TimeSummary,
     Verdict,
 )
@@ -116,7 +117,7 @@ class JobReader:
                 "sources": await _sources(session, job_id),
                 "milestones": await _milestones(session, job_id),
                 "decisions": await _decisions(session, job_id),
-                "strands": await _strands(session, job_id),
+                "strands": await _strands(session, job),
                 "commands": await _commands(session, job_id),
                 "files": await _files(session, job_id),
                 "outcome": Outcome.model_validate(outcome) if outcome else None,
@@ -138,6 +139,7 @@ class JobReader:
             deliverables=await self._deliverables.of_job(job_id),
             facts=await self._facts.of_job(job_id),
             if_stopped_now=None if final else await self._gate.preview(job_id),
+            review_model=job.review_model or settings.review_model or job.model,
             prompt_versions=job.prompt_versions,
             viewers=viewers,
             approvers=approvers,
@@ -217,14 +219,14 @@ async def _files(session: AsyncSession, job_id: str) -> list[FileInfo]:
     return [FileInfo.model_validate(row) for row in await session.scalars(query)]
 
 
-async def _strands(session: AsyncSession, job_id: str) -> list[Strand]:
+async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:
     spending = await session.execute(
         select(SpendEntryRow.strand_id, func.sum(SpendEntryRow.actual_usd))
-        .where(SpendEntryRow.job_id == job_id, SpendEntryRow.strand_id.is_not(None))
+        .where(SpendEntryRow.job_id == job.id, SpendEntryRow.strand_id.is_not(None))
         .group_by(SpendEntryRow.strand_id)
     )
     spent = dict(spending.all())
-    query = select(StrandRow).where(StrandRow.job_id == job_id)
+    query = select(StrandRow).where(StrandRow.job_id == job.id)
     return [
         Strand(
             id=row.id,
@@ -233,7 +235,7 @@ async def _strands(session: AsyncSession, job_id: str) -> list[Strand]:
             assignment=row.assignment,
             model=row.model,
             status=row.status,
-            steps=row.steps,
+            steps=job.step if row.role == StrandRole.LEAD else row.steps,
             spent_usd=spent.get(row.id) or Decimal(0),
             activity=row.activity,
             result=row.result,

@@ -34,7 +34,8 @@ async def progress_made(session: AsyncSession, job_id: str) -> int:
     counts = [
         select(func.count()).select_from(SourceRow).where(SourceRow.job_id == job_id),
         select(func.count()).select_from(ClaimRow).where(ClaimRow.job_id == job_id),
-        select(func.count()).select_from(MilestoneRow).where(MilestoneRow.job_id == job_id),
+        # Neither is saying the same again.
+        select(func.count(MilestoneRow.text.distinct())).where(MilestoneRow.job_id == job_id),
         # Storing the same content again and again is not progress.
         select(func.count(DeliverableVersionRow.sha256.distinct()))
         .join(DeliverableRow)

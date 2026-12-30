@@ -17,6 +17,7 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import FileRow, JobFileRow, JobRow, SourceRow
 
+from .domains import refusal
 from .extraction.document import Extracted
 from .extraction.extractor import Extractor
 from .fetch import Fetcher
@@ -70,7 +71,9 @@ class Sources:
         An address that the agent made up after the job read private material is opened only
         when a person has `agreed` to it: see `known`.
         """
-        if not agreed and await self.known.made_up_address(job_id, url):
+        # A person is not asked about an address that the limits rule out in any case.
+        may_ask = not agreed and not refusal(url, limits)
+        if may_ask and await self.known.made_up_address(job_id, url):
             return Opened(None, FetchOutcome.NEEDS_A_PERSON, _MADE_UP)
         fetched = await self._fetcher.get(url, limits=limits)
         if not fetched.ok:
@@ -93,6 +96,7 @@ class Sources:
                 version=read.version,
                 url=fetched.final_url,
                 sha256=sha256(fetched.data),
+                private=fetched.private,
             ),
             given=[url, fetched.final_url, *(link.url for link in read.links)],
             epoch=epoch,

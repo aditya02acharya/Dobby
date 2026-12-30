@@ -149,7 +149,7 @@ function Specimen() {
       </Section>
 
       <Section title="Limits">
-        <LimitsSentence value={limits} onChange={setLimits} defaults={defaultLimits} organisation={{ max_job_usd: "40.00" }} />
+        <LimitsSentence value={limits} onChange={setLimits} defaults={defaultLimits} organisation={{ max_job_usd: "40.00", permissions: {} }} />
       </Section>
 
       <Section title="Controls">

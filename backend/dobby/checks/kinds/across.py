@@ -3,17 +3,20 @@
 from datetime import datetime, timedelta
 
 from dobby.checks.context import CheckContext
+from dobby.checks.nature import WORKBOOKS
+from dobby.checks.opening import suffix
 from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Watch, failed, passed
 from dobby.checks.words import count, listed, quoted
 from dobby.contract import SourceKind, SourceMode
-from dobby.evidence.figures import figures
-from dobby.evidence.locate import SearchableText, locate
 from dobby.organisation.access import Authority
 from dobby.sources.domains import refusal
 from dobby.store.tables import FactRow, SourceRow
 
 from .every_file import text_proof
+from .stating import states
+
+_FROM_OUTSIDE = {SourceKind.WEB: "the web", SourceKind.TOOL: "a connected system"}
 
 
 class FactsAgree(Checker):
@@ -41,11 +44,12 @@ class FactsAgree(Checker):
             if not facts or not records.version(deliverable):
                 continue
             text = await ctx.text(deliverable)
+            workbook = suffix(deliverable.filename) in WORKBOOKS
             places += len(facts)
             problems += [
                 f"{deliverable.title} does not have {quoted(fact.key)} as {_shown(fact)}."
                 for fact in facts
-                if not _states(text, fact)
+                if not states(text, fact.value, fact.unit, workbook=workbook)
             ]
         if problems:
             return failed(problems[0], text_proof("Differences", problems))
@@ -54,14 +58,6 @@ class FactsAgree(Checker):
 
 def _shown(fact: FactRow) -> str:
     return f"{fact.value} {fact.unit}".strip()
-
-
-def _states(text: str, fact: FactRow) -> bool:
-    wanted = figures(fact.value)
-    if not wanted:
-        return locate(SearchableText(text), fact.value).found or fact.value in text
-    found = figures(text)
-    return all(any(each.agrees(other) for other in found) for each in wanted)
 
 
 class SourcesAllowed(Checker):
@@ -103,11 +99,10 @@ class SourcesAllowed(Checker):
 
 def _against_limits(records: JobRecords, source: SourceRow, *, cited: bool) -> str:
     limits, published = records.limits, source.published_at
-    if source.kind == SourceKind.WEB:
-        if limits.source_mode == SourceMode.SUPPLIED_ONLY:
-            return "it is from the web, and only supplied documents were allowed."
-        if source.url and (why := refusal(source.url, limits)):
-            return why
+    if limits.source_mode == SourceMode.SUPPLIED_ONLY and source.kind in _FROM_OUTSIDE:
+        return f"it is from {_FROM_OUTSIDE[source.kind]}, and only supplied documents were allowed."
+    if source.kind == SourceKind.WEB and source.url and (why := refusal(source.url, limits)):
+        return why
     if published is None:
         return ""
     if limits.as_of and published > limits.as_of:

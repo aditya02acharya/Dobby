@@ -100,6 +100,27 @@ async def test_assistants_show_what_they_have_cost(services, people, model):
     assert shown.spent_usd == Decimal("0.06")
 
 
+async def test_the_steps_of_the_lead_are_those_of_the_job(services, people):
+    job = await add_job(services, people["Ann"])
+    async with services.database.session() as session:
+        (await session.get_one(JobRow, job.id)).step = 7
+        for role, title, steps in (
+            (StrandRole.LEAD, "The job", 0),  # counted on the job itself
+            (StrandRole.ASSISTANT, "Prices", 2),
+        ):
+            strand = StrandRow(
+                job_id=job.id,
+                role=role,
+                title=title,
+                model="m",
+                steps=steps,
+                created_at=services.clock.now(),
+            )
+            session.add(strand)
+    strands = (await services.jobs.detail(job.id)).strands
+    assert {strand.title: strand.steps for strand in strands} == {"The job": 7, "Prices": 2}
+
+
 async def test_reading_a_job_takes_the_same_queries_however_much_it_holds(services, people, model):
     ann = people["Ann"]
     empty, busy = await add_job(services, ann), await busy_job(services, ann)

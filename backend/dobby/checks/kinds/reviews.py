@@ -30,7 +30,7 @@ async def _requirement(
     ctx: CheckContext, deliverables: Sequence[DeliverableRow], clause: str, how_checked: str
 ) -> CheckResult:
     """Judge from the words first, and from the pages when the words cannot tell."""
-    facts = measured_facts(ctx, deliverables)
+    facts = await measured_facts(ctx, deliverables)
     named = "; ".join(described(each) for each in deliverables)
 
     def ask(part: str) -> RenderedPrompt:
@@ -133,7 +133,7 @@ class ReadsWell(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         deliverable, records = ctx.deliverable, ctx.records
-        checks = measured_facts(ctx, [deliverable])
+        checks = await measured_facts(ctx, [deliverable])
         others = await other_files(ctx, deliverable)
         named = f"{described(deliverable)}. Look above all at {focus(deliverable.kind)}."
 

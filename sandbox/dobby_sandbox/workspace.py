@@ -1,5 +1,6 @@
 """One directory per job: `files` for the job's programs, `results` for what the service made."""
 
+import heapq
 import logging
 import os
 import shutil
@@ -9,9 +10,10 @@ from pathlib import Path
 from .errors import NoSpace, NotAllowed, NotFound, TooLarge
 from .models import ChangedFile, FileInfo, FileList, ResultFile
 from .settings import Settings
-from .tree import Stamp, Tree, new_name, remove, reopen
+from .tree import Stamp, Tree, has_room, new_name, remove, reopen
 
 _MAX_LISTED = 5000
+_MAX_CHANGES = 20_000
 _log = logging.getLogger("dobby.sandbox")
 
 
@@ -24,7 +26,9 @@ class Workspace:
     def snapshot(self) -> dict[str, Stamp]:
         return {entry.path: entry.stamp for entry in self.files.entries()}
 
-    def changes_since(self, before: dict[str, Stamp]) -> list[ChangedFile]:
+    def changes_since(self, before: dict[str, Stamp]) -> tuple[list[ChangedFile], int]:
+        """What changed, and how many more did. Files deep down in folders are left out first,
+        since those are packages and caches more often than work."""
         after = self.snapshot()
         changed = [
             ChangedFile(
@@ -34,7 +38,11 @@ class Workspace:
             if before.get(path) != stamp
         ]
         gone = [ChangedFile(path=path, change="deleted") for path in before if path not in after]
-        return sorted(changed + gone, key=lambda file: file.path)
+        found = changed + gone
+        if len(found) > _MAX_CHANGES:
+            found = heapq.nsmallest(_MAX_CHANGES, found, key=lambda file: file.path.count("/"))
+        left_out = len(changed) + len(gone) - len(found)
+        return sorted(found, key=lambda file: file.path), left_out
 
     def listing(self) -> FileList:
         files: list[FileInfo] = []
@@ -93,10 +101,16 @@ class Workspaces:
         return Workspace(root)
 
     def existing(self, job: str) -> Workspace:
-        self._reopen()
-        if not (self._root / job).is_dir():
-            raise NotFound(f"There is no workspace for job {job!r}.", job=job)
-        return self.open(job)
+        """The job's workspace, or NotFound. It may be removed at any moment, also during this, and
+        must not come back then."""
+        root = self._root / job
+        try:
+            self._reopen()
+            os.utime(root)
+            self._reopen(root, root / "files", root / "results")
+        except FileNotFoundError:
+            raise NotFound(f"There is no workspace for job {job!r}.", job=job) from None
+        return Workspace(root)
 
     def upload_path(self) -> Path:
         return self._incoming / new_name()
@@ -109,8 +123,18 @@ class Workspaces:
                 "Delete files that are no longer needed.",
                 limit_bytes=limit,
             )
-        if self.free_bytes() - adding < self._settings.min_free_bytes:
+        settings = self._settings
+        if not has_room(
+            settings.workspaces, settings.min_free_bytes + adding, settings.min_free_files
+        ):
             raise NoSpace("The sandbox volume is almost full. Delete old workspaces.")
+
+    def has_space(self, workspace: Workspace) -> bool:
+        try:
+            self.check_space(workspace)
+        except TooLarge, NoSpace:
+            return False
+        return True
 
     def free_bytes(self) -> int:
         return shutil.disk_usage(self._settings.workspaces).free

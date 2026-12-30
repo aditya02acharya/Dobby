@@ -15,6 +15,21 @@ export const PASSCODE = "a long passcode for tests";
 
 export const line = (page: Page, number: number): Locator => page.getByLabel(`Line ${number} of the brief`);
 
+/** Signs in as the owner, once somebody has set a passcode. */
+export async function signInIfAsked(page: Page): Promise<void> {
+  const desk = page.getByRole("heading", { level: 1, name: /needs? you/ });
+  const door = page.getByRole("heading", { level: 1, name: "Sign in to Dobby" });
+  await expect(desk.or(door)).toBeVisible();
+  if (await door.isVisible()) await signIn(page, "Owner");
+  await expect(desk).toBeVisible();
+}
+
+export async function signIn(page: Page, name: string, passcode = PASSCODE): Promise<void> {
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Passcode").fill(passcode);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
 /** Chooses a model in one of the sentences that have a blank for it. */
 export async function chooseModel(page: Page, blank: RegExp, model: string): Promise<void> {
   await page.getByRole("combobox", { name: blank }).click();
@@ -32,11 +47,21 @@ export async function openPastJob(page: Page, title: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
-/** The time on this browser's clock as the web app writes it, for a moment that has just passed. */
-export function clockNow(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [Date.now() - 120_000, Date.now() - 60_000, Date.now()].map((at) =>
-      new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
-    ),
+/** Opens a job that is under way from the desk, by its title. */
+export async function openRunningJob(page: Page, title: string): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("main").getByRole("link", { name: title }).first().click();
+  await expect(page).toHaveURL(/\/jobs\/job_/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+/** The last minutes on this browser's clock, as the web app writes them. */
+export function clockNow(page: Page, minutes = 2): Promise<string[]> {
+  return page.evaluate(
+    (count) =>
+      Array.from({ length: count + 1 }, (_, ago) =>
+        new Date(Date.now() - ago * 60_000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+      ),
+    minutes,
   );
 }

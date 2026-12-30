@@ -63,6 +63,7 @@ class Desks:
             day = await session.get(DayBudgetRow, now.astimezone(_zone(settings)).date())
             ready, demo = await _readiness(session, settings)
             return Desk(
+                at=now,
                 attention=await attention(session, person, now, typical, budgets),
                 changes=await changes_since(session, person, seen_at) if seen_at else [],
                 since=seen_at,

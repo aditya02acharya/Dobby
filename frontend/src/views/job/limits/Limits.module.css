@@ -22,6 +22,9 @@
 .columns p { margin-top: 6px; }
 .split div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 4px 0; border-bottom: var(--hair); }
 .split dd { text-align: end; font-weight: 600; }
+.wordings { margin-top: 6px; }
+.wordings summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }
+.wordings li { padding-top: 4px; overflow-wrap: anywhere; }
 .by { display: block; font-weight: 400; color: var(--text-2); }
 
 @media (min-width: 961px) and (max-width: 1240px) {

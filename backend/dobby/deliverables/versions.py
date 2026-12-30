@@ -213,6 +213,13 @@ class Versions:
         }
         await self._events.append(session, row.job_id, "deliverable.version", data, author)
 
+    async def announce_passages(
+        self, session: AsyncSession, record: Record, note: str, author: str
+    ) -> None:
+        """What has to stay as it is changed, and the file did not."""
+        data = {"deliverable_id": record.row.id, "title": record.row.title, "note": note}
+        await self._events.append(session, record.row.job_id, "deliverable.passages", data, author)
+
     async def pictures(self, record: Record) -> dict[str, bytes]:
         current = record.current
         if current is None:

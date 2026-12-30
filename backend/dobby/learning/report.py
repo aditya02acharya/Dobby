@@ -101,14 +101,22 @@ class Reports:
 
 def _rates(judged: list[_Job], kinds: dict[str, list[str]]) -> list[Rate]:
     """All work, then each model, then each model on each kind of work."""
-    groups: dict[str, list[_Job]] = defaultdict(list)
+    groups: dict[tuple[str, str], list[_Job]] = defaultdict(list)
     for job in judged:
-        groups["All work"].append(job)
-        groups[job.model].append(job)
+        groups["", ""].append(job)
+        groups[job.model, ""].append(job)
         for kind in kinds.get(job.id, ["answer"] if job.mode == JobMode.DIRECT else []):
-            groups[f"{job.model}, {kind}"].append(job)
-    ordered = sorted(groups.items(), key=lambda group: (group[0] != "All work", group[0]))
-    return [rate(label, sum(job.verified for job in jobs), len(jobs)) for label, jobs in ordered]
+            groups[job.model, kind].append(job)
+    return [
+        rate(
+            ", ".join(filter(None, (model, kind))) or "All work",
+            sum(job.verified for job in jobs),
+            len(jobs),
+            model=model,
+            deliverable_kind=kind,
+        )
+        for (model, kind), jobs in sorted(groups.items(), key=lambda group: group[0])
+    ]
 
 
 def _notes(jobs: list[_Job], judged: list[_Job], decisions: int) -> list[str]:
@@ -179,8 +187,8 @@ async def _decisions(session: AsyncSession) -> tuple[int, int]:
 
 async def _improver(session: AsyncSession) -> list[Rate]:
     """How often each version of the improver proposed something that proved better."""
-    tried: Counter[str] = Counter()
-    better: Counter[str] = Counter()
+    tried: Counter[tuple[str, str]] = Counter()
+    better: Counter[tuple[str, str]] = Counter()
     done = select(TrialRow.subject, TrialRow.conclusion, MemoryRow.proposed_by).outerjoin(
         MemoryRow, MemoryRow.id == TrialRow.subject
     )
@@ -188,11 +196,14 @@ async def _improver(session: AsyncSession) -> list[Rate]:
         done.where(TrialRow.status == "done")
     ):
         if subject.startswith("improver:"):
-            label = f"{subject.split(':')[1]}, same problems for every version"
+            group = subject.split(":")[1], "same problems for every version"
         elif proposed_by:
-            label = f"{proposed_by}, lessons from real jobs"
+            group = proposed_by, "lessons from real jobs"
         else:
             continue
-        tried[label] += 1
-        better[label] += conclusion == "better"
-    return [rate(label, better[label], total) for label, total in sorted(tried.items())]
+        tried[group] += 1
+        better[group] += conclusion == "better"
+    return [
+        rate(f"{version}, {on}", better[version, on], total, version=version, on=on)
+        for (version, on), total in sorted(tried.items())
+    ]

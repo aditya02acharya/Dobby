@@ -95,6 +95,25 @@ def test_private_reasoning_is_returned_unchanged_to_its_author_alone() -> None:
     assert theirs == {"role": "assistant", "content": "a"}
 
 
+def test_ids_of_other_models_are_made_to_fit_everywhere() -> None:
+    """One provider takes nine letters and digits, and no other id."""
+    long = "toolu_01A09q90qw90lq917835lq9"
+    calls = [call("f", "{}", long), call("g", "{}", "functions.g:1"), call("h", "{}", "Ab3456789")]
+    said = conversation.sign({"role": "assistant", "content": None, "tool_calls": calls}, "g/m")
+    results = [{"role": "tool", "tool_call_id": each["id"], "content": "x"} for each in calls]
+
+    theirs, *answers = conversation.for_reader([said, *results], "g/other")
+    ids = [each["id"] for each in theirs["tool_calls"]]
+    assert all(len(each) == 9 and each.isalnum() for each in ids)
+    assert len(set(ids)) == 3
+    assert ids[2] == "Ab3456789"
+    assert [answer["tool_call_id"] for answer in answers] == ids
+
+    mine, *answers = conversation.for_reader([said, *results], "g/m")
+    assert [each["id"] for each in mine["tool_calls"]] == [each["id"] for each in calls]
+    assert [answer["tool_call_id"] for answer in answers] == [each["id"] for each in calls]
+
+
 def test_results_as_text_cannot_pretend_to_end() -> None:
     messages = [
         {

@@ -114,7 +114,8 @@ def _standing(subject: Subject) -> list[Any] | None:
     row = subject.records.standing
     if row is None:
         return None
-    return [row.trigger, row.recipients, row.notify, row.ends_at, row.max_runs, row.active]
+    # Not whether it is active: its last run, or a pause much later, takes nothing from a result.
+    return [row.trigger, row.recipients, row.notify, row.ends_at, row.max_runs]
 
 
 _READ = {

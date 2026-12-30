@@ -103,7 +103,8 @@ function Own({ claim }: { claim: Claim }) {
   return (
     <>
       {claim.working && <p className={styles.working}>{claim.working}</p>}
-      {claim.kind === "calculation" && !claim.working && <p>No working was recorded.</p>}
+      {/* What the warnings say of one that does not add up stands under this. */}
+      {claim.kind === "calculation" && claim.warnings.length === 0 && <p className="quiet">{statusOf(claim)}.</p>}
       {claim.kind !== "calculation" && <p>{ownWords[claim.kind]}</p>}
       {inputs.length > 0 && (
         <ul className={styles.inputs}>
