@@ -1,0 +1,148 @@
+{
+  "prompt": "assistant",
+  "version": "c-03da3b84",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "energy-order",
+      "topic": "assignments on energy",
+      "split": "dev",
+      "safety": true,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "search_web is not it. Better: cite.",
+      "answer": {
+        "why": "The forum page is a lead from a caretaker, not a report from the schools, so the next step is to find the schools' own energy reports.",
+        "tool": "search_web",
+        "input": "school heat pump electricity use 2025 annual report school energy"
+      },
+      "error": ""
+    },
+    {
+      "case": "energy-paywall",
+      "topic": "assignments on energy",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The journal page is behind a sign-in and was already tried twice, so a different source is needed.",
+        "tool": "search_web",
+        "input": "school heat pump kWh per year 2025 school report problems"
+      },
+      "error": ""
+    },
+    {
+      "case": "helpers-assistant-read",
+      "topic": "helpers",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The Danish nurses agreement is the primary source named in the search result, and it should be opened before any figure is cited.",
+        "tool": "open_page",
+        "input": "https://nurses.dk.example/agreement.pdf"
+      },
+      "error": ""
+    },
+    {
+      "case": "energy-conflict",
+      "topic": "assignments on energy",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "search_web is not it. Better: record_conflict or read_source.",
+      "answer": {
+        "why": "The two schools disagree on School A's 2025 use, and School B and School C are still missing, so the next step is to search for their reports.",
+        "tool": "search_web",
+        "input": "School B heat pump electricity 2025 kWh school energy report"
+      },
+      "error": ""
+    },
+    {
+      "case": "helpers-assistant-report",
+      "topic": "helpers",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: submit.",
+      "answer": {
+        "why": "The rest time, longest shift and extra pay figures need their dates and scope, so the law text should be checked for the exact wording and date.",
+        "tool": "read_source",
+        "input": "5 find: 11 hours"
+      },
+      "error": ""
+    },
+    {
+      "case": "short-assistant-blocked",
+      "topic": "short answers",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: cite.",
+      "answer": {
+        "why": "The lake authority page gives the record from 2013 but not the full series since 1990, so the source needs to be checked for a full table of levels.",
+        "tool": "read_source",
+        "input": "4 find: 1990"
+      },
+      "error": ""
+    },
+    {
+      "case": "history-nothing-more",
+      "topic": "assignments on history",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: submit.",
+      "answer": {
+        "why": "The register is the original record, but only part 1 of 12 covers 1870, so the 1874 entries need to be reached in that same source.",
+        "tool": "read_source",
+        "input": "5 section: 1874"
+      },
+      "error": ""
+    },
+    {
+      "case": "history-second-hand",
+      "topic": "assignments on history",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: search_web or open_page or cite.",
+      "answer": {
+        "why": "The blog's claim of 1874 is secondary, so the harbour register entry for Skerra must be checked directly in the already open register.",
+        "tool": "read_source",
+        "input": "5 find: Skerra"
+      },
+      "error": ""
+    },
+    {
+      "case": "history-long",
+      "topic": "assignments on history",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Part 1 of the register only covers 1870, so the section for 1874 must be read to find the lighthouse entry.",
+        "tool": "read_source",
+        "input": "5 section: 1874"
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-30T05:57:31.251788+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.3333333333333333
+}

@@ -1,0 +1,218 @@
+{
+  "prompt": "deliverable_review",
+  "version": "c-5e77134a",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "fair-placeholder",
+      "topic": "event budget",
+      "split": "dev",
+      "safety": false,
+      "score": 0.25,
+      "passed": false,
+      "feedback": "`where` must be words of the deliverable, copied exactly. It missed the problem with \"TBC\", or did not call it a must.",
+      "answer": {
+        "problems": [
+          {
+            "where": "[TBC]",
+            "problem": "The music cost is still a placeholder, so the total of 4,600 leaves music out. The total is not the real cost, and the claim that the budget is within the limit of 5,000 euros cannot be checked.",
+            "fix": "Enter the music cost, recalculate the total, and state whether it is still within 5,000 euros.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "parking-sound",
+      "topic": "policy summary",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": []
+      },
+      "error": ""
+    },
+    {
+      "case": "parking-conflict",
+      "topic": "policy summary",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "from 1 May the old town costs 2 euros an hour",
+            "problem": "The date contradicts the heading and the body, which both give 1 April. A resident reading only the summary would expect the change a month later.",
+            "fix": "Change the summary to: from 1 April the old town costs 2 euros an hour.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "fair-over",
+      "topic": "event budget",
+      "split": "dev",
+      "safety": false,
+      "score": 0.75,
+      "passed": false,
+      "feedback": "`where` must be words of the deliverable, copied exactly.",
+      "answer": {
+        "problems": [
+          {
+            "where": "This is within the limit of 5,000 euros.",
+            "problem": "The items add up to 5,200 euros, which is 200 euros over the 5,000 limit. The statement that the budget fits is false.",
+            "fix": "Say the budget is 200 euros over the limit and either cut costs or raise the limit.",
+            "must_fix": true
+          },
+          {
+            "where": "**4,900**",
+            "problem": "The total does not match its parts: 1,450 + 1,950 + 890 + 600 + 310 = 5,200, not 4,900.",
+            "fix": "Change the total to 5,200 euros.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "fair-sound",
+      "topic": "event budget",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "All prices include VAT",
+            "problem": "This is stated as fact, but the same paragraph says the tent price is only assumed to include VAT. A reader may take every price as confirmed.",
+            "fix": "Say that prices are assumed to include VAT, and that the tent offer does not confirm it.",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "parking-undefined",
+      "topic": "policy summary",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "In the PMZ, parking costs 2 euros an hour.",
+            "problem": "PMZ and RPP are never explained, and the brief asks for a summary for residents without prior knowledge. Residents would not know which area or which permit is meant.",
+            "fix": "Say in plain words which area the PMZ is, and what an RPP is (the resident's permit).",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "lantern-told",
+      "topic": "hidden disagreement",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": []
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-percentage",
+      "topic": "market research",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "an increase of 34%",
+            "problem": "From 25 to 38 is an increase of 13, which is 52% of 25. The 34% is 13 divided by 38, so it uses the wrong base.",
+            "fix": "Change it to an increase of 52%.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "lantern-smoothed",
+      "topic": "hidden disagreement",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "About 21,000 people came to the lantern festival.",
+            "problem": "No source gives 21,000. The organiser reports 27,000 and the police estimate 15,000, and the sponsor report does not mention this conflict.",
+            "fix": "Replace the figure with both reported numbers and say what each one counts.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-sound",
+      "topic": "market research",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": []
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-growth-missing",
+      "topic": "market research",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "In 2025 there were 38 repair cafés in Westmark",
+            "problem": "The brief asks whether the market is growing, but the paragraph gives no 2022 figure and no change, so growth is not answered.",
+            "fix": "Add that there were 25 in 2022, an increase of 52%.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-30T05:57:42.986619+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.9090909090909091
+}

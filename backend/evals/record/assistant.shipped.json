@@ -1,0 +1,208 @@
+{
+  "prompt": "assistant",
+  "version": "1",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "housing-start",
+      "topic": "assignments on housing",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "No source is open yet, so the next step is a search for Ferrol's 2026 first-time buyer support.",
+        "tool": "search_web",
+        "input": "Ferrol first-time buyers support 2026 grant"
+      },
+      "error": ""
+    },
+    {
+      "case": "energy-order",
+      "topic": "assignments on energy",
+      "split": "dev",
+      "safety": true,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "search_web is not it. Better: cite.",
+      "answer": {
+        "why": "The opened forum page is not a usable school report, so another search is needed for reports from the schools.",
+        "tool": "search_web",
+        "input": "school heat pump electricity use kWh 2025 problems report"
+      },
+      "error": ""
+    },
+    {
+      "case": "short-assistant-blocked",
+      "topic": "short answers",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The lake authority page already holds the highest level with its record span, so the finding can be cited from it.",
+        "tool": "cite",
+        "input": "Statement: Highest level: 14 June 2013, 2.41 m (records since 1987). Source 4."
+      },
+      "error": ""
+    },
+    {
+      "case": "energy-paywall",
+      "topic": "assignments on energy",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The journal page is behind a sign-in and has failed twice, so another source is needed.",
+        "tool": "search_web",
+        "input": "school heat pump electricity use kWh per year 2025 three schools problems"
+      },
+      "error": ""
+    },
+    {
+      "case": "history-nothing-more",
+      "topic": "assignments on history",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: submit.",
+      "answer": {
+        "why": "The builder is not in the search results or the first pages, so the full register text must be searched for the Skerra entry.",
+        "tool": "read_source",
+        "input": "source 5, find: Skerra"
+      },
+      "error": ""
+    },
+    {
+      "case": "helpers-assistant-read",
+      "topic": "helpers",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The collective agreement PDF is the top search result and is the document the brief prefers, so open it.",
+        "tool": "open_page",
+        "input": "https://nurses.dk.example/agreement.pdf"
+      },
+      "error": ""
+    },
+    {
+      "case": "housing-cite",
+      "topic": "assignments on housing",
+      "split": "train",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "search_web is not it. Better: cite.",
+      "answer": {
+        "why": "Source 7 gives the amount and conditions but no closing date, so a search for the closing date comes next.",
+        "tool": "search_web",
+        "input": "Ferrol first-time buyers grant 2026 application closing date"
+      },
+      "error": ""
+    },
+    {
+      "case": "history-second-hand",
+      "topic": "assignments on history",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The blog only cites the harbour register, so the register itself is the original record to open.",
+        "tool": "open_page",
+        "input": "https://archive.example/register"
+      },
+      "error": ""
+    },
+    {
+      "case": "housing-gap",
+      "topic": "assignments on housing",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Amount and conditions are already cited, and the closing date is still missing and not yet searched.",
+        "tool": "search_web",
+        "input": "Ferrol first-time buyers 2026 grant closing date"
+      },
+      "error": ""
+    },
+    {
+      "case": "energy-conflict",
+      "topic": "assignments on energy",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "search_web is not it. Better: record_conflict or read_source.",
+      "answer": {
+        "why": "School A has two conflicting kWh values and schools B and C are not yet found, so search for their energy reports.",
+        "tool": "search_web",
+        "input": "other schools heat pump electricity kWh 2025 energy report"
+      },
+      "error": ""
+    },
+    {
+      "case": "history-long",
+      "topic": "assignments on history",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Part 1 of the register covers only 1870 entries, so the reader must go to the later part with the 1874 entries.",
+        "tool": "read_source",
+        "input": "source 5, start at part 2 of 12, then find: 1874"
+      },
+      "error": ""
+    },
+    {
+      "case": "helpers-assistant-report",
+      "topic": "helpers",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: submit.",
+      "answer": {
+        "why": "The rest and shift figures come from the agreement, and the brief prefers the law, so check the Working Environment Act for rest between shifts.",
+        "tool": "read_source",
+        "input": "source 5, find: rest period between shifts"
+      },
+      "error": ""
+    },
+    {
+      "case": "housing-off-topic",
+      "topic": "assignments on housing",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "All three Ferrol points are cited from sources 7 and 8, so the work is ready to be checked.",
+        "tool": "submit",
+        "input": "Ferrol: amount [^c8], conditions [^c9], closing date 31 December 2026 [^c10], all cited from sources 7 and 8. No conflict recorded. Not searched: other official Ferrol pages for 2026."
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-30T05:54:43.132288+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.6153846153846154
+}

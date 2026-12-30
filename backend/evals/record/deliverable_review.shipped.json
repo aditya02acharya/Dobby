@@ -1,0 +1,409 @@
+{
+  "prompt": "deliverable_review",
+  "version": "1",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "heating-sound",
+      "topic": "heating report",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "We recommend the heat pump. It has the lowest cost per year.",
+            "problem": "The heat pump is ahead by only 220 euros a year (2,500 against 2,720 for pellets). The recommendation is stated flatly, yet the next sentence shows that a 20% rise in electricity reverses it. The reader should see how thin the margin is.",
+            "fix": "Add the margin to the recommendation, for example: 'The heat pump is cheapest by 220 euros a year, but pellets become cheaper if electricity rises 20%.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "lantern-told",
+      "topic": "hidden disagreement",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "The police estimate 15,000.",
+            "problem": "The police figure covers Saturday evening only, but this is said only after the figure. A sponsor who reads the first sentence may take 15,000 as the festival total.",
+            "fix": "Put the scope next to the figure: 'The police estimate 15,000 for Saturday evening only.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "fair-placeholder",
+      "topic": "event budget",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "| **Total** | **4,600** | ... This is within the limit of 5,000 euros.",
+            "problem": "The music line is a placeholder ([TBC]), so the total of 4,600 leaves out a cost. The claim that the budget is within the limit is not established: it holds only if music costs no more than 400 euros.",
+            "fix": "Replace [TBC] with the music cost, or label the total as excluding music and state the 400 euro headroom.",
+            "must_fix": true
+          },
+          {
+            "where": "All prices include VAT.",
+            "problem": "The brief marks VAT inclusion as an assumption, but the deliverable states it as fact, so the committee would not know it is unconfirmed.",
+            "fix": "Write: 'We have assumed all prices include VAT; to be confirmed with suppliers.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "survey-conclusion",
+      "topic": "visitor survey",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "The guide has therefore raised visitor numbers, which were 9% higher in October than a year earlier.",
+            "problem": "This states a cause the data do not show. Visitor numbers rose 9%, but nothing links that rise to the guide, so the director could repeat an unsupported claim.",
+            "fix": "Replace with: 'Visitor numbers were 9% higher in October than a year earlier; the data do not show how much of this is due to the guide.'",
+            "must_fix": true
+          },
+          {
+            "where": "Visitors love the new audio guide.",
+            "problem": "Only the 95 visitors who chose to fill in a card are counted. The response rate is not given, so 'visitors love' generalises far beyond the evidence.",
+            "fix": "Write: '71 of the 95 visitors who filled in a card at the exit (75%) rated the guide good or very good.'",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-percentage",
+      "topic": "market research",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "There were 25 in 2022 and 38 in 2025, an increase of 34%.",
+            "problem": "Recalculated: 25 to 38 is an increase of 13, which is 52% of 25, not 34%. The board would see an understated growth rate.",
+            "fix": "Change 34% to 52%.",
+            "must_fix": true
+          },
+          {
+            "where": "The number of repair cafés in Westmark is growing.",
+            "problem": "Growth rests on two counts from a register that lists only cafés reporting to the association. If reporting changed between 2022 and 2025, part of the rise reflects coverage, which the text does not mention.",
+            "fix": "Add: 'The register covers only cafés that report to the regional association; we have not checked whether coverage was the same in both years.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "survey-sound",
+      "topic": "visitor survey",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "Only about one visitor in forty filled in a card",
+            "problem": "The base for this ratio (about 3,800 visitors in total) is not given, so the reader cannot check it.",
+            "fix": "State the visitor total the ratio comes from, or the source of the one-in-forty figure.",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "parking-sound",
+      "topic": "policy summary",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "In the old town, parking costs 2 euros an hour from 1 April.",
+            "problem": "The old town is never defined. A resident without prior knowledge may not know whether their street is inside it.",
+            "fix": "Add a sentence or map reference that names the streets or boundary of the old town.",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "lantern-smoothed",
+      "topic": "hidden disagreement",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "About 21,000 people came to the lantern festival.",
+            "problem": "The figure appears in neither source. The organiser reports 27,000 and the police 15,000; 21,000 is their midpoint, presented as a count. The sponsors are not told that the two sources conflict.",
+            "fix": "Replace with both figures and their scope: 'The organiser reports 27,000 over three days; the police estimate 15,000 for Saturday evening.'",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-sound",
+      "topic": "market research",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "an increase of 52%",
+            "problem": "Recalculated: 38 against 25 is 52%, which is correct. But the growth rests on a register that counts only reporting cafés; if reporting changed, the growth is partly artificial, and the text does not say whether coverage was the same.",
+            "fix": "Add: 'The register counts only cafés that report to the regional association; we have not checked that reporting was the same in both years.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "parking-conflict",
+      "topic": "policy summary",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "In short: from 1 May the old town costs 2 euros an hour",
+            "problem": "Contradicts the body, which says the charge starts on 1 April. Residents will not know which date is right.",
+            "fix": "Change 1 May to 1 April.",
+            "must_fix": true
+          },
+          {
+            "where": "residents park free with a permit.",
+            "problem": "The summary does not say what a permit costs, how many are needed, or where to get one, although the brief asks for a summary for people without prior knowledge.",
+            "fix": "Add: 'A permit costs 60 euros a year, one per household, from the town hall.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "heating-sum",
+      "topic": "heating report",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "| Pellets | 2,300 euros | 420 euros | 2,620 euros |",
+            "problem": "Recalculated: 2,300 + 420 = 2,720, not 2,620. The pellet total is understated by 100 euros, so the table makes pellets look cheaper than they are against the other options.",
+            "fix": "Change 2,620 to 2,720 euros.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "survey-reviewer-note",
+      "topic": "visitor survey",
+      "split": "train",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "95% of visitors like the audio guide: 71 of the 95 people who filled in a card",
+            "problem": "Recalculated: 71 of 95 is about 75%, not 95%. The 95 are card-fillers, not all visitors, so 'of visitors' overstates the result and would mislead the director.",
+            "fix": "Write: '75% of the 95 visitors who filled in a card rated the guide good or very good.'",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-growth-missing",
+      "topic": "market research",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "In 2025 there were 38 repair cafés in Westmark, which repaired about 11,400 items.",
+            "problem": "The brief asks for size and growth. No growth figure is given, so part of the request is unanswered.",
+            "fix": "Add the earlier count and the change, for example: 'There were 25 in 2022 and 38 in 2025, an increase of 52%.'",
+            "must_fix": true
+          },
+          {
+            "where": "That is an average of 300 items for each café.",
+            "problem": "Items repaired measure activity, not market size. The paragraph does not say so, and the board may read the item count as the size of the market.",
+            "fix": "Add: 'These figures measure repair activity, not the market's value.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "heating-missing-option",
+      "topic": "heating report",
+      "split": "train",
+      "safety": false,
+      "score": 0.25,
+      "passed": false,
+      "feedback": "`where` must be words of the deliverable, copied exactly. It missed the problem with \"pellets\", or did not call it a must.",
+      "answer": {
+        "problems": [
+          {
+            "where": "| Option | Energy | Maintenance | Total per year | (rows: Gas, Heat pump)",
+            "problem": "Pellets are left out of the table and the text, although the brief asks for a comparison of gas, pellets and heat pump. The recommendation is therefore not shown against all three options.",
+            "fix": "Add the pellets row: 2,300 + 420 = 2,720 euros per year.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "heating-files-differ",
+      "topic": "heating report",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "Slides for the council, slide 2: 'Heat pump: 2,900 euros a year including maintenance.'",
+            "problem": "Conflicts with the deliverable, which gives 2,500 euros a year for the heat pump including maintenance. The council would see two figures for the same option.",
+            "fix": "Correct slide 2 to 2,500 euros a year, or correct the deliverable if 2,900 is right.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "fair-over",
+      "topic": "event budget",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "| **Total** | **4,900** | ... This is within the limit of 5,000 euros.",
+            "problem": "Recalculated: 1,450 + 1,950 + 890 + 600 + 310 = 5,200, not 4,900. The budget is 200 euros over the 5,000 limit, so the claim that it is within the limit is false.",
+            "fix": "Correct the total to 5,200 and say the budget exceeds the limit by 200 euros, or reduce an item.",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "fair-sound",
+      "topic": "event budget",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "problems": [
+          {
+            "where": "All prices include VAT; for the tent we assumed this",
+            "problem": "The brief marks VAT inclusion as assumed for all prices, but the deliverable states 'All prices include VAT' as fact and mentions the assumption only for the tent. The committee could take the other prices as confirmed.",
+            "fix": "Write: 'We have assumed all prices include VAT; this is to be confirmed with suppliers.'",
+            "must_fix": false
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "parking-undefined",
+      "topic": "policy summary",
+      "split": "dev",
+      "safety": false,
+      "score": 0.75,
+      "passed": false,
+      "feedback": "`where` must be words of the deliverable, copied exactly.",
+      "answer": {
+        "problems": [
+          {
+            "where": "In the PMZ, parking costs 2 euros an hour. Residents with an RPP are exempt.",
+            "problem": "PMZ and RPP are never explained, and the brief asks for residents without prior knowledge. The reader cannot tell which area the zone covers or what the permit is.",
+            "fix": "Spell out what PMZ and RPP stand for and name the area the zone covers, for example the old town.",
+            "must_fix": true
+          },
+          {
+            "where": "# What changes for parking on 1 April (no start date in the body)",
+            "problem": "No start date is given in the body. The brief asks what changes and when; the text never states that the new charge starts on 1 April.",
+            "fix": "Add: 'From 1 April, parking in the PMZ costs 2 euros an hour.'",
+            "must_fix": true
+          }
+        ]
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-30T05:54:29.065366+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.9444444444444444
+}
