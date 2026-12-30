@@ -1,0 +1,30 @@
+# SearXNG for Dobby alone: it answers only inside the Compose network, and in JSON.
+# What is not mentioned keeps its default. The secret comes from SEARXNG_SECRET.
+use_default_settings:
+  engines:
+    # A few that cover the web without a key, instead of over a hundred. When one of them starts to
+    # demand captchas, Dobby reports it with each search and on its system page.
+    keep_only: [bing, brave, duckduckgo, google cse]
+
+general:
+  instance_name: Dobby search
+  enable_metrics: false
+
+search:
+  formats: [html, json] # without json every search is refused
+  autocomplete: ""
+  safe_search: 0
+
+server:
+  limiter: false # it is there for public instances, and would block Dobby as a robot
+  image_proxy: false
+
+outgoing:
+  request_timeout: 6 # seconds; Dobby waits up to 20
+
+engines:
+  # Too often blocked for the interactive page they come from, but welcome beside the others
+  - name: bing
+    disabled: false
+  - name: brave
+    disabled: false

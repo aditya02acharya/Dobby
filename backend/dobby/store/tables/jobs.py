@@ -27,6 +27,7 @@ class JobRow(Base):
             postgresql_where=text("status IN ('queued', 'running')"),
         ),
         Index("ix_jobs_status_updated_at", "status", "updated_at"),
+        UniqueConstraint("requested_by_id", "idempotency_key"),
     )
 
     id: Mapped[str] = id_column("job")
@@ -41,7 +42,8 @@ class JobRow(Base):
 
     model: Mapped[str]
     review_model: Mapped[str | None] = mapped_column(default=None)
-    limits: Mapped[JsonDict]  # contract.Limits as asked for by this job, before narrowing
+    # Only the fields of contract.Limits that this job states. An absent field means the default.
+    limits: Mapped[JsonDict]
     brief_limits: Mapped[list[JsonDict]] = mapped_column(
         default_factory=list
     )  # stated in the request: [{"field", "value", "clause_id"}]; they can only narrow
@@ -55,6 +57,7 @@ class JobRow(Base):
     standing_id: Mapped[str | None] = mapped_column(
         refers_to("standing_work.id"), index=True, default=None
     )
+    idempotency_key: Mapped[str | None] = mapped_column(default=None)  # chosen by the client
 
     # Ownership by one worker. Every engine write compares `epoch`, which grows with each claim.
     lease_owner: Mapped[str | None] = mapped_column(default=None)
@@ -67,6 +70,9 @@ class JobRow(Base):
     repairs: Mapped[int] = mapped_column(default=0)
     round: Mapped[int] = mapped_column(default=1)  # grows when a finished job is revised
     stall: Mapped[JsonDict | None] = mapped_column(default=None)  # contract.Stall
+    stall_level: Mapped[int] = mapped_column(default=0)  # engine.stall.Level
+    stall_step: Mapped[int] = mapped_column(default=0)  # the step at which it got there
+    failures: Mapped[int] = mapped_column(default=0)  # attempts in a row that ended in an error
 
     # Two clocks. The one named by `clock` has been running since `clock_since`.
     clock: Mapped[str] = mapped_column(default="waiting")  # "working" | "waiting" | "stopped"
@@ -84,6 +90,7 @@ class JobRow(Base):
     updated_at: Mapped[datetime]
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    learned_at: Mapped[datetime | None] = mapped_column(default=None)  # last looked at for lessons
 
 
 class JobGrantRow(Base):

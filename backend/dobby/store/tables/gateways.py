@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from dobby.contract import Provenance
 
-from .base import Base, CleanJson, JsonDict, id_column, owned_by
+from .base import Base, CleanJson, JsonDict, id_column, owned_by, refers_to
 
 
 class GatewayRow(Base):
@@ -27,6 +27,18 @@ class GatewayRow(Base):
     is_demo: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime]
     refreshed_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class EnvironmentGatewayRow(Base):
+    """That a gateway was once set up from the environment, so that this happens only once.
+
+    It follows the environment until a person changes or removes it. Then `gateway_id` is empty.
+    """
+
+    __tablename__ = "environment_gateways"
+
+    origin: Mapped[str] = mapped_column(primary_key=True)  # which settings it came from
+    gateway_id: Mapped[str | None] = mapped_column(refers_to("gateways.id"), default=None)
 
 
 class ModelRow(Base):

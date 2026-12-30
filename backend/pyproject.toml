@@ -18,15 +18,19 @@ dependencies = [
     # Models and tools
     "openai==3.76.1",
     "httpx2==2.18.4",
+    "idna==3.22",
     "mcp==2.4.1",
     # Sources
     "trafilatura==2.4.0",
-    "ddgs==9.16.3",
     "pypdf==7.4.2",
     "python-docx==1.2.0",
     "openpyxl==3.1.5",
     "python-pptx==1.0.2",
     "rapidfuzz==4.0.1",
+    # Deliverables
+    "markdown-it-py==4.4.0",
+    "lxml==6.2.1",
+    "pillow==13.0.0",
     # Everything else
     "cryptography==51.0.1",
     "cronsim==2.9",
@@ -34,7 +38,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The prompt optimiser in evals/. Not installed in the image.
+# The prompt optimiser in evals/. Installed only in the `evals` image.
 optimise = ["dspy==3.5.1"]
 
 [dependency-groups]
@@ -67,6 +71,9 @@ ignore = [
     "SIM105", # try/except/pass is as clear as contextlib.suppress
 ]
 
+# Typographic punctuation is ordinary text here: we read it in sources and write it in documents.
+allowed-confusables = ["‘", "’", "‚", "‛", "′", "´", "–", "−", "×", "！", "？"]
+
 [tool.ruff.lint.mccabe]
 max-complexity = 12
 
@@ -80,6 +87,7 @@ ban-relative-imports = "parents"
 "dobby/contract/__init__.py" = ["F403"] # it re-exports the whole vocabulary
 "dobby/contract/*" = ["E501", "UP037"] # long trailing comments; quoted forward references
 "dobby/store/migrations/versions/*" = ["E501"]
+"evals/cli.py" = ["T20"] # it talks to a person in a terminal
 "tests/**" = [
     "S", "SLF001", "ARG", "TRY",
     "ASYNC110", "PERF401", "PT012", # waiting for something, collecting and failing on purpose
@@ -87,15 +95,20 @@ ban-relative-imports = "parents"
 
 [tool.ty.environment]
 python-version = "3.14"
+extra-paths = ["../mock_gateway/src"]
 
 [[tool.ty.overrides]]
 include = ["dobby/store/tables/**"]
 # ty does not see that rows take keyword arguments only, so that any order is fine.
 rules = { invalid-dataclass-field-order = "ignore" }
 
+[[tool.ty.overrides]]
+include = ["evals/optimiser/optimise.py"]
+rules = { import-not-found = "ignore" } # DSPy is an extra
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../mock_gateway/src"] # its models and web pages serve our tests
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

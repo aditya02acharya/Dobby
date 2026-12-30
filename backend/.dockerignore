@@ -1,5 +1,6 @@
 **
 !dobby
+!evals
 !pyproject.toml
 !uv.lock
 !README.md

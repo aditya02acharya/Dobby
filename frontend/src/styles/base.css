@@ -1,0 +1,52 @@
+/* The ground every page stands on. Anything with a shape of its own is a component. */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html {
+  background: var(--booth);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  line-height: var(--lh-ui);
+  -webkit-text-size-adjust: 100%;
+}
+/* On every element, because the `font` shorthand resets it and Rosario then draws old-style figures. */
+* { font-variant-numeric: lining-nums tabular-nums; }
+
+body { margin: 0; min-height: 100dvh; }
+#root { isolation: isolate; } /* popups are drawn after it, so they always lie on top */
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote, fieldset, legend { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1, h2, h3, h4 { font-weight: 600; line-height: var(--lh-tight); text-wrap: pretty; }
+a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+button, input, select, textarea { font: inherit; color: inherit; }
+table { border-collapse: collapse; }
+th { text-align: start; font-weight: inherit; }
+svg { display: block; }
+kbd { font: inherit; border: var(--hair); padding: 0 5px; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+::selection { background: var(--ink); color: var(--on-ink); }
+
+del { color: var(--text-2); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+ins {
+  background: var(--select);
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none;
+}
+
+/* Words, not boxes: the few helpers that any view may use */
+.quiet { color: var(--text-2); }
+.small { font-size: var(--t-small); }
+.pencil { color: var(--pencil-text); } /* supplied by the agent and not confirmed */
+.ink { color: var(--ink); }            /* said, confirmed or approved by a person */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+@media (min-width: 961px) { .phone-only { display: none !important; } }
+@media (max-width: 960px) { .wide-only { display: none !important; } }
+
+@keyframes ink-in { from { opacity: 0.2; } }

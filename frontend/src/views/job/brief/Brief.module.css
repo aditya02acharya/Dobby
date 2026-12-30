@@ -1,0 +1,78 @@
+.brief { padding-bottom: var(--s8); }
+.brief > :first-child { padding-inline: var(--s8) var(--s5); min-height: 47px; align-items: center; border-bottom: var(--hair); }
+.toConfirm { font-size: var(--t-small); color: var(--pencil-text); }
+
+/* What only the person can settle */
+.question { padding: var(--s3) var(--s5) var(--s4) var(--s8); border-bottom: var(--hair); display: grid; gap: var(--s2); justify-items: start; }
+.pinned { border-bottom: var(--heavy); font-size: var(--t-small); line-height: 1.4; }
+.pinned .question:last-child { border-bottom: 0; }
+.question h3 { font-size: var(--t-body); line-height: 1.3; }
+.assumption { font-style: normal; color: var(--pencil-text); font-weight: 600; }
+.answers { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.hold { display: flex; align-items: center; gap: var(--s2); }
+
+.purpose { padding: var(--s3) var(--s5) var(--s3) var(--s8); display: grid; gap: var(--s1); font-size: var(--t-small); color: var(--text-2); }
+.purpose dt { display: inline; }
+.purpose dt::after { content: ": "; }
+.purpose dd { display: inline; }
+.asked { padding: var(--s4) var(--s5) var(--s4) var(--s8); display: grid; gap: var(--s3); }
+.asked p:first-child { white-space: pre-line; }
+
+/* One line. Its number keeps the ink of whoever wrote it. */
+.clauses { border-bottom: var(--hair); }
+.clause { border-top: var(--hair); padding: 0 var(--s5) var(--s3) var(--s8); scroll-margin: 60px 0; }
+.clause:hover { background: var(--booth-deep); }
+.clause[data-selected] { background: var(--booth-lift); box-shadow: inset 4px 0 0 var(--text); }
+.pick {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr); width: 100%; text-align: start; cursor: pointer;
+  background: none; border: 0; padding: var(--s3) 0 6px; line-height: 1.35; overflow-wrap: anywhere;
+}
+.pick:focus-visible { outline-offset: 0; }
+.number { font-weight: 700; color: var(--ink); }
+.clause[data-origin="assumed"] .number { color: var(--pencil-text); }
+.clause[data-selected] .pick { font-weight: 600; }
+.meta {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--s3); margin-inline-start: 26px;
+  font-size: var(--t-small);
+}
+.acts { display: flex; gap: var(--s2); margin: 9px 0 4px 26px; }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.edit { display: grid; gap: var(--s2); margin: 9px 0 4px; justify-items: start; width: 100%; }
+.edit > :first-child { width: 100%; }
+.clause > .edit, .clause > [role] { margin-inline-start: 26px; width: auto; }
+
+.checks { display: grid; gap: var(--s2); margin-top: 9px; font-size: var(--t-small); line-height: 1.35; }
+.clause .checks { margin-inline-start: 26px; }
+.check { display: grid; grid-template-columns: 22px minmax(0, 1fr); overflow-wrap: anywhere; }
+.check[data-status="failed"] .name { color: var(--fail); font-weight: 600; }
+.verbs { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+
+.add { padding: var(--s3) var(--s5) 0 58px; }
+
+.part { padding: var(--s5) var(--s5) 0 var(--s8); font-size: var(--t-small); line-height: 1.4; }
+.part h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
+.more { margin-top: var(--s2); font-size: var(--t-small); line-height: 1.35; display: grid; gap: var(--s2); }
+.clause .more { margin-inline-start: 26px; }
+.more summary { cursor: pointer; color: var(--text-2); }
+.more summary:hover { color: var(--text); }
+.withdrawn { display: grid; gap: var(--s2); padding-top: var(--s2); }
+.files { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.files strong { display: block; font-weight: 600; }
+
+.conflict { display: grid; gap: 6px; }
+.conflict + .conflict { margin-top: var(--s5); }
+.positions { width: 100%; font-size: var(--t-small); line-height: 1.3; }
+.positions :is(th, td) { padding: 6px 0; border-bottom: var(--hair); vertical-align: top; text-align: start; overflow-wrap: anywhere; }
+.positions td { padding-inline-start: var(--s3); font-weight: 600; width: 46%; }
+.positions th span { display: block; }
+.positions thead th { color: var(--text-2); padding-top: 0; }
+.positions thead th + th { padding-inline-start: var(--s3); }
+.unsettled { font-weight: 600; }
+
+@media (max-width: 960px) {
+  .brief { padding-inline: 0; }
+  .brief > :first-child { padding-inline: var(--s4); }
+  .question, .purpose, .asked, .clause, .part { padding-inline: var(--s4); }
+  .add { padding-inline: 42px var(--s4); }
+  .verbs button, .more summary { padding-block: 8px; }
+}

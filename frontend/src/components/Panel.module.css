@@ -1,0 +1,39 @@
+.panel:focus { outline: none; }
+.head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3);
+  position: sticky; top: 0; z-index: 2; background: var(--booth); padding: var(--s3) 0 var(--s2);
+}
+.head h2 { font-size: var(--t-body); font-weight: 700; }
+@media (min-width: 961px) {
+  .head[data-quiet] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.close { display: none; }
+.bar { display: none; }
+
+@media (max-width: 960px) {
+  .panel {
+    position: fixed; inset: auto 0 60px; z-index: 30; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--booth); border-top: 2px solid var(--text); padding: 0 var(--s4) var(--s4);
+    visibility: hidden; opacity: 0; transform: translateY(24px);
+    transition: transform var(--m-state) var(--ease), opacity var(--m-state), visibility 0s var(--m-state);
+  }
+  .panel[data-open] { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+  .head { align-items: center; }
+  .close { display: block; min-height: 36px; }
+
+  .bar {
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; inset: auto 0 0; z-index: 31;
+    height: 60px; background: var(--booth-deep); border-top: var(--hair);
+  }
+  .bar button {
+    background: none; border: 0; border-inline-end: var(--hair); border-top: 3px solid transparent;
+    padding: 2px 4px 5px; font-weight: 600; line-height: 1.2; cursor: pointer;
+  }
+  .bar button:last-child { border-inline-end: 0; }
+  .bar button span { display: block; font-weight: 400; font-size: 0.8125rem; color: var(--text-2); }
+  .bar button:focus-visible { outline-offset: -4px; }
+  .bar button[aria-expanded="true"] { background: var(--booth); border-top-color: var(--text); }
+  .bar button[data-ink] { background: var(--ink); color: var(--on-ink); border-top-color: var(--ink); }
+  .bar button[data-ink] span { color: inherit; }
+  .bar button[data-ink]:focus-visible { outline-color: var(--on-ink); }
+}

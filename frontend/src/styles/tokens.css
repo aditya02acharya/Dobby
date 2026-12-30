@@ -1,0 +1,159 @@
+/*
+  Dobby's design tokens: "Proof sheet". docs/DESIGN.md explains them.
+
+  The room is a neutral grey viewing booth. The only white thing in it is the sheet being
+  proofed. Blue is what the agent supplied and nobody has confirmed, ink is the person's pen,
+  red is a failed check. Nothing else uses those three.
+*/
+
+:root {
+  color-scheme: light;
+
+  /* Ground. Sheet to booth is 1.37:1, so the sheet stands out on a poor monitor too. */
+  --booth: #d5dbde;        /* the room: everything that is not the work */
+  --booth-lift: #e5eaec;   /* the selected thing in the room */
+  --booth-deep: #c9d0d4;   /* hover in the room, and the limits strip */
+  --sheet: #fcfdfd;        /* the work itself, and nothing else */
+  --sheet-tint: #eff2f3;   /* table heads and hover on a sheet */
+  --sheet-edge: #aab4ba;   /* hairline round a sheet */
+
+  /* Type */
+  --text: #23292d;
+  --text-2: #465159;
+  --rule: #a9b4ba;         /* separates */
+  --rule-strong: #23292d;  /* begins a new subject */
+
+  /* Selection is neutral: a tint and an edge */
+  --select: #e3e8ea;       /* on a sheet: related to what is selected */
+  --select-now: #cbd4d9;   /* on a sheet: the selected thing itself */
+
+  /* The agent's pencil: non-photo blue */
+  --pencil: #a4dded;       /* fills and marks only */
+  --pencil-soft: #d2edf5;
+  --pencil-line: #1f7f9f;  /* strokes: 3:1 on booth and sheet */
+  --pencil-text: #0b5474;  /* words */
+
+  /* The person's pen */
+  --ink: #1a2d63;
+  --ink-hover: #0f1d47;
+  --on-ink: #fcfdfd;
+  --ink-wash: #d5dbea;
+
+  /* A failed check */
+  --fail: #ab0f2a;
+  --on-fail: #ffffff;
+  --fail-wash: #f8e1e4;
+
+  --focus: #1a2d63;
+}
+
+/*
+  Light-table mode. Not an inversion: on a light table the film is the darkest thing on the
+  glass and the marks on it glow. So the sheet is darker than the room.
+
+  Kept twice because CSS cannot join a media query and a selector. tests/tokens.test.ts checks
+  that both copies are the same.
+*/
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --booth: #2e3539;
+    --booth-lift: #3c454a;
+    --booth-deep: #394146;
+    --sheet: #101417;
+    --sheet-tint: #1d2328;
+    --sheet-edge: #56626a;
+    --text: #e6ebed;
+    --text-2: #b7c1c6;
+    --rule: #566168;
+    --rule-strong: #d3dadd;
+    --select: #252d33;
+    --select-now: #39444c;
+    --pencil: #1f6680;
+    --pencil-soft: #1c4352;
+    --pencil-line: #6cc3de;
+    --pencil-text: #a4dded;
+    --ink: #d9e2ff;
+    --ink-hover: #ffffff;
+    --on-ink: #141d3a;
+    --ink-wash: #3c4665;
+    --fail: #ff959f;
+    --on-fail: #33060c;
+    --fail-wash: #48242a;
+    --focus: #d9e2ff;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --booth: #2e3539;
+  --booth-lift: #3c454a;
+  --booth-deep: #394146;
+  --sheet: #101417;
+  --sheet-tint: #1d2328;
+  --sheet-edge: #56626a;
+  --text: #e6ebed;
+  --text-2: #b7c1c6;
+  --rule: #566168;
+  --rule-strong: #d3dadd;
+  --select: #252d33;
+  --select-now: #39444c;
+  --pencil: #1f6680;
+  --pencil-soft: #1c4352;
+  --pencil-line: #6cc3de;
+  --pencil-text: #a4dded;
+  --ink: #d9e2ff;
+  --ink-hover: #ffffff;
+  --on-ink: #141d3a;
+  --ink-wash: #3c4665;
+  --fail: #ff959f;
+  --on-fail: #33060c;
+  --fail-wash: #48242a;
+  --focus: #d9e2ff;
+}
+
+:root {
+  /* Families */
+  --sans: "Rosario", "Gill Sans", "Trebuchet MS", sans-serif;
+  --text-face: "Faustina", "Charter", Georgia, serif; /* deliverables and quoted sources only */
+
+  /* Sizes */
+  --t-small: 0.875rem;  /* 14 */
+  --t-body: 1rem;       /* 16 */
+  --t-lead: 1.1875rem;  /* 19 */
+  --t-head: 1.4375rem;  /* 23 */
+  --t-title: 1.75rem;   /* 28 */
+  --t-display: 2.5rem;  /* 40 */
+  --lh-tight: 1.15;
+  --lh-ui: 1.375;
+  --lh-read: 1.55;
+
+  /* Space: inside a thing 4 to 12, between things 20 to 32, between subjects 48 and more */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+  --s16: 64px;
+
+  /* Rules */
+  --hair: 1px solid var(--rule);
+  --heavy: 2px solid var(--rule-strong);
+
+  /* Motion: only a change of state moves, and it moves where it happened */
+  --m-touch: 90ms;  /* hover, press */
+  --m-state: 180ms; /* select, open */
+  --m-ink: 320ms;   /* pencil becomes ink: confirm, approve */
+  --ease: cubic-bezier(0.2, 0, 0.1, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-touch: 0ms;
+    --m-state: 0ms;
+    --m-ink: 0ms;
+  }
+}

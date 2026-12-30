@@ -1,10 +1,12 @@
 """Gateways, models, people, organisation policy, connections, learning and system health."""
 
+from typing import Any
+
 from pydantic import Field
 
 from .base import Amount, Contract, Money, Timestamp
 from .enums import MemoryKind, MemoryStatus, Permission, Profile, Provenance, Role, Verb
-from .jobs import Limits
+from .jobs import ActionChange, Limits
 
 
 class GatewayPreset(Contract):
@@ -46,6 +48,8 @@ class GatewayWrite(Contract):
 class Capability(Contract):
     value: bool | None  # None means unknown
     provenance: Provenance
+    said: bool | None = None  # by the gateway or a public list, kept when a test found otherwise
+    said_by: Provenance = Provenance.UNKNOWN
 
 
 class ModelInfo(Contract):
@@ -117,8 +121,8 @@ class OrganisationPolicy(Contract):
     blocked_domains: list[str] = []
     allowed_models: list[str] = []
     require_no_training: bool = True
-    job_retention_days: int | None = None
-    memory_retention_days: int | None = None
+    job_retention_days: int | None = Field(default=None, ge=1, le=36_500)
+    memory_retention_days: int | None = Field(default=None, ge=1, le=36_500)
 
 
 class Settings(Contract):
@@ -134,7 +138,7 @@ class Settings(Contract):
 
 
 class SearchProvider(Contract):
-    key: str  # "searxng" | "tavily" | "exa" | "brave" | "ddgs"
+    key: str  # "searxng" | "tavily" | "exa" | "brave"
     configured: bool
     healthy: bool | None
     detail: str = ""
@@ -157,6 +161,10 @@ class ConnectionTool(Contract):
     verb: Verb
     accepted: bool
     changed: bool = False  # definition differs from the accepted one
+    changes: list[ActionChange] = []  # how, by "description", "input_schema" or "annotations"
+    definition_hash: str = ""  # of exactly what is shown here
+    input_schema: dict[str, Any] = {}
+    claims: str = ""  # what the server says about its effects, which nobody has verified
 
 
 class ConnectionWrite(Contract):
@@ -168,6 +176,7 @@ class ConnectionWrite(Contract):
 class ConnectionToolEdit(Contract):
     accepted: bool | None = None
     verb: Verb | None = None
+    definition_hash: str | None = None  # needed to accept: the definition the person was shown
 
 
 class Health(Contract):
@@ -187,7 +196,7 @@ class SystemPart(Contract):
 class SystemStatus(Contract):
     version: str
     parts: list[SystemPart]
-    isolation: str  # "container" | "container+landlock"
+    isolation: str  # "container" | "container+landlock" | "unknown"
     isolation_detail: str
     search: list[SearchProvider]
     email_ready: bool = False
@@ -221,6 +230,21 @@ class MemoryWrite(Contract):
     expires_at: Timestamp | None = None
 
 
+class MemoryVersion(Contract):
+    """How a memory read before, so that a change can be undone."""
+
+    version: int
+    status: MemoryStatus
+    text: str
+    applies_to: str = ""
+    author: str
+    created_at: Timestamp
+
+
+class MemoryRevert(Contract):
+    version: int
+
+
 class Trial(Contract):
     """A paired comparison on unfamiliar tasks at equal budgets."""
 
@@ -251,6 +275,13 @@ class PromptVersion(Contract):
     note: str = ""
     model: str = ""  # empty applies to every model
     created_at: Timestamp
+
+
+class PromptActivate(Contract):
+    """Naming the shipped version goes back to it."""
+
+    version: str
+    model: str = ""  # empty applies to every model
 
 
 class Rate(Contract):

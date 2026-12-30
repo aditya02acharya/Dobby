@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Index, UniqueConstraint
+from sqlalchemy import BigInteger, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dobby.contract import StrandRole
@@ -46,6 +46,9 @@ class StrandRow(Base):
     steps: Mapped[int] = mapped_column(default=0)
     activity: Mapped[str] = mapped_column(default="")
     result: Mapped[str] = mapped_column(default="")
+    # What this agent has been told: the last event that was news to it, and the brief it knows.
+    told_seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    told_brief: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime]
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
 

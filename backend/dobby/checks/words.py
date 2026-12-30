@@ -1,0 +1,158 @@
+"""Saying what the records say. Every sentence of an outcome is written here, by code."""
+
+from collections.abc import Iterable, Sequence
+
+from dobby.contract import Check, CheckStatus, Gap, JobStatus
+from dobby.store.tables import ActionRow, CheckRow, DeliverableRow
+
+from .plan import PlannedCheck
+from .records import JobRecords
+from .registry import Watch
+
+_WORST_FIRST = (
+    CheckStatus.FAILED,
+    CheckStatus.COULD_NOT_RUN,
+    CheckStatus.STALE,
+    CheckStatus.NOT_RUN,
+    CheckStatus.RUNNING,
+)
+_CHANGED = {
+    Watch.FILE: "the file",
+    Watch.CLAUSE: "the requirement",
+    Watch.CLAIMS: "a claim in it",
+    Watch.FACTS: "a shared figure",
+    Watch.ACTIONS: "an action",
+}
+
+
+def shown(planned: PlannedCheck, row: CheckRow) -> Check:
+    """The contract model, with the status the result deserves now."""
+    return Check.model_validate(row).model_copy(update={"status": planned.status})
+
+
+def gap(planned: PlannedCheck) -> Gap:
+    """One check that is not closed, as something a reader can act on."""
+    row = planned.row
+    clause, deliverable = planned.subject.clause, planned.subject.deliverable
+    about = f"Requirement {clause.number}, “{clause.text}”" if clause else planned.checker.name
+    if deliverable is not None:
+        about = f"{about} in {deliverable.title}"
+    summary = row.summary if row else ""
+    match planned.status:
+        case CheckStatus.FAILED:
+            text = f"{about}: {summary}"
+        case CheckStatus.COULD_NOT_RUN:
+            text = f"{about} could not be checked. {summary}"
+        case CheckStatus.STALE:
+            changed = _what_changed(planned)
+            text = f"{about} was checked before {changed} changed, so that no longer counts."
+        case _:
+            text = f"{about} has not been checked."
+    return Gap(
+        text=text.strip(),
+        clause_id=clause.id if clause else None,
+        check_id=row.id if row else None,
+        resolution=_resolution(planned),
+    )
+
+
+def _resolution(planned: PlannedCheck) -> str:
+    row = planned.row
+    if planned.status in {CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN} and row and row.resolution:
+        return row.resolution
+    if planned.status == CheckStatus.FAILED:
+        return planned.checker.closes_when
+    return f"the check has run and {planned.checker.closes_when}"
+
+
+def _what_changed(planned: PlannedCheck) -> str:
+    named = [words for watch, words in _CHANGED.items() if watch in planned.checker.watches]
+    return " or ".join(named) or "the work"
+
+
+def worst_first(open_checks: Iterable[PlannedCheck]) -> list[PlannedCheck]:
+    """Failures before what could not be looked at, requirements before general checks."""
+    return sorted(
+        open_checks,
+        key=lambda each: (_WORST_FIRST.index(each.status), each.subject.clause is None),
+    )
+
+
+def headline(
+    status: JobStatus, open_checks: Sequence[PlannedCheck], other_gaps: int, waived: int
+) -> str:
+    match status:
+        case JobStatus.COMPLETE if waived:
+            return f"Complete, with {count(waived, 'gap')} accepted by a person"
+        case JobStatus.COMPLETE:
+            return "Complete: every check passed"
+        case JobStatus.CANCELLED:
+            return "Cancelled before it was finished"
+        case JobStatus.BLOCKED:
+            start = "Blocked"
+        case _:
+            start = "Partial"
+    parts = [
+        f"{count(number, noun)} {rest}"
+        for number, noun, rest in (
+            (_requirements(open_checks), "requirement", "not met"),
+            (_failed(open_checks), "other check", "failed"),
+            (_unlooked(open_checks), "check", "not made"),
+            (other_gaps, "open matter", "to settle"),
+        )
+        if number
+    ]
+    return f"{start}: {', '.join(parts)}" if parts else f"{start}: nothing was delivered"
+
+
+def _requirements(checks: Sequence[PlannedCheck]) -> int:
+    return sum(c.status == CheckStatus.FAILED and c.subject.clause is not None for c in checks)
+
+
+def _failed(checks: Sequence[PlannedCheck]) -> int:
+    return sum(c.status == CheckStatus.FAILED and c.subject.clause is None for c in checks)
+
+
+def _unlooked(checks: Sequence[PlannedCheck]) -> int:
+    return sum(c.status != CheckStatus.FAILED for c in checks)
+
+
+def summary(records: JobRecords, planned: Sequence[PlannedCheck]) -> str:
+    written = [each for each in records.deliverables if records.version(each)]
+    sentences = []
+    if written:
+        sentences.append(f"Delivered: {listed(_file(records, each) for each in written)}.")
+    else:
+        sentences.append("No file was delivered.")
+    if planned:
+        passed = sum(each.status == CheckStatus.PASSED for each in planned)
+        sentences.append(f"{passed} of {count(len(planned), 'check')} passed.")
+    return " ".join(sentences)
+
+
+def _file(records: JobRecords, deliverable: DeliverableRow) -> str:
+    version = records.version(deliverable)
+    return f"{deliverable.filename} (version {version.number})" if version else ""
+
+
+def effect(action: ActionRow) -> str:
+    return f"“{action.title}” to {action.destination}" if action.destination else action.title
+
+
+def count(number: int, noun: str, plural: str = "") -> str:
+    return f"{number} {noun if number == 1 else plural or noun + 's'}"
+
+
+def listed(items: Iterable[str], *, most: int = 5) -> str:
+    """ "a, b and c", and how many more there are."""
+    names = [item for item in items if item]
+    if len(names) > most:
+        names = [*names[:most], f"{len(names) - most} more"]
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def quoted(text: str, *, most: int = 160) -> str:
+    text = " ".join(text.split())
+    return f"“{text if len(text) <= most else text[: most - 1].rstrip() + '…'}”"

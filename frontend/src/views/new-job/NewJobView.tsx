@@ -1,0 +1,89 @@
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import type { Person } from "@/api/contract";
+import { useDesk } from "@/api/desk";
+import { useJob } from "@/api/jobs";
+import { useSession } from "@/api/session";
+import { useSettings } from "@/api/setup";
+import { useTitle } from "@/app/title";
+import { Button } from "@/components/Button";
+import { Loaded } from "@/components/Loaded";
+import { Page, PageHead } from "@/components/Page";
+import { linesOf } from "@/lib/brief";
+import { firstPlan } from "@/lib/standing";
+import { changeDraft, claimDraft, currentDraft, isBlank, useDraft } from "./draft";
+import { JobSheet } from "./JobSheet";
+import styles from "./NewJobView.module.css";
+
+const route = getRouteApi("/shell/new");
+
+export function NewJobView() {
+  useTitle("New job");
+  const session = useSession();
+  return (
+    <Page wide>
+      <Loaded query={session} reading="Opening a blank sheet">
+        {({ person }) => (person?.role === "viewer" ? <OnlyLooking /> : <Writing me={person} />)}
+      </Loaded>
+    </Page>
+  );
+}
+
+function OnlyLooking() {
+  return (
+    <PageHead title="You can read jobs here, but not start them">
+      <p>An owner can change that under Setup, People.</p>
+    </PageHead>
+  );
+}
+
+function Writing({ me }: { me: Person | null }) {
+  useState(() => claimDraft(me?.id ?? ""));
+  const { from, repeat } = route.useSearch();
+  const navigate = useNavigate();
+  const { plan } = useDraft();
+  const zone = useSettings().data?.timezone;
+  const typical = useDesk().data?.typical ?? null;
+
+  // The address asks for a schedule once. After that the draft remembers it.
+  useEffect(() => {
+    if (!repeat || zone === undefined) return;
+    if (!currentDraft().plan) changeDraft({ plan: firstPlan(zone) });
+    void navigate({ to: "/new", search: from ? { from } : {}, replace: true });
+  }, [repeat, zone, from, navigate]);
+
+  return (
+    <>
+      <PageHead title={plan ? "New job, for later" : "New job"} />
+      {from !== undefined && <Earlier id={from} />}
+      <JobSheet me={me} layout="page" size="large" typical={typical} titled={false} />
+    </>
+  );
+}
+
+/** Starts from an earlier job's request. What is already on the sheet is only replaced when the person says so. */
+function Earlier({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const { data: job } = useJob(id);
+  const done = () => void navigate({ to: "/new", search: {}, replace: true });
+  const use = () => {
+    if (job) changeDraft({ lines: linesOf(job.request), files: [...job.files], limits: {} });
+    done();
+  };
+  const blank = isBlank(useDraft());
+  useEffect(() => {
+    if (job && blank) use();
+  });
+  if (!job || blank) return null;
+  return (
+    <div className={styles.earlier}>
+      <p>
+        You were already writing something. Replace it with the request of <strong>{job.title}</strong>?
+      </p>
+      <p className={styles.acts}>
+        <Button onClick={use}>Replace what is on the sheet</Button>
+        <Button onClick={done}>Keep what I wrote</Button>
+      </p>
+    </div>
+  );
+}

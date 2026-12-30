@@ -1,0 +1,58 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+	# Nothing is stored, but Caddy tidies its storage at the start. /tmp can always be written.
+	storage file_system /tmp/caddy
+}
+
+:8080 {
+	root * /srv
+
+	# For the container's own health check. Whether the api works is another question.
+	respond /healthz 200
+
+	handle /api/* {
+		# Host goes through unchanged, because the api compares it with Origin.
+		reverse_proxy {$DOBBY_API:api:8000} {
+			# The event stream has to arrive event by event.
+			flush_interval -1
+			# Long enough for the largest upload to be stored and read.
+			transport http {
+				response_header_timeout 5m
+			}
+		}
+		# The preview of a website has a policy of its own, so these fill in only what is missing.
+		header ?X-Content-Type-Options nosniff
+		header ?Referrer-Policy no-referrer
+		header ?Cache-Control no-store
+	}
+
+	handle {
+		# The page may load and talk to its own address only. `frame-src` is for previews of websites
+		# and pages that Dobby made, which the api serves in a sandbox.
+		header {
+			Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			Cross-Origin-Opener-Policy same-origin
+			Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+			-Server
+		}
+		encode zstd gzip
+
+		# Built files have a hash in their name. Everything else can change with the next release.
+		@built path /assets/*
+		handle @built {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control no-cache
+			# Any other address belongs to the web app, which knows its own pages.
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

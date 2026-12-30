@@ -1,0 +1,17 @@
+.stamp {
+  display: inline-block; padding: 5px 12px 6px; background: transparent; color: var(--text);
+  border: 2px solid var(--text); border-radius: 0;
+  font-size: var(--t-lead); font-weight: 700; line-height: 1.2; text-align: center; text-wrap: balance;
+}
+.complete { background: var(--text); color: var(--booth); }
+.partial { border-width: 1px; outline: 2px solid var(--text); outline-offset: 2px; margin: 4px; }
+.plain { border-width: 1.5px; }
+/* A bar at its left, for work that could not go on. The double rule says Partial and nothing else. */
+.blocked { border-width: 1.5px; border-inline-start-width: 8px; }
+.open { border: 1.5px dashed var(--text-2); }
+.small { font-size: var(--t-small); padding: 2px 8px 3px; }
+
+.button { cursor: pointer; }
+.button:hover { background: var(--booth-deep); border-style: solid; }
+.button.complete:hover { background: var(--text); }
+.button.partial:focus-visible { outline-color: var(--focus); outline-offset: 5px; }

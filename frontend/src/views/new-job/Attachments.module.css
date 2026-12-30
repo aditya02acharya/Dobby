@@ -1,0 +1,16 @@
+.attachments { display: grid; gap: var(--s2); }
+.files { border-top: var(--hair); }
+.file {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s4); align-items: baseline;
+  padding: var(--s2) 0; border-bottom: var(--hair);
+}
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.state { grid-row: 2; grid-column: 1 / -1; font-size: var(--t-small); color: var(--text-2); }
+.state strong { color: var(--text); }
+.acts { display: flex; gap: var(--s3); }
+.add { cursor: pointer; }
+.add span { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.add:hover span { text-decoration-color: currentColor; }
+.add:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (max-width: 960px) { .add { display: inline-block; padding: 12px 0; } }

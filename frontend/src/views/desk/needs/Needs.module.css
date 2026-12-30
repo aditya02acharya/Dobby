@@ -1,0 +1,23 @@
+/* Importance is carried by type size and position, not by boxes */
+
+.need { padding: var(--s4) 0 var(--s6); border-bottom: var(--hair); display: grid; gap: 6px; }
+.needs > :last-child { border-bottom: 0; }
+.need h3 { font-size: var(--t-head); max-width: 26em; }
+.need > p, .need > form { max-width: 62ch; }
+.about { display: flex; align-items: center; gap: 10px; font-size: var(--t-small); color: var(--text-2); }
+.need[data-blocking] .about { color: var(--text); }
+.about a { font-weight: 600; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: 6px; }
+.own { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s2); }
+.own > div { width: 100%; }
+
+.answered {
+  display: grid; gap: 2px; padding: var(--s3) 0; border-bottom: var(--hair); animation: ink-in var(--m-ink) var(--ease);
+}
+.answered:focus { outline: none; }
+
+@media (max-width: 960px) {
+  .need h3 { font-size: 1.3125rem; }
+  .acts > button { flex: 1 1 auto; }
+  .acts > a { min-height: 44px; display: inline-flex; align-items: center; }
+}

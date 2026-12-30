@@ -1,0 +1,11 @@
+.reader { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s3); min-height: 0; }
+.about { display: grid; gap: var(--s1); }
+.about q { font-family: var(--text-face); }
+.steps { display: flex; gap: var(--s4); font-size: var(--t-small); }
+.text {
+  overflow-y: auto; border-top: 1px solid var(--text); padding: var(--s5) var(--s3) var(--s8) 0; scrollbar-width: thin;
+  font-family: var(--text-face); font-size: 1.0625rem; line-height: var(--lh-read); overscroll-behavior: contain;
+}
+.text p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; }
+.text mark { background: var(--select); color: inherit; }
+.text mark[data-now] { background: var(--select-now); font-weight: 600; }

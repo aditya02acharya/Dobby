@@ -1,0 +1,237 @@
+"""Versions, the wording a person settles, and two sides writing at once."""
+
+import asyncio
+
+import pytest
+
+from dobby.contract import Deliverable, DeliverableKind, Person, PersonWrite, Role, VersionCreate
+from dobby.core.errors import Conflict, Invalid, NotFound
+from dobby.deliverables import LockedPassageMissing
+from dobby.store.tables import JobRow
+from tests.support.buses import Desk
+from tests.support.documents import pdf
+
+DRAFT = """# Buses
+
+The city has 120 buses[^c1]. Only 104 carry passengers[^c2].
+
+The rest waits for chargers. The city should wait.
+"""
+
+
+async def _person(desk: Desk) -> Person:
+    return (await desk.services.people.everyone())[0]
+
+
+async def _edited(desk: Desk, text: str, base: int = 1, *, lock: bool = True) -> Deliverable:
+    deliverable = (await desk.services.deliverables.of_job(desk.job.id))[0]
+    wanted = VersionCreate(text=text, base_version=base, lock_changes=lock)
+    return await desk.services.deliverables.edit(
+        desk.job.id, deliverable.id, wanted, await _person(desk)
+    )
+
+
+async def test_versions_are_never_overwritten(desk: Desk) -> None:
+    deliverables, job = desk.services.deliverables, desk.job.id
+    report = await desk.deliver(DRAFT)
+    await desk.deliver(DRAFT.replace("wait.", "act."))
+    await desk.deliver(DRAFT.replace("wait.", "act."))  # the same again is not a new version
+
+    [stored] = await deliverables.of_job(job)
+
+    assert [version.number for version in stored.versions] == [1, 2]
+    assert await deliverables.data(job, report, 1) == DRAFT.encode()
+    with pytest.raises(NotFound):
+        await deliverables.data(job, report, 3)
+
+
+async def test_versions_stored_at_once_each_get_a_number(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+
+    await asyncio.gather(
+        *(
+            desk.services.deliverables.write(desk.job.id, report, f"{DRAFT}Line {n}.\n".encode())
+            for n in range(4)
+        )
+    )
+
+    [stored] = await desk.services.deliverables.of_job(desk.job.id)
+    assert [version.number for version in stored.versions] == [1, 2, 3, 4, 5]
+
+
+async def test_a_person_s_change_is_locked_and_the_rest_is_not(desk: Desk) -> None:
+    await desk.deliver(DRAFT)
+
+    edited = await _edited(desk, DRAFT.replace("should wait.", "should sue."))
+
+    assert [lock.text for lock in edited.locked] == ["The city should sue."]
+    assert edited.current_version == 2
+    assert edited.versions[-1].author == (await _person(desk)).name
+
+
+async def test_the_agent_cannot_drop_a_locked_passage(desk: Desk) -> None:
+    await desk.deliver(DRAFT)
+    settled = DRAFT.replace("should wait.", "should sue.")
+    edited = await _edited(desk, settled)
+
+    with pytest.raises(LockedPassageMissing, match=r"The city should sue\."):
+        await desk.deliver(DRAFT)
+
+    rewritten = settled.replace("The rest waits for chargers.", "Sixteen have no charger.")
+    await desk.deliver(rewritten)
+    [stored] = await desk.services.deliverables.of_job(desk.job.id)
+    assert stored.current_version == 3
+    assert stored.locked == edited.locked
+
+
+async def test_the_agent_cannot_bring_back_what_a_person_deleted(desk: Desk) -> None:
+    await desk.deliver(DRAFT)
+    without = DRAFT.replace("The rest waits for chargers. ", "")
+    await _edited(desk, without)
+
+    with pytest.raises(LockedPassageMissing, match="deleted"):
+        await desk.deliver(DRAFT + "One more line.\n")
+
+
+async def test_a_released_passage_may_change(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    edited = await _edited(desk, DRAFT.replace("should wait.", "should sue."))
+    [lock] = edited.locked
+    person = await _person(desk)
+
+    after = await desk.services.deliverables.unlock(desk.job.id, report, lock.id, person)
+
+    assert after.locked == []
+    await desk.deliver(DRAFT)
+    with pytest.raises(NotFound):
+        await desk.services.deliverables.unlock(desk.job.id, report, lock.id, person)
+
+
+async def test_an_edit_can_leave_its_changes_open(desk: Desk) -> None:
+    await desk.deliver(DRAFT)
+
+    edited = await _edited(desk, DRAFT.replace("should wait.", "should sue."), lock=False)
+
+    assert edited.locked == []
+
+
+async def test_what_the_agent_wrote_meanwhile_is_merged_and_the_person_wins(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    await desk.deliver(
+        DRAFT.replace("The rest waits for chargers.", "Sixteen have no charger.").replace(
+            "should wait.", "should buy."
+        )
+    )
+
+    edited = await _edited(desk, DRAFT.replace("should wait.", "should sue."), base=1)
+
+    text = await desk.services.deliverables.text(desk.job.id, report)
+    assert edited.current_version == 3
+    assert "Sixteen have no charger. The city should sue." in text
+    assert "should buy" not in text
+    assert "version 2" in edited.versions[-1].note
+    assert [lock.text for lock in edited.locked] == ["The city should sue."]
+
+
+async def test_the_agent_working_from_an_old_version_keeps_the_person_s_edit(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    await _edited(desk, DRAFT.replace("should wait.", "should sue."), lock=False)
+
+    late = DRAFT.replace("The rest waits for chargers.", "Sixteen have no charger.")
+    await desk.services.deliverables.write(desk.job.id, report, late.encode(), base_version=1)
+
+    text = await desk.services.deliverables.text(desk.job.id, report)
+    assert "Sixteen have no charger. The city should sue." in text
+
+
+async def test_two_people_changing_the_same_sentence_is_a_conflict(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    await _edited(desk, DRAFT.replace("should wait.", "should sue."))
+    other = (await _person(desk)).model_copy(update={"name": "Ann"})
+
+    with pytest.raises(Conflict, match="same sentences"):
+        await desk.services.deliverables.edit(
+            desk.job.id,
+            report,
+            VersionCreate(text=DRAFT.replace("should wait.", "should pay."), base_version=1),
+            other,
+        )
+
+
+async def test_an_edit_of_a_version_that_does_not_exist_is_refused(desk: Desk) -> None:
+    await desk.deliver(DRAFT)
+
+    with pytest.raises(Invalid, match="no version 9"):
+        await _edited(desk, "All new.", base=9)
+
+
+async def test_the_difference_between_versions(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    await desk.deliver(DRAFT.replace("should wait.", "should act now."))
+
+    diff = await desk.services.deliverables.diff(desk.job.id, report, 1, 2)
+
+    changed = [
+        (part.before.strip(), part.after.strip()) for part in diff.parts if part.kind != "same"
+    ]
+    assert "".join(part.before for part in diff.parts) == DRAFT
+    assert "".join(part.after for part in diff.parts) == DRAFT.replace("wait.", "act now.")
+    assert changed == [("wait", "act now")]
+
+
+async def test_a_deliverable_of_another_job_is_not_found(desk: Desk) -> None:
+    report = await desk.deliver(DRAFT)
+    async with desk.services.database.session() as session:
+        other = JobRow(
+            **{
+                name: getattr(desk.job, name)
+                for name in ("title", "request", "model", "limits", "requested_by")
+            },
+            created_at=desk.job.created_at,
+            updated_at=desk.job.updated_at,
+        )
+        session.add(other)
+
+    with pytest.raises(NotFound):
+        await desk.services.deliverables.text(other.id, report)
+
+
+async def test_a_pdf_with_markers_is_refused_with_a_way_out(desk: Desk) -> None:
+    deliverables = desk.services.deliverables
+    row = await deliverables.create(desk.job.id, DeliverableKind.DOCUMENT, "Buses", "report.pdf")
+
+    with pytest.raises(Invalid, match="write_deliverable"):
+        await deliverables.write(
+            desk.job.id, row.id, pdf("Only 104 of the 120 buses carry passengers today[^c2]. " * 3)
+        )
+
+
+async def test_a_second_tab_does_not_overwrite_the_first(desk: Desk) -> None:
+    """The same person, twice from version 1, as with two open tabs."""
+    report = await desk.deliver(DRAFT)
+    await _edited(desk, DRAFT.replace("Only 104", "Just 104"), lock=False)
+
+    await _edited(desk, DRAFT.replace("should wait.", "should sue."), base=1)
+
+    text = await desk.services.deliverables.text(desk.job.id, report)
+    assert "Just 104 carry passengers[^c2]." in text
+    assert "The city should sue." in text
+    with pytest.raises(Conflict, match="same sentences"):
+        await _edited(desk, DRAFT.replace("should wait.", "should pay."), base=1)
+
+
+async def test_nobody_can_be_called_agent(desk: Desk) -> None:
+    """Versions, events and conversations know Dobby by that name, and treat its work otherwise."""
+    with pytest.raises(Invalid, match="Choose another name"):
+        await desk.services.people.add(
+            PersonWrite(name="Agent", role=Role.MEMBER), await _person(desk)
+        )
+
+
+@pytest.mark.parametrize("dodge", ["Total: 104", "Total: 10.5", "<!-- Total: 10 -->"])
+async def test_settled_wording_has_to_stand_there_itself(desk: Desk, dodge: str) -> None:
+    await desk.deliver("# Buses\n\nTotal: 12\n")
+    await _edited(desk, "# Buses\n\nTotal: 10\n")
+
+    with pytest.raises(LockedPassageMissing):
+        await desk.deliver(f"# Buses\n\n{dodge}\n")

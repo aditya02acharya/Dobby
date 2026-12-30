@@ -1,0 +1,81 @@
+import type { Desk, Gateway, Memory, ModelInfo, Session } from "../src/api/contract.ts";
+import type { JobFixture } from "./build.ts";
+import { card } from "./build.ts";
+import { deskOf, emptyDesk } from "./desk.ts";
+import { decisionJobs } from "./jobs/decisions.ts";
+import { approvals } from "./jobs/approvals.ts";
+import { jobs } from "./jobs/index.ts";
+import { emptyReport, memories, memoryVersions, prompts, report } from "./learning.ts";
+import { brokenSystem, connections, demoGateway, demoModel, gateways, models, people, session, settings, signedOut, system } from "./setup.ts";
+import { standing } from "./standing.ts";
+
+export const SCENARIOS = {
+  usual: "A morning in the middle of things",
+  decisions: "Every kind of decision waits at once",
+  viewer: "Somebody who may look but not start jobs",
+  quiet: "Set up, but nothing has been asked of Dobby yet",
+  "first-run": "Nothing is set up",
+  demo: "The demonstration gateway",
+  "signed-out": "Several people use Dobby and nobody is signed in",
+  approvals: "One job with an action of every kind and in every state",
+  broken: "The worker and the sandbox have stopped",
+  offline: "Pages load, but the event stream does not answer",
+} as const;
+
+export type Scenario = keyof typeof SCENARIOS;
+
+const usual = { jobs, memories, memoryVersions, prompts, report, connections, gateways, models, people, session, settings, standing, system };
+
+/** Everything the fixture server knows. Requests that change something change this copy only. */
+export type World = Omit<typeof usual, "jobs" | "session" | "gateways" | "memories" | "models"> & {
+  scenario: Scenario;
+  jobs: JobFixture[];
+  session: Session;
+  gateways: Gateway[];
+  memories: Memory[];
+  models: ModelInfo[];
+  seen: boolean;
+  readNotices: string[];
+};
+
+export function newWorld(scenario: Scenario): World {
+  const world: World = { ...structuredClone({ ...usual, jobs: [...jobs] }), scenario, seen: false, readNotices: [] };
+  const alone = { people: people.slice(0, 1).map((person) => ({ ...person, has_passcode: false })) };
+  const empty = { jobs: [], standing: [], memories: [], report: emptyReport, connections: [], ...alone, session: { person: alone.people[0]!, needs_sign_in: false } };
+  switch (scenario) {
+    case "quiet":
+      return { ...world, ...empty };
+    case "first-run":
+      return { ...world, ...empty, gateways: [], models: [], settings: { ...world.settings, default_model: null, review_model: null, small_model: null } };
+    case "demo":
+      return { ...world, ...empty, gateways: [demoGateway], models: [demoModel], settings: { ...world.settings, default_model: demoModel.ref, review_model: null, small_model: null } };
+    case "approvals":
+      return { ...world, jobs: [structuredClone(approvals)] };
+    case "decisions":
+      return { ...world, jobs: [...structuredClone(Object.values(decisionJobs)), ...world.jobs] };
+    case "viewer":
+      return { ...world, session: { person: people[2]!, needs_sign_in: false } };
+    case "broken":
+      return { ...world, system: brokenSystem };
+    case "signed-out":
+      return { ...world, session: signedOut };
+    default:
+      return world;
+  }
+}
+
+/** Worlds that begin without the story, so that only what is started in them shows up. */
+const BLANK: ReadonlySet<Scenario> = new Set(["quiet", "first-run", "demo"]);
+
+export function deskIn(world: World): Desk {
+  const model = world.models.find((each) => each.ref === world.settings.default_model && each.enabled);
+  const setUp = {
+    ready: model !== undefined,
+    demo: world.gateways.some((each) => each.is_demo && each.id === model?.gateway_id),
+    day_limit_usd: world.settings.organisation.max_day_usd,
+  };
+  const viewer = world.session.person?.role === "viewer";
+  if (!BLANK.has(world.scenario)) return { ...deskOf(world), ...setUp, ...(viewer && { attention: [] }) };
+  // Whatever was started here, without the story of the other jobs.
+  return { ...emptyDesk, ...setUp, running: world.jobs.map(({ detail }) => card(detail)), standing: world.standing };
+}

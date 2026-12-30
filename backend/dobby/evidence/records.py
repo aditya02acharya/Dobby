@@ -1,0 +1,82 @@
+"""Reading claims and their passages back from the database."""
+
+from collections import defaultdict
+from collections.abc import Sequence, Set
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dobby.contract import Claim, Evidence
+from dobby.store.tables import ClaimRow, DeliverableRow, DeliverableVersionRow, EvidenceRow
+
+
+@dataclass(frozen=True)
+class ClaimRecord:
+    row: ClaimRow
+    evidence: list[EvidenceRow]
+
+
+async def load_claims(session: AsyncSession, job_id: str) -> list[ClaimRecord]:
+    """By number, each with its passages in the order they were given."""
+    claims = (
+        await session.scalars(
+            select(ClaimRow).where(ClaimRow.job_id == job_id).order_by(ClaimRow.number)
+        )
+    ).all()
+    passages = await session.scalars(
+        select(EvidenceRow)
+        .join(ClaimRow, ClaimRow.id == EvidenceRow.claim_id)
+        .where(ClaimRow.job_id == job_id)
+        .order_by(EvidenceRow.id)
+    )
+    by_claim: dict[str, list[EvidenceRow]] = defaultdict(list)
+    for passage in passages:
+        by_claim[passage.claim_id].append(passage)
+    return [ClaimRecord(claim, by_claim[claim.id]) for claim in claims]
+
+
+def as_contract(records: Sequence[ClaimRecord]) -> list[Claim]:
+    numbers = {record.row.id: record.row.number for record in records}
+    return [
+        Claim(
+            id=record.row.id,
+            number=record.row.number,
+            text=record.row.text,
+            kind=record.row.kind,
+            working=record.row.working,
+            inputs=[numbers[each] for each in record.row.input_ids if each in numbers],
+            warnings=record.row.warnings,
+            deliverable_ids=record.row.deliverable_ids,
+            evidence=[Evidence.model_validate(row) for row in record.evidence],
+        )
+        for record in records
+    ]
+
+
+def claims_behind(records: Sequence[ClaimRecord], numbers: Set[int]) -> set[int]:
+    """Numbers of the claims that the given ones follow from, directly or not."""
+    by_id = {record.row.id: record.row for record in records}
+    waiting = [row for row in by_id.values() if row.number in numbers]
+    reached: set[int] = set()
+    while waiting:
+        for claim_id in waiting.pop().input_ids:
+            if (row := by_id.get(claim_id)) and row.number not in reached:
+                reached.add(row.number)
+                waiting.append(row)
+    return reached
+
+
+async def current_texts(session: AsyncSession, job_id: str) -> dict[str, str]:
+    """Where the words of each deliverable's current version are stored: id to blob name."""
+    rows = await session.execute(
+        select(DeliverableRow.id, DeliverableVersionRow.text_sha256)
+        .join(
+            DeliverableVersionRow,
+            (DeliverableVersionRow.deliverable_id == DeliverableRow.id)
+            & (DeliverableVersionRow.number == DeliverableRow.current_version),
+        )
+        .where(DeliverableRow.job_id == job_id, DeliverableVersionRow.text_sha256.is_not(None))
+        .order_by(DeliverableRow.created_at, DeliverableRow.id)
+    )
+    return {deliverable_id: sha for deliverable_id, sha in rows if sha}

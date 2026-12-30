@@ -1,0 +1,273 @@
+"""Everything about one job, put together from the services that own each part."""
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Protocol
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dobby.actions.ledger import Actions
+from dobby.actions.policy import Policy
+from dobby.budget.ledger import Budget
+from dobby.checks import Checks
+from dobby.contract import (
+    Command,
+    Decision,
+    EffectiveLimits,
+    FileInfo,
+    JobCard,
+    JobDetail,
+    MemoryKind,
+    Milestone,
+    Outcome,
+    Question,
+    Source,
+    Stall,
+    Strand,
+    TimeSummary,
+    Verdict,
+)
+from dobby.core.clock import Clock
+from dobby.core.errors import NotFound
+from dobby.deliverables import Deliverables, Facts
+from dobby.evidence import Conflicts, Evidences
+from dobby.organisation.preferences import Preferences
+from dobby.store.session import Database
+from dobby.store.tables import (
+    CommandRow,
+    DecisionRow,
+    FileRow,
+    JobFileRow,
+    JobGrantRow,
+    JobRow,
+    MemoryRow,
+    MemoryUseRow,
+    MemoryVersionRow,
+    MilestoneRow,
+    OutcomeRow,
+    PersonRow,
+    QuestionRow,
+    SourceRow,
+    SpendEntryRow,
+    StrandRow,
+    VerdictRow,
+)
+
+from .brief import read_brief
+from .cards import cards
+from .state import elapsed, is_final
+
+
+class OutcomePreview(Protocol):
+    """`checks.Gate`, as far as reading a job needs it."""
+
+    async def preview(self, job_id: str) -> Outcome: ...
+
+
+class JobReader:
+    def __init__(
+        self,
+        database: Database,
+        clock: Clock,
+        preferences: Preferences,
+        policy: Policy,
+        budget: Budget,
+        gate: OutcomePreview,
+        checks: Checks,
+        actions: Actions,
+        evidences: Evidences,
+        conflicts: Conflicts,
+        deliverables: Deliverables,
+        facts: Facts,
+    ) -> None:
+        self._database = database
+        self._clock = clock
+        self._preferences = preferences
+        self._policy = policy
+        self._budget = budget
+        self._gate = gate
+        self._checks = checks
+        self._actions = actions
+        self._evidences = evidences
+        self._conflicts = conflicts
+        self._deliverables = deliverables
+        self._facts = facts
+
+    async def card(self, job_id: str) -> JobCard:
+        settings = await self._preferences.get()
+        async with self._database.session() as session:
+            [card] = await cards(session, [await _job(session, job_id)], settings)
+            return card
+
+    async def detail(self, job_id: str) -> JobDetail:
+        """The caller has checked that the person may see the job."""
+        settings = await self._preferences.get()
+        limits = await self._policy.effective(job_id)
+        async with self._database.session() as session:
+            job = await _job(session, job_id)
+            [card] = await cards(session, [job], settings)
+            card.request = job.request
+            final = is_final(job)
+            outcome = await _outcome(session, job) if final else None
+            own = {
+                "brief": await read_brief(session, job_id),
+                "questions": await _questions(session, job_id),
+                "sources": await _sources(session, job_id),
+                "milestones": await _milestones(session, job_id),
+                "decisions": await _decisions(session, job_id),
+                "strands": await _strands(session, job_id),
+                "commands": await _commands(session, job_id),
+                "files": await _files(session, job_id),
+                "outcome": Outcome.model_validate(outcome) if outcome else None,
+                "verdict": await _verdict(session, outcome) if outcome else None,
+                "lessons_used": await _lessons(session, job_id),
+                "stall": Stall.model_validate(job.stall) if job.stall and not final else None,
+            }
+            viewers, approvers = await _grants(session, job_id)
+        return JobDetail(
+            **dict(card),
+            **own,
+            limits=limits,
+            time=_time(job, limits, self._clock.now()),
+            spend=await self._budget.summary(job_id),
+            checks=await self._checks.list(job_id),
+            actions=await self._actions.of_job(job_id),
+            claims=await self._evidences.of_job(job_id),
+            conflicts=await self._conflicts.of_job(job_id),
+            deliverables=await self._deliverables.of_job(job_id),
+            facts=await self._facts.of_job(job_id),
+            if_stopped_now=None if final else await self._gate.preview(job_id),
+            prompt_versions=job.prompt_versions,
+            viewers=viewers,
+            approvers=approvers,
+        )
+
+
+async def _job(session: AsyncSession, job_id: str) -> JobRow:
+    job = await session.get(JobRow, job_id)
+    if job is None:
+        raise NotFound("There is no such job, or you may not see it.")
+    return job
+
+
+def _time(job: JobRow, limits: EffectiveLimits, at: datetime) -> TimeSummary:
+    working, waiting = elapsed(job, at)
+    minutes = limits.working_minutes
+    return TimeSummary(
+        working_seconds=round(working),
+        waiting_seconds=round(waiting),
+        working_limit_seconds=None if minutes is None else minutes * 60,
+        deadline_at=limits.deadline_at,
+        unlikely_to_fit=None if is_final(job) else job.unlikely_to_fit,
+    )
+
+
+async def _outcome(session: AsyncSession, job: JobRow) -> OutcomeRow | None:
+    return await session.scalar(
+        select(OutcomeRow)
+        .where(OutcomeRow.job_id == job.id, OutcomeRow.round == job.round)
+        .order_by(OutcomeRow.decided_at.desc(), OutcomeRow.id.desc())
+        .limit(1)
+    )
+
+
+async def _verdict(session: AsyncSession, outcome: OutcomeRow) -> Verdict | None:
+    """A judgement of an earlier round says nothing about this result."""
+    row = await session.scalar(select(VerdictRow).where(VerdictRow.outcome_id == outcome.id))
+    return Verdict.model_validate(row) if row else None
+
+
+async def _questions(session: AsyncSession, job_id: str) -> list[Question]:
+    query = select(QuestionRow).where(QuestionRow.job_id == job_id)
+    rows = await session.scalars(query.order_by(QuestionRow.asked_at, QuestionRow.id))
+    return [Question.model_validate(row) for row in rows]
+
+
+async def _sources(session: AsyncSession, job_id: str) -> list[Source]:
+    query = select(SourceRow).where(SourceRow.job_id == job_id).order_by(SourceRow.number)
+    return [Source.model_validate(row) for row in await session.scalars(query)]
+
+
+async def _milestones(session: AsyncSession, job_id: str) -> list[Milestone]:
+    query = select(MilestoneRow).where(MilestoneRow.job_id == job_id)
+    rows = await session.scalars(query.order_by(MilestoneRow.at, MilestoneRow.id))
+    return [Milestone.model_validate(row) for row in rows]
+
+
+async def _decisions(session: AsyncSession, job_id: str) -> list[Decision]:
+    query = select(DecisionRow).where(DecisionRow.job_id == job_id)
+    rows = await session.scalars(query.order_by(DecisionRow.at, DecisionRow.id))
+    return [Decision.model_validate(row) for row in rows]
+
+
+async def _commands(session: AsyncSession, job_id: str) -> list[Command]:
+    query = select(CommandRow).where(CommandRow.job_id == job_id)
+    rows = await session.scalars(query.order_by(CommandRow.at, CommandRow.id))
+    return [Command.model_validate(row) for row in rows]
+
+
+async def _files(session: AsyncSession, job_id: str) -> list[FileInfo]:
+    query = (
+        select(FileRow)
+        .join(JobFileRow, JobFileRow.file_id == FileRow.id)
+        .where(JobFileRow.job_id == job_id)
+        .order_by(FileRow.uploaded_at, FileRow.id)
+    )
+    return [FileInfo.model_validate(row) for row in await session.scalars(query)]
+
+
+async def _strands(session: AsyncSession, job_id: str) -> list[Strand]:
+    spending = await session.execute(
+        select(SpendEntryRow.strand_id, func.sum(SpendEntryRow.actual_usd))
+        .where(SpendEntryRow.job_id == job_id, SpendEntryRow.strand_id.is_not(None))
+        .group_by(SpendEntryRow.strand_id)
+    )
+    spent = dict(spending.all())
+    query = select(StrandRow).where(StrandRow.job_id == job_id)
+    return [
+        Strand(
+            id=row.id,
+            role=row.role,
+            title=row.title,
+            assignment=row.assignment,
+            model=row.model,
+            status=row.status,
+            steps=row.steps,
+            spent_usd=spent.get(row.id) or Decimal(0),
+            activity=row.activity,
+            result=row.result,
+        )
+        for row in await session.scalars(query.order_by(StrandRow.created_at, StrandRow.id))
+    ]
+
+
+async def _lessons(session: AsyncSession, job_id: str) -> list[str]:
+    """Methods this job was given, as they read then. Personal details are not shown here."""
+    query = (
+        select(MemoryVersionRow.text)
+        .join(
+            MemoryUseRow,
+            (MemoryUseRow.memory_id == MemoryVersionRow.memory_id)
+            & (MemoryUseRow.version == MemoryVersionRow.version),
+        )
+        .join(MemoryRow, MemoryRow.id == MemoryUseRow.memory_id)
+        .where(MemoryUseRow.job_id == job_id, MemoryRow.kind == MemoryKind.METHOD)
+        .order_by(MemoryUseRow.at, MemoryUseRow.memory_id)
+    )
+    return list(await session.scalars(query))
+
+
+async def _grants(session: AsyncSession, job_id: str) -> tuple[list[str], list[str]]:
+    """Names of those who may view the job, and of those who may also approve its actions."""
+    query = (
+        select(PersonRow.name, JobGrantRow.can_approve)
+        .join(PersonRow, PersonRow.id == JobGrantRow.person_id)
+        .where(JobGrantRow.job_id == job_id)
+        .order_by(PersonRow.name)
+    )
+    rows = (await session.execute(query)).all()
+    return (
+        [name for name, can_approve in rows if not can_approve],
+        [name for name, can_approve in rows if can_approve],
+    )

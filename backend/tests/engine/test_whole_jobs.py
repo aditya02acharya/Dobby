@@ -1,0 +1,314 @@
+"""Jobs from the request to the outcome, as a person would see them."""
+
+from decimal import Decimal
+
+from dobby.contract import (
+    CommandKind,
+    JobMode,
+    JobStatus,
+    Limits,
+    Phase,
+    StandingWrite,
+    Trigger,
+    TriggerKind,
+)
+from dobby.store.tables import SourceRow
+
+from .harness import Engine
+from .script import Reply, Script, submits, use, writes
+
+GOOD = "Velmora runs 104 electric buses in passenger service."
+
+
+def writes_then_submits(text: str = GOOD, filename: str = "answer.md"):
+    def work(request):
+        if request.results("write_deliverable"):
+            return submits(request)
+        return writes(request, text, filename)
+
+    return work
+
+
+def substantial(**changes) -> dict:
+    return {
+        "mode": "substantial",
+        "title": "Electric buses in Velmora",
+        "purpose": "Decide on the next order",
+        "audience": "The transport committee",
+        "deliverables": [{"kind": "document", "title": "Bus report"}],
+        "clauses": [
+            {
+                "text": "State how many buses are electric",
+                "origin": "stated",
+                "how_checked": "Look for the number.",
+            }
+        ],
+        "limits": [],
+        "questions": [],
+    } | changes
+
+
+async def test_a_direct_answer(engine: Engine, script: Script) -> None:
+    script.work = writes_then_submits()
+    engine.start()
+    job_id = await engine.add_job()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE, outcome
+    assert await engine.text(job_id) == GOOD
+    job = await engine.job(job_id)
+    assert (job.mode, job.phase, job.lease_owner) == (JobMode.DIRECT, Phase.DONE, None)
+
+
+async def test_a_run_of_standing_work_keeps_the_name_of_that_work(
+    engine: Engine, script: Script
+) -> None:
+    script.work = writes_then_submits()
+    trigger = Trigger(kind=TriggerKind.WEBHOOK)
+    write = StandingWrite(title="Buses, weekly", request="How many buses?", trigger=trigger)
+    work = await engine.services.standing.add(write, engine.owner)
+    job_id = await engine.add_job("Buses, weekly", standing_id=work.id)
+    engine.start()
+    await engine.until_done(job_id)
+    assert (await engine.job(job_id)).title == "Buses, weekly"
+
+
+async def test_an_answer_in_plain_text_is_kept_and_checked(engine: Engine, script: Script) -> None:
+    script.work = lambda _: Reply(text=GOOD)
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    assert await engine.text(job_id) == GOOD
+
+
+def researches(request):
+    if not (found := request.results("search_web")):
+        return use(request, "search_web", query="Velmora electric buses in service")
+    if not (opened := request.results("open_page")):
+        url = next(word for word in found[0].text.split() if "/audit" in word)
+        return use(request, "open_page", url=url)
+    if not (cited := request.results("cite")):
+        assert "104" in opened[0].text
+        words = "there were 104 electric buses in passenger service"
+        return use(
+            request,
+            "cite",
+            statement="104 electric buses are in service.",
+            kind="finding",
+            quotes=[{"source": 1, "quote": words}],
+        )
+    if not request.results("write_deliverable"):
+        assert "[^c1]" in cited[0].text
+        text = "# Buses\n\n104 electric buses are in service.[^c1]"
+        return writes(request, text, "bus-report.md")
+    return submits(request)
+
+
+async def test_a_paper_with_sources_and_citations(engine: Engine, script: Script) -> None:
+    script.triage = substantial()
+
+    script.work = researches
+    engine.start()
+    job_id = await engine.add_job("Write a report on electric buses in Velmora")
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE, outcome
+    sources = await engine.rows(SourceRow, job_id)
+    claims = await engine.services.evidences.of_job(job_id)
+    assert [each.number for each in sources] == [1]
+    assert claims[0].evidence[0].source_id == sources[0].id
+    shown = [m.text for m in script.work_requests[-1].messages if m.role == "tool"]
+    assert any("<outside from=" in text for text in shown), "pages must be marked as outside words"
+
+
+async def test_a_blocking_question_stops_the_job_until_it_is_answered(
+    engine: Engine, script: Script
+) -> None:
+    script.triage = substantial(
+        questions=[
+            {
+                "text": "Which year?",
+                "why": "The numbers differ",
+                "options": ["2025", "2026"],
+                "blocking": True,
+                "assumption": "",
+            }
+        ]
+    )
+    script.work = writes_then_submits(filename="bus-report.md")
+    engine.start()
+    job_id = await engine.add_job()
+    job = await engine.until_status(job_id, JobStatus.WAITING)
+    assert job.waiting_for == "question"
+    assert not script.work_requests
+    (question,) = await engine.questions(job_id)
+    await engine.services.briefs.answer(job_id, question.id, "2026", engine.owner)
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    first = script.work_requests[0]
+    assert "2026" in "\n".join(m.text for m in first.messages)
+
+
+async def test_a_question_that_does_not_block(engine: Engine, script: Script) -> None:
+    """The work goes on with the assumption, and the agent hears what the answer changes."""
+
+    def work(request):
+        if not request.results("ask_person"):
+            return use(
+                request,
+                "ask_person",
+                question="Does this include leased buses?",
+                why="It changes the total",
+                assumption="Leased buses are included.",
+                blocking=False,
+            )
+        if not request.results("write_deliverable"):
+            return writes(request, GOOD)
+        if "Only owned ones" not in str(request.messages):
+            return use(request, "take_note", text=f"Still working {len(request.messages)}")
+        return submits(request)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+    (question,) = await engine.until(lambda: engine.questions(job_id))
+    await engine.services.briefs.answer(job_id, question.id, "Only owned ones", engine.owner)
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    told = next(
+        m.text for m in script.work_requests[-1].messages if "answered your question" in m.text
+    )
+    assert "Leased buses are included." in told
+
+
+async def test_a_failed_check_is_repaired(engine: Engine, script: Script) -> None:
+    def work(request):
+        wrote = request.results("write_deliverable")
+        if not wrote:
+            return writes(request, f"{GOOD} TODO: add the date.")
+        if "Nothing left unfinished" in str(request.messages) and len(wrote) == 1:
+            return writes(request, GOOD)
+        return submits(request)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    assert (await engine.job(job_id)).repairs == 1
+    assert await engine.text(job_id) == GOOD
+
+
+async def test_repairs_end_and_the_gap_is_reported(engine: Engine, script: Script) -> None:
+    script.work = writes_then_submits(f"{GOOD} TODO: add the date.")
+    engine.start()
+    job_id = await engine.add_job()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.PARTIAL
+    assert (await engine.job(job_id)).repairs == 2
+
+
+async def test_claiming_to_be_done_does_not_complete_a_job(engine: Engine, script: Script) -> None:
+    """Without a result there is nothing to check, whatever the agent says about it."""
+    script.triage = substantial()
+    script.work = lambda _: Reply(text="Everything is done and verified.")
+    engine.start()
+    job_id = await engine.add_job()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status != JobStatus.COMPLETE
+
+
+async def test_a_used_up_budget_asks_and_goes_on_when_raised(
+    engine: Engine, script: Script
+) -> None:
+    script.triage = substantial()
+    script.work = lambda request: use(
+        request, "take_note", text=f"Note {len(request.results('take_note'))}"
+    )
+    engine.start()
+    job_id = await engine.add_job(limits={"budget_usd": "0.10"})
+    job = await engine.until_status(job_id, JobStatus.WAITING)
+    assert job.waiting_for == "limit"
+    assert (await engine.services.budget.summary(job_id)).spent_usd <= Decimal("0.10")
+    script.work = writes_then_submits(filename="bus-report.md")
+    await engine.services.terms.change_limits(job_id, Limits(budget_usd=Decimal(3)), engine.owner)
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+
+
+async def test_finishing_with_what_there_is_when_the_budget_is_used_up(
+    engine: Engine, script: Script
+) -> None:
+    script.triage = substantial()
+
+    def work(request):
+        if not request.results("write_deliverable"):
+            return writes(request, GOOD, "bus-report.md")
+        return use(request, "take_note", text=f"Note {len(request.results('take_note'))}")
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job(limits={"budget_usd": "0.10"})
+    await engine.until_status(job_id, JobStatus.WAITING)
+    await engine.tell(job_id, CommandKind.FINISH)
+    outcome = await engine.until_done(job_id)
+    assert outcome.status in (JobStatus.COMPLETE, JobStatus.PARTIAL)
+    assert await engine.text(job_id, "Bus report.md") == GOOD
+
+
+async def test_going_round_in_circles_ends(engine: Engine, script: Script) -> None:
+    script.triage = substantial()
+    script.work = lambda request: use(request, "list_files")
+    engine.start()
+    job_id = await engine.add_job()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status not in (JobStatus.COMPLETE, JobStatus.CANCELLED)
+    levels = [each.data["level"] for each in await engine.events(job_id, "stall.entered")]
+    assert levels == ["nudge", "change_approach", "fresh_context", "stop"]
+    assert (await engine.job(job_id)).step < 25
+
+
+async def test_a_revision_after_the_job_was_done(engine: Engine, script: Script) -> None:
+    def work(request):
+        wanted = GOOD if "say it in full" not in str(request.messages) else f"{GOOD} In full."
+        if any(each.arguments.get("text") == wanted for each in request.results()):
+            return submits(request)
+        return writes(request, wanted)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+    await engine.until_done(job_id)
+    await engine.tell(job_id, CommandKind.REVISE, "Please say it in full")
+
+    async def second_round():
+        job = await engine.job(job_id)
+        return job.round == 2 and job.status == JobStatus.COMPLETE
+
+    await engine.until(second_round, "the second round")
+    assert await engine.text(job_id) == f"{GOOD} In full."
+    assert (await engine.outcome(job_id)).status == JobStatus.COMPLETE
+
+
+async def test_assistants_report_to_the_lead(engine: Engine, script: Script) -> None:
+    script.triage = substantial()
+    tasks = [
+        {"title": title, "task": f"Find out about {title}, for 2026, with sources."}
+        for title in ("depots", "costs")
+    ]
+
+    def work(request):
+        if not (reports := request.results("delegate")):
+            return use(request, "delegate", assignments=tasks)
+        assert "About depots" in reports[0].text
+        assert "About costs" in reports[0].text
+        return writes_then_submits(filename="bus-report.md")(request)
+
+    def assistant(request):
+        assert not request.offers("write_deliverable", "ask_person", "delegate")
+        title = "depots" if "about depots" in str(request.messages) else "costs"
+        return use(request, "submit", report=f"About {title}: enough.")
+
+    script.work, script.assistant = work, assistant
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    ended = await engine.events(job_id, "strand.finished")
+    assert sorted(each.data["title"] for each in ended if "title" in each.data) == [
+        "costs",
+        "depots",
+    ]

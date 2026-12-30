@@ -1,0 +1,183 @@
+"""Finding and opening material. What is opened becomes a numbered source of the job."""
+
+from pydantic import Field
+
+from dobby.contract import Source
+from dobby.sources.library import Opened, Slice, Sources
+from dobby.sources.search.results import SearchResult, SearchStatus
+from dobby.sources.search.search import Search
+
+from .base import ToolContext, ToolFailed, ToolResult, outside
+from .builtin import EVERY_AGENT, Arguments, BuiltIn
+
+_FIRST_READ = 12_000  # characters
+_MOST_SECTIONS = 40
+_MOST_LINKS = 25
+
+
+class SearchWebArguments(Arguments):
+    query: str = Field(min_length=2, max_length=400, description="A few specific words.")
+    count: int = Field(default=8, ge=1, le=20, description="How many results.")
+
+
+class SearchWeb(BuiltIn):
+    name = "search_web"
+    schema = SearchWebArguments
+    roles = EVERY_AGENT
+    uses_web = True
+
+    def __init__(self, search: Search, sources: Sources) -> None:
+        self._search = search
+        self._sources = sources
+
+    async def __call__(self, ctx: ToolContext, args: SearchWebArguments) -> ToolResult:
+        await ctx.say(f"Searching for “{args.query}”")
+        result = await self._search.search(args.query, limits=ctx.limits, count=args.count)
+        if result.hits:  # titles and snippets are written by strangers, like the pages themselves
+            await self._sources.mark_read(ctx.job_id, untrusted=True)
+        data = {
+            "query": args.query,
+            "status": result.status,
+            "hits": len(result.hits),
+            "dropped": result.dropped.published_later,  # disclosed with the outcome
+        }
+        note = f"\n{result.note}" if result.note else ""
+        match result.status:
+            case SearchStatus.OK:
+                text = f"{outside('search results', _hits(result))}{note}\nOpen a result to use it."
+            case SearchStatus.EMPTY:
+                text = f"The search worked and found nothing for “{args.query}”.{note}"
+            case SearchStatus.FAILED:
+                text = (
+                    f"The search could not be made, so this says nothing about what exists.{note}\n"
+                    "Try once more, or open an address you already know."
+                )
+        return ToolResult(text, data, failed=result.status == SearchStatus.FAILED)
+
+
+class OpenPageArguments(Arguments):
+    url: str = Field(description="Full address, from a search result, a page or the person.")
+
+
+class OpenPage(BuiltIn):
+    name = "open_page"
+    schema = OpenPageArguments
+    roles = EVERY_AGENT
+    uses_web = True
+
+    def __init__(self, sources: Sources) -> None:
+        self._sources = sources
+
+    async def __call__(self, ctx: ToolContext, args: OpenPageArguments) -> ToolResult:
+        await ctx.say(f"Opening {_short_address(args.url)}")
+        opened = await self._sources.open_web(ctx.job_id, args.url, limits=ctx.limits)
+        source = _source_of(opened)
+        await ctx.say(f"Reading {source.title}")
+        text = await _beginning(self._sources, ctx.job_id, opened)
+        return ToolResult(text, _source_data(source) | {"new": opened.new})
+
+
+class ReadSourceArguments(Arguments):
+    source: int = Field(ge=1, description="Number of the source: 7 for [source 7].")
+    find: str = Field(default="", description="Words to look for. Returns the passages.")
+    section: str = Field(default="", description="A section, page or sheet named in the source.")
+    start: int = Field(default=0, ge=0, description="Character to start from.")
+
+
+class ReadSource(BuiltIn):
+    name = "read_source"
+    schema = ReadSourceArguments
+    roles = EVERY_AGENT
+
+    def __init__(self, sources: Sources) -> None:
+        self._sources = sources
+
+    async def __call__(self, ctx: ToolContext, args: ReadSourceArguments) -> ToolResult:
+        if args.find:
+            return await self._find(ctx, args)
+        part = await self._sources.read(
+            ctx.job_id, args.source, section=args.section, start=args.start, length=_FIRST_READ
+        )
+        await ctx.say(f"Reading {part.source.title}")
+        return ToolResult(_slice(part), _source_data(part.source) | {"start": part.start})
+
+    async def _find(self, ctx: ToolContext, args: ReadSourceArguments) -> ToolResult:
+        await ctx.say(f"Looking for “{args.find}” in source {args.source}")
+        passages = await self._sources.find(ctx.job_id, args.source, args.find)
+        data = {"source": args.source, "find": args.find, "passages": len(passages)}
+        if not passages:
+            return ToolResult(
+                f"Source {args.source} does not contain “{args.find}”. Try other words, or read a "
+                "section.",
+                data,
+            )
+        found = "\n\n".join(
+            f"[at {passage.start}{f', {passage.section}' if passage.section else ''}]\n"
+            f"{passage.before}{passage.text}{passage.after}"
+            for passage in passages
+        )
+        return ToolResult(outside(f"source {args.source}", found), data)
+
+
+async def _beginning(sources: Sources, job_id: str, opened: Opened) -> str:
+    source = _source_of(opened)
+    part = await sources.read(job_id, source.number, length=_FIRST_READ)
+    notes = [] if opened.new else ["You had already opened this one; it has not changed."]
+    if opened.message:
+        notes.append(opened.message)
+    links = "\n".join(f"- {link.text}: {link.url}" for link in opened.links[:_MOST_LINKS])
+    if links:
+        notes.append(f"Links on it:\n{outside(f'source {source.number}', links)}")
+    return "\n\n".join([_slice(part), *notes])
+
+
+def _source_of(opened: Opened) -> Source:
+    if opened.source is None:
+        raise ToolFailed(f"{opened.message} Nothing was read.", outcome=opened.outcome)
+    return opened.source
+
+
+def _slice(part: Slice) -> str:
+    source = part.source
+    lines = [describe_source(source)]
+    if part.section:
+        lines.append(f"This is from: {part.section}.")
+    if part.start == 0 and len(part.sections) > 1:
+        names = "; ".join(part.sections[:_MOST_SECTIONS])
+        more = len(part.sections) - _MOST_SECTIONS
+        lines.append(f"Sections: {names}{f' and {more} more' if more > 0 else ''}.")
+    lines.append(outside(f"source {source.number}", part.text))
+    if part.more:
+        lines.append(
+            f"Characters {part.start} to {part.end} of {source.size_chars}. Continue with "
+            f"read_source, source {source.number}, start {part.end}, or use find."
+        )
+    return "\n".join(lines)
+
+
+def describe_source(source: Source) -> str:
+    """One line that names a source the way it should be named to a reader."""
+    facts = [
+        source.author or source.publisher,
+        f"published {source.published_at:%d %B %Y}" if source.published_at else "no date stated",
+        source.version,
+        source.url or "",
+    ]
+    return f"[source {source.number}] {source.title} ({', '.join(filter(None, facts))})"
+
+
+def _source_data(source: Source) -> dict[str, object]:
+    return {"source": source.number, "source_id": source.id, "title": source.title}
+
+
+def _hits(result: SearchResult) -> str:
+    return "\n\n".join(
+        f"{position}. {hit.title}\n{hit.url}\n"
+        f"{f'{hit.published_at:%Y-%m-%d}. ' if hit.published_at else ''}{hit.snippet}".strip()
+        for position, hit in enumerate(result.hits, 1)
+    )
+
+
+def _short_address(url: str) -> str:
+    plain = url.partition("://")[2] or url
+    return plain if len(plain) <= 80 else f"{plain[:79]}…"

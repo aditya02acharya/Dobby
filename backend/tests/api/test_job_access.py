@@ -1,0 +1,132 @@
+"""Every route about jobs, desks and standing work, tried by everyone.
+
+A route that is added without a row in the table below makes the last test fail.
+"""
+
+from typing import Any
+
+import pytest
+from fastapi.routing import APIRoute
+
+from dobby.api import desk, hooks, jobs, standing, system
+from dobby.contract import ClauseOrigin, JobStatus, StandingWrite, Trigger, TriggerKind
+from dobby.store.tables import (
+    ClauseRow,
+    JobGrantRow,
+    NoticeRow,
+    OutcomeRow,
+    QuestionRow,
+)
+from tests.support.company import MODEL, add_job, become, model, need_sign_in, owner, people
+
+__all__ = ["model", "owner", "people"]
+
+# Ann asked for the job. Pat was named as its approver and Vic as its viewer. Pia, an approver, and
+# Max, a member, have nothing to do with it.
+SEES, CHANGES, ANYONE, STARTS = (
+    {"Olga", "Ann", "Pat", "Vic"},
+    {"Olga", "Ann"},
+    {"Olga", "Ann", "Pat", "Vic", "Pia", "Max"},
+    {"Olga", "Ann", "Pat", "Pia", "Max"},
+)
+CLAUSE, REQUEST = {"text": "In French"}, {"request": "Compare."}
+WORK = {"title": "Fares", "request": "Look.", "trigger": {"kind": "webhook"}}
+
+ROUTES: list[tuple[str, str, Any, set[str]]] = [
+    ("GET", "/jobs", None, ANYONE),
+    ("POST", "/jobs", REQUEST, STARTS),
+    ("GET", "/jobs/{job_id}", None, SEES),
+    ("GET", "/jobs/{job_id}/trace", None, SEES),
+    ("GET", "/jobs/{job_id}/spend", None, SEES),
+    ("POST", "/jobs/{job_id}/commands", {"kind": "steer", "text": "Be brief."}, CHANGES),
+    ("POST", "/jobs/{job_id}/clauses", CLAUSE, CHANGES),
+    ("PATCH", "/jobs/{job_id}/clauses/{clause_id}", CLAUSE, CHANGES),
+    ("PATCH", "/jobs/{job_id}/limits", {"budget_usd": "2"}, CHANGES),
+    ("PATCH", "/jobs/{job_id}/model", {"model": MODEL}, CHANGES),
+    ("POST", "/jobs/{job_id}/questions/{question_id}/answer", {"answer": "2026"}, CHANGES),
+    ("PUT", "/jobs/{ended_id}/verdict", {"correct": True}, CHANGES),
+    ("DELETE", "/jobs/{job_id}", None, CHANGES),
+    ("GET", "/desk", None, ANYONE),
+    ("POST", "/desk/seen", None, ANYONE),
+    ("POST", "/notices/{notice_id}/read", None, {"Ann"}),
+    ("GET", "/standing", None, ANYONE),
+    ("POST", "/standing", WORK, STARTS),
+    ("PUT", "/standing/{standing_id}", WORK, CHANGES),
+    ("POST", "/standing/{standing_id}/run", None, CHANGES),
+    ("DELETE", "/standing/{standing_id}", None, CHANGES),
+    ("GET", "/system", None, ANYONE),
+]
+
+
+@pytest.fixture
+async def ids(services, people, model) -> dict[str, str]:
+    ann, now = people["Ann"], services.clock.now()
+    job = await add_job(services, ann)
+    ended = await add_job(services, ann, status=JobStatus.COMPLETE)
+    grants = [
+        JobGrantRow(job_id=row.id, person_id=people[name].id, can_approve=name == "Pat")
+        for row in (job, ended)
+        for name in ("Pat", "Vic")
+    ]
+    clause = ClauseRow(job_id=job.id, number=1, text="Brief", origin=ClauseOrigin.STATED)
+    question = QuestionRow(job_id=job.id, text="Which?", why="", blocking=True, asked_at=now)
+    notice = NoticeRow(person_id=ann.id, text="News", at=now)
+    outcome = OutcomeRow(
+        job_id=ended.id,
+        round=ended.round,
+        status=JobStatus.COMPLETE,
+        headline="Done.",
+        decided_at=now,
+    )
+    async with services.database.session() as session:
+        session.add_all([*grants, clause, question, notice, outcome])
+    write = StandingWrite(title="Fares", request="Look.", trigger=Trigger(kind=TriggerKind.WEBHOOK))
+    work = await services.standing.add(write, ann)
+    await need_sign_in(services, people["Olga"])
+    return {
+        "job_id": job.id,
+        "ended_id": ended.id,
+        "clause_id": clause.id,
+        "question_id": question.id,
+        "notice_id": notice.id,
+        "standing_id": work.id,
+    }
+
+
+@pytest.mark.parametrize("name", sorted(ANYONE))
+async def test_each_person_gets_through_exactly_the_right_doors(
+    services, client, people, ids, name
+):
+    """Deleting is last for each thing, so one person can try every route."""
+    await become(services, client, people[name])
+    for method, path, body, allowed in ROUTES:
+        answer = await client.request(method, path.format(**ids), json=body)
+        if name in allowed:
+            assert answer.status_code < 300, (method, path, answer.text)
+        else:
+            assert answer.status_code in {403, 404}, (method, path, answer.text)
+
+
+@pytest.mark.parametrize(("method", "path", "body"), [route[:3] for route in ROUTES])
+async def test_nobody_gets_in_without_signing_in(client, ids, method, path, body):
+    answer = await client.request(method, path.format(**ids), json=body)
+    assert answer.status_code == 401
+
+
+async def test_a_stranger_does_not_learn_that_a_job_exists(services, client, people, ids):
+    await become(services, client, people["Max"])
+    real = await client.get(f"/jobs/{ids['job_id']}")
+    made_up = await client.get("/jobs/job_made_up")
+    assert (real.status_code, real.json()) == (made_up.status_code, made_up.json())
+
+
+def test_no_route_is_missing_here():
+    tried = {(method, path.replace("{ended_id}", "{job_id}")) for method, path, *_ in ROUTES}
+    offered = {
+        (method, route.path)
+        for module in (jobs, desk, standing, hooks, system)
+        for route in module.router.routes
+        if isinstance(route, APIRoute)
+        for method in route.methods or ()
+    }
+    assert offered - tried == {("POST", "/hooks/{token}")}  # its secret path is the permission

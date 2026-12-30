@@ -27,6 +27,8 @@ class SpendEntryRow(Base):
         owned_by("jobs.id"), default=None
     )  # probes and learning have no job
     strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), index=True, default=None)
+    # What a call without a job is part of: one side of a trial, or an evaluation.
+    run_id: Mapped[str] = mapped_column(default="")
     day: Mapped[date]  # the counter this entry was reserved against
     purpose: Mapped[SpendPurpose]
     model: Mapped[str]

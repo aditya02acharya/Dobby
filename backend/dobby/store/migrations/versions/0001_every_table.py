@@ -110,6 +110,7 @@ def upgrade() -> None:
         "trials",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("subject", sa.Text(), nullable=False),
+        sa.Column("candidate", sa.Text(), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
         sa.Column("cases", sa.Integer(), nullable=False),
@@ -123,6 +124,7 @@ def upgrade() -> None:
         sa.Column("results", postgresql.JSONB(), nullable=False),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("lease_until", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_trials")),
     )
     op.create_index(op.f("ix_trials_subject"), "trials", ["subject"], unique=False)
@@ -147,6 +149,8 @@ def upgrade() -> None:
         sa.Column("accepted_hash", sa.Text(), nullable=True),
         sa.Column("accepted_by", sa.Text(), nullable=True),
         sa.Column("accepted_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("accepted_definition", postgresql.JSONB(), nullable=True),
+        sa.Column("seen_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["connection_id"],
             ["connections.id"],
@@ -166,6 +170,10 @@ def upgrade() -> None:
         sa.Column("sha256", sa.Text(), nullable=False),
         sa.Column("text_sha256", sa.Text(), nullable=True),
         sa.Column("outline", postgresql.JSONB(), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("author", sa.Text(), nullable=False),
+        sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("version", sa.Text(), nullable=False),
         sa.Column("private", sa.Boolean(), nullable=False),
         sa.Column("readable", sa.Boolean(), nullable=False),
         sa.Column("note", sa.Text(), nullable=False),
@@ -182,6 +190,20 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_files")),
     )
     op.create_index(op.f("ix_files_uploaded_by_id"), "files", ["uploaded_by_id"], unique=False)
+    op.create_table(
+        "environment_gateways",
+        sa.Column("origin", sa.Text(), nullable=False),
+        sa.Column("gateway_id", sa.Text(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["gateway_id"],
+            ["gateways.id"],
+            name=op.f("fk_environment_gateways_gateway_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("origin", name=op.f("pk_environment_gateways")),
+    )
     op.create_table(
         "models",
         sa.Column("ref", sa.Text(), nullable=False),
@@ -242,6 +264,7 @@ def upgrade() -> None:
         sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_run_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_change", sa.Text(), nullable=False),
+        sa.Column("failures", sa.Integer(), nullable=False),
         sa.Column("last_fingerprint", sa.Text(), nullable=False),
         sa.Column("hook_token_hash", sa.Text(), nullable=True),
         sa.Column("sealed_hook_token", sa.Text(), nullable=True),
@@ -284,6 +307,7 @@ def upgrade() -> None:
         sa.Column("requested_by", sa.Text(), nullable=False),
         sa.Column("requested_by_id", sa.Text(), nullable=True),
         sa.Column("standing_id", sa.Text(), nullable=True),
+        sa.Column("idempotency_key", sa.Text(), nullable=True),
         sa.Column("lease_owner", sa.Text(), nullable=True),
         sa.Column("lease_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("epoch", sa.Integer(), nullable=False),
@@ -293,6 +317,9 @@ def upgrade() -> None:
         sa.Column("repairs", sa.Integer(), nullable=False),
         sa.Column("round", sa.Integer(), nullable=False),
         sa.Column("stall", postgresql.JSONB(), nullable=True),
+        sa.Column("stall_level", sa.Integer(), nullable=False),
+        sa.Column("stall_step", sa.Integer(), nullable=False),
+        sa.Column("failures", sa.Integer(), nullable=False),
         sa.Column("clock", sa.Text(), nullable=False),
         sa.Column("clock_since", sa.DateTime(timezone=True), nullable=True),
         sa.Column("working_seconds", sa.Double(), nullable=False),
@@ -305,6 +332,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("learned_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(
             ["requested_by_id"],
             ["people.id"],
@@ -322,6 +350,11 @@ def upgrade() -> None:
             deferrable=True,
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_jobs")),
+        sa.UniqueConstraint(
+            "requested_by_id",
+            "idempotency_key",
+            name=op.f("uq_jobs_requested_by_id_idempotency_key"),
+        ),
     )
     op.create_index(
         "ix_jobs_claimable",
@@ -593,6 +626,7 @@ def upgrade() -> None:
         sa.Column("origin", sa.Text(), nullable=False),
         sa.Column("person_id", sa.Text(), nullable=True),
         sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("proposed_by", sa.Text(), nullable=False),
         sa.Column("evidence", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
@@ -646,7 +680,6 @@ def upgrade() -> None:
         sa.Column("dedupe_key", sa.Text(), nullable=True),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("emailed_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
@@ -776,6 +809,8 @@ def upgrade() -> None:
         sa.Column("steps", sa.Integer(), nullable=False),
         sa.Column("activity", sa.Text(), nullable=False),
         sa.Column("result", sa.Text(), nullable=False),
+        sa.Column("told_seq", sa.BigInteger(), nullable=False),
+        sa.Column("told_brief", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(
@@ -797,6 +832,9 @@ def upgrade() -> None:
         sa.Column("payload", postgresql.JSONB(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=True),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("reported_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("told", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
@@ -822,6 +860,13 @@ def upgrade() -> None:
     )
     op.create_index(
         op.f("ix_trigger_deliveries_job_id"), "trigger_deliveries", ["job_id"], unique=False
+    )
+    op.create_index(
+        "ix_trigger_deliveries_open",
+        "trigger_deliveries",
+        ["at"],
+        unique=False,
+        postgresql_where=sa.text("reported_at IS NULL"),
     )
     op.create_table(
         "actions",
@@ -911,6 +956,10 @@ def upgrade() -> None:
         sa.Column("version", sa.Integer(), nullable=True),
         sa.Column("summary", sa.Text(), nullable=False),
         sa.Column("proofs", postgresql.JSONB(), nullable=False),
+        sa.Column("resolution", sa.Text(), nullable=False),
+        sa.Column("basis", sa.Text(), nullable=False),
+        sa.Column("reviewer", sa.Text(), nullable=False),
+        sa.Column("same_model_review", sa.Boolean(), nullable=False),
         sa.Column("attempts", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("ran_at", sa.DateTime(timezone=True), nullable=True),
@@ -951,6 +1000,8 @@ def upgrade() -> None:
         sa.Column("text", sa.Text(), nullable=False),
         sa.Column("kind", sa.String(40), nullable=False),
         sa.Column("working", sa.Text(), nullable=False),
+        sa.Column("input_ids", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("warnings", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("strand_id", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -982,7 +1033,15 @@ def upgrade() -> None:
         sa.Column("base_version", sa.Integer(), nullable=True),
         sa.Column("size_bytes", sa.Integer(), nullable=False),
         sa.Column("sha256", sa.Text(), nullable=False),
+        sa.Column("text_sha256", sa.Text(), nullable=True),
+        sa.Column("picture_names", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("pictures", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("pages", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("pdf_sha256", sa.Text(), nullable=True),
+        sa.Column("rendered_from", sa.Text(), nullable=False),
+        sa.Column("render_note", sa.Text(), nullable=False),
+        sa.Column("rendered_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("pdf_asked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["deliverable_id"],
@@ -999,6 +1058,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("deliverable_id", sa.Text(), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("removed", sa.Boolean(), nullable=False),
         sa.Column("reason", sa.Text(), nullable=False),
         sa.Column("by", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -1132,6 +1192,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=True),
         sa.Column("strand_id", sa.Text(), nullable=True),
+        sa.Column("run_id", sa.Text(), nullable=False),
         sa.Column("day", sa.Date(), nullable=False),
         sa.Column("purpose", sa.String(40), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
@@ -1212,13 +1273,17 @@ def upgrade() -> None:
         sa.Column("locator", sa.Text(), nullable=False),
         sa.Column("start", sa.Integer(), nullable=True),
         sa.Column("end", sa.Integer(), nullable=True),
+        sa.Column("before", sa.Text(), nullable=False),
+        sa.Column("after", sa.Text(), nullable=False),
         sa.Column("located", sa.String(40), nullable=False),
         sa.Column("support", sa.String(40), nullable=False),
         sa.Column("support_note", sa.Text(), nullable=False),
         sa.Column("warnings", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("reviewer", sa.Text(), nullable=False),
         sa.Column("same_model_review", sa.Boolean(), nullable=False),
+        sa.Column("judged_words", sa.Text(), nullable=False),
         sa.Column("judged_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("challenged", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
             ["claim_id"],
             ["claims.id"],
@@ -1246,6 +1311,7 @@ def upgrade() -> None:
         sa.Column("key", sa.Text(), nullable=False),
         sa.Column("value", sa.Text(), nullable=False),
         sa.Column("unit", sa.Text(), nullable=False),
+        sa.Column("previous_values", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("claim_id", sa.Text(), nullable=True),
         sa.Column("deliverable_ids", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("changed_at", sa.DateTime(timezone=True), nullable=False),
@@ -1364,6 +1430,11 @@ def downgrade() -> None:
     )
     op.drop_index("ix_actions_job_id_proposed_at", table_name="actions")
     op.drop_table("actions")
+    op.drop_index(
+        "ix_trigger_deliveries_open",
+        table_name="trigger_deliveries",
+        postgresql_where=sa.text("reported_at IS NULL"),
+    )
     op.drop_index(op.f("ix_trigger_deliveries_job_id"), table_name="trigger_deliveries")
     op.drop_table("trigger_deliveries")
     op.drop_index(op.f("ix_strands_job_id"), table_name="strands")
@@ -1421,6 +1492,7 @@ def downgrade() -> None:
     op.drop_table("sessions")
     op.drop_index(op.f("ix_models_gateway_id"), table_name="models")
     op.drop_table("models")
+    op.drop_table("environment_gateways")
     op.drop_index(op.f("ix_files_uploaded_by_id"), table_name="files")
     op.drop_table("files")
     op.drop_table("connection_tools")

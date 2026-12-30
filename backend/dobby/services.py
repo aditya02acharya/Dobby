@@ -4,19 +4,79 @@ To add a service: add a field, and build it in `build_services` from the ones ab
 """
 
 from dataclasses import dataclass
+from functools import partial
 
+from dobby.actions.email import EmailExecutor
+from dobby.actions.executors import Executors
+from dobby.actions.ledger import Actions
+from dobby.actions.mail import Mailer
+from dobby.actions.mcp_call import McpExecutor
+from dobby.actions.policy import Policy
+from dobby.actions.web_request import WebRequestExecutor, build_public_transport
+from dobby.budget.ledger import Budget
+from dobby.checks import Checks, Gate
+from dobby.checks.catalogue import REGISTRY
+from dobby.checks.context import Bench
+from dobby.connections.client import McpClient
+from dobby.connections.servers import Servers
+from dobby.connections.service import Connections
 from dobby.core.clock import Clock, SystemClock
 from dobby.core.config import Settings
 from dobby.core.crypto import KeyRing, SecretBox
 from dobby.core.logs import Redactor
+from dobby.deliverables import Deliverables, Facts, Originals, Sites
+from dobby.evidence import Conflicts, Evidences
+from dobby.gateway.admission import Admission
+from dobby.gateway.client import ModelClient
+from dobby.gateway.environment import EnvironmentGateways
+from dobby.gateway.gateways import Gateways
+from dobby.gateway.journal import Journal
+from dobby.gateway.payments import Payments
+from dobby.gateway.probe import Probe
+from dobby.gateway.receipts import Receipts
+from dobby.gateway.registry import ModelRegistry
+from dobby.gateway.transport import Transport
+from dobby.jobs.brief import Briefs
+from dobby.jobs.commands import Commands
+from dobby.jobs.creation import JobCreation
+from dobby.jobs.desk import Desks
+from dobby.jobs.detail import JobReader
+from dobby.jobs.models import ModelChoices
+from dobby.jobs.removal import Removal
+from dobby.jobs.service import Jobs
+from dobby.jobs.terms import Terms
+from dobby.jobs.verdicts import Verdicts
+from dobby.jobs.workspaces import Workspaces
+from dobby.learning import Lessons, Memories, Recall, Reports, Trials, Upkeep
+from dobby.learning.comparison import Comparison
 from dobby.organisation.people import People
 from dobby.organisation.preferences import Preferences
 from dobby.organisation.sessions import Sessions
+from dobby.prompts.registry import Prompts
+from dobby.sandbox.client import Sandbox
+from dobby.sources.extraction.extractor import Extractor
+from dobby.sources.fetch import Fetcher
+from dobby.sources.files import Files
+from dobby.sources.library import Sources
+from dobby.sources.pages import Pages
+from dobby.sources.search.search import Search
+from dobby.sources.setup import build_fetcher, build_search
+from dobby.standing.ending import Endings
+from dobby.standing.hooks import Hooks
+from dobby.standing.notices import Notices
+from dobby.standing.records import StandingReader
+from dobby.standing.reports import RunReports
+from dobby.standing.runs import Runs
+from dobby.standing.scheduler import Scheduler
+from dobby.standing.service import StandingWorks
+from dobby.standing.watching import PageWatch
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.files import FileStore
 from dobby.store.garbage import GarbageCollector
 from dobby.store.session import Database
+from dobby.system.heartbeat import Heartbeat
+from dobby.system.status import SystemReader
 
 
 @dataclass(frozen=True)
@@ -29,17 +89,65 @@ class Services:
     events: EventLog
     blobs: Blobs
     garbage: GarbageCollector
-    files: FileStore
+    files: Files
+    sandbox: Sandbox
+    fetcher: Fetcher
+    search: Search
+    sources: Sources
+    pages: Pages
     people: People
     sessions: Sessions
     preferences: Preferences
+    prompts: Prompts
+    memories: Memories
+    recall: Recall
+    trials: Trials
+    learning_reports: Reports
+    upkeep: Upkeep
+    policy: Policy
+    budget: Budget
+    transport: Transport
+    gateways: Gateways
+    environment_gateways: EnvironmentGateways
+    models: ModelRegistry
+    model_client: ModelClient
+    probe: Probe
+    receipts: Receipts
+    mailer: Mailer
+    actions: Actions
+    connections: Connections
+    deliverables: Deliverables
+    sites: Sites
+    facts: Facts
+    conflicts: Conflicts
+    evidences: Evidences
+    checks: Checks
+    gate: Gate
+    jobs: Jobs
+    commands: Commands
+    briefs: Briefs
+    terms: Terms
+    verdicts: Verdicts
+    workspaces: Workspaces
+    desks: Desks
+    standing: StandingWorks
+    scheduler: Scheduler
+    hooks: Hooks
+    system: SystemReader
+    heartbeat: Heartbeat
 
     async def prepare(self) -> None:
         """What a fresh installation needs before it can answer. Harmless to repeat."""
         self.secrets.prepare()
         await self.people.ensure_owner()
+        await self.environment_gateways.ensure()
 
     async def close(self) -> None:
+        await self.actions.close()  # an effect under way ends and is recorded first
+        await self.fetcher.close()
+        await self.search.close()
+        await self.sandbox.close()
+        await self.transport.close()
         await self.events.close()
         await self.database.close()
 
@@ -54,6 +162,89 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     database = Database(settings.database_url.get_secret_value())
     events = EventLog(database, clock)
     blobs = Blobs(settings.blob_dir)
+    extractor = Extractor(clock)
+    fetcher = build_fetcher(settings, clock)
+    sources = Sources(database, events, blobs, clock, fetcher, extractor)
+    preferences = Preferences(database, events, clock)
+    policy = Policy(database, preferences)
+    budget = Budget(database, events, clock, preferences, policy)
+    transport = Transport()
+    models = ModelRegistry(database, events, clock)
+    gateways = Gateways(
+        database, events, clock, secrets, transport, models, settings.demo_gateway_url
+    )
+    admission = Admission(preferences, policy)
+    model_client = ModelClient(
+        transport,
+        gateways,
+        models,
+        admission,
+        Payments(budget, clock),
+        Journal(database, events),
+        clock,
+    )
+    prompts = Prompts(database, events, clock)
+    memories = Memories(database, events, clock, preferences)
+    recall = Recall(database, events, clock, memories, prompts)
+    lessons = Lessons(database, blobs, clock, preferences, prompts, model_client, memories, recall)
+    comparison = Comparison(database, prompts, model_client)
+    trials = Trials(database, events, clock, preferences, memories, comparison)
+    sandbox = Sandbox(settings.sandbox_url, settings.read_sandbox_token)
+    originals = Originals(database, blobs)
+    deliverables = Deliverables(database, events, blobs, clock, sandbox, extractor, originals)
+    facts = Facts(database, events, blobs, clock)
+    conflicts = Conflicts(database, events, clock)
+    evidences = Evidences(database, events, blobs, clock, prompts, model_client, conflicts)
+    mailer = Mailer(settings)
+    servers = Servers(database, events, clock, secrets, McpClient())
+    executors = Executors.of(
+        [
+            EmailExecutor(mailer, deliverables, blobs, database, clock, settings),
+            WebRequestExecutor(partial(build_public_transport, settings), secrets, settings),
+            McpExecutor(servers, settings),
+        ]
+    )
+    actions = Actions(database, events, clock, policy, executors)
+    files = Files(FileStore(database, blobs, clock), extractor)
+    search = build_search(settings, clock, database, preferences)
+    pages = Pages(fetcher, extractor, blobs)
+    bench = Bench(
+        database=database,
+        blobs=blobs,
+        clock=clock,
+        conflicts=conflicts,
+        deliverables=deliverables,
+        evidences=evidences,
+        fetcher=fetcher,
+        models=model_client,
+        prompts=prompts,
+        sandbox=sandbox,
+    )
+    gate = Gate(database, events, preferences, REGISTRY, clock)
+    checks = Checks(database, events, preferences, REGISTRY, gate, bench)
+    choices = ModelChoices(models)
+    creation = JobCreation(database, events, clock, preferences, choices)
+    job_reader = JobReader(
+        database=database,
+        clock=clock,
+        preferences=preferences,
+        policy=policy,
+        budget=budget,
+        gate=gate,
+        checks=checks,
+        actions=actions,
+        evidences=evidences,
+        conflicts=conflicts,
+        deliverables=deliverables,
+        facts=facts,
+    )
+    removal = Removal(database, events, clock, preferences, files, budget)
+    notices = Notices(events)
+    endings = Endings(events, notices)
+    runs = Runs(database, events, clock, creation, files, endings)
+    watch = PageWatch(database, events, clock, preferences, pages, runs, endings)
+    run_reports = RunReports(database, events, clock, preferences, deliverables, notices, endings)
+    standing_reader = StandingReader(secrets)
     return Services(
         settings=settings,
         redactor=redactor,
@@ -63,8 +254,52 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         events=events,
         blobs=blobs,
         garbage=GarbageCollector(database, blobs, clock),
-        files=FileStore(database, blobs, clock),
+        files=files,
+        sandbox=sandbox,
+        fetcher=fetcher,
+        search=search,
+        sources=sources,
+        pages=pages,
         people=People(database, events, clock),
         sessions=Sessions(database, clock),
-        preferences=Preferences(database, events, clock),
+        preferences=preferences,
+        prompts=prompts,
+        memories=memories,
+        recall=recall,
+        trials=trials,
+        learning_reports=Reports(database),
+        upkeep=Upkeep(memories, lessons, trials),
+        policy=policy,
+        budget=budget,
+        transport=transport,
+        gateways=gateways,
+        environment_gateways=EnvironmentGateways(settings, database, gateways, models, preferences),
+        models=models,
+        model_client=model_client,
+        probe=Probe(model_client, models),
+        receipts=Receipts(database, transport, gateways, budget, clock),
+        mailer=mailer,
+        actions=actions,
+        connections=Connections(database, events, clock, servers, sources, actions),
+        deliverables=deliverables,
+        sites=Sites(originals, clock),
+        facts=facts,
+        conflicts=conflicts,
+        evidences=evidences,
+        checks=checks,
+        gate=gate,
+        jobs=Jobs(database, preferences, creation, job_reader, removal),
+        commands=Commands(database, events, clock),
+        briefs=Briefs(database, events, clock, checks),
+        terms=Terms(database, events, clock, preferences, policy, actions, checks, choices),
+        verdicts=Verdicts(database, events, clock),
+        workspaces=Workspaces(database, clock, sandbox),
+        desks=Desks(database, clock, preferences, standing_reader),
+        standing=StandingWorks(
+            database, events, clock, secrets, preferences, choices, standing_reader, runs
+        ),
+        scheduler=Scheduler(database, clock, runs, watch, run_reports, endings),
+        hooks=Hooks(database, clock),
+        system=SystemReader(database, clock, settings),
+        heartbeat=Heartbeat(database, clock, sandbox, search),
     )

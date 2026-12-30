@@ -1,0 +1,39 @@
+.paper { padding: 52px 60px 60px; }
+.drafting { margin-top: 1.8em; }
+.drafting > p { margin-top: var(--s2); font-size: var(--t-small); color: var(--text-2); }
+
+.clauseNumber {
+  position: absolute; left: 14px; width: 27px; height: 24px; padding: 0; border: 1px solid transparent; background: none;
+  font-size: var(--t-small); font-weight: 700; line-height: 22px; text-align: center; color: var(--text-2); cursor: pointer; scroll-margin-block: 90px;
+}
+.clauseNumber:hover { border-color: var(--text-2); color: var(--text); }
+.clauseNumber[aria-pressed="true"] { background: var(--text); color: var(--sheet); }
+
+.selection { position: absolute; z-index: 5; display: flex; background: var(--text); color: var(--sheet); font-size: var(--t-small); max-width: 100%; }
+.selection button { min-height: 40px; padding: 0 var(--s4); border: 0; background: none; color: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.selection button + button { border-inline-start: 1px solid color-mix(in srgb, var(--sheet) 40%, transparent); }
+.selection button:hover { background: color-mix(in srgb, var(--sheet) 16%, transparent); }
+.selection button:focus-visible { outline-color: var(--sheet); outline-offset: -4px; }
+
+.changes { font-family: var(--text-face); font-size: 1.0625rem; line-height: var(--lh-read); }
+.changesTitle { font-family: var(--sans); font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s4); }
+.changesText { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 66ch; }
+.changesText sup { font-family: var(--sans); font-size: 0.72em; font-weight: 700; color: var(--text-2); }
+.folded { display: block; font-family: var(--sans); font-size: var(--t-small); color: var(--text-2); margin-block: var(--s3); padding: 6px 0; }
+
+.editing { display: grid; gap: var(--s4); }
+.editing textarea {
+  display: block; width: 100%; min-height: 60dvh; field-sizing: content; resize: vertical; padding: 0; border: 0; background: none;
+  font-family: var(--text-face); font-size: 1.0625rem; line-height: var(--lh-read);
+}
+.editing textarea:focus-visible { outline-offset: 10px; }
+.saving { display: grid; gap: var(--s3); justify-items: start; position: sticky; bottom: 0; background: var(--booth); margin-inline: -1px; padding-block: var(--s3) var(--s4); border-top: var(--hair); }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+@media (max-width: 1240px) { .paper { padding: 44px 32px 48px 48px; } .clauseNumber { left: 9px; } }
+@media (max-width: 960px) {
+  .paper { padding: var(--s6) var(--s4) var(--s8) 36px; }
+  .clauseNumber { left: 3px; scroll-margin-block: 90px 65dvh; } /* the brief may cover the lower part */
+  .selection { position: fixed; top: auto !important; left: 0 !important; right: 0; bottom: 60px; z-index: 32; }
+  .selection button { flex: 1; min-height: 48px; padding: 0 var(--s2); }
+}

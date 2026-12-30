@@ -1,0 +1,196 @@
+"""Recording claims against a real database."""
+
+import asyncio
+
+import pytest
+
+from dobby.contract import ClaimKind, ConflictPosition, Located, Support
+from dobby.core.errors import DobbyError, Invalid, NotFound
+from dobby.evidence import QuoteIn
+from tests.support.buses import AUDIT, Desk
+
+IN_SERVICE = "104 were in passenger service on 12 September 2026"
+
+
+async def test_a_quote_is_stored_with_its_place(desk: Desk) -> None:
+    claim = await desk.services.evidences.claim(
+        desk.job.id,
+        "104 buses are in service.",
+        ClaimKind.FINDING,
+        [QuoteIn(source=2, quote=IN_SERVICE)],
+    )
+
+    [evidence] = claim.evidence
+    assert evidence.located is Located.EXACT
+    assert AUDIT[evidence.start : evidence.end] == IN_SERVICE
+    assert evidence.before.endswith("Of the 120 buses delivered, ")
+    assert evidence.support is Support.NOT_JUDGED
+    assert claim.number == 1
+    assert claim.warnings == evidence.warnings == []
+
+
+async def test_a_quote_in_another_source_is_reported_there(desk: Desk) -> None:
+    claim = await desk.services.evidences.claim(
+        desk.job.id,
+        "104 buses are in service.",
+        ClaimKind.FINDING,
+        [QuoteIn(source=1, quote=IN_SERVICE)],
+    )
+
+    [evidence] = claim.evidence
+    assert evidence.located is Located.NOT_FOUND
+    assert any("source 2" in warning for warning in evidence.warnings)
+
+
+async def test_a_loose_match_cannot_hide_another_number(desk: Desk) -> None:
+    quote = "Of the 120 buses delivered, 114 were in passenger service on 12 September 2026."
+    claim = await desk.services.evidences.claim(
+        desk.job.id,
+        "114 buses are in service.",
+        ClaimKind.FINDING,
+        [QuoteIn(source=2, quote=quote)],
+    )
+
+    [evidence] = claim.evidence
+    assert evidence.located is Located.NEAR
+    assert any("%" in warning for warning in evidence.warnings)  # how alike the passages are
+    assert any("114" in warning for warning in evidence.warnings)
+    assert any("114" in warning for warning in claim.warnings)
+
+
+async def test_the_same_claim_twice_is_one_claim_with_both_passages(desk: Desk) -> None:
+    evidences, job = desk.services.evidences, desk.job.id
+    delivered = QuoteIn(source=1, quote="taken delivery of 120 electric buses")
+    also = QuoteIn(source=2, quote="Of the 120 buses delivered")
+
+    first, second = await asyncio.gather(
+        evidences.claim(job, "120 buses were delivered.", ClaimKind.FINDING, [delivered]),
+        evidences.claim(job, "120 buses were  delivered.", ClaimKind.FINDING, [also]),
+    )
+
+    assert first.number == second.number == 1
+    [claim] = await evidences.of_job(job)
+    assert len(claim.evidence) == 2
+
+
+async def test_a_corrected_quote_replaces_the_failed_one(desk: Desk) -> None:
+    evidences, job = desk.services.evidences, desk.job.id
+    text = "104 buses are in service."
+    await evidences.claim(
+        job, text, ClaimKind.FINDING, [QuoteIn(source=2, quote="Nobody knows it")]
+    )
+
+    claim = await evidences.claim(
+        job, text, ClaimKind.FINDING, [QuoteIn(source=2, quote=IN_SERVICE)]
+    )
+
+    assert [each.located for each in claim.evidence] == [Located.EXACT]
+
+
+async def test_a_calculation_carries_its_working_and_inputs(desk: Desk) -> None:
+    evidences, job = desk.services.evidences, desk.job.id
+    await evidences.claim(
+        job,
+        "120 were delivered.",
+        ClaimKind.FINDING,
+        [QuoteIn(source=1, quote="delivery of 120 electric buses")],
+    )
+    await evidences.claim(
+        job, "104 are in service.", ClaimKind.FINDING, [QuoteIn(source=2, quote=IN_SERVICE)]
+    )
+
+    right = await evidences.claim(
+        job,
+        "86.7 % are in service.",
+        ClaimKind.CALCULATION,
+        working="104 / 120 = 86.7 %",
+        inputs=[1, 2],
+    )
+    wrong = await evidences.claim(
+        job,
+        "88.7 % are in service.",
+        ClaimKind.CALCULATION,
+        working="104 / 120 = 88.7 %",
+        inputs=[1, 2],
+    )
+
+    assert right.inputs == [1, 2]
+    assert right.warnings == []
+    assert any("86" in warning for warning in wrong.warnings)
+
+
+@pytest.mark.parametrize(
+    ("kind", "quotes", "working"),
+    [
+        (ClaimKind.FINDING, [], ""),
+        (ClaimKind.CALCULATION, [], ""),
+    ],
+)
+async def test_a_claim_without_a_basis_is_refused(
+    desk: Desk, kind: ClaimKind, quotes: list[QuoteIn], working: str
+) -> None:
+    with pytest.raises(Invalid):
+        await desk.services.evidences.claim(desk.job.id, "It works.", kind, quotes, working)
+
+
+async def test_an_unknown_source_is_refused(desk: Desk) -> None:
+    with pytest.raises(DobbyError, match="7"):
+        await desk.services.evidences.claim(
+            desk.job.id, "It works.", ClaimKind.FINDING, [QuoteIn(source=7, quote="It works")]
+        )
+
+
+async def test_a_conflict_keeps_every_position_after_it_is_resolved(desk: Desk) -> None:
+    conflicts = desk.services.conflicts
+    positions = [ConflictPosition(value="120"), ConflictPosition(value="104")]
+
+    found = await conflicts.record(desk.job.id, "How many buses run", positions, effect="The share")
+    resolved = await conflicts.resolve(desk.job.id, found.id, "104 is what passengers can use.")
+
+    assert resolved.resolution == "104 is what passengers can use."
+    assert [each.value for each in resolved.positions] == ["120", "104"]
+    with pytest.raises(Invalid):
+        await conflicts.record(desk.job.id, "One side only", positions[:1])
+    with pytest.raises(NotFound):
+        await conflicts.resolve(desk.job.id, "cfl_unknown", "x")
+
+
+async def test_citations_of_the_current_version(desk: Desk) -> None:
+    await desk.services.evidences.claim(
+        desk.job.id, "104 are in service.", ClaimKind.FINDING, [QuoteIn(source=2, quote=IN_SERVICE)]
+    )
+    await desk.services.evidences.claim(
+        desk.job.id,
+        "120 came.",
+        ClaimKind.FINDING,
+        [QuoteIn(source=2, quote="Of the 120 buses delivered")],
+    )
+    deliverable = await desk.deliver("104 buses are in service.[^c1] It cost 9 million euros.[^c5]")
+
+    report = (await desk.services.evidences.citations(desk.job.id))[deliverable]
+
+    assert report.orphans == [5]
+    assert report.unused == [2]
+
+
+async def test_a_decided_conflict_opens_again_when_the_positions_change(desk: Desk) -> None:
+    conflicts, job = desk.services.conflicts, desk.job.id
+    sides = [ConflictPosition(value="120"), ConflictPosition(value="104")]
+    first = await conflicts.record(job, "How many buses", sides)
+    await conflicts.resolve(job, first.id, "Follow the audit.")
+
+    same = await conflicts.record(job, "How many buses", sides)
+    other = await conflicts.record(job, "How many buses", [*sides, ConflictPosition(value="99")])
+
+    assert same.resolved
+    assert not other.resolved
+
+
+async def test_the_same_quote_given_twice_is_one_passage(desk: Desk) -> None:
+    quote = QuoteIn(source=2, quote="104 were in passenger service")
+
+    claim = await desk.services.evidences.claim(
+        desk.job.id, "104 buses run.", ClaimKind.FINDING, [quote, quote]
+    )
+
+    assert len(claim.evidence) == 1

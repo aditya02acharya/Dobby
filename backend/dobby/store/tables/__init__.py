@@ -8,7 +8,7 @@ from .deliverables import DeliverableRow, DeliverableVersionRow, FactRow, Locked
 from .events import EventRow, WorkerRow
 from .evidence import ClaimRow, ConflictRow, EvidenceRow, SourceRow
 from .files import FileRow, JobFileRow
-from .gateways import GatewayRow, ModelFactRow, ModelRow
+from .gateways import EnvironmentGatewayRow, GatewayRow, ModelFactRow, ModelRow
 from .jobs import BriefRow, ClauseRow, CommandRow, JobGrantRow, JobRow, QuestionRow
 from .learning import MemoryRow, MemoryUseRow, MemoryVersionRow, PromptVersionRow, TrialRow
 from .people import PersonRow, SessionRow, SettingsRow
@@ -40,6 +40,7 @@ __all__ = [
     "DecisionRow",
     "DeliverableRow",
     "DeliverableVersionRow",
+    "EnvironmentGatewayRow",
     "EventRow",
     "EvidenceRow",
     "FactRow",

@@ -9,6 +9,7 @@ services:
   web: {build: *build}
   api: {build: *build}
   worker: {build: *build}
+  evals: {build: *build}
   sandbox: {build: *build}
   mock-gateway: {build: *build}
 

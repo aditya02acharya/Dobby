@@ -1,0 +1,23 @@
+.patch {
+  display: inline-block; position: relative; flex: none; width: 14px; height: 14px;
+  border: 1.5px solid var(--text-2); background: transparent;
+}
+.patch[data-status="passed"] { background: var(--text); border-color: var(--text); }
+.patch[data-status="failed"] {
+  border-color: var(--fail);
+  background:
+    linear-gradient(45deg, transparent 43%, var(--on-fail) 43% 57%, transparent 57%),
+    linear-gradient(-45deg, transparent 43%, var(--on-fail) 43% 57%, transparent 57%),
+    var(--fail);
+}
+.patch[data-status="running"] { border-color: var(--text); background: linear-gradient(135deg, var(--text) 50%, transparent 50%); }
+.patch[data-status="could_not_run"] { background: repeating-linear-gradient(135deg, var(--text-2) 0 1.5px, transparent 1.5px 4.5px); }
+.patch[data-status="stale"] { border-style: dotted; background: linear-gradient(var(--text-2) 0 0) center / 6px 6px no-repeat; }
+.patch[data-status="waived"] { border-color: var(--ink); background: linear-gradient(var(--ink) 0 0) center / 100% 4px no-repeat; }
+
+.lone { display: inline-flex; padding-top: 0.2em; }
+.strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.patches { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.patches[data-many] { gap: 2px; }
+.patches[data-many] .patch { width: 8px; }
+.words { font-size: var(--t-small); }

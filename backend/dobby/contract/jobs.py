@@ -39,10 +39,10 @@ class Limits(Contract):
     budget_usd: Amount | None = None
     budget_firm: bool = True
     deadline_at: Timestamp | None = None
-    working_minutes: int | None = Field(default=None, ge=1)
+    working_minutes: int | None = Field(default=None, ge=1, le=366 * 24 * 60)
     source_mode: SourceMode = SourceMode.OPEN
     as_of: Timestamp | None = None  # ignore material published after this moment
-    freshness_days: int | None = Field(default=None, ge=1)
+    freshness_days: int | None = Field(default=None, ge=1, le=36_500)
     allowed_domains: list[str] = []
     blocked_domains: list[str] = []
     permissions: dict[Verb, Permission] = {}
@@ -109,6 +109,7 @@ class DeliverableVersion(Contract):
     size_bytes: int
     sha256: str
     page_count: int = 0  # rendered preview pages; 0 means not rendered
+    render_note: str = ""  # what the pages do not show, or why there are none
 
 
 class LockedPassage(Contract):
@@ -117,6 +118,7 @@ class LockedPassage(Contract):
     id: str
     text: str
     reason: str = ""
+    removed: bool = False  # the person deleted this text; later agent versions must not restore it
 
 
 class Deliverable(Contract):
@@ -129,6 +131,7 @@ class Deliverable(Contract):
     versions: list[DeliverableVersion] = []
     locked: list[LockedPassage] = []
     stale_reason: str | None = None  # set when a linked fact changed elsewhere
+    formats: list[str] = []  # what the current version can be downloaded as; the first is the best
 
 
 class DeliverableContent(Contract):
@@ -153,6 +156,22 @@ class ClaimMark(Contract):
     start: int
     end: int
     marker_end: int  # where `[^c12]` itself ends
+
+
+class DiffPart(Contract):
+    """Consecutive words that two versions share or not. All `after` joined give the new text."""
+
+    kind: str  # "same" | "changed" | "added" | "removed"
+    before: str = ""
+    after: str = ""
+
+
+class VersionDiff(Contract):
+    deliverable_id: str
+    before: int  # version numbers
+    after: int
+    parts: list[DiffPart] = []
+    note: str = ""  # what the comparison cannot show, such as pictures
 
 
 class SheetPreview(Contract):
@@ -214,6 +233,7 @@ class Evidence(Contract):
     warnings: list[str] = []  # e.g. "number differs", "negation differs"
     reviewer: str = ""  # model that judged it
     same_model_review: bool = False
+    judged_words: str = ""  # the wording that was judged; a different one needs a new judgement
 
 
 class Claim(Contract):
@@ -224,6 +244,10 @@ class Claim(Contract):
     text: str
     kind: ClaimKind
     working: str = ""  # how a calculation follows from its inputs
+    inputs: list[int] = []  # numbers of the claims it follows from
+    # Figures, units and dates that none of its passages has, and working that does not add up.
+    # What one passage says differently is in `Evidence.warnings`; show both.
+    warnings: list[str] = []
     deliverable_ids: list[str] = []
     evidence: list[Evidence] = []
 
@@ -278,6 +302,8 @@ class Check(Contract):
     attempts: int = 0  # more than one means the work was repaired and checked again
     waived_by: str | None = None
     waived_reason: str | None = None
+    reviewer: str = ""  # model that judged it, for reviews
+    same_model_review: bool = False  # it judged work of the same model
 
 
 class Gap(Contract):
@@ -329,7 +355,7 @@ class Action(Contract):
 
 
 class ActionChange(Contract):
-    field: str  # "content" | "destination" | "terms" | "attachments"
+    field: str  # for actions "content" | "destination" | "terms" | "attachments"
     before: str
     after: str
 
@@ -445,7 +471,7 @@ class LaneSegment(Contract):
 class JobCard(Contract):
     id: str
     title: str
-    request: str
+    request: str  # shortened on a card, whole in the detail
     mode: JobMode
     phase: Phase
     status: JobStatus
@@ -528,7 +554,7 @@ class JobCreate(Contract):
     model: str | None = None  # "gateway_id/model_id"; None uses the default
     review_model: str | None = None
     limits: Limits | None = None
-    viewers: list[str] = []
+    viewers: list[str] = []  # ids of people; a job shows their names
     approvers: list[str] = []
 
 
@@ -539,6 +565,13 @@ class CommandCreate(Contract):
     clause_id: str | None = None
     deliverable_id: str | None = None
     passage: str = Field(default="", max_length=20_000)
+
+
+class ModelChange(Contract):
+    """None leaves that model as it is."""
+
+    model: str | None = None
+    review_model: str | None = None
 
 
 class ClauseEdit(Contract):

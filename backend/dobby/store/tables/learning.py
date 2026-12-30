@@ -25,6 +25,7 @@ class MemoryRow(Base):
     person_id: Mapped[str | None] = mapped_column(owned_by("people.id"), index=True, default=None)
     # Lessons have their own retention period, so they outlive the job that taught them.
     job_id: Mapped[str | None] = mapped_column(refers_to("jobs.id"), index=True, default=None)
+    proposed_by: Mapped[str] = mapped_column(default="")  # "learn@1": the prompt that proposed it
     evidence: Mapped[str] = mapped_column(default="")
     version: Mapped[int] = mapped_column(default=1)
     expires_at: Mapped[datetime | None] = mapped_column(default=None)
@@ -62,7 +63,9 @@ class TrialRow(Base):
     __tablename__ = "trials"
 
     id: Mapped[str] = id_column("tri")
-    subject: Mapped[str] = mapped_column(index=True)  # memory id or "prompt:<name>@<version>"
+    # A memory id, "prompt:<name>@<version>" or "improver:<version>:<problem>".
+    subject: Mapped[str] = mapped_column(index=True)
+    candidate: Mapped[str] = mapped_column(default="")  # the words that were tried
     status: Mapped[str] = mapped_column(default="running")
     model: Mapped[str] = mapped_column(default="")
     cases: Mapped[int] = mapped_column(default=0)
@@ -76,6 +79,7 @@ class TrialRow(Base):
     results: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # one for each case
     at: Mapped[datetime]
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    lease_until: Mapped[datetime | None] = mapped_column(default=None)  # one worker runs it
 
 
 class PromptVersionRow(Base):

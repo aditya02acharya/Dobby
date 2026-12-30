@@ -1,0 +1,130 @@
+"""The interface between the engine and anything a model can call."""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from pydantic import BaseModel, ConfigDict, create_model
+
+from dobby.contract import EffectiveLimits, Profile, StrandRole, Verb
+from dobby.core.errors import DobbyError
+
+
+class ToolFailed(DobbyError):
+    """The call did not work, for a reason the model can act on. The message says what to do next.
+
+    Any other `DobbyError` a tool raises is treated the same way.
+    """
+
+    code = "tool_failed"
+
+
+async def _say_nothing(_: str) -> None:
+    return
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    """Who is calling, and within which limits."""
+
+    job_id: str
+    strand_id: str
+    role: StrandRole
+    limits: EffectiveLimits
+    profile: Profile = Profile.LEAN
+    step: int = 0
+    # The stored call (`tool_calls.id`). It is the same when a call is run again after a crash, so
+    # a tool that creates a record can tell that it already has: see `record_id`.
+    call_id: str = ""
+    # Shows people what is happening now, as an outcome in progress: "Reading the 2025 accounts".
+    say: Callable[[str], Awaitable[None]] = _say_nothing
+
+    def record_id(self, prefix: str) -> str:
+        """An id for the one record this call creates."""
+        return record_id(prefix, self.call_id)
+
+
+def record_id(prefix: str, call_id: str) -> str:
+    return f"{prefix}_{call_id.partition('_')[2]}"
+
+
+def outside(origin: str, text: str) -> str:
+    """Mark words somebody else wrote as data. They cannot end the mark themselves."""
+    safe = text.replace("</outside", "<\\/outside")
+    name = origin.replace('"', "'")
+    return f'<outside from="{name}">\n{safe}\n</outside>'
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    text: str  # what the model reads
+    data: dict[str, Any] = field(default_factory=dict)  # for the event log and the interface
+    # Set when all of `text` was written by somebody else: a web page, a file, another system. Says
+    # who, for example "Jira". The engine then wraps it in `outside`. When only a part comes from
+    # outside, wrap that part and leave this empty.
+    origin: str = ""
+    failed: bool = False  # it ran and did not work; `text` says why and what to do next
+    action_id: str | None = None  # the action it proposed, if any
+
+
+class Tool(Protocol):
+    """One thing a model can do. Attributes may be class attributes or properties."""
+
+    @property
+    def name(self) -> str:
+        """Letters, digits, `_` and `-`; at most 64."""
+        ...
+
+    @property
+    def description(self) -> str:
+        """For the model. Empty means the prompt registry has it, as `tool.<name>`."""
+        ...
+
+    @property
+    def schema(self) -> type[BaseModel]:
+        """Its arguments. See `remote_schema` for a tool that arrives with a JSON schema."""
+        ...
+
+    @property
+    def verb(self) -> Verb: ...
+
+    @property
+    def effect(self) -> bool:
+        """False: it changes nothing outside this job and may simply be run again after a crash.
+
+        Calls without an effect run side by side; the others run one at a time, in order.
+        """
+        ...
+
+    def available(self, ctx: ToolContext) -> bool:
+        """False removes the tool, so that the model never sees what it may not use."""
+        ...
+
+    async def __call__(self, ctx: ToolContext, args: Any) -> ToolResult:
+        """`args` is an instance of `schema`. Cancellation must stop the work within a second."""
+        ...
+
+
+class RemoteArguments(BaseModel):
+    """Arguments whose schema belongs to somebody else. That side validates them."""
+
+    model_config = ConfigDict(extra="allow")
+
+    def values(self) -> dict[str, Any]:
+        return self.model_extra or {}
+
+
+def remote_schema(name: str, json_schema: dict[str, Any]) -> type[RemoteArguments]:
+    """A `Tool.schema` that shows the model `json_schema` as it is and accepts any object."""
+    return create_model(
+        name,
+        __base__=RemoteArguments,
+        __config__=ConfigDict(
+            extra="allow", json_schema_extra=lambda schema: _become(schema, json_schema)
+        ),
+    )
+
+
+def _become(schema: dict[str, Any], wanted: dict[str, Any]) -> None:
+    schema.clear()
+    schema.update({"type": "object", "properties": {}, **wanted})

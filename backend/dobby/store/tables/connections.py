@@ -35,6 +35,9 @@ class ConnectionToolRow(Base):
     accepted_hash: Mapped[str | None] = mapped_column(default=None)
     accepted_by: Mapped[str | None] = mapped_column(default=None)
     accepted_at: Mapped[datetime | None] = mapped_column(default=None)
+    # The definition that was accepted, so that people can see what changed since.
+    accepted_definition: Mapped[JsonDict | None] = mapped_column(default=None)
+    seen_at: Mapped[datetime]  # when the present definition was first seen
 
     @property
     def accepted(self) -> bool:

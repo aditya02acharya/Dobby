@@ -1,0 +1,67 @@
+/* Setup is read before it is changed: sentences with blanks, and rows that say what is true. */
+
+.owners { border: 0; padding: 0; margin: 0; min-width: 0; }
+.lead { font-size: var(--t-lead); max-width: 62ch; padding-bottom: var(--s8); text-wrap: pretty; }
+.note { padding: var(--s3) 0; max-width: 76ch; }
+.none { padding: var(--s4) 0; }
+
+/* --- Sentences with blanks ---------------------------------------------------------------- */
+
+.roles .sentence { font-size: var(--t-title); line-height: 1.5; font-weight: 500; max-width: 36em; text-wrap: pretty; letter-spacing: -0.01em; }
+.roles > p + p { margin-top: var(--s3); }
+.sentences { padding: var(--s4) 0; display: grid; gap: var(--s3); max-width: 82ch; }
+.sentences > p { font-size: var(--t-lead); line-height: 1.6; }
+.sentences > p:global(.quiet) { font-size: var(--t-body); }
+
+/* --- Gateways ------------------------------------------------------------------------------ */
+
+.gateways li {
+  display: grid; grid-template-columns: 232px minmax(0, 1.5fr) minmax(0, 1fr) 136px 150px; gap: var(--s6);
+  padding: var(--s4) 0; border-bottom: var(--hair); align-items: start;
+}
+.gateways h3 { font-size: var(--t-lead); }
+.address { overflow-wrap: anywhere; }
+.key { white-space: nowrap; }
+.lines { display: grid; gap: var(--s2); justify-items: start; }
+.verbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--s2) var(--s4); }
+
+/* --- Tables of people and permissions ------------------------------------------------------ */
+
+.people, .permissions { width: 100%; }
+.people :is(th, td), .permissions :is(th, td) { padding: 11px var(--s4) 11px 0; border-bottom: var(--hair); vertical-align: top; }
+.people thead th, .permissions thead th { font-size: var(--t-small); color: var(--text-2); padding-block: var(--s2); }
+.people tbody th, .permissions tbody th { font-weight: 600; }
+.people tbody th span, .permissions tbody th span { display: block; font-weight: 400; font-size: var(--t-small); color: var(--text-2); }
+.people :is(th, td):last-child { padding-inline-end: 0; }
+.permissions tbody th { width: 52%; }
+
+/* --- Forms --------------------------------------------------------------------------------- */
+
+.form { display: grid; gap: var(--s4); }
+.form > button[type="submit"] { justify-self: start; }
+.group { border: 0; padding: 0; margin: 0; }
+.group legend { font-weight: 600; padding: 0 0 var(--s1); }
+.warning { padding: var(--s2) var(--s3); border: 1px solid var(--text); border-inline-start-width: 6px; }
+.more summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }
+.more[open] summary { margin-bottom: var(--s3); }
+.filter { width: 100%; min-height: 38px; margin: var(--s3) 0 var(--s2); padding: 7px 10px; background: transparent; color: var(--text); border: 1px solid var(--text-2); border-radius: 0; }
+.ticks { max-height: 260px; overflow-y: auto; }
+
+@media (max-width: 1240px) {
+  .gateways li { grid-template-columns: 200px minmax(0, 1.4fr) minmax(0, 1fr); }
+  .gateways .verbs { justify-content: start; }
+  .gateways li > :nth-child(4) { grid-column: 1; }
+}
+@media (max-width: 960px) {
+  .lead { padding-bottom: var(--s6); }
+  .roles .sentence { font-size: 1.375rem; line-height: 1.6; }
+  .gateways li { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+  .gateways li > :nth-child(4) { grid-column: auto; }
+  .verbs { justify-content: start; }
+  .people thead, .permissions thead { position: absolute; clip-path: inset(50%); }
+  .people tr, .permissions tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--s4); padding: var(--s3) 0; border-bottom: var(--hair); }
+  .people tbody th, .permissions tbody th { grid-column: 1 / -1; width: auto; padding: 0 0 6px; border: 0; }
+  .people tbody td, .permissions tbody td { border: 0; padding: 3px 0; }
+  .people tbody td::before, .permissions tbody td::before { content: attr(data-label); display: block; font-size: var(--t-small); color: var(--text-2); }
+  .people tbody td:last-child { grid-column: 1 / -1; }
+}

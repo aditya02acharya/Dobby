@@ -1,0 +1,21 @@
+.sheet { position: relative; background: var(--sheet); box-shadow: 0 0 0 1px var(--sheet-edge); }
+
+.sheet[data-crop] { --mark: var(--pencil-line); --long: 18px; --gap: 7px; --thick: 1.5px; }
+.sheet[data-crop="approved"] { --mark: var(--ink); --thick: 3px; }
+.sheet[data-crop]::after {
+  content: ""; position: absolute; inset: calc(-1 * (var(--long) + var(--gap))); pointer-events: none;
+  --off: calc(var(--long) + var(--gap));
+  background:
+    linear-gradient(var(--mark) 0 0) 0 var(--off) / var(--long) var(--thick),
+    linear-gradient(var(--mark) 0 0) var(--off) 0 / var(--thick) var(--long),
+    linear-gradient(var(--mark) 0 0) 100% var(--off) / var(--long) var(--thick),
+    linear-gradient(var(--mark) 0 0) calc(100% - var(--off)) 0 / var(--thick) var(--long),
+    linear-gradient(var(--mark) 0 0) 0 calc(100% - var(--off)) / var(--long) var(--thick),
+    linear-gradient(var(--mark) 0 0) var(--off) 100% / var(--thick) var(--long),
+    linear-gradient(var(--mark) 0 0) 100% calc(100% - var(--off)) / var(--long) var(--thick),
+    linear-gradient(var(--mark) 0 0) calc(100% - var(--off)) 100% / var(--thick) var(--long);
+  background-repeat: no-repeat;
+}
+.sheet[data-crop="approved"]::after { animation: ink-in var(--m-ink) var(--ease); }
+
+@media (max-width: 960px) { .sheet[data-crop] { --long: 9px; --gap: 3px; } }

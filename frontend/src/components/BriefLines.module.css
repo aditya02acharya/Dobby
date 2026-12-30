@@ -1,0 +1,21 @@
+/* Ruled and numbered. A line that is written is in ink, because it is the person's own. */
+
+.lines { border-top: var(--heavy); }
+.line { display: grid; grid-template-columns: 30px minmax(0, 1fr); border-bottom: var(--hair); }
+.line:focus-within { border-bottom-color: var(--ink); box-shadow: 0 1px 0 var(--ink); }
+.number { padding: 9px 0; font-weight: 400; font-size: var(--t-lead); line-height: 27px; color: var(--text-2); }
+.line[data-written] .number { color: var(--ink); font-weight: 700; }
+.text {
+  display: block; width: 100%; min-height: 45px; padding: 9px 0; overflow: hidden; resize: none; field-sizing: content;
+  background: none; border: 0; border-radius: 0; color: var(--ink); caret-color: var(--ink);
+  font-size: var(--t-lead); line-height: 27px;
+}
+.text:focus-visible { outline: none; } /* the rule under the line turns to ink instead */
+.text::placeholder { color: var(--text-2); opacity: 1; }
+.text:disabled { opacity: 1; }
+
+.lines[data-size="large"] .line { grid-template-columns: 38px minmax(0, 1fr); }
+.lines[data-size="large"] :is(.number, .text) { font-size: var(--t-head); line-height: 32px; padding-block: 11px; }
+.lines[data-size="large"] .text { min-height: 54px; }
+@media (max-width: 960px) { .lines[data-size="large"] :is(.number, .text) { font-size: var(--t-lead); line-height: 27px; } }
+@supports not (field-sizing: content) { .text { overflow: auto; resize: vertical; } }

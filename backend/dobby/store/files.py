@@ -2,6 +2,7 @@
 
 import mimetypes
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import PurePath
 from typing import Any
 
@@ -32,9 +33,16 @@ class FileStore:
         *,
         text: str | None = None,
         outline: Sequence[dict[str, Any]] = (),
-        note: str = "No text has been read from this file.",
+        note: str = "",
+        title: str = "",
+        author: str = "",
+        published_at: datetime | None = None,
+        version: str = "",
     ) -> FileInfo:
-        """`uploaded_by` is a person's id. `outline` says where pages and tables start in `text`."""
+        """`uploaded_by` is a person's id. `outline` says where pages and tables start in `text`.
+
+        The last four are what the file says about itself. `note` is about its text.
+        """
         name = _plain_name(name)
         if not data:
             raise Invalid(f"{name} is empty. Choose another file.")
@@ -46,7 +54,11 @@ class FileStore:
             text_sha256=None if text is None else await self._blobs.put_text(text),
             outline=list(outline),
             readable=text is not None,
-            note="" if text is not None else note,
+            note=note,
+            title=title,
+            author=author,
+            published_at=published_at,
+            version=version,
             uploaded_by_id=uploaded_by,
             uploaded_at=self._clock.now(),
         )

@@ -1,0 +1,19 @@
+.blank {
+  appearance: none; field-sizing: content; display: inline-block; max-width: 100%;
+  margin: 0; padding: 0 1px 1px; background: transparent; color: var(--text);
+  border: 0; border-bottom: 1px dashed var(--text-2); border-radius: 0;
+  font-weight: 600; line-height: 1.3; cursor: pointer; text-overflow: ellipsis;
+  transition: background-color var(--m-touch), color var(--m-ink) var(--ease);
+}
+input.blank { cursor: text; }
+.blank::placeholder { color: var(--text-2); opacity: 1; font-weight: 400; }
+.blank:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 9%, transparent); border-bottom-style: solid; }
+.blank[data-set] { color: var(--ink); border-bottom: 2px solid var(--ink); padding-bottom: 0; }
+.blank:disabled { border-bottom-color: transparent; cursor: default; opacity: 1; }
+.blank option { background: var(--sheet); color: var(--text); font-weight: 400; }
+.opens { text-align: start; white-space: normal; }
+.problem { font-weight: 600; }
+
+/* Where a field cannot size itself to its content, a native arrow would sit far from the words */
+@supports not (field-sizing: content) { select.blank { width: auto; } }
+@media (max-width: 960px) { .blank { padding-block: 6px 3px; } .blank[data-set] { padding-bottom: 2px; } }

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from dobby.contract import NotifyWhen
 
-from .base import Base, JsonDict, id_column, owned_by, refers_to
+from .base import Base, BlobRef, JsonDict, id_column, owned_by, refers_to
 
 
 class StandingWorkRow(Base):
@@ -20,7 +20,7 @@ class StandingWorkRow(Base):
     title: Mapped[str]
     request: Mapped[str]
     trigger: Mapped[JsonDict]  # contract.Trigger, without the webhook path
-    limits: Mapped[JsonDict]  # contract.Limits
+    limits: Mapped[JsonDict]  # as in `jobs`
     model: Mapped[str | None] = mapped_column(default=None)
     notify: Mapped[NotifyWhen] = mapped_column(default=NotifyWhen.ON_CHANGE)
     recipients: Mapped[list[str]] = mapped_column(default_factory=list)
@@ -33,7 +33,9 @@ class StandingWorkRow(Base):
     next_run_at: Mapped[datetime | None] = mapped_column(default=None)
     last_run_at: Mapped[datetime | None] = mapped_column(default=None)
     last_change: Mapped[str] = mapped_column(default="")
-    last_fingerprint: Mapped[str] = mapped_column(default="")  # of the watched page
+    failures: Mapped[int] = mapped_column(default=0)  # failed looks at the watched page, in a row
+    # Of the watched page: names its stored text, so that a change can be described.
+    last_fingerprint: Mapped[BlobRef] = mapped_column(default="")
     # The webhook token is looked up by hash and sealed so that its address can be shown again.
     hook_token_hash: Mapped[str | None] = mapped_column(unique=True, default=None, repr=False)
     sealed_hook_token: Mapped[str | None] = mapped_column(default=None, repr=False)
@@ -42,10 +44,16 @@ class StandingWorkRow(Base):
 
 
 class TriggerDeliveryRow(Base):
-    """One occasion that set work off. The unique key makes a repeated delivery run nothing."""
+    """One occasion that set work off. The unique key makes a repeated delivery run nothing.
+
+    It waits until `started_at`, when its job is created. Its result is dealt with at `reported_at`.
+    """
 
     __tablename__ = "trigger_deliveries"
-    __table_args__ = (UniqueConstraint("standing_id", "delivery_key"),)
+    __table_args__ = (
+        UniqueConstraint("standing_id", "delivery_key"),
+        Index("ix_trigger_deliveries_open", "at", postgresql_where=text("reported_at IS NULL")),
+    )
 
     id: Mapped[str] = id_column("trg")
     standing_id: Mapped[str] = mapped_column(owned_by("standing_work.id"))
@@ -53,6 +61,9 @@ class TriggerDeliveryRow(Base):
     payload: Mapped[JsonDict] = mapped_column(default_factory=dict)
     job_id: Mapped[str | None] = mapped_column(refers_to("jobs.id"), index=True, default=None)
     at: Mapped[datetime]
+    started_at: Mapped[datetime | None] = mapped_column(default=None)
+    reported_at: Mapped[datetime | None] = mapped_column(default=None)
+    told: Mapped[bool] = mapped_column(default=False)  # people were given a notice of the result
 
 
 class NoticeRow(Base):
@@ -74,7 +85,6 @@ class NoticeRow(Base):
     dedupe_key: Mapped[str | None] = mapped_column(default=None)  # the same news is told once
     at: Mapped[datetime]
     read_at: Mapped[datetime | None] = mapped_column(default=None)
-    emailed_at: Mapped[datetime | None] = mapped_column(default=None)
 
     @property
     def read(self) -> bool:

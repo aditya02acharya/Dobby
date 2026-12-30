@@ -1,0 +1,59 @@
+{
+  "name": "dobby-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:fixtures": "vite --config vite.fixtures.config.ts --bypass-lock",
+    "build": "tsc -b && vite build",
+    "preview:fixtures": "vite preview --config vite.fixtures.config.ts --bypass-lock",
+    "typecheck": "tsc -b",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "shots": "node e2e/shots.ts",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "codegen": "npm --prefix tools/codegen ci --silent && node tools/codegen/generate.ts",
+    "check:api": "node tools/codegen/check-routes.ts"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/faustina": "^6.0.1",
+    "@fontsource-variable/rosario": "^6.0.1",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
+    "decode-named-character-reference": "^1.3.0",
+    "hast-util-to-jsx-runtime": "^2.3.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.2.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/hast": "^3.0.5",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "oxlint": "^1.100.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "playwright-core": "1.63.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

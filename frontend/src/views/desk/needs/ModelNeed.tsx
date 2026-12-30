@@ -1,0 +1,65 @@
+import { useState } from "react";
+import { afterwards } from "@/api/afterwards";
+import { useChangeModel, useJob } from "@/api/jobs";
+import { useGateways, useModels, useSettings } from "@/api/setup";
+import { ButtonLink, Button } from "@/components/Button";
+import { ModelPicker } from "@/components/ModelPicker";
+import { Problem } from "@/components/Said";
+import { modelName } from "@/lib/models";
+import type { NeedProps } from "./Needs";
+import styles from "./Needs.module.css";
+
+/** The model of a job cannot go on, and the person asked to be asked before another takes over. */
+export function ModelNeed({ item, onSettled }: NeedProps) {
+  const id = item.job_id ?? "";
+  const job = useJob(id).data;
+  const settings = useSettings().data;
+  const models = useModels().data;
+  const gateways = useGateways().data;
+  const change = useChangeModel(id);
+  const [chosen, setChosen] = useState<string | null>(null);
+  return (
+    <>
+      {item.detail && <p>{item.detail}</p>}
+      {job && settings && models && gateways && (
+        <>
+          <p>
+            Go on with{" "}
+            <ModelPicker
+              label="Model to go on with"
+              value={chosen}
+              usual={null}
+              models={models.filter((each) => each.ref !== job.model)}
+              gateways={gateways}
+              organisation={settings.organisation}
+              limits={job.limits}
+              onChange={setChosen}
+            />
+            , or stay with {modelName(job.model, models)} and try it again.
+          </p>
+          <div className={styles.acts}>
+            <Button
+              busy={change.isPending}
+              disabled={chosen === null}
+              onClick={() => chosen && afterwards(change.mutateAsync({ model: chosen }), () => onSettled(`${modelName(chosen, models)} goes on with it.`))}
+            >
+              {chosen === null ? "Choose a model first" : `Go on with ${modelName(chosen, models)}`}
+            </Button>
+            <Button
+              busy={change.isPending}
+              onClick={() => afterwards(change.mutateAsync({ model: job.model }), () => onSettled(`${modelName(job.model, models)} is tried again.`))}
+            >
+              {`Try ${modelName(job.model, models)} again`}
+            </Button>
+          </div>
+        </>
+      )}
+      {!job && (
+        <ButtonLink to="/jobs/$id" params={{ id }}>
+          Open the job
+        </ButtonLink>
+      )}
+      {change.error && <Problem error={change.error} />}
+    </>
+  );
+}

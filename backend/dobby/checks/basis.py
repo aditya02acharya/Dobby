@@ -1,0 +1,138 @@
+"""What a result was based on, as one hash.
+
+A stored result counts only while the hash of the same things, computed again, is the same. That is
+how an edit after the checks passed is noticed, whoever made it and however it was made.
+"""
+
+from collections.abc import Iterable
+from typing import Any
+
+from dobby.core.canonical import fingerprint
+from dobby.store.tables import ClaimRow, DeliverableRow
+
+from .records import JobRecords, Subject
+from .registry import Checker, Watch
+
+
+def basis(
+    checker: Checker, subject: Subject, *, leaving_out: frozenset[Watch] = frozenset()
+) -> str:
+    watched = sorted(checker.watches - leaving_out)
+    return fingerprint({watch.value: _READ[watch](subject) for watch in watched})
+
+
+def _files(records: JobRecords, deliverables: Iterable[DeliverableRow]) -> list[Any]:
+    found = []
+    for each in deliverables:
+        version = records.version(each)
+        found.append([each.id, each.kind, each.filename, version.sha256 if version else None])
+    return found
+
+
+def _claims(subject: Subject) -> list[ClaimRow]:
+    if subject.deliverable is None:
+        return list(subject.records.claims)
+    return subject.records.claims_in(subject.deliverable)
+
+
+def _claim_basis(subject: Subject) -> list[Any]:
+    evidence = subject.records.evidence
+    return [
+        [claim.number, claim.text, claim.kind, claim.working, claim.input_ids]
+        + [[e.source_id, e.quote, e.located, e.warnings] for e in evidence.get(claim.id, ())]
+        for claim in _claims(subject)
+    ]
+
+
+def _support(subject: Subject) -> list[Any]:
+    rows = subject.records.evidence_of(_claims(subject))
+    return [[row.id, row.support, row.reviewer] for row in rows]
+
+
+def _clause(subject: Subject) -> list[Any] | None:
+    clause = subject.clause
+    return [clause.text, clause.how_checked] if clause else None
+
+
+def _purpose(subject: Subject) -> list[str] | None:
+    brief = subject.records.brief
+    return [brief.purpose, brief.audience, brief.success] if brief else None
+
+
+def _brief(subject: Subject) -> list[Any]:
+    records = subject.records
+    return [
+        records.job.request,
+        _purpose(subject),
+        [[clause.id, clause.text, clause.required] for clause in records.active_clauses],
+        [[question.id, question.answer] for question in records.questions if question.answer],
+        [[said.id, said.text] for said in records.instructions],
+    ]
+
+
+def _conflicts(subject: Subject) -> list[Any]:
+    return [
+        [row.id, row.summary, row.effect, row.positions, row.resolution]
+        for row in subject.records.conflicts
+    ]
+
+
+def _facts(subject: Subject) -> list[Any]:
+    records = subject.records
+    stale = [[each.id, each.stale_reason] for each in records.deliverables if each.stale_reason]
+    return [
+        [[fact.key, fact.value, fact.unit, fact.deliverable_ids] for fact in records.facts],
+        stale,
+    ]
+
+
+def _sources(subject: Subject) -> list[Any]:
+    return [
+        [row.id, row.kind, row.url, row.published_at, row.private, row.text_sha256]
+        for row in subject.records.sources
+    ]
+
+
+def _limits(subject: Subject) -> dict[str, Any]:
+    fields = {"source_mode", "as_of", "freshness_days", "allowed_domains", "blocked_domains"}
+    return subject.records.limits.model_dump(mode="json", include=fields)
+
+
+def _actions(subject: Subject) -> list[Any]:
+    return [
+        [row.id, row.fingerprint, row.status, row.receipt, row.decided_by]
+        for row in subject.records.actions
+    ]
+
+
+def _locks(subject: Subject) -> list[Any]:
+    ids = {each.id for each in subject.deliverables}
+    return [[row.id, row.text] for row in subject.records.locks if row.deliverable_id in ids]
+
+
+def _standing(subject: Subject) -> list[Any] | None:
+    row = subject.records.standing
+    if row is None:
+        return None
+    return [row.trigger, row.recipients, row.notify, row.ends_at, row.max_runs, row.active]
+
+
+_READ = {
+    Watch.FILE: lambda subject: _files(subject.records, subject.deliverables),
+    Watch.EVERY_FILE: lambda subject: _files(subject.records, subject.records.deliverables),
+    Watch.NAMES: lambda subject: [row.filename for row in subject.records.deliverables],
+    Watch.CLAUSE: _clause,
+    Watch.BRIEF: _brief,
+    Watch.PURPOSE: _purpose,
+    Watch.CLAIMS: _claim_basis,
+    Watch.SUPPORT: _support,
+    Watch.CONFLICTS: _conflicts,
+    Watch.FACTS: _facts,
+    Watch.SOURCES: _sources,
+    Watch.SUPPLIED: lambda subject: [[row.id, row.sha256] for row in subject.records.files],
+    Watch.OPENED: lambda subject: sorted(subject.records.opened),
+    Watch.LIMITS: _limits,
+    Watch.ACTIONS: _actions,
+    Watch.LOCKS: _locks,
+    Watch.STANDING: _standing,
+}

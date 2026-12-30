@@ -1,0 +1,306 @@
+"""What the model sees at one step, computed from stored records and nothing else.
+
+    system prompt and tools     the same for the whole job
+    the request                 word for word
+    the conversation            only grows, until older parts are cleared or summarised
+    the state of the job        brief, limits, decisions, corrections, sources … and what is left
+
+Everything before the state stays the same from step to step, so gateways can cache it, and the
+agreement with the person is always the last thing the model reads.
+
+When the whole outgrows `CLEAR_AT` of the window, the text of older tool results is replaced by a
+pointer that `recall` can reopen. Beyond `SUMMARISE_AT` the builder asks for a summary. It never
+returns more than fits, even if nobody follows that advice.
+"""
+
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from dobby.core.tokens import message_tokens, shorten, text_tokens
+
+CLEAR_AT = 0.60
+SUMMARISE_AT = 0.85
+RECENT_STEPS = 4  # always shown whole, as far as they fit
+_CLEAR_IN_STEPS_OF = 8  # clearing one more result at each step would make every cache useless
+_WORTH_CLEARING = 120  # tokens
+_AGREED_SHARE = 0.6  # of the window at most, for what must be word for word
+_FLEXIBLE_SHARE = 0.2  # of the window, for the parts of the state that may be shortened
+_REQUEST_SHARE = 0.2
+_MARGIN = 0.95  # our token counts are estimates
+_LEFT_TOKENS = 60  # for the last line, which can only be written when the rest is measured
+_SQUEEZE = (3_000, 1_200, 500, 200, 80, 40)
+_OPAQUE = ("reasoning", "reasoning_content", "reasoning_details")
+
+Message = dict[str, Any]
+
+
+class ContextTooSmall(Exception):
+    """The agreement with the person does not fit into this model's window."""
+
+    def __init__(self, needed: int, available: int) -> None:
+        super().__init__(f"The brief needs {needed} tokens and the model has room for {available}.")
+        self.needed = needed
+        self.available = available
+
+
+@dataclass(frozen=True)
+class Window:
+    tokens: int  # input and output together
+    output: int  # kept free for the answer
+
+    @property
+    def room(self) -> int:
+        return max(0, int(self.tokens * _MARGIN) - self.output)
+
+
+@dataclass(frozen=True)
+class Section:
+    """A part of the state. It is shown word for word unless it says where to read the rest."""
+
+    text: str
+    reopen: str = ""  # what to pass to `recall`; empty means that it must never be shortened
+
+
+@dataclass(frozen=True)
+class StoredMessage:
+    raw: Message
+    model: str = ""  # who wrote it
+    recall_id: str = ""  # of a tool result: `tool_calls.id`
+    label: str = ""  # of a tool result: what was called, for the pointer
+
+
+@dataclass(frozen=True)
+class Records:
+    system: str
+    tool_tokens: int
+    request: str  # the first message
+    state: Mapping[str, Section]
+    render_state: Callable[[Mapping[str, str]], str]  # a pure function: the prompt `state`
+    messages: Sequence[StoredMessage]
+    left: str = ""  # money and time
+    model: str = ""
+
+
+@dataclass(frozen=True)
+class Context:
+    messages: list[Message]
+    tokens: int  # estimate of everything that is sent
+    used: float  # share of the window
+    cleared: int = 0  # results replaced by pointers
+    left_out: int = 0  # messages that did not fit at all
+    summarise: bool = False  # the older messages should be replaced by a summary
+
+
+Group = tuple[StoredMessage, ...]  # one message, or a tool turn with all of its results
+
+
+@dataclass
+class _Draft:
+    """The conversation while it is being made to fit."""
+
+    groups: list[Group]
+    budget: int  # tokens for all groups
+    cleared: int = 0
+    left_out: int = 0
+    size: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.measure()
+
+    def measure(self) -> None:
+        self.size = sum(message_tokens(message.raw) for group in self.groups for message in group)
+
+
+def build_context(records: Records, window: Window) -> Context:
+    room = window.room
+    request = shorten(records.request, int(room * _REQUEST_SHARE), _rest_at("request"))
+    state = _fit_state(records.state, room)
+    fixed = (
+        text_tokens(records.system)
+        + records.tool_tokens
+        + message_tokens(_user(request))
+        + message_tokens(_user(records.render_state(state | {"left": records.left})))
+        + _LEFT_TOKENS
+    )
+    if fixed >= room:
+        raise ContextTooSmall(fixed, room)
+
+    draft = _Draft(_groups(_readable(records.messages, records.model)), room - fixed)
+    if fixed + draft.size > CLEAR_AT * room:
+        _clear_old_results(draft, int(CLEAR_AT * room) - fixed)
+    summarise = fixed + draft.size > SUMMARISE_AT * room and len(draft.groups) > 1
+    if draft.size > draft.budget:
+        _squeeze(draft)
+
+    tokens = fixed + draft.size
+    used = tokens / room
+    conversation = (message.raw for group in draft.groups for message in group)
+    left = [records.left, f"{1 - used:.0%} of the context window"]
+    if draft.left_out:
+        left.append(f"{draft.left_out} earlier messages did not fit and are not shown")
+    state["left"] = "; ".join(filter(None, left))
+    messages = _joined([_user(request), *conversation, _user(records.render_state(state))])
+    return Context(messages, tokens, used, draft.cleared, draft.left_out, summarise)
+
+
+def recent_start(messages: Sequence[StoredMessage]) -> int:
+    """Index of the first message that a summary should leave as it is."""
+    groups = _groups(messages)
+    return sum(len(group) for group in groups[: max(0, len(groups) - RECENT_STEPS)])
+
+
+# --- the state of the job -------------------------------------------------------------------------
+
+
+def _fit_state(state: Mapping[str, Section], room: int) -> dict[str, str]:
+    """Everything agreed word for word, and as much of the rest as there is room for."""
+    texts = {name: section.text.strip() for name, section in state.items()}
+    agreed = sum(text_tokens(texts[name]) for name, section in state.items() if not section.reopen)
+    if agreed > room * _AGREED_SHARE:
+        raise ContextTooSmall(agreed, int(room * _AGREED_SHARE))
+    flexible = sorted(
+        (name for name, section in state.items() if section.reopen),
+        key=lambda name: text_tokens(texts[name]),
+    )
+    left = int(room * _FLEXIBLE_SHARE)
+    for position, name in enumerate(flexible):  # smallest first: what it spares, others can use
+        share = left // (len(flexible) - position)
+        texts[name] = shorten(texts[name], share, _rest_at(state[name].reopen))
+        left -= text_tokens(texts[name])
+    return texts
+
+
+def _rest_at(place: str) -> str:
+    return f"\n[Shortened. Call recall with id {place} for the rest.]"
+
+
+# --- the conversation -----------------------------------------------------------------------------
+
+
+def _readable(messages: Iterable[StoredMessage], model: str) -> list[StoredMessage]:
+    """Opaque reasoning means something only to the model that wrote it."""
+    return [
+        message
+        if message.model in ("", model) or not model
+        else replace(
+            message, raw={key: value for key, value in message.raw.items() if key not in _OPAQUE}
+        )
+        for message in messages
+    ]
+
+
+def _groups(messages: Sequence[StoredMessage]) -> list[Group]:
+    """A tool turn and its results stay together: a gateway refuses one without the other."""
+    groups: list[list[StoredMessage]] = []
+    for message in messages:
+        if message.raw.get("role") == "tool" and groups:
+            groups[-1].append(message)
+        else:
+            groups.append([message])
+    return [tuple(group) for group in groups]
+
+
+def _clear_old_results(draft: _Draft, target: int) -> None:
+    """Replace the oldest bulky texts with pointers until the target is met, a batch at a time."""
+    old = range(max(0, len(draft.groups) - RECENT_STEPS))
+    bulky = [
+        (at, index)
+        for at in old
+        for index, message in enumerate(draft.groups[at])
+        if message_tokens(_cleared(message).raw) + _WORTH_CLEARING < message_tokens(message.raw)
+    ]
+    for start in range(0, len(bulky), _CLEAR_IN_STEPS_OF):
+        if draft.size <= target:
+            return
+        for at, index in bulky[start : start + _CLEAR_IN_STEPS_OF]:
+            group = list(draft.groups[at])
+            group[index] = _cleared(group[index])
+            draft.groups[at] = tuple(group)
+            draft.cleared += 1
+        draft.measure()
+
+
+def _cleared(message: StoredMessage) -> StoredMessage:
+    if message.raw.get("role") == "tool":
+        size = len(_text(message.raw))
+        pointer = (
+            f"[Cleared to save room: {size:,} characters from {message.label or 'this tool'}. "
+            f"Call recall with id {message.recall_id} to read them again.]"
+        )
+        return replace(message, raw=message.raw | {"content": pointer})
+    return replace(message, raw=_with_arguments_cleared(message.raw))
+
+
+def _with_arguments_cleared(raw: Message) -> Message:
+    """Long texts the model wrote as arguments are stored as deliverables or files anyway."""
+    if not raw.get("tool_calls"):
+        return raw
+    calls = []
+    for call in raw["tool_calls"]:
+        function = call.get("function", {})
+        try:
+            arguments = json.loads(function.get("arguments") or "{}")
+        except ValueError:
+            arguments = {}
+        if isinstance(arguments, dict):
+            short = {
+                key: f"[{len(value):,} characters, cleared to save room]"
+                if isinstance(value, str) and len(value) > 600
+                else value
+                for key, value in arguments.items()
+            }
+            if short != arguments:
+                call = call | {"function": function | {"arguments": json.dumps(short)}}
+        calls.append(call)
+    return raw | {"tool_calls": calls}
+
+
+def _squeeze(draft: _Draft) -> None:
+    """The last resort: shorten what is recent, then leave out whole steps, oldest first."""
+    for limit in _SQUEEZE:
+        draft.groups = [
+            tuple(_shortened(message, limit) for message in group) for group in draft.groups
+        ]
+        draft.measure()
+        if draft.size <= draft.budget:
+            return
+    while draft.groups and draft.size > draft.budget:
+        draft.left_out += len(draft.groups.pop(0))
+        draft.measure()
+
+
+def _shortened(message: StoredMessage, limit: int) -> StoredMessage:
+    if message.raw.get("role") != "tool":
+        cleared = _with_arguments_cleared(message.raw)
+        text = _text(cleared)
+        if text_tokens(text) > limit:
+            cleared = cleared | {"content": shorten(text, limit, " [shortened]")}
+        return replace(message, raw=cleared)
+    text = shorten(_text(message.raw), limit, _rest_at(message.recall_id))
+    return replace(message, raw=message.raw | {"content": text})
+
+
+# --- messages -------------------------------------------------------------------------------------
+
+
+def _joined(messages: Iterable[Message]) -> list[Message]:
+    """Some models refuse two user messages in a row, so make them one."""
+    joined: list[Message] = []
+    for message in messages:
+        text = message["content"] if message["role"] == "user" else None
+        if joined and isinstance(text, str) and joined[-1]["role"] == "user":
+            joined[-1] = _user(f"{joined[-1]['content']}\n\n{text}")
+        else:
+            joined.append(message)
+    return joined
+
+
+def _user(text: str) -> Message:
+    return {"role": "user", "content": text}
+
+
+def _text(raw: Message) -> str:
+    content = raw.get("content")
+    return content if isinstance(content, str) else ""

@@ -1,0 +1,2 @@
+.earlier { margin-bottom: var(--s6); padding: var(--s4) 0; border-block: var(--heavy); display: grid; gap: var(--s3); }
+.acts { display: flex; flex-wrap: wrap; gap: var(--s2); }

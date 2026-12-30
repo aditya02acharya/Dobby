@@ -1,0 +1,83 @@
+.rail { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.rail > :first-child { height: 47px; padding: 0; align-items: center; border-bottom: var(--hair); z-index: 6; }
+.beyond { display: flex; gap: var(--s4); font-size: var(--t-small); }
+.empty { padding: var(--s4) 0; color: var(--text-2); font-size: var(--t-small); }
+
+/* Beside the text. Every note has the whole margin to itself, so the current one can stick to an
+   edge of the bench when its words scroll away. */
+.placed { position: relative; min-height: 100%; }
+.placed li { position: absolute; inset: 0; pointer-events: none; }
+/* Room above the note, and not a margin of its own, which would keep it from sticking higher up */
+:is(.placed, .level) li::before { content: ""; display: block; height: var(--level, 0); transition: height var(--m-state) var(--ease); }
+.placed .note { pointer-events: auto; background: var(--booth); }
+.placed .note[data-covered] { visibility: hidden; }
+.placed .note[data-current] {
+  position: sticky; top: 48px; bottom: 0; z-index: 3; max-height: calc(100cqh - 64px); overflow-y: auto; scrollbar-width: thin;
+}
+.placed li:has([data-current]) { z-index: 3; }
+.leaders { position: absolute; left: 0; top: 0; width: 1px; height: 100%; overflow: visible; pointer-events: none; }
+
+/* Beside pictures, frames and grids */
+.listed ol, .level ol { display: grid; }
+.level { position: relative; }
+@media (min-width: 961px) {
+  .listed { position: sticky; top: 48px; align-self: start; max-height: calc(100cqh - 48px); overflow-y: auto; scrollbar-width: thin; padding-bottom: var(--s6); }
+}
+
+.note { border-top: 1px solid var(--rule); }
+.note[data-current] { border-top: 2px solid var(--text); padding-bottom: var(--s4); }
+.note[data-failed] { border-top-color: var(--fail); }
+.listed li:first-child .note:not([data-current]), .level li:first-child .note:not([data-current]) { border-top: 0; }
+
+.head { font: inherit; }
+.head button {
+  display: grid; grid-template-columns: minmax(22px, auto) minmax(0, 1fr) 22px; gap: 0 4px; width: 100%; padding: 7px 0; background: none; border: 0;
+  text-align: start; line-height: 1.25; cursor: pointer;
+}
+.head button:focus-visible { outline-offset: -2px; }
+.head button:hover .noteTitle { text-decoration: underline; text-decoration-color: var(--text-2); text-underline-offset: 3px; }
+.number { font-weight: 700; }
+.noteTitle { display: block; overflow-wrap: anywhere; }
+.note[data-current] .noteTitle { font-weight: 700; }
+.status { display: block; font-size: var(--t-small); color: var(--text-2); }
+
+.body { display: grid; gap: var(--s2); padding-inline-start: 26px; font-size: var(--t-small); line-height: 1.4; overflow-wrap: anywhere; }
+.passage { display: grid; gap: 6px; }
+.passage + .passage { border-top: var(--hair); padding-top: var(--s3); margin-top: var(--s2); }
+.sourceTitle { display: grid; grid-template-columns: minmax(0, 1fr) 22px; font-size: var(--t-body); font-weight: 600; line-height: 1.25; }
+.quote, .said, .working { font-family: var(--text-face); font-size: var(--t-body); line-height: 1.45; }
+.quote { color: var(--text-2); }
+.quote mark { background: var(--booth-lift); color: var(--text); padding-block: 2px; box-decoration-break: clone; }
+.quote mark[data-missing] { background: none; text-decoration: underline wavy var(--fail); text-underline-offset: 4px; }
+.verdicts { border-top: var(--hair); }
+.verdicts div { display: flex; justify-content: space-between; gap: var(--s3); border-bottom: var(--hair); padding: 4px 0; }
+.verdicts dt { color: var(--text-2); }
+.verdicts dd { font-weight: 700; text-align: end; }
+.verbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s4); }
+.inputs { display: grid; gap: 6px; }
+.inputs button { display: block; }
+.disagree summary { cursor: pointer; font-weight: 600; }
+
+.checkHead { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 0 4px; padding: 7px 0; font-size: var(--t-body); font-weight: 700; line-height: 1.25; }
+.checkHead[data-status="failed"] > :nth-child(2) { color: var(--fail); }
+.checkHead button { font-weight: 400; font-size: var(--t-small); }
+.checkBody { display: grid; gap: var(--s3); font-size: var(--t-small); line-height: 1.4; overflow-wrap: anywhere; }
+.checkBody figcaption { margin-bottom: 4px; }
+.said { white-space: pre-line; }
+.log { margin: 0; padding: var(--s2) var(--s3); background: var(--booth-deep); overflow-x: auto; font-size: 0.8125rem; }
+.pageProof { display: block; padding: 0; border: 1px solid var(--sheet-edge); background: var(--sheet); width: 100%; cursor: pointer; }
+.pageProof img { display: block; width: 100%; height: auto; }
+.table { width: 100%; font-size: var(--t-body); }
+.table :is(th, td) { padding: 4px 0 4px var(--s3); border-bottom: var(--hair); vertical-align: bottom; }
+.table :is(th, td):first-child { padding-inline-start: 0; }
+.table thead { font-size: var(--t-small); color: var(--text-2); }
+.table :is(thead th + th, td[data-number]) { text-align: end; }
+.table tr[data-differs] > * { font-weight: 700; color: var(--fail); }
+
+@media (max-width: 960px) {
+  .rail { display: block; }
+  .rail > :first-child { height: auto; z-index: 2; }
+  .note { scroll-margin-top: 48px; }
+  .head button { padding: 11px 0; }
+  .verbs button, .verbs a { padding-block: 8px; }
+}

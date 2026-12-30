@@ -26,7 +26,7 @@ class DeliverableRow(Base):
 
 
 class DeliverableVersionRow(Base):
-    """The bytes are in `Blobs` under `sha256`. Rows are never changed, except to add pages."""
+    """The bytes are in `Blobs` under `sha256`. Rows only change to add the rendered pages."""
 
     __tablename__ = "deliverable_versions"
 
@@ -37,7 +37,15 @@ class DeliverableVersionRow(Base):
     base_version: Mapped[int | None] = mapped_column(default=None)
     size_bytes: Mapped[int]
     sha256: Mapped[BlobRef]
+    text_sha256: Mapped[BlobRef | None] = mapped_column(default=None)  # its words, markers included
+    picture_names: Mapped[list[str]] = mapped_column(default_factory=list)  # shown in its text
+    pictures: Mapped[BlobRefs] = mapped_column(default_factory=list)  # in the order of the names
     pages: Mapped[BlobRefs] = mapped_column(default_factory=list)  # PNG of each rendered page
+    pdf_sha256: Mapped[BlobRef | None] = mapped_column(default=None)  # the same pages as a PDF
+    rendered_from: Mapped[str] = mapped_column(default="")  # SHA-256 of the file that was drawn
+    render_note: Mapped[str] = mapped_column(default="")
+    rendered_at: Mapped[datetime | None] = mapped_column(default=None)  # set even if it failed
+    pdf_asked_at: Mapped[datetime | None] = mapped_column(default=None)  # until it is drawn
     created_at: Mapped[datetime]
 
     @property
@@ -51,6 +59,7 @@ class LockedPassageRow(Base):
     id: Mapped[str] = id_column("lck")
     deliverable_id: Mapped[str] = mapped_column(owned_by("deliverables.id"), index=True)
     text: Mapped[str]
+    removed: Mapped[bool] = mapped_column(default=False)  # the person deleted it
     reason: Mapped[str] = mapped_column(default="")
     by: Mapped[str]
     created_at: Mapped[datetime]
@@ -67,6 +76,7 @@ class FactRow(Base):
     key: Mapped[str]
     value: Mapped[str]
     unit: Mapped[str] = mapped_column(default="")
+    previous_values: Mapped[list[str]] = mapped_column(default_factory=list)  # oldest first
     claim_id: Mapped[str | None] = mapped_column(refers_to("claims.id"), default=None)
     deliverable_ids: Mapped[list[str]] = mapped_column(default_factory=list)
     changed_at: Mapped[datetime]

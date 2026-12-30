@@ -1,0 +1,113 @@
+"""The services the engine works with, and the two things every part of it does with them."""
+
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dobby.actions.ledger import Actions
+from dobby.actions.policy import Policy
+from dobby.budget.ledger import Budget
+from dobby.checks import Checks, Gate
+from dobby.connections.service import Connections
+from dobby.contract import ModelInfo, Phase
+from dobby.core.clock import Clock
+from dobby.core.errors import DobbyError, NotFound
+from dobby.deliverables import Deliverables
+from dobby.gateway.client import ModelClient
+from dobby.gateway.registry import ModelRegistry
+from dobby.learning.recall import Recall
+from dobby.organisation.preferences import Preferences
+from dobby.prompts.registry import Prompts
+from dobby.store.events import EventLog
+from dobby.store.session import Database
+from dobby.store.tables import JobRow, StrandRow
+from dobby.tools.base import Tool
+
+from .lease import Lease, Leases
+
+
+class ModelUnfit(DobbyError):
+    """The model of the job cannot do it, or is not there any more. A person has to choose."""
+
+    code = "model_unfit"
+
+
+@dataclass(frozen=True)
+class Kit:
+    database: Database
+    events: EventLog
+    clock: Clock
+    leases: Leases
+    preferences: Preferences
+    prompts: Prompts
+    models: ModelClient
+    catalogue: ModelRegistry
+    budget: Budget
+    policy: Policy
+    actions: Actions
+    connections: Connections
+    deliverables: Deliverables
+    checks: Checks
+    gate: Gate
+    memory: Recall
+    tools: tuple[Tool, ...]  # every built-in tool; who may use which is decided for each step
+
+
+class Hold:
+    """One job while this worker holds it."""
+
+    def __init__(self, kit: Kit, lease: Lease) -> None:
+        self.kit = kit
+        self.lease = lease
+        self.job_id = lease.job_id
+
+    @asynccontextmanager
+    async def write(self) -> AsyncGenerator[tuple[AsyncSession, JobRow]]:
+        async with self.kit.leases.write(self.lease) as (session, job):
+            yield session, job
+
+    async def read(self) -> JobRow:
+        async with self.write() as (_, job):
+            return job
+
+    async def say(self, text: str) -> None:
+        """What people see the job doing: an outcome in progress, never "thinking"."""
+        async with self.write() as (_, job):
+            if job.activity == text:
+                return
+            job.activity = text
+            job.updated_at = self.kit.clock.now()
+        await self.kit.events.live(self.job_id, "activity", {"activity": text})
+
+    def speaker(self, strand_id: str) -> Callable[[str], Awaitable[None]]:
+        """`say` for an assistant, which is shown next to the lead and not in its place."""
+
+        async def say(text: str) -> None:
+            async with self.write() as (session, _):
+                strand = await session.get(StrandRow, strand_id)
+                if strand is not None:
+                    strand.activity = text
+            data = {"activity": text, "strand_id": strand_id}
+            await self.kit.events.live(self.job_id, "activity", data)
+
+        return say
+
+    async def model(self, ref: str) -> ModelInfo:
+        try:
+            info = await self.kit.catalogue.get(ref)
+        except NotFound as error:
+            raise ModelUnfit(f"The model {ref} is no longer offered here.") from error
+        if not info.enabled:
+            raise ModelUnfit(f"{info.name} has been switched off.")
+        return info
+
+    async def enter(self, session: AsyncSession, job: JobRow, phase: Phase) -> None:
+        if job.phase != phase:
+            job.phase = phase
+            job.updated_at = self.kit.clock.now()
+            await self.kit.events.append(session, job.id, "job.phase", {"phase": phase})
+
+
+UNKNOWN_WINDOW = 32_000  # tokens; what we count on when nobody says how much a model can read

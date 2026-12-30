@@ -1,0 +1,88 @@
+"""The check phase: find out what is wrong, let the agent repair it, and hand over to the gate."""
+
+from collections.abc import Sequence
+
+from dobby.contract import Check, CheckStatus, Deliverable, Phase
+from dobby.core.errors import Conflict
+from dobby.store.tables import JobRow, StrandRow
+
+from . import news
+from .agents import lead_strand
+from .forecast import time_left
+from .inbox import MAX_REPAIRS, received
+from .kit import Hold
+from .lease import LeaseLost
+from .log import tell
+
+_READABLE = ("text", "table", "log")  # kinds of proof that are words
+
+
+async def check(hold: Hold, job: JobRow) -> None:
+    """Afterwards the job is either done or back at work with the failures in words."""
+    await hold.say("Checking the result against the brief")
+    checks = await hold.kit.checks.run(hold.job_id)
+    failed = [each for each in checks if each.status == CheckStatus.FAILED and each.required]
+    async with hold.kit.database.session() as session:
+        if await received(session, hold.job_id):
+            return  # the person said something meanwhile, and that comes first
+    if job.repairs < MAX_REPAIRS and await _time_remains(hold):
+        strand = await lead_strand(hold)
+        if await news.pass_on(hold, strand.id):  # such as a new line in the brief
+            async with hold.write() as (session, row):
+                await hold.enter(session, row, Phase.WORK)
+            return
+        if failed:
+            await _send_back(hold, strand, failed)
+            return
+    try:
+        await hold.kit.gate.decide(hold.job_id, epoch=hold.lease.epoch)
+    except Conflict as error:
+        raise LeaseLost(hold.job_id) from error
+    # The gate has reported what still waited for a decision. From here on it cannot be decided.
+    await hold.kit.actions.void_open(hold.job_id, "The job has ended.")
+
+
+async def _time_remains(hold: Hold) -> bool:
+    limits = await hold.kit.policy.effective(hold.job_id)
+    return not time_left(limits, 0, hold.kit.clock.now()).over
+
+
+async def _send_back(hold: Hold, strand: StrandRow, failed: Sequence[Check]) -> None:
+    deliverables = await hold.kit.deliverables.of_job(hold.job_id)
+    count = f"{len(failed)} check{'' if len(failed) == 1 else 's'}"
+    await hold.say(f"Correcting what {count} found")
+    async with hold.write() as (session, job):
+        job.repairs += 1
+        job.progress_step = job.step
+        job.stall_level = job.stall_step = 0
+        await hold.enter(session, job, Phase.WORK)
+        prompt = hold.kit.prompts.render(
+            "repair",
+            model=job.model,
+            failures=failures_text(failed, deliverables),
+            attempt=str(job.repairs),
+            attempts=str(MAX_REPAIRS),
+            locked="\n".join(
+                f"- {each.filename}: “{lock.text}”"
+                for each in deliverables
+                for lock in each.locked
+                if not lock.removed
+            ),
+        )
+        await tell(session, strand, prompt.text, step=job.step, at=hold.kit.clock.now())
+
+
+def failures_text(failed: Sequence[Check], deliverables: Sequence[Deliverable]) -> str:
+    """Exactly what the checks said, with their proof, so that the agent need not guess."""
+    names = {each.id: each.filename for each in deliverables}
+    parts = []
+    for number, each in enumerate(failed, 1):
+        where = names.get(each.deliverable_id or "", "")
+        lines = [f"{number}. {each.name}{f' in {where}' if where else ''}: {each.summary}"]
+        lines += [
+            f"   {proof.label}: {proof.content[:1_500]}"
+            for proof in each.proofs[:5]
+            if proof.kind in _READABLE and proof.content
+        ]
+        parts.append("\n".join(lines))
+    return "\n".join(parts)

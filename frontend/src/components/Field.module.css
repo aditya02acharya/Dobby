@@ -1,0 +1,19 @@
+.field { display: grid; gap: var(--s1); }
+.field label { font-weight: 600; justify-self: start; }
+.control {
+  width: 100%; min-height: 38px; padding: 7px 10px; background: var(--sheet); color: var(--text);
+  border: 1px solid var(--text-2); border-radius: 0;
+}
+textarea.control { resize: vertical; field-sizing: content; min-height: 5em; max-height: 60dvh; }
+.control:hover { border-color: var(--text); }
+.control:focus-visible { outline-offset: 0; }
+.control[aria-invalid] { border-width: 2px; border-color: var(--text); padding: 6px 9px; }
+.control::placeholder { color: var(--text-2); opacity: 1; }
+.problem { font-weight: 600; font-size: var(--t-small); }
+
+.choices legend { font-weight: 600; padding-bottom: var(--s1); }
+.choice { display: grid; grid-template-columns: 16px 1fr; gap: var(--s2); padding: 4px 0; cursor: pointer; }
+.choice input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--ink); }
+.aside { display: block; color: var(--text-2); font-size: var(--t-small); }
+
+@media (max-width: 960px) { .control { min-height: 44px; } .choice { padding: 10px 0; } }

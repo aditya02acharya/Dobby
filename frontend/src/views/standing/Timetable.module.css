@@ -1,0 +1,19 @@
+/* Like the board at a station: the time first and largest, then what it is */
+
+.timetable { border-top: var(--heavy); }
+.entry { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: var(--s5); padding: var(--s4) 0; border-bottom: var(--hair); position: relative; }
+.entry[data-open] { background: var(--booth-lift); box-shadow: -12px 0 0 var(--booth-lift), 12px 0 0 var(--booth-lift), inset 0 0 0 0 transparent; }
+.entry[data-open]::before { content: ""; position: absolute; inset: 0 auto 0 -12px; width: 3px; background: var(--text); }
+.time { display: grid; align-content: start; line-height: 1.25; }
+.time strong { font-size: var(--t-title); font-weight: 500; letter-spacing: -0.01em; line-height: 1.1; }
+.time span { color: var(--text-2); font-size: var(--t-small); }
+.what { display: grid; gap: 3px; }
+.what h2 { font-size: var(--t-lead); }
+.what h2 a { text-decoration: none; }
+.what h2 a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens it */
+.what h2 a:focus-visible { outline: none; }
+.entry:has(a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.entry:hover h2 a { text-decoration: underline; text-decoration-thickness: 1px; }
+.entry[data-off] :is(h2, .time) { color: var(--text-2); }
+
+@media (max-width: 960px) { .entry { grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--s3); } }

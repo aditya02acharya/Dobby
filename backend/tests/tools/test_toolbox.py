@@ -1,0 +1,121 @@
+"""What an agent is offered, and how it is described."""
+
+import pytest
+from pydantic import BaseModel
+
+from dobby.contract import Permission, SourceMode, StrandRole, Verb
+from dobby.core.tokens import json_tokens
+from dobby.tools.schema import short_schema
+from dobby.tools.toolbox import Toolbox, spec_tokens
+
+LARGE = 128_000
+
+
+@pytest.fixture
+def offered(services, tools, context):
+    def names(window: int = LARGE, **limits) -> set[str]:
+        box = Toolbox.for_agent(tools.values(), context(**limits), services.prompts, "m", window)
+        assert [spec.name for spec in box.specs] == sorted(box.by_name)
+        assert not set(box.left_out) & set(box.by_name)
+        return set(box.by_name)
+
+    return names
+
+
+def test_the_lead_has_everything_the_limits_allow(offered) -> None:
+    assert {"search_web", "write_deliverable", "ask_person", "submit", "run_code"} <= offered()
+
+
+def test_only_supplied_files_means_no_web(offered) -> None:
+    names = offered(source_mode=SourceMode.SUPPLIED_ONLY)
+    assert not names & {"search_web", "open_page"}
+    assert {"read_file", "read_source", "cite"} <= names
+
+
+def test_what_is_forbidden_is_not_offered(offered) -> None:
+    allowed = dict.fromkeys(Verb, Permission.DENY) | {
+        Verb.INSPECT: Permission.ALLOW,
+        Verb.DRAFT: Permission.ALLOW,
+    }
+    assert not offered(permissions=allowed) & {"propose_email", "propose_request"}
+
+
+def test_an_assistant_reads_and_reports_only(offered) -> None:
+    names = offered(role=StrandRole.ASSISTANT)
+    assert {"search_web", "open_page", "read_source", "cite", "submit"} <= names
+    assert not names & {
+        "write_deliverable", "edit_deliverable", "register_file", "ask_person", "propose_email",
+        "propose_request", "run_code",
+    }  # fmt: skip
+
+
+def test_a_small_window_gets_the_tools_it_needs_most(services, tools, context) -> None:
+    box = Toolbox.for_agent(tools.values(), context(), services.prompts, "m", 8_192)
+    assert sum(map(spec_tokens, box.specs)) <= 0.35 * 8_192
+    assert {"submit", "write_deliverable", "read_file", "search_web", "cite"} <= set(box.by_name)
+    assert "browse_local" in box.left_out
+
+
+def test_every_description_says_something(services, tools, context) -> None:
+    box = Toolbox.for_agent(tools.values(), context(), services.prompts, "m", LARGE)
+    assert all(len(spec.description) > 30 for spec in box.specs)
+
+
+class Part(BaseModel):
+    title: str
+    size: int | None = None
+
+
+class Whole(BaseModel):
+    """`title` is an argument here, and a keyword of JSON schema elsewhere."""
+
+    title: str
+    parts: list[Part] = []
+
+
+class Tree(BaseModel):
+    children: list[Tree] = []
+
+
+def test_short_schemas_say_the_same() -> None:
+    assert short_schema(Whole.model_json_schema()) == {
+        "description": Whole.__doc__,
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+            "title": {"type": "string"},
+            "parts": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["title"],
+                    "properties": {"title": {"type": "string"}, "size": {"type": "integer"}},
+                },
+            },
+        },
+    }
+
+
+def test_a_recursive_schema_is_left_as_it_is() -> None:
+    assert short_schema(Tree.model_json_schema()) == Tree.model_json_schema()
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        {"anything": True},
+        {"map": {"type": "object", "patternProperties": {"^x": {"$ref": "#/$defs/Part"}}}},
+        {"part": {"$ref": "#/definitions/Part"}},
+    ],
+)
+def test_unusual_schemas_of_other_systems_stay_whole(properties) -> None:
+    schema = {"type": "object", "properties": properties, "$defs": {"Part": {"type": "string"}}}
+    short = short_schema(schema)
+    assert short["properties"] == properties
+    assert "$defs" in short or "$ref" not in str(short)
+
+
+def test_short_schemas_are_shorter(tools) -> None:
+    for tool in tools.values():
+        full = tool.schema.model_json_schema()
+        assert json_tokens(short_schema(full)) < json_tokens(full)

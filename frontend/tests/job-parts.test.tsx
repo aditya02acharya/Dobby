@@ -1,0 +1,74 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { JobDetail } from "@/api/contract";
+import type { JobSearch } from "@/app/search";
+import { ClaimNote } from "@/views/job/evidence/ClaimNote";
+import { WorkbookSheet } from "@/views/job/sheet/WorkbookSheet";
+import type { ProofValue } from "@/views/job/proof";
+import { Proof } from "@/views/job/proof";
+import { depot } from "../fixtures/jobs/depot.ts";
+
+function draw(children: ReactNode, more: Partial<ProofValue> = {}) {
+  const go = vi.fn<(patch: JobSearch) => void>();
+  const instruct = vi.fn<ProofValue["instruct"]>();
+  const job: JobDetail = depot.detail;
+  const value: ProofValue = { job, search: {}, go, open: () => undefined, mayAct: true, ended: false, about: null, instruct, ...more };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Proof value={value}>{children}</Proof>
+    </QueryClientProvider>,
+  );
+  return { go, instruct };
+}
+
+const claim = (number: number) => depot.detail.claims.find((each) => each.number === number)!;
+const chosen = () => document.querySelector<HTMLElement>("td[aria-selected='true']")!;
+const nothing = () => undefined;
+
+describe("ClaimNote", () => {
+  it("asks two questions of each passage, and answers them separately", () => {
+    draw(<ClaimNote claim={claim(4)} current onSelect={nothing} />);
+    expect(screen.getAllByText("Located")).toHaveLength(2);
+    expect(screen.getAllByText("Supports the claim").map((term) => term.nextElementSibling?.textContent)).toEqual(["Yes", "Only in part"]);
+    expect(screen.getAllByText(/not the writer/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Sources disagree/)).toBeTruthy();
+  });
+
+  it("shows the working of a calculation, and leads to what it rests on", () => {
+    const { go } = draw(<ClaimNote claim={claim(2)} current onSelect={nothing} />);
+    expect(screen.getByText("9,778,076 − 7,423,634 = 2,354,442")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^8\. Option A/ }));
+    expect(go).toHaveBeenCalledWith({ claim: 8, check: undefined });
+  });
+
+  it("offers no change to someone who may only read", () => {
+    draw(<ClaimNote claim={claim(1)} current onSelect={nothing} />, { mayAct: false });
+    expect(screen.queryByRole("button", { name: "Change this" })).toBeNull();
+  });
+});
+
+describe("WorkbookSheet", () => {
+  const content = depot.contents.find((each) => each.deliverable_id === "del_workbook" && each.version === 4)!;
+
+  it("opens at the cell that fails, and says what is wrong with it", () => {
+    draw(<WorkbookSheet content={content} onSheet={nothing} />);
+    expect(screen.getByText(/a typed number/).textContent).toContain("=D2*D3/100");
+    expect(chosen().textContent).toContain("562,061");
+  });
+
+  it("moves with the arrow keys and shows the formula behind each cell", () => {
+    draw(<WorkbookSheet content={content} onSheet={nothing} />);
+    fireEvent.keyDown(screen.getByRole("grid"), { key: "ArrowLeft" });
+    expect(chosen().textContent).toBe("412,763");
+    expect(document.activeElement?.textContent).toBe("412,763");
+    expect(screen.getByText("=C2*C3/100")).toBeTruthy();
+  });
+
+  it("opens the proof of the check from its cell", () => {
+    const { go } = draw(<WorkbookSheet content={content} onSheet={nothing} />);
+    fireEvent.click(chosen());
+    expect(go).toHaveBeenCalledWith({ check: "ck_inputs", claim: undefined });
+  });
+});

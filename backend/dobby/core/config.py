@@ -6,7 +6,7 @@ see `dobby.organisation.preferences`.
 
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # Neighbouring services
     sandbox_url: str = Field(
-        default="http://sandbox:8000", description="Service that runs code and renders files."
+        default="http://sandbox:8070", description="Service that runs code and renders files."
     )
     sandbox_token: SecretStr | None = Field(
         default=None, description="Shared token for the sandbox. Overrides `sandbox_token_file`."
@@ -45,6 +45,28 @@ class Settings(BaseSettings):
         default=None, description="File that holds the sandbox token."
     )
     searxng_url: str | None = Field(default=None, description="SearXNG, for search without a key.")
+    demo_gateway_url: str | None = Field(
+        default=None,
+        description="Where the scripted demonstration gateway answers when it runs. It also holds "
+        "a small invented web, which jobs may read. It is searched while its models are used.",
+    )
+
+    # Reading the web
+    allowed_private_hosts: list[str] = Field(
+        default=[],
+        description="Hosts in a private network that jobs may read, as a JSON list: names such as "
+        '"wiki" or "wiki:8080", or ".corp.example" for everything below a domain. All other '
+        "private addresses are refused.",
+    )
+    https_proxy: SecretStr | None = Field(  # it may hold a password
+        default=None, validation_alias=AliasChoices("HTTPS_PROXY", "https_proxy")
+    )
+    http_proxy: SecretStr | None = (
+        Field(  # lower case only by custom: CGI programs could be tricked
+            default=None, validation_alias=AliasChoices("http_proxy", "HTTP_PROXY")
+        )
+    )
+    no_proxy: str = Field(default="", validation_alias=AliasChoices("NO_PROXY", "no_proxy"))
 
     # HTTP
     host: str = Field(default="127.0.0.1", description="Address the API listens on.")
@@ -78,6 +100,11 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from: str | None = Field(default=None, description="Address messages are sent from.")
     smtp_starttls: bool = True
+    own_domains: list[str] = Field(
+        default=[],
+        description='Your organisation\'s domains, as a JSON list such as ["example.com"]. '
+        "Anything sent elsewhere is then marked as leaving the organisation.",
+    )
 
     def read_sandbox_token(self) -> str | None:
         """Ask again when it is None: the sandbox writes the file when it first starts."""

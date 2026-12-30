@@ -1,0 +1,6 @@
+.lead { max-width: 58ch; }
+.columns[data-open] { display: grid; grid-template-columns: minmax(0, 1fr) 560px; column-gap: var(--s16); align-items: start; }
+.back { padding-bottom: var(--s4); }
+.back a { display: inline-block; padding: var(--s2) 0; }
+
+@media (max-width: 1160px) { .columns[data-open] { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); column-gap: var(--s10); } }

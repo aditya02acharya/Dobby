@@ -1,0 +1,43 @@
+.bench {
+  display: grid; grid-template-columns: minmax(0, 760px) 328px; column-gap: 60px; justify-content: center;
+  position: relative; padding: 0 var(--s8) 0 52px; overflow-y: auto; scrollbar-width: thin; container-type: size; min-height: 0;
+}
+.bench[data-shape="workbook"], .bench[data-shape="pages"], .bench[data-shape="site"] { grid-template-columns: minmax(0, 1100px) 328px; }
+.column { min-width: 0; }
+/* Covers what scrolls under it, out to the brief and across to the evidence */
+.bar {
+  position: sticky; top: 0; z-index: 6; height: 47px; display: flex; align-items: center; justify-content: space-between; gap: var(--s5);
+  background: var(--booth); border-bottom: var(--hair); box-shadow: -24px 0 0 var(--booth), 30px 0 0 var(--booth);
+}
+.bar > :first-child { border-bottom: 0; height: 47px; min-width: 0; }
+.barTitle { font-size: var(--t-body); font-weight: 700; display: flex; align-items: center; }
+.versions { display: flex; align-items: baseline; gap: var(--s4); font-size: var(--t-small); white-space: nowrap; }
+.versions select { font-weight: 400; }
+
+.work { padding: var(--s4) 0 var(--s16); }
+.tools { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px var(--s5); font-size: var(--t-small); padding-bottom: var(--s3); }
+.formats { display: grid; gap: var(--s2); }
+.locked { display: grid; gap: var(--s4); }
+.locked blockquote { font-family: var(--text-face); color: var(--ink); }
+.stale { padding-bottom: var(--s3); font-weight: 600; }
+.reading { min-height: 50cqh; padding: 52px 60px; color: var(--text-2); }
+
+.nothing { padding: var(--s6) 0; display: grid; gap: var(--s2); max-width: 60ch; }
+.nothing h2 { font-size: var(--t-head); }
+.nothing[data-ended] h2 { font-size: var(--t-body); }
+.found { border-top: var(--hair); padding-top: var(--s4); }
+.found h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
+.found li { padding: 6px 0; display: grid; justify-items: start; }
+
+@media (max-width: 1240px) {
+  .bench, .bench[data-shape] { grid-template-columns: minmax(0, 1fr) 280px; column-gap: 40px; padding-inline: 28px 20px; }
+  .bar { box-shadow: -20px 0 0 var(--booth), 20px 0 0 var(--booth); }
+}
+@media (max-width: 960px) {
+  .bench, .bench[data-shape] { display: block; container-type: normal; overflow: visible; padding: 0; }
+  .bar { position: static; padding: 0 var(--s4); box-shadow: none; height: 48px; }
+  .work { padding: var(--s3) 14px var(--s8); }
+  .tools { justify-content: flex-start; }
+  .tools > * { padding-block: 6px; }
+  .reading { min-height: 50dvh; padding: var(--s6); }
+}

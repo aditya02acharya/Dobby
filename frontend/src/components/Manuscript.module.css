@@ -1,0 +1,111 @@
+/* A deliverable. Faustina is used for the work and for quoted evidence, and for nothing else. */
+
+.manuscript {
+  font-family: var(--text-face);
+  font-size: 1.0625rem;
+  line-height: var(--lh-read);
+  overflow-wrap: break-word;
+}
+.manuscript :is(p, h2, h3, h4, h5, h6, ul, ol, blockquote) { max-width: 66ch; }
+.manuscript > * + *, .manuscript + .manuscript { margin-top: 0.8em; }
+.manuscript + .manuscript:has(> :first-child:is(h2, h3, h4, h5, h6)) { margin-top: 1.7em; }
+.manuscript > * + :is(h2, h3, h4, h5, h6) { margin-top: 1.7em; }
+.manuscript :is(h2, h3, h4, h5, h6) + * { margin-top: 0.4em; }
+.manuscript [data-level="1"] + :is(h2, h3, h4, h5, h6) { margin-top: 1em; }
+.manuscript :is(h2, h3, h4, h5, h6) { font-size: 1.0625rem; font-weight: 700; }
+.manuscript [data-level="1"] { font-size: 1.875rem; font-weight: 600; }
+.manuscript [data-level="2"] { font-size: 1.25rem; }
+
+.manuscript :is(ul, ol) { padding-inline-start: 1.5em; }
+.manuscript ul { list-style: square; }
+.manuscript ul ::marker { font-size: 0.75em; }
+.manuscript ol { list-style: decimal; }
+.manuscript li + li { margin-top: 0.3em; }
+.manuscript li:has(> .box) { list-style: none; }
+.manuscript blockquote { padding-inline-start: 1.1em; border-inline-start: 1px solid var(--text-2); }
+.manuscript hr { border: 0; border-top: 1px solid var(--rule); margin-block: 1.8em; }
+
+.manuscript table { width: 100%; font-size: 0.9688rem; }
+.manuscript :is(th, td) { padding: 5px 0 5px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.manuscript :is(th, td):first-child { padding-inline-start: 0; }
+.manuscript thead :is(th, td) { font-weight: 700; vertical-align: bottom; line-height: 1.2; border-bottom-color: var(--text); }
+.manuscript tbody tr:last-child td { border-bottom-color: var(--text); }
+.wide { overflow-x: auto; }
+
+/* The one place with a monospace: the columns of a program or a log only line up in one. */
+.manuscript code { font-family: ui-monospace, "Cascadia Mono", "Liberation Mono", monospace; font-size: 0.875em; }
+.manuscript :not(pre) > code { background: var(--sheet-tint); padding: 0.05em 0.25em; }
+.manuscript pre { background: var(--sheet-tint); padding: var(--s3) var(--s4); line-height: 1.45; width: max-content; min-width: 100%; }
+
+.picture { display: block; max-width: 100%; height: auto; }
+
+.figure figcaption { font-weight: 700; margin-bottom: 0.4em; }
+.figure figcaption span { font-weight: 400; color: var(--text-2); }
+.figure .source { max-width: none; margin-top: 0.4em; font-size: 0.875rem; color: var(--text-2); }
+.figure .bar { display: block; height: 5px; margin-top: 3px; background: var(--text); }
+.figure .bars { table-layout: fixed; } /* columns of one width, so that bars in different columns compare */
+.manuscript[data-drafting] .figure .bar { background: var(--pencil-line); }
+
+.image { color: var(--text-2); font-style: italic; }
+.box {
+  display: inline-block; width: 0.8em; height: 0.8em; margin: 0 0.5em 0 -1.3em; vertical-align: -0.05em;
+  border: 1.5px solid var(--text-2);
+}
+.box[data-done] { background: var(--text); border-color: var(--text); }
+
+/* The underline says how the claim stands. DESIGN.md, decision 10. */
+.claim {
+  text-decoration-line: underline; text-decoration-color: var(--text-2);
+  text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-skip-ink: none;
+  transition: background-color var(--m-state);
+}
+.claim[data-standing="unjudged"] { text-decoration-style: dashed; }
+.claim[data-standing="partial"] { text-decoration-style: dotted; text-decoration-thickness: 2px; }
+.claim[data-standing="wrong"] { text-decoration-style: wavy; text-decoration-color: var(--fail); }
+.claim[data-standing="own"] { text-decoration-line: none; }
+.claim[data-live] { cursor: pointer; }
+.claim[data-live]:hover, .claim[data-related] { background: var(--select); }
+.claim[data-current] { background: var(--select-now); }
+
+.marker {
+  font-family: var(--sans); font-size: 0.72em; font-weight: 700; line-height: 1; vertical-align: 0.42em;
+  color: var(--text-2); user-select: none; /* so that copied text has no numbers in it */
+  white-space: nowrap;
+}
+.marker::before, .marker::after { content: "\2060"; } /* a number never leaves its words, nor a comma the number */
+.marker button {
+  position: relative; background: none; border: 0; padding: 0 1px; margin: 0; font: inherit; color: inherit; cursor: pointer;
+}
+.marker button::before { content: ""; position: absolute; inset: -8px -5px; } /* a target a finger can hit */
+.marker button:hover { color: var(--text); }
+.marker[data-current] { background: var(--text); color: var(--sheet); }
+.marker[data-current] button:hover { color: inherit; }
+
+/* A person's wording: ink, a bar and a printed label */
+.person { color: var(--ink); }
+.manuscript :is([data-person]) { position: relative; }
+.manuscript :is(p, h2, h3, h4, h5, h6, li)[data-person]::before {
+  content: ""; position: absolute; inset-block: 5px; inset-inline-start: -16px; width: 3px; background: var(--ink);
+}
+.manuscript :is(p, h2, h3, h4, h5, h6, li)[data-person]::after {
+  content: "Your wording"; display: block; margin-top: 2px;
+  font-family: var(--sans); font-size: var(--t-small); line-height: 1.3; font-weight: 400; color: var(--ink);
+}
+.manuscript li[data-person] p[data-person]::before, .manuscript li[data-person] p[data-person]::after { content: none; }
+
+/* Being written: pencil, with a caret at the end of the last line */
+.manuscript[data-drafting] { color: var(--pencil-text); }
+.manuscript[data-drafting] > :last-child::after {
+  content: ""; display: inline-block; width: 2px; height: 1.1em; vertical-align: -0.2em; margin-inline-start: 2px;
+  background: var(--pencil-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .manuscript[data-drafting] > :last-child::after { animation: caret 1.1s steps(2, jump-none) infinite; }
+}
+@keyframes caret { to { opacity: 0; } }
+
+@media (max-width: 960px) {
+  .manuscript [data-level="1"] { font-size: 1.5625rem; }
+  .manuscript table { font-size: var(--t-small); }
+  .manuscript :is(th, td) { padding-inline-start: 8px; }
+}

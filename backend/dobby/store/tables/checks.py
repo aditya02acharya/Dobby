@@ -27,6 +27,10 @@ class CheckRow(Base):
     version: Mapped[int | None] = mapped_column(default=None)  # of the deliverable it looked at
     summary: Mapped[str] = mapped_column(default="")
     proofs: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Proof
+    resolution: Mapped[str] = mapped_column(default="")  # completes "Closes when …"
+    basis: Mapped[str] = mapped_column(default="")  # hash of everything the result rests on
+    reviewer: Mapped[str] = mapped_column(default="")  # model that judged it
+    same_model_review: Mapped[bool] = mapped_column(default=False)
     attempts: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime]
     ran_at: Mapped[datetime | None] = mapped_column(default=None)

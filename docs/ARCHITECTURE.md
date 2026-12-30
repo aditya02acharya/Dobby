@@ -20,7 +20,7 @@ Dobby takes a request, agrees what a good result is, does the work inside limits
 | `db` | Postgres 19, volume mounted at `/var/lib/postgresql` | data | no |
 | `sandbox` | Code execution, LibreOffice, Chromium. No secrets, no internet | sandbox (internal, gateway isolated) | no |
 | `searxng` | Keyless web search | data, egress | no |
-| `mock-gateway` | Scripted OpenAI-compatible gateway; compose profile `demo` | data | no |
+| `mock-gateway` | Scripted OpenAI-compatible gateway with a small invented web, which is searched while the default model is one of its own; compose profile `demo` | data | no |
 
 Volumes: `pgdata`, `blobs` (content-addressed files, api + worker), `keys` (master key, api + worker), `workspaces` (sandbox only). The sandbox can reach nothing but whatever joins its network, and the worker does not listen there.
 
@@ -66,7 +66,7 @@ class Blobs:     # store/blobs.py
 @dataclass(frozen=True) class ToolCall:  id: str; name: str; arguments: dict; error: str | None
 @dataclass(frozen=True) class ModelTurn: text: str; tool_calls: list[ToolCall]; raw: dict; finish: str; usage: Usage; model: str; provider: str
 class ModelClient:  # gateway/client.py - the only way to call a model
-    async def complete(self, call: ModelCall, on_text: Callable[[str], Awaitable[None]] | None = None) -> ModelTurn
+    async def complete(self, call: ModelCall, on_text: OnText | None = None, on_call: OnCall | None = None) -> ModelTurn   # both receive all of it so far
     async def structured(self, call: ModelCall, schema: type[T]) -> T   # strict schema -> loose -> forced tool -> JSON mode -> prompted; one repair
 @dataclass class ModelCall: model_ref: str; system: str; messages: list[dict]; tools: list[ToolSpec]; purpose: SpendPurpose; job_id: str | None; strand_id: str | None; max_output: int | None; reasoning_effort: str | None
 
@@ -79,12 +79,19 @@ class Budget:
 
 # actions
 class Actions:
-    async def propose(self, job_id, tool, verb, title, destination, terms, payload, preview, reason, reversible) -> Action
+    async def propose(self, job_id, tool, request, *, reason="", terms="", strand_id=None, replaces_id=None, action_id=None) -> Action
+                                                                  # verb, destination, title and preview come from the executor
     async def decide(self, action_id, decision: ActionDecision, person: Person) -> Action
     async def run(self, action_id) -> Action                      # re-checks policy, consumes approval, executes stored bytes
     async def reconcile(self, job_id) -> list[Action]             # executing after a crash -> unknown
+    async def resolve(self, action_id, happened, note, person) -> Action               # a person settles an unknown
+    async def reconsider(self, job_id) -> list[Action]            # after the limits changed
+    async def void_open(self, job_id, reason) -> list[Action]     # when the job ends
+    async def ready(self, job_id) -> list[str]                    # approved, to be run by the job's worker
+    async def expire(self) -> int                                 # housekeeping
+    def reply(self, action) -> str                                # what the agent is told; starts with the status
 class Policy:
-    async def effective(self, job_id) -> EffectiveLimits          # organisation ∩ defaults ∩ job, with sources
+    async def effective(self, job_id) -> EffectiveLimits          # organisation ∩ (job, or the default) ∩ lines of the brief, with sources
     async def permission(self, job_id, verb, destination) -> Permission
 
 # sources
@@ -99,14 +106,32 @@ class Evidences: async def claim(self, job_id, text, kind, quotes: list[QuoteIn]
 # deliverables
 class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, author, note, base_version=None) -> DeliverableVersion
                     async def render(self, deliverable_id, version) -> int         # page PNGs via sandbox; returns count
-                    async def export(self, deliverable_id, version, fmt) -> Path   # citations survive as numbered notes
+                    async def export(self, deliverable_id, version, fmt) -> ExportedFile   # citations survive as numbered notes
 # checks
 class Checks: async def plan(self, job_id) -> list[Check];  async def run(self, job_id) -> list[Check]
-class Gate:   async def decide(self, job_id) -> Outcome                            # the only writer of final statuses
+              async def list(self, job_id) -> list[Check]                          # a result that something has overtaken shows as stale
+              async def waive(self, job_id, check_id, reason, person) -> Check     # holds only while the work stays as it is
+              async def rerun(self, job_id, check_id, person) -> Check             # sends a finished job back to its check phase
+class Gate:   async def decide(self, job_id, *, epoch=None) -> Outcome             # the only writer of final statuses
+              async def preview(self, job_id) -> Outcome                           # what `decide` would say now; writes nothing
+              async def cancel(self, job_id, *, by) -> Outcome
+              async def reconsider(self, job_id) -> Outcome | None                 # after a person changed something in a finished job
 # tools
 class Tool(Protocol): name: str; description: str; schema: type[BaseModel]; verb: Verb; profile: set[Profile]
     def available(self, ctx: ToolContext) -> bool
     async def __call__(self, ctx: ToolContext, args: BaseModel) -> ToolResult     # .text for the model, .data for the event log
+# jobs
+async def jobs.state.move(session, events, job, status, *, at, waiting_for="", actor="engine")   # the only way to change `status`: it keeps
+                                                                       # the clocks and writes `job.status`, from which lanes are drawn
+class Jobs:     async def create(self, wanted: JobCreate, person: Person, *, standing_id=None, key=None) -> JobRow
+                async def detail(self, job_id) -> JobDetail;  async def card(self, job_id) -> JobCard
+                async def delete(self, job_id, person) -> None;  async def expire(self) -> int   # retention
+class Workspaces: async def clear_deleted(self) -> int                 # in the worker: removes the sandbox workspaces of deleted jobs
+# standing
+class Scheduler: async def run_due(self) -> int                        # starts standing work, tells people about its results
+class Notices:   async def tell(self, s, people, text, key, *, at, standing_id=None, job_id=None) -> int   # the same `key` is told once
+# system
+class Heartbeat: async def beat(self) -> None                          # what the worker sees of the sandbox and of search, for `GET /system`
 # sandbox
 class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> ExecResult; put(...); get(...); list(...)
 ```
@@ -127,7 +152,9 @@ class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> Exe
 
 **Durability.** The supervisor claims jobs with `FOR UPDATE SKIP LOCKED`, a lease and an `epoch`. Every write checks the epoch, so a worker that lost its lease cannot act. On restart: unfinished model calls are re-sent, tool calls marked `effect=False` are re-run, and any action left `executing` becomes `unknown`.
 
-**Context** is a pure function of stored records: stable prefix (role prompt, tool specs) → pinned (brief, limits, decisions, corrections, open questions, verbatim) → running notes → recent messages. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %. The model sees money, time and context left.
+**Context** is a pure function of stored records (`engine/context.py`): instructions and tool specs → the request, word for word → notes → the conversation → how things stand now (brief, limits, decisions, corrections, open questions, locked passages, all verbatim, with money, time and context left). What changes with every step comes last, so that gateways can cache the rest. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %. A model with a small window gets short tool descriptions like any other, and of the tools as many as fit in about a third of it, the most needed first; the job says which are missing.
+
+**Live events** are snapshots, never stored: `activity` `{activity, strand_id?}` and `draft` `{strand_id, text, deliverable_id?, filename?}`. A draft with a deliverable is that file while it is being written.
 
 **Stall ladder.** Progress means a new source, claim, deliverable version, passing check or milestone. Repeated call+result fingerprints, short cycles, or 6 steps without progress → nudge → require a different approach → fresh context from a structured handoff → stop and explain the obstacle.
 
@@ -148,7 +175,11 @@ class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> Exe
 
 ## Prompts
 
-Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matter (`name`, `version`, `purpose`, `inputs`, `model`). `evals/` holds the cases, graders, tournament results and the DSPy/GEPA optimiser. A prompt changes only when a candidate beats it on held-out cases. Tool descriptions count as prompts.
+Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matter (`name`, `version`, `purpose`, `inputs`). The part before `=== user ===` is the system message; the part after it holds the material of the case, so that text from outside never reaches the system message, and a stored version cannot move it there. Tool descriptions are prompts named `tool.<name>`. Versions in the database replace a shipped wording for one model or for all; `prompts.current(name, model=…)` picks model, then all, then shipped, and falls back when a stored version no longer fits the inputs. `JobRow.prompt_versions` records what a job used.
+
+`backend/evals/` holds the cases (split by topic into train, dev and held-out), deterministic graders, the paired comparison, the gate and the GEPA optimiser; see its README. A candidate is put in use only if it is better on dev (sign test, α = 0.10), not worse on held-out, loses no safety case, and every case was answered.
+
+**Learning**: jobs yield candidate lessons only, each with an event that is really in the record. Its words are shown only to people who may see that job. A person puts one in use. A trial does the same unfamiliar tasks with and without the lesson at the same cost and concludes better, worse or insufficient evidence. Memories are advice in the context: limits, permissions and checks never read them.
 
 ## HTTP API (all under `/api`)
 
@@ -168,14 +199,17 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `POST /jobs/{id}/actions/{aid}/decision` | `ActionDecision` → `Action` (409 if the fingerprint changed) |
 | `POST /jobs/{id}/actions/{aid}/resolve` | `{"happened": bool, "note": str}` → `Action`; settles an `unknown` |
 | `POST /jobs/{id}/checks/{cid}/waive` | `CheckWaiver` → `Check` |
+| `POST /jobs/{id}/checks/{cid}/rerun` | → `Check`; the worker makes it again |
 | `PUT /jobs/{id}/verdict` | `VerdictCreate` → `Verdict` |
 | `GET /jobs/{id}/sources/{sid}` | → `SourceText` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}` | → `DeliverableContent` |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/diff?before={m}` | → `VersionDiff` |
 | `POST /jobs/{id}/deliverables/{did}/versions` | `VersionCreate` → `Deliverable` |
 | `DELETE /jobs/{id}/deliverables/{did}/locks/{lid}` | → `Deliverable` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pages/{p}` | → `image/png` |
-| `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → HTML preview with a sandboxing CSP |
-| `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/pictures/{name}` | → a picture that the Markdown shows |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → redirect to `/site/~{token}/{path}`: the site with a sandboxing CSP, for a frame that sends no cookies |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file; 409 `not_ready` while the worker is still making the PDF: ask again a little later |
 | `POST /files` (multipart) · `GET /files/{id}` · `GET /files/{id}/content` · `DELETE /files/{id}` | → `FileInfo` · → file. A file that a job uses is deleted with its last job |
 | `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` | `StandingWrite` → `StandingWork` |
 | `POST /hooks/{token}` | any JSON → 202; one run per delivery id |
@@ -184,7 +218,7 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /settings` · `PUT /settings` | `Settings` |
 | `GET /people` · `POST /people` · `PUT /people/{id}` · `DELETE /people/{id}` | `PersonWrite` → `Person` |
 | `GET /connections` · `POST /connections` · `DELETE /connections/{id}` · `POST /connections/{id}/refresh` · `PATCH /connections/{id}/tools/{name}` | → `Connection` |
-| `GET /memory` · `POST /memory` · `PUT /memory/{id}` · `DELETE /memory/{id}` · `POST /memory/{id}/trial` | → `Memory` |
+| `GET /memory` · `POST /memory` · `PUT /memory/{id}` · `DELETE /memory/{id}` · `POST /memory/{id}/trial` · `GET /memory/{id}/versions` · `POST /memory/{id}/revert` | → `Memory` / `list[MemoryVersion]` |
 | `GET /learning` · `GET /prompts` · `POST /prompts/{name}/activate` | → `LearningReport` / `list[PromptVersion]` |
 | `GET /system` · `GET /health` (no sign-in) | → `SystemStatus` · → `Health` |
 | `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` carries a `LiveEvent` and has no id. The stream opens with `event: ready`, whose id is where it starts. It closes after five minutes and whenever people change, so that reconnecting checks again who is listening |
@@ -193,7 +227,7 @@ Errors are `{"error": {"code": str, "message": str, "detail": {}}}`. Messages sa
 
 ### Event types
 
-`job.created job.phase job.status job.title brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.version deliverable.rendered deliverable.stale fact.changed check.planned check.finished action.proposed action.decided action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
+`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.version deliverable.rendered deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
 
 The web app treats an event as "something about this job changed" and refetches; only `live` carries content to draw directly.
 

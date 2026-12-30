@@ -1,0 +1,28 @@
+.answer {
+  max-width: 1080px; margin-inline: auto; padding: 72px var(--s8) var(--s16);
+  display: grid; grid-template-columns: minmax(0, 620px) 328px; column-gap: 60px; align-items: start;
+  grid-template-rows: auto auto 1fr; /* long evidence runs on beside what follows the answer */
+}
+.answer h1 { grid-column: 1; font-size: var(--t-lead); font-weight: 600; margin-bottom: var(--s5); }
+.slip { grid-column: 1; grid-row: 2; min-width: 0; }
+.paper { padding: 36px 44px 38px; }
+/* The answer is the largest thing on the page, and what qualifies it is smaller */
+.paper > * > * { font-size: 1.125rem; }
+.paper > * > p:first-child { font-size: var(--t-title); line-height: 1.25; font-weight: 500; text-wrap: balance; }
+.paper[data-long] > * > p:first-child { font-size: 1.25rem; line-height: 1.5; text-wrap: pretty; }
+.evidence { grid-column: 2; grid-row: 2 / span 2; position: relative; }
+/* From the edge of the slip to its evidence */
+.evidence::before { content: ""; position: absolute; right: 100%; top: 0; width: 60px; border-top: 2px solid var(--text); }
+.after { grid-column: 1; margin-top: var(--s8); display: grid; gap: var(--s5); }
+.decided { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s5); align-items: center; }
+.decided > div { display: grid; gap: 2px; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+
+@media (max-width: 1240px) { .answer { column-gap: 40px; grid-template-columns: minmax(0, 1fr) 280px; } .evidence::before { width: 40px; } }
+@media (max-width: 960px) {
+  .answer { display: block; padding: var(--s6) var(--s4) var(--s16); }
+  .paper { padding: var(--s6) var(--s5); }
+  .paper > * > p:first-child { font-size: 1.5rem; }
+  .evidence { margin-top: var(--s6); }
+  .evidence::before { display: none; }
+}

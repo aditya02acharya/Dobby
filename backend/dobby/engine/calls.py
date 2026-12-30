@@ -1,0 +1,197 @@
+"""Running the tool calls of one turn, so that a crash or an interruption at any point is safe.
+
+    pending → running → done | failed        in the normal case
+    running, without an effect → run again   after a crash or a pause
+    running, with an effect → unknown        nobody saw how it ended, and the agent has to look
+
+The results go into the conversation together, when the last call of the turn has ended.
+"""
+
+import asyncio
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Any
+
+from pydantic import ValidationError
+
+from dobby.contract import Verb
+from dobby.core.canonical import fingerprint
+from dobby.core.errors import DobbyError
+from dobby.core.tokens import shorten
+from dobby.store.tables import StrandRow, ToolCallRow, ToolCallState
+from dobby.tools.base import Tool, ToolContext, ToolResult, outside, record_id
+from dobby.tools.toolbox import Toolbox
+
+from .kit import Hold
+from .lease import LeaseLost
+from .log import OPEN_CALLS, answer_calls
+from .trouble import Suspended
+
+log = logging.getLogger(__name__)
+
+_SIDE_BY_SIDE = 6
+_RESULT_SHARE = 0.25  # of the context window, for one result; the rest is behind `recall`
+_SMALLEST_RESULT = 1_500  # tokens
+
+INTERRUPTED = (
+    "This was interrupted, and nobody saw how it ended. It may have happened in part or in full. "
+    "Look at the present state, for example with list_files, before you do it again."
+)
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One agent, what it may use and how much it can read."""
+
+    strand: StrandRow
+    step: int
+    box: Toolbox
+    ctx: ToolContext
+    window: int  # tokens
+
+
+async def run_calls(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> list[ToolCallRow]:
+    """Bring every call to an end and add the results to the conversation."""
+    todo = [call for call in calls if call.state in OPEN_CALLS]
+    if all(_only_looks(turn.box, call) for call in todo):
+        room = asyncio.Semaphore(_SIDE_BY_SIDE)
+
+        async def one(call: ToolCallRow) -> None:
+            async with room:
+                await _run(hold, turn, call)
+
+        try:
+            async with asyncio.TaskGroup() as tasks:
+                for call in todo:
+                    tasks.create_task(one(call))
+        except ExceptionGroup as group:  # a tool's own failure never gets here
+            raise group.exceptions[0] from group
+    else:
+        for call in todo:
+            await _run(hold, turn, call)
+    await _answer(hold, turn, calls)
+    return list(calls)
+
+
+async def abandon(hold: Hold, strand: StrandRow, calls: Sequence[ToolCallRow], why: str) -> None:
+    """End calls that will not be run, or not be run to the end, and tell the agent so."""
+    now = hold.kit.clock.now()
+    async with hold.write() as (session, job):
+        for call in calls:
+            if call.state in OPEN_CALLS:
+                unsure = call.state == ToolCallState.RUNNING and call.effect
+                call.state = ToolCallState.UNKNOWN if unsure else ToolCallState.CANCELLED
+                call.result = f"{why} {INTERRUPTED}" if unsure else why
+                call.finished_at = now
+                await session.merge(call)
+        answers = [(call, call.result) for call in calls]
+        await answer_calls(session, strand, answers, step=job.step, at=now)
+
+
+def _only_looks(box: Toolbox, call: ToolCallRow) -> bool:
+    tool = box.by_name.get(call.tool)
+    return tool is None or (not tool.effect and tool.verb == Verb.INSPECT)
+
+
+async def _answer(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> None:
+    limit = max(_SMALLEST_RESULT, int(turn.window * _RESULT_SHARE))
+    answers = [(call, _shown(call, limit)) for call in calls]
+    async with hold.write() as (session, _):
+        now = hold.kit.clock.now()
+        await answer_calls(session, turn.strand, answers, step=turn.step, at=now)
+
+
+def _shown(call: ToolCallRow, limit: int) -> str:
+    text = shorten(call.result, limit, f"\n[Shortened. Call recall with id {call.id} for all.]")
+    if text.count("<outside from=") > text.count("</outside>"):
+        text += "\n</outside>"  # the mark was cut off with the end
+    return text
+
+
+async def _run(hold: Hold, turn: Turn, call: ToolCallRow) -> None:
+    tool = turn.box.by_name.get(call.tool)
+    if call.state == ToolCallState.RUNNING and call.effect:
+        await _finish(hold, call, *await _look_what_happened(hold, call))
+        return
+    if call.error:  # the model did not write a call that can be read
+        await _finish(hold, call, ToolCallState.FAILED, ToolResult(call.error, failed=True))
+        return
+    if tool is None:
+        names = ", ".join(turn.box.by_name)
+        text = f"There is no tool called {call.tool}. You have: {names}."
+        await _finish(hold, call, ToolCallState.FAILED, ToolResult(text, failed=True))
+        return
+    try:
+        arguments = tool.schema.model_validate(call.arguments)
+    except ValidationError as error:
+        result = ToolResult(_what_is_wrong(call.tool, error), failed=True)
+        await _finish(hold, call, ToolCallState.FAILED, result)
+        return
+    await _start(hold, call)
+    result = await _perform(tool, replace(turn.ctx, call_id=call.id), arguments)
+    state = ToolCallState.FAILED if result.failed else ToolCallState.DONE
+    await _finish(hold, call, state, result)
+
+
+async def _look_what_happened(hold: Hold, call: ToolCallRow) -> tuple[ToolCallState, ToolResult]:
+    """The ledger of actions knows, when the call was about to propose one."""
+    action_id = record_id("act", call.id)
+    for action in await hold.kit.actions.of_job(call.job_id):
+        if action.id == action_id:
+            text = hold.kit.actions.reply(action)
+            data = {"action_id": action.id, "status": action.status}
+            return ToolCallState.DONE, ToolResult(text, data, action_id=action.id)
+    return ToolCallState.UNKNOWN, ToolResult(INTERRUPTED, failed=True)
+
+
+async def _perform(tool: Tool, ctx: ToolContext, arguments: Any) -> ToolResult:
+    try:
+        return await tool(ctx, arguments)
+    except LeaseLost, Suspended:
+        raise
+    except DobbyError as error:
+        return ToolResult(error.message, failed=True)
+    except Exception:
+        # A mistake in one tool must not end the job. The agent can go another way.
+        log.exception("The tool %s failed in a way nobody planned for", tool.name)
+        text = f"{tool.name} broke. This is a fault in Dobby, not in your call. Use another way."
+        return ToolResult(text, failed=True)
+
+
+async def _start(hold: Hold, call: ToolCallRow) -> None:
+    async with hold.write() as (session, _):
+        call.state = ToolCallState.RUNNING
+        call.started_at = hold.kit.clock.now()
+        await session.merge(call)
+        await hold.kit.events.append(session, call.job_id, "tool.started", _about(call))
+
+
+async def _finish(hold: Hold, call: ToolCallRow, state: ToolCallState, result: ToolResult) -> None:
+    async with hold.write() as (session, _):
+        call.state = state
+        call.result = outside(result.origin, result.text) if result.origin else result.text
+        call.data = result.data
+        call.error = result.text if result.failed else ""
+        call.action_id = result.action_id
+        call.fingerprint = fingerprint([call.tool, call.arguments, call.result])
+        call.finished_at = hold.kit.clock.now()
+        await session.merge(call)
+        data = _about(call) | {"ok": not result.failed, "result": result.data}
+        if result.failed:
+            data["problem"] = call.error[:300]
+        await hold.kit.events.append(session, call.job_id, "tool.finished", data)
+
+
+def _about(call: ToolCallRow) -> dict[str, Any]:
+    return {"call_id": call.id, "tool": call.tool, "strand_id": call.strand_id, "step": call.step}
+
+
+def _what_is_wrong(tool: str, error: ValidationError) -> str:
+    problems = [
+        f"- {'.'.join(str(part) for part in problem['loc']) or 'arguments'}: {problem['msg']}"
+        for problem in error.errors(include_url=False)[:8]
+    ]
+    return "\n".join(
+        [f"These arguments do not fit {tool}. Correct them and call it again:", *problems]
+    )

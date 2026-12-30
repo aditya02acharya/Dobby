@@ -1,0 +1,78 @@
+import { useCallback, useMemo, useState } from "react";
+import type { Claim, Deliverable, DeliverableContent } from "@/api/contract";
+import { pictureUrl } from "@/api/deliverables";
+import { Manuscript } from "@/components/Manuscript";
+import { Sheet } from "@/components/Sheet";
+import { useLiveText } from "@/events/live";
+import type { Answers } from "@/lib/clauses";
+import { useProof } from "../proof";
+import { ClauseNumbers } from "./ClauseNumbers";
+import { SelectionVerbs } from "./SelectionVerbs";
+import styles from "./Sheet.module.css";
+
+export interface ManuscriptSheetProps {
+  deliverable: Deliverable;
+  content: DeliverableContent;
+  claims: readonly Claim[];
+  answers: Answers;
+  /** Tells the margin where the words are. */
+  onSheet: (sheet: HTMLElement | null) => void;
+}
+
+const none: ReadonlySet<number> = new Set();
+
+/** A text with its claims underlined, the lines of the brief it answers, and what is being written now. */
+export function ManuscriptSheet({ deliverable, content, claims, answers, onSheet }: ManuscriptSheetProps) {
+  const { job, search, go, open } = useProof();
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
+  const isNewest = content.version === deliverable.current_version;
+  // A passage the person took out stays locked too, so that it does not come back. It is not in the text.
+  const locked = useMemo(() => deliverable.locked.filter((passage) => !passage.removed), [deliverable.locked]);
+  const ref = useCallback(
+    (element: HTMLElement | null) => {
+      setSheet(element);
+      onSheet(element);
+    },
+    [onSheet],
+  );
+  const onClaim = useCallback(
+    (claim: number) => {
+      go({ claim, check: undefined });
+      open("evidence");
+    },
+    [go, open],
+  );
+  const pictureAddress = useCallback(
+    (name: string) => pictureUrl(job.id, content.deliverable_id, content.version, name),
+    [job.id, content.deliverable_id, content.version],
+  );
+  return (
+    <Sheet ref={ref} className={styles.paper}>
+      <Manuscript
+        text={content.text ?? ""}
+        marks={content.marks}
+        claims={claims}
+        locked={locked}
+        currentClaim={search.check === undefined ? (search.claim ?? null) : null}
+        relatedClaims={(search.clause === undefined ? undefined : answers.claims.get(search.clause)) ?? none}
+        onClaim={onClaim}
+        pictureAddress={pictureAddress}
+      />
+      {isNewest && <LiveDraft deliverable={deliverable.id} />}
+      <ClauseNumbers sheet={sheet} places={answers.places} />
+      <SelectionVerbs sheet={sheet} deliverable={deliverable.id} />
+    </Sheet>
+  );
+}
+
+/** Drawn on its own, so that new words several times a second do not draw the whole text again. */
+export function LiveDraft({ deliverable }: { deliverable: string | null }) {
+  const live = useLiveText(useProof().job.id);
+  if (!live || live.deliverableId !== deliverable) return null;
+  return (
+    <div className={styles.drafting}>
+      <Manuscript text={live.text} drafting />
+      <p>Being written now. Not saved, not checked.</p>
+    </div>
+  );
+}

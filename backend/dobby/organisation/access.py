@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from sqlalchemy import ColumnElement, exists, or_, select, true
+from sqlalchemy import ColumnElement, exists, false, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Person, Role
@@ -24,11 +24,47 @@ def visible_to(person: Person) -> ColumnElement[bool]:
     return or_(JobRow.requested_by_id == person.id, named)
 
 
+def changeable_by(person: Person) -> ColumnElement[bool]:
+    """A condition on `JobRow`: what `require_job` with `Authority.CHANGE` lets through."""
+    if person.role == Role.OWNER:
+        return true()
+    if person.role == Role.VIEWER:
+        return false()
+    return JobRow.requested_by_id == person.id
+
+
+def approvable_by(person: Person) -> ColumnElement[bool]:
+    """A condition on `JobRow`: what `require_job` with `Authority.APPROVE` lets through."""
+    if person.role == Role.OWNER:
+        return true()
+    if person.role != Role.APPROVER:
+        return false()
+    named = exists().where(
+        JobGrantRow.job_id == JobRow.id,
+        JobGrantRow.person_id == person.id,
+        JobGrantRow.can_approve,
+    )
+    return or_(JobRow.requested_by_id == person.id, named)
+
+
 async def require_job(
-    session: AsyncSession, person: Person, job_id: str, authority: Authority = Authority.VIEW
+    session: AsyncSession,
+    person: Person,
+    job_id: str,
+    authority: Authority = Authority.VIEW,
+    *,
+    lock: bool = False,
 ) -> JobRow:
-    """The job, or an error that does not reveal jobs the person may not see."""
-    job = await session.scalar(select(JobRow).where(JobRow.id == job_id, visible_to(person)))
+    """The job, or an error that does not reveal jobs the person may not see.
+
+    With `lock`, nobody else can change its row until the transaction ends.
+    """
+    query = select(JobRow).where(JobRow.id == job_id, visible_to(person))
+    if lock:
+        # `key_share` lets others add rows that refer to the job meanwhile.
+        query = query.with_for_update(of=JobRow, key_share=True)
+        query = query.execution_options(populate_existing=True)
+    job = await session.scalar(query)
     if job is None:
         raise NotFound("There is no such job, or you may not see it.")
     if authority == Authority.VIEW or person.role == Role.OWNER:

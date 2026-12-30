@@ -1,0 +1,42 @@
+.shell { min-height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.shell > * { min-width: 0; }
+.main:focus { outline: none; }
+
+.skip {
+  position: absolute; left: -999px; top: 0; z-index: 90;
+  background: var(--ink); color: var(--on-ink); padding: var(--s2) var(--s4);
+}
+.skip:focus { left: 0; }
+
+.top { display: flex; align-items: center; gap: var(--s8); height: 52px; padding: 0 var(--s8); border-bottom: var(--hair); }
+.name { font-size: var(--t-lead); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
+.places { display: flex; gap: var(--s6); height: 100%; }
+.places a {
+  display: flex; align-items: center; height: 100%; color: var(--text-2); text-decoration: none;
+  border-block: 3px solid transparent;
+}
+.places a:hover { color: var(--text); border-bottom-color: var(--rule); }
+.places a[aria-current] { color: var(--text); font-weight: 600; border-bottom-color: var(--text); }
+.side { margin-inline-start: auto; display: flex; align-items: center; gap: var(--s5); }
+.new { color: var(--ink); font-weight: 600; text-decoration-color: var(--ink); }
+
+.notice { padding: var(--s2) var(--s8); background: var(--booth-deep); border-bottom: var(--hair); }
+
+.notices { position: sticky; top: 0; z-index: 20; }
+/* The loudest line on the page, nobody may take a scripted answer for a real one */
+.demo {
+  padding: 10px var(--s8); background: var(--text); color: var(--booth); font-size: var(--t-lead);
+}
+.demo a { color: inherit; text-decoration-color: currentColor; white-space: nowrap; }
+.demo a:focus-visible { outline-color: currentColor; }
+
+.phonePlaces { display: grid; border-bottom: var(--hair); padding-bottom: var(--s2); }
+.phonePlaces a { padding: 10px 0; font-size: var(--t-lead); text-decoration: none; }
+.phonePlaces a[aria-current] { font-weight: 700; }
+
+@media (min-width: 961px) { .shell[data-fills-window] { height: 100dvh; } }
+@media (max-width: 960px) {
+  .top { height: 48px; padding: 0 var(--s4); }
+  .notice, .demo { padding: var(--s2) var(--s4); font-size: var(--t-small); }
+  .new, .menu { display: inline-block; padding: 12px 0; }
+}

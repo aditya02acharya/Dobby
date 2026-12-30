@@ -1,0 +1,75 @@
+import type { MouseEvent, ReactNode } from "react";
+import { createContext, use } from "react";
+import type { Claim } from "@/api/contract";
+import type { Standing } from "@/lib/evidence";
+import { claimStanding, claimWords } from "@/lib/evidence";
+import styles from "./Manuscript.module.css";
+
+export interface ClaimContext {
+  claims: ReadonlyMap<number, Claim>;
+  current: number | null;
+  related: ReadonlySet<number>;
+  select: ((claim: number) => void) | undefined;
+}
+
+/** What every underline and number in a manuscript needs to know. */
+export const Claims = createContext<ClaimContext>({
+  claims: new Map(),
+  current: null,
+  related: new Set(),
+  select: undefined,
+});
+
+/** Words with claims behind them. `claims` holds their numbers, "4 5". */
+export function ClaimWords({ claims: numbers, children }: { claims: string; children?: ReactNode }) {
+  const { claims, current, related, select } = use(Claims);
+  const behind = numbers.split(" ").map(Number);
+  // The number after the words is the button. Clicking the words is a shortcut for a mouse, which
+  // must not get in the way of selecting them.
+  const onClick = (event: MouseEvent) => {
+    if (!select || !getSelection()?.isCollapsed) return;
+    event.stopPropagation();
+    // Words with two claims behind them: a second click moves on to the next one.
+    const next = current === null ? 0 : behind.indexOf(current) + 1;
+    select(behind[next % behind.length]!);
+  };
+  return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <span
+      className={styles.claim}
+      data-claim={numbers}
+      data-standing={worstStanding(behind.map((number) => claims.get(number)))}
+      data-current={(current !== null && behind.includes(current)) || undefined}
+      data-related={behind.some((number) => related.has(number)) || undefined}
+      data-live={select ? "" : undefined}
+      onClick={onClick}
+    >
+      {children}
+    </span>
+  );
+}
+
+function worstStanding(claims: readonly (Claim | undefined)[]): Standing {
+  const standings = new Set(claims.map((claim) => (claim ? claimStanding(claim) : "unjudged")));
+  return (["wrong", "partial", "unjudged", "sound"] as const).find((each) => standings.has(each)) ?? "own";
+}
+
+export function ClaimMarker({ claim }: { claim: number }) {
+  const { claims, current, select } = use(Claims);
+  const record = claims.get(claim);
+  const label = record ? `Claim ${claim}. ${claimWords(record)}` : `Claim ${claim}`;
+  if (!select) {
+    return (
+      <sup className={styles.marker} data-claim={claim} aria-label={label} role="img">
+        {claim}
+      </sup>
+    );
+  }
+  return (
+    <sup className={styles.marker} data-claim={claim} data-current={current === claim || undefined}>
+      <button type="button" aria-label={label} aria-pressed={current === claim} onClick={() => select(claim)}>
+        {claim}
+      </button>
+    </sup>
+  );
+}

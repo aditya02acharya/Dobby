@@ -1,0 +1,1624 @@
+// Generated from backend/dobby/contract by `npm run codegen`. Do not edit.
+
+export type paths = Record<string, never>;
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        /** @description An effect outside the workspace. Approval binds to `fingerprint`; what runs is these exact bytes. */
+        Action: {
+            id: string;
+            tool: string;
+            verb: components["schemas"]["Verb"];
+            title: string;
+            destination: string;
+            /** @default  */
+            destination_note: string;
+            /** @default  */
+            terms: string;
+            payload: {
+                [key: string]: unknown;
+            };
+            /** @default  */
+            preview: string;
+            fingerprint: string;
+            status: components["schemas"]["ActionStatus"];
+            /** @default false */
+            reversible: boolean;
+            /** @default  */
+            reason: string;
+            /** @default [] */
+            exposure: string[];
+            /** Format: date-time */
+            proposed_at: string;
+            /** @default null */
+            expires_at: string | null;
+            /** @default null */
+            decided_by: string | null;
+            /** @default null */
+            decided_at: string | null;
+            /** @default  */
+            guidance: string;
+            /** @default  */
+            receipt: string;
+            /** @default null */
+            replaces_id: string | null;
+            /** @default [] */
+            changes: components["schemas"]["ActionChange"][];
+        };
+        ActionChange: {
+            field: string;
+            before: string;
+            after: string;
+        };
+        ActionDecision: {
+            approve: boolean;
+            fingerprint: string;
+            /** @default  */
+            guidance?: string;
+        };
+        /** @enum {string} */
+        ActionStatus: "proposed" | "approved" | "denied" | "voided" | "expired" | "executing" | "confirmed" | "failed" | "unknown";
+        /** @description One decision only the person can make. Computed from records, never stored. */
+        Attention: {
+            id: string;
+            kind: string;
+            job_id: string | null;
+            job_title: string;
+            text: string;
+            /** @default  */
+            detail: string;
+            blocking: boolean;
+            /** Format: date-time */
+            since: string;
+            /** @default null */
+            question: components["schemas"]["Question"] | null;
+            /** @default null */
+            action: components["schemas"]["Action"] | null;
+            /** @default null */
+            suggested_limit_usd: string | null;
+        };
+        Brief: {
+            /** @default 0 */
+            version: number;
+            /** @default  */
+            purpose: string;
+            /** @default  */
+            audience: string;
+            /** @default  */
+            success: string;
+            /** @default [] */
+            clauses: components["schemas"]["Clause"][];
+        };
+        Capability: {
+            value: boolean | null;
+            provenance: components["schemas"]["Provenance"];
+            /** @default null */
+            said: boolean | null;
+            /** @default unknown */
+            said_by: components["schemas"]["Provenance"];
+        };
+        Change: {
+            job_id: string;
+            job_title: string;
+            text: string;
+            kind: string;
+            /** Format: date-time */
+            at: string;
+        };
+        Check: {
+            id: string;
+            name: string;
+            /** @default  */
+            description: string;
+            method: components["schemas"]["CheckMethod"];
+            status: components["schemas"]["CheckStatus"];
+            /** @default true */
+            required: boolean;
+            /** @default null */
+            clause_id: string | null;
+            /** @default null */
+            deliverable_id: string | null;
+            /** @default null */
+            version: number | null;
+            /** @default  */
+            summary: string;
+            /** @default [] */
+            proofs: components["schemas"]["Proof"][];
+            /** @default null */
+            ran_at: string | null;
+            /** @default 0 */
+            attempts: number;
+            /** @default null */
+            waived_by: string | null;
+            /** @default null */
+            waived_reason: string | null;
+            /** @default  */
+            reviewer: string;
+            /** @default false */
+            same_model_review: boolean;
+        };
+        /** @enum {string} */
+        CheckMethod: "code" | "review" | "person";
+        /** @enum {string} */
+        CheckStatus: "not_run" | "running" | "passed" | "failed" | "could_not_run" | "waived" | "stale";
+        CheckWaiver: {
+            reason: string;
+        };
+        /** @description Referenced from deliverable text as a footnote marker, `[^c12]` for number 12. */
+        Claim: {
+            id: string;
+            number: number;
+            text: string;
+            kind: components["schemas"]["ClaimKind"];
+            /** @default  */
+            working: string;
+            /** @default [] */
+            inputs: number[];
+            /** @default [] */
+            warnings: string[];
+            /** @default [] */
+            deliverable_ids: string[];
+            /** @default [] */
+            evidence: components["schemas"]["Evidence"][];
+        };
+        /** @enum {string} */
+        ClaimKind: "finding" | "estimate" | "interpretation" | "calculation" | "unknown";
+        /**
+         * @description The words of a deliverable that a claim stands behind: from the previous marker or the start
+         *     of the sentence up to the claim's own marker.
+         *
+         *     Offsets into `DeliverableContent.text`, in UTF-16 units, which is how JavaScript counts.
+         */
+        ClaimMark: {
+            claim_number: number;
+            start: number;
+            end: number;
+            marker_end: number;
+        };
+        Clause: {
+            id: string;
+            number: number;
+            text: string;
+            origin: components["schemas"]["ClauseOrigin"];
+            /** @default true */
+            required: boolean;
+            /** @default true */
+            active: boolean;
+            /** @default  */
+            how_checked: string;
+            /** @default [] */
+            deliverable_ids: string[];
+        };
+        /** @description Edit, confirm (assumed becomes stated), add (no id in the path) or withdraw a clause. */
+        ClauseEdit: {
+            /** @default null */
+            text?: string | null;
+            /** @default null */
+            required?: boolean | null;
+            /** @default null */
+            active?: boolean | null;
+            /** @default false */
+            confirm?: boolean;
+        };
+        /** @enum {string} */
+        ClauseOrigin: "stated" | "assumed" | "amended";
+        Command: {
+            id: string;
+            kind: components["schemas"]["CommandKind"];
+            timing: components["schemas"]["CommandTiming"];
+            /** @default  */
+            text: string;
+            /** @default null */
+            clause_id: string | null;
+            /** @default null */
+            deliverable_id: string | null;
+            /** @default  */
+            passage: string;
+            status: components["schemas"]["CommandStatus"];
+            by: string;
+            /** Format: date-time */
+            at: string;
+            /** @default null */
+            applied_at: string | null;
+            /** @default null */
+            applied_at_step: number | null;
+        };
+        CommandCreate: {
+            kind: components["schemas"]["CommandKind"];
+            /** @default after_step */
+            timing?: components["schemas"]["CommandTiming"];
+            /** @default  */
+            text?: string;
+            /** @default null */
+            clause_id?: string | null;
+            /** @default null */
+            deliverable_id?: string | null;
+            /** @default  */
+            passage?: string;
+        };
+        /** @enum {string} */
+        CommandKind: "steer" | "pause" | "resume" | "finish" | "cancel" | "revise";
+        /** @enum {string} */
+        CommandStatus: "received" | "applied" | "superseded";
+        /** @enum {string} */
+        CommandTiming: "now" | "after_step";
+        Conflict: {
+            id: string;
+            summary: string;
+            /** @default  */
+            effect: string;
+            /** @default [] */
+            claim_ids: string[];
+            /** @default [] */
+            source_ids: string[];
+            /** @default [] */
+            positions: components["schemas"]["ConflictPosition"][];
+            /** @default false */
+            resolved: boolean;
+            /** @default  */
+            resolution: string;
+        };
+        /** @description What one side of a disagreement says. */
+        ConflictPosition: {
+            value: string;
+            /** @default null */
+            source_id: string | null;
+            /** @default null */
+            deliverable_id: string | null;
+            /** @default  */
+            note: string;
+        };
+        /** @description An MCP server. Its tools stay quarantined until a person accepts their exact definitions. */
+        Connection: {
+            id: string;
+            name: string;
+            url: string;
+            status: string;
+            /** @default  */
+            status_detail: string;
+            /** @default [] */
+            tools: components["schemas"]["ConnectionTool"][];
+        };
+        ConnectionTool: {
+            name: string;
+            description: string;
+            verb: components["schemas"]["Verb"];
+            accepted: boolean;
+            /** @default false */
+            changed: boolean;
+            /** @default [] */
+            changes: components["schemas"]["ActionChange"][];
+            /** @default  */
+            definition_hash: string;
+            /** @default {} */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** @default  */
+            claims: string;
+        };
+        ConnectionToolEdit: {
+            /** @default null */
+            accepted?: boolean | null;
+            /** @default null */
+            verb?: components["schemas"]["Verb"] | null;
+            /** @default null */
+            definition_hash?: string | null;
+        };
+        ConnectionWrite: {
+            name: string;
+            url: string;
+            /** @default null */
+            token?: string | null;
+        };
+        /** @enum {string} */
+        CostBasis: "reported" | "computed" | "unknown";
+        Decision: {
+            id: string;
+            text: string;
+            rationale: string;
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        Deliverable: {
+            id: string;
+            kind: components["schemas"]["DeliverableKind"];
+            title: string;
+            filename: string;
+            media_type: string;
+            /** @default 0 */
+            current_version: number;
+            /** @default [] */
+            versions: components["schemas"]["DeliverableVersion"][];
+            /** @default [] */
+            locked: components["schemas"]["LockedPassage"][];
+            /** @default null */
+            stale_reason: string | null;
+            /** @default [] */
+            formats: string[];
+        };
+        /** @description Text of one version, when it has any. Binary files are viewed through rendered pages. */
+        DeliverableContent: {
+            deliverable_id: string;
+            version: number;
+            media_type: string;
+            text: string | null;
+            /** @default [] */
+            marks: components["schemas"]["ClaimMark"][];
+            /** @default [] */
+            sheet: components["schemas"]["SheetPreview"][];
+        };
+        /**
+         * @description One value per row of the specification's deliverable table (section 7).
+         * @enum {string}
+         */
+        DeliverableKind: "answer" | "document" | "slides" | "spreadsheet" | "analysis" | "software" | "process" | "design" | "experiment" | "monitoring";
+        DeliverableVersion: {
+            number: number;
+            author: string;
+            /** @default  */
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            size_bytes: number;
+            sha256: string;
+            /** @default 0 */
+            page_count: number;
+            /** @default  */
+            render_note: string;
+        };
+        Desk: {
+            attention: components["schemas"]["Attention"][];
+            changes: components["schemas"]["Change"][];
+            since: string | null;
+            running: components["schemas"]["JobCard"][];
+            finished: components["schemas"]["JobCard"][];
+            standing: components["schemas"]["StandingWork"][];
+            notices: components["schemas"]["Notice"][];
+            day_spent_usd: string;
+            /** @default null */
+            day_limit_usd: string | null;
+            /** @default null */
+            typical: components["schemas"]["TypicalCost"] | null;
+            ready: boolean;
+            /** @default false */
+            demo: boolean;
+        };
+        /** @description Consecutive words that two versions share or not. All `after` joined give the new text. */
+        DiffPart: {
+            kind: string;
+            /** @default  */
+            before: string;
+            /** @default  */
+            after: string;
+        };
+        EffectiveLimits: {
+            /** @default null */
+            budget_usd: string | null;
+            /** @default true */
+            budget_firm: boolean;
+            /** @default null */
+            deadline_at: string | null;
+            /** @default null */
+            working_minutes: number | null;
+            /** @default open */
+            source_mode: components["schemas"]["SourceMode"];
+            /** @default null */
+            as_of: string | null;
+            /** @default null */
+            freshness_days: number | null;
+            /** @default [] */
+            allowed_domains: string[];
+            /** @default [] */
+            blocked_domains: string[];
+            /** @default {} */
+            permissions: {
+                [key: string]: components["schemas"]["Permission"];
+            };
+            /** @default [] */
+            allowed_models: string[];
+            /** @default false */
+            model_locked: boolean;
+            /** @default false */
+            allow_unknown_price: boolean;
+            /** @default true */
+            require_no_training: boolean;
+            /** @default [] */
+            sources: components["schemas"]["LimitSource"][];
+        };
+        /** @description What every failed request returns. */
+        ErrorBody: {
+            error: components["schemas"]["ErrorDetail"];
+        };
+        ErrorDetail: {
+            code: string;
+            message: string;
+            /** @default {} */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
+        Evidence: {
+            id: string;
+            source_id: string;
+            quote: string;
+            /** @default  */
+            locator: string;
+            /** @default null */
+            start: number | null;
+            /** @default null */
+            end: number | null;
+            /** @default  */
+            before: string;
+            /** @default  */
+            after: string;
+            located: components["schemas"]["Located"];
+            /** @default not_judged */
+            support: components["schemas"]["Support"];
+            /** @default  */
+            support_note: string;
+            /** @default [] */
+            warnings: string[];
+            /** @default  */
+            reviewer: string;
+            /** @default false */
+            same_model_review: boolean;
+            /** @default  */
+            judged_words: string;
+        };
+        /** @description A value used in more than one place, so that a change can be traced to its dependants. */
+        Fact: {
+            id: string;
+            key: string;
+            value: string;
+            /** @default  */
+            unit: string;
+            /** @default null */
+            claim_id: string | null;
+            /** @default [] */
+            deliverable_ids: string[];
+            /** Format: date-time */
+            changed_at: string;
+        };
+        FileInfo: {
+            id: string;
+            name: string;
+            media_type: string;
+            size_bytes: number;
+            sha256: string;
+            /** @default true */
+            private: boolean;
+            /** @default true */
+            readable: boolean;
+            /** @default  */
+            note: string;
+            /** Format: date-time */
+            uploaded_at: string;
+        };
+        /** @description Why a job is not complete, in words a reader can act on. */
+        Gap: {
+            text: string;
+            /** @default null */
+            clause_id: string | null;
+            /** @default null */
+            check_id: string | null;
+            /** @default  */
+            resolution: string;
+        };
+        Gateway: {
+            id: string;
+            name: string;
+            preset: string;
+            base_url: string;
+            /** @default  */
+            key_hint: string;
+            /** @default {} */
+            headers: {
+                [key: string]: string;
+            };
+            /** @default  */
+            data_policy: string;
+            /** @default true */
+            no_training: boolean;
+            /** @default false */
+            zero_retention: boolean;
+            status: string;
+            /** @default  */
+            status_detail: string;
+            /** @default 0 */
+            model_count: number;
+            /** @default null */
+            refreshed_at: string | null;
+            /** @default false */
+            is_demo: boolean;
+        };
+        GatewayPreset: {
+            key: string;
+            name: string;
+            base_url: string;
+            needs_key: boolean;
+            /** @default  */
+            note: string;
+            /** @default  */
+            warning: string;
+        };
+        GatewayWrite: {
+            name: string;
+            /** @default custom */
+            preset?: string;
+            base_url: string;
+            /** @default null */
+            api_key?: string | null;
+            /** @default {} */
+            headers?: {
+                [key: string]: string;
+            };
+            /** @default true */
+            no_training?: boolean;
+            /** @default false */
+            zero_retention?: boolean;
+        };
+        /** @description The API's own condition, for health checks. Readable without signing in. */
+        Health: {
+            ok: boolean;
+            version: string;
+            /** @default  */
+            detail: string;
+        };
+        JobCard: {
+            id: string;
+            title: string;
+            request: string;
+            mode: components["schemas"]["JobMode"];
+            phase: components["schemas"]["Phase"];
+            status: components["schemas"]["JobStatus"];
+            /** @default  */
+            activity: string;
+            /** @default  */
+            headline: string;
+            model: string;
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @default null */
+            finished_at: string | null;
+            /** @default 0 */
+            clauses_met: number;
+            /** @default 0 */
+            clauses_total: number;
+            /** @default 0 */
+            gaps: number;
+            /** @default 0 */
+            needs: number;
+            spent_usd: string;
+            /** @default null */
+            limit_usd: string | null;
+            /** @default false */
+            stalled: boolean;
+            /** @default 0 */
+            failed_checks: number;
+            /** @default null */
+            deadline_at: string | null;
+            /** @default [] */
+            lane: components["schemas"]["LaneSegment"][];
+            /** @default null */
+            standing_id: string | null;
+            /** @default [] */
+            deliverable_kinds: components["schemas"]["DeliverableKind"][];
+        };
+        JobCreate: {
+            request: string;
+            /** @default [] */
+            file_ids?: string[];
+            /** @default null */
+            model?: string | null;
+            /** @default null */
+            review_model?: string | null;
+            /** @default null */
+            limits?: components["schemas"]["LimitsInput"] | null;
+            /** @default [] */
+            viewers?: string[];
+            /** @default [] */
+            approvers?: string[];
+        };
+        JobDetail: {
+            id: string;
+            title: string;
+            request: string;
+            mode: components["schemas"]["JobMode"];
+            phase: components["schemas"]["Phase"];
+            status: components["schemas"]["JobStatus"];
+            /** @default  */
+            activity: string;
+            /** @default  */
+            headline: string;
+            model: string;
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @default null */
+            finished_at: string | null;
+            /** @default 0 */
+            clauses_met: number;
+            /** @default 0 */
+            clauses_total: number;
+            /** @default 0 */
+            gaps: number;
+            /** @default 0 */
+            needs: number;
+            spent_usd: string;
+            /** @default null */
+            limit_usd: string | null;
+            /** @default false */
+            stalled: boolean;
+            /** @default 0 */
+            failed_checks: number;
+            /** @default null */
+            deadline_at: string | null;
+            /** @default [] */
+            lane: components["schemas"]["LaneSegment"][];
+            /** @default null */
+            standing_id: string | null;
+            /** @default [] */
+            deliverable_kinds: components["schemas"]["DeliverableKind"][];
+            brief: components["schemas"]["Brief"];
+            limits: components["schemas"]["EffectiveLimits"];
+            /** @default [] */
+            questions: components["schemas"]["Question"][];
+            /** @default [] */
+            deliverables: components["schemas"]["Deliverable"][];
+            /** @default [] */
+            sources: components["schemas"]["Source"][];
+            /** @default [] */
+            claims: components["schemas"]["Claim"][];
+            /** @default [] */
+            conflicts: components["schemas"]["Conflict"][];
+            /** @default [] */
+            facts: components["schemas"]["Fact"][];
+            /** @default [] */
+            checks: components["schemas"]["Check"][];
+            /** @default [] */
+            actions: components["schemas"]["Action"][];
+            /** @default [] */
+            milestones: components["schemas"]["Milestone"][];
+            /** @default [] */
+            decisions: components["schemas"]["Decision"][];
+            /** @default [] */
+            strands: components["schemas"]["Strand"][];
+            /** @default [] */
+            commands: components["schemas"]["Command"][];
+            /** @default [] */
+            files: components["schemas"]["FileInfo"][];
+            spend: components["schemas"]["SpendSummary"];
+            time: components["schemas"]["TimeSummary"];
+            /** @default null */
+            stall: components["schemas"]["Stall"] | null;
+            /** @default null */
+            outcome: components["schemas"]["Outcome"] | null;
+            /** @default null */
+            if_stopped_now: components["schemas"]["Outcome"] | null;
+            /** @default null */
+            verdict: components["schemas"]["Verdict"] | null;
+            /** @default [] */
+            lessons_used: string[];
+            /** @default {} */
+            prompt_versions: {
+                [key: string]: string;
+            };
+            /** @default [] */
+            viewers: string[];
+            /** @default [] */
+            approvers: string[];
+        };
+        /** @enum {string} */
+        JobMode: "direct" | "substantial";
+        /**
+         * @description What a job is doing now. The last four are outcomes; only the completion gate writes them.
+         * @enum {string}
+         */
+        JobStatus: "queued" | "running" | "waiting" | "paused" | "complete" | "partial" | "blocked" | "cancelled";
+        /** @description One stretch of a job's history, taken from recorded events and never estimated. */
+        LaneSegment: {
+            state: components["schemas"]["LaneState"];
+            /** Format: date-time */
+            start: string;
+            /** @default null */
+            end: string | null;
+        };
+        /**
+         * @description What a stretch of a job's time was spent on.
+         * @enum {string}
+         */
+        LaneState: "working" | "nothing_new" | "waiting" | "paused";
+        LearningReport: {
+            checked_jobs: number;
+            verified_completion: components["schemas"]["Rate"][];
+            confident_errors: number;
+            needless_refusals: number;
+            /** @default null */
+            cost_per_verified_usd: string | null;
+            /** @default null */
+            median_minutes: number | null;
+            /** @default null */
+            interruptions_per_job: number | null;
+            /** @default null */
+            approval_rate: number | null;
+            /** @default [] */
+            improver: components["schemas"]["Rate"][];
+            /** @default [] */
+            notes: string[];
+        };
+        /** @description Names which layer set each limit, so the interface can say why it applies. */
+        LimitSource: {
+            field: string;
+            layer: string;
+            /** @default null */
+            clause_id: string | null;
+        };
+        /** @description The limits in force. Each layer (organisation, person, job) may only narrow the one above. */
+        Limits: {
+            /** @default null */
+            budget_usd: string | null;
+            /** @default true */
+            budget_firm: boolean;
+            /** @default null */
+            deadline_at: string | null;
+            /** @default null */
+            working_minutes: number | null;
+            /** @default open */
+            source_mode: components["schemas"]["SourceMode"];
+            /** @default null */
+            as_of: string | null;
+            /** @default null */
+            freshness_days: number | null;
+            /** @default [] */
+            allowed_domains: string[];
+            /** @default [] */
+            blocked_domains: string[];
+            /** @default {} */
+            permissions: {
+                [key: string]: components["schemas"]["Permission"];
+            };
+            /** @default [] */
+            allowed_models: string[];
+            /** @default false */
+            model_locked: boolean;
+            /** @default false */
+            allow_unknown_price: boolean;
+            /** @default true */
+            require_no_training: boolean;
+        };
+        /** @description The limits in force. Each layer (organisation, person, job) may only narrow the one above. */
+        LimitsInput: {
+            /** @default null */
+            budget_usd?: number | string | null;
+            /** @default true */
+            budget_firm?: boolean;
+            /** @default null */
+            deadline_at?: string | null;
+            /** @default null */
+            working_minutes?: number | null;
+            /** @default open */
+            source_mode?: components["schemas"]["SourceMode"];
+            /** @default null */
+            as_of?: string | null;
+            /** @default null */
+            freshness_days?: number | null;
+            /** @default [] */
+            allowed_domains?: string[];
+            /** @default [] */
+            blocked_domains?: string[];
+            /** @default {} */
+            permissions?: {
+                [key: string]: components["schemas"]["Permission"];
+            };
+            /** @default [] */
+            allowed_models?: string[];
+            /** @default false */
+            model_locked?: boolean;
+            /** @default false */
+            allow_unknown_price?: boolean;
+            /** @default true */
+            require_no_training?: boolean;
+        };
+        /**
+         * @description Something happening now that is not stored, such as text while it is being written.
+         *
+         *     `data` replaces the previous one for the same job, kind and `strand_id`.
+         */
+        LiveEvent: {
+            job_id: string;
+            kind: string;
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * @description Did the quoted passage occur in the stored source? Decided by code.
+         * @enum {string}
+         */
+        Located: "exact" | "normalised" | "near" | "not_found";
+        /** @description Text a person wrote or approved. Later agent versions must keep it verbatim. */
+        LockedPassage: {
+            id: string;
+            text: string;
+            /** @default  */
+            reason: string;
+            /** @default false */
+            removed: boolean;
+        };
+        Memory: {
+            id: string;
+            kind: components["schemas"]["MemoryKind"];
+            status: components["schemas"]["MemoryStatus"];
+            text: string;
+            /** @default  */
+            applies_to: string;
+            origin: string;
+            /** @default null */
+            job_id: string | null;
+            /** @default 0 */
+            uses: number;
+            /** @default 0 */
+            helped: number;
+            /** @default  */
+            evidence: string;
+            /** @default null */
+            trial: components["schemas"]["Trial"] | null;
+            /** @default null */
+            expires_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @enum {string} */
+        MemoryKind: "preference" | "personal" | "method";
+        MemoryRevert: {
+            version: number;
+        };
+        /** @enum {string} */
+        MemoryStatus: "candidate" | "active" | "retired";
+        /** @description How a memory read before, so that a change can be undone. */
+        MemoryVersion: {
+            version: number;
+            status: components["schemas"]["MemoryStatus"];
+            text: string;
+            /** @default  */
+            applies_to: string;
+            author: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        MemoryWrite: {
+            /** @default preference */
+            kind?: components["schemas"]["MemoryKind"];
+            text: string;
+            /** @default  */
+            applies_to?: string;
+            /** @default null */
+            status?: components["schemas"]["MemoryStatus"] | null;
+            /** @default null */
+            expires_at?: string | null;
+        };
+        /** @description An outcome reached, described as a result and never as activity. */
+        Milestone: {
+            id: string;
+            text: string;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description None leaves that model as it is. */
+        ModelChange: {
+            /** @default null */
+            model: string | null;
+            /** @default null */
+            review_model: string | null;
+        };
+        ModelEdit: {
+            /** @default null */
+            input_usd_per_million?: number | string | null;
+            /** @default null */
+            output_usd_per_million?: number | string | null;
+            /** @default null */
+            cached_usd_per_million?: number | string | null;
+            /** @default null */
+            context_tokens?: number | null;
+            /** @default null */
+            profile?: components["schemas"]["Profile"] | null;
+            /** @default null */
+            wire?: string | null;
+            /** @default null */
+            enabled?: boolean | null;
+        };
+        ModelInfo: {
+            ref: string;
+            gateway_id: string;
+            gateway_name: string;
+            model_id: string;
+            name: string;
+            /** @default  */
+            family: string;
+            /** @default null */
+            context_tokens: number | null;
+            /** @default null */
+            max_output_tokens: number | null;
+            /** @default null */
+            input_usd_per_million: string | null;
+            /** @default null */
+            output_usd_per_million: string | null;
+            /** @default null */
+            cached_usd_per_million: string | null;
+            /** @default unknown */
+            price_provenance: components["schemas"]["Provenance"];
+            tools: components["schemas"]["Capability"];
+            structured_output: components["schemas"]["Capability"];
+            vision: components["schemas"]["Capability"];
+            reasoning: components["schemas"]["Capability"];
+            parallel_tools: components["schemas"]["Capability"];
+            profile: components["schemas"]["Profile"];
+            wire: string;
+            /** @default null */
+            probed_at: string | null;
+            /** @default [] */
+            probe_notes: string[];
+            /** @default true */
+            enabled: boolean;
+        };
+        Notice: {
+            id: string;
+            job_id: string | null;
+            standing_id: string | null;
+            text: string;
+            /** Format: date-time */
+            at: string;
+            read: boolean;
+        };
+        /** @enum {string} */
+        NotifyWhen: "always" | "on_change" | "on_problem";
+        /** @description The outer bound. No person, job, document or lesson can widen it. */
+        OrganisationPolicy: {
+            max_job_usd: string | null;
+            max_day_usd: string | null;
+            permissions: {
+                [key: string]: components["schemas"]["Permission"];
+            };
+            /** @default [] */
+            allowed_domains: string[];
+            /** @default [] */
+            blocked_domains: string[];
+            /** @default [] */
+            allowed_models: string[];
+            /** @default true */
+            require_no_training: boolean;
+            /** @default null */
+            job_retention_days: number | null;
+            /** @default null */
+            memory_retention_days: number | null;
+        };
+        /** @description The outer bound. No person, job, document or lesson can widen it. */
+        OrganisationPolicyInput: {
+            max_job_usd: number | string | null;
+            max_day_usd: number | string | null;
+            permissions: {
+                [key: string]: components["schemas"]["Permission"];
+            };
+            /** @default [] */
+            allowed_domains?: string[];
+            /** @default [] */
+            blocked_domains?: string[];
+            /** @default [] */
+            allowed_models?: string[];
+            /** @default true */
+            require_no_training?: boolean;
+            /** @default null */
+            job_retention_days?: number | null;
+            /** @default null */
+            memory_retention_days?: number | null;
+        };
+        Outcome: {
+            status: components["schemas"]["JobStatus"];
+            headline: string;
+            /** @default  */
+            summary: string;
+            /** @default [] */
+            gaps: components["schemas"]["Gap"][];
+            /** @default [] */
+            disclosures: string[];
+            /** Format: date-time */
+            decided_at: string;
+        };
+        /** @enum {string} */
+        Permission: "allow" | "ask" | "deny";
+        Person: {
+            id: string;
+            name: string;
+            role: components["schemas"]["Role"];
+            has_passcode: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PersonWrite: {
+            name: string;
+            role: components["schemas"]["Role"];
+            /** @default null */
+            passcode?: string | null;
+        };
+        /**
+         * @description Where a job is in its life. Only the engine moves a job between phases.
+         * @enum {string}
+         */
+        Phase: "triage" | "brief" | "work" | "check" | "done";
+        /**
+         * @description How much scaffolding a model gets. Gates and checks are identical for both.
+         * @enum {string}
+         */
+        Profile: "lean" | "guided";
+        /** @description Naming the shipped version goes back to it. */
+        PromptActivate: {
+            version: string;
+            /** @default  */
+            model?: string;
+        };
+        PromptVersion: {
+            name: string;
+            version: string;
+            active: boolean;
+            origin: string;
+            text: string;
+            /** @default null */
+            score: number | null;
+            /** @default null */
+            baseline_score: number | null;
+            /** @default 0 */
+            cases: number;
+            /** @default  */
+            note: string;
+            /** @default  */
+            model: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description Something a person can open to see why a check has its status. */
+        Proof: {
+            label: string;
+            kind: string;
+            /** @default  */
+            content: string;
+            /** @default null */
+            deliverable_id: string | null;
+            /** @default null */
+            version: number | null;
+            /** @default null */
+            page: number | null;
+        };
+        /**
+         * @description Where a fact about a model came from.
+         * @enum {string}
+         */
+        Provenance: "gateway" | "catalog" | "probe" | "learned" | "person" | "unknown";
+        Question: {
+            id: string;
+            text: string;
+            why: string;
+            /** @default [] */
+            options: string[];
+            blocking: boolean;
+            /** @default  */
+            assumption: string;
+            /** @default null */
+            answer: string | null;
+            /** Format: date-time */
+            asked_at: string;
+            /** @default null */
+            answered_at: string | null;
+        };
+        QuestionAnswer: {
+            answer: string;
+        };
+        Rate: {
+            label: string;
+            successes: number;
+            total: number;
+            /** @default null */
+            low: number | null;
+            /** @default null */
+            high: number | null;
+            enough: boolean;
+        };
+        /** @enum {string} */
+        Role: "owner" | "approver" | "member" | "viewer";
+        SearchProvider: {
+            key: string;
+            configured: boolean;
+            healthy: boolean | null;
+            /** @default  */
+            detail: string;
+        };
+        Session: {
+            person: components["schemas"]["Person"] | null;
+            needs_sign_in: boolean;
+        };
+        Settings: {
+            organisation: components["schemas"]["OrganisationPolicy"];
+            defaults: components["schemas"]["Limits"];
+            /** @default null */
+            default_model: string | null;
+            /** @default null */
+            review_model: string | null;
+            /** @default null */
+            small_model: string | null;
+            /** @default 3 */
+            max_parallel_jobs: number;
+            /** @default 3 */
+            max_assistants: number;
+            /** @default true */
+            learn_from_jobs: boolean;
+            /** @default UTC */
+            timezone: string;
+        };
+        SettingsInput: {
+            organisation: components["schemas"]["OrganisationPolicyInput"];
+            defaults: components["schemas"]["LimitsInput"];
+            /** @default null */
+            default_model?: string | null;
+            /** @default null */
+            review_model?: string | null;
+            /** @default null */
+            small_model?: string | null;
+            /** @default 3 */
+            max_parallel_jobs?: number;
+            /** @default 3 */
+            max_assistants?: number;
+            /** @default true */
+            learn_from_jobs?: boolean;
+            /** @default UTC */
+            timezone?: string;
+        };
+        SheetPreview: {
+            name: string;
+            rows: (string | null)[][];
+            /** @default {} */
+            formulas: {
+                [key: string]: string;
+            };
+            /** @default false */
+            truncated: boolean;
+        };
+        SignIn: {
+            name: string;
+            /** @default  */
+            passcode?: string;
+        };
+        Source: {
+            id: string;
+            number: number;
+            kind: components["schemas"]["SourceKind"];
+            title: string;
+            /** @default  */
+            author: string;
+            /** @default  */
+            publisher: string;
+            /** @default null */
+            published_at: string | null;
+            /** @default  */
+            version: string;
+            /** @default null */
+            url: string | null;
+            /** @default null */
+            file_id: string | null;
+            /** Format: date-time */
+            retrieved_at: string;
+            sha256: string;
+            /** @default false */
+            private: boolean;
+            /** @default 0 */
+            size_chars: number;
+        };
+        /** @enum {string} */
+        SourceKind: "web" | "file" | "tool" | "person";
+        /** @enum {string} */
+        SourceMode: "open" | "supplied_only";
+        SourceText: {
+            source: components["schemas"]["Source"];
+            text: string;
+        };
+        SpendEntry: {
+            id: string;
+            purpose: components["schemas"]["SpendPurpose"];
+            model: string;
+            /** @default null */
+            strand_id: string | null;
+            reserved_usd: string;
+            actual_usd: string | null;
+            basis: components["schemas"]["CostBasis"];
+            /** @default 0 */
+            input_tokens: number;
+            /** @default 0 */
+            cached_tokens: number;
+            /** @default 0 */
+            output_tokens: number;
+            /** @default  */
+            provider: string;
+            settled: boolean;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @enum {string} */
+        SpendPurpose: "triage" | "work" | "delegated" | "review" | "retry" | "summary" | "probe" | "learning" | "action";
+        SpendSummary: {
+            spent_usd: string;
+            reserved_usd: string;
+            limit_usd: string | null;
+            /** @default 0 */
+            unknown_calls: number;
+            /** @default 0 */
+            calls: number;
+            /** @default 0 */
+            input_tokens: number;
+            /** @default 0 */
+            cached_tokens: number;
+            /** @default 0 */
+            output_tokens: number;
+            /** @default {} */
+            by_purpose: {
+                [key: string]: string;
+            };
+        };
+        /** @description Shown as its own state: the job is running but is learning nothing new. */
+        Stall: {
+            /** Format: date-time */
+            since: string;
+            steps: number;
+            obstacle: string;
+            response: string;
+        };
+        StandingWork: {
+            id: string;
+            title: string;
+            request: string;
+            trigger: components["schemas"]["Trigger"];
+            limits: components["schemas"]["Limits"];
+            /** @default null */
+            model: string | null;
+            notify: components["schemas"]["NotifyWhen"];
+            /** @default [] */
+            recipients: string[];
+            /** @default true */
+            run_if_missed: boolean;
+            /** @default null */
+            ends_at: string | null;
+            /** @default null */
+            max_runs: number | null;
+            /** @default 0 */
+            runs: number;
+            active: boolean;
+            /** @default  */
+            end_reason: string;
+            /** @default null */
+            next_run_at: string | null;
+            /** @default null */
+            last_run_at: string | null;
+            /** @default null */
+            last_job_id: string | null;
+            /** @default  */
+            last_change: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        StandingWrite: {
+            title: string;
+            request: string;
+            trigger: components["schemas"]["TriggerInput"];
+            /** @default null */
+            limits?: components["schemas"]["LimitsInput"] | null;
+            /** @default null */
+            model?: string | null;
+            /** @default on_change */
+            notify?: components["schemas"]["NotifyWhen"];
+            /** @default [] */
+            recipients?: string[];
+            /** @default true */
+            run_if_missed?: boolean;
+            /** @default null */
+            ends_at?: string | null;
+            /** @default null */
+            max_runs?: number | null;
+            /** @default true */
+            active?: boolean;
+        };
+        /** @description An agent working on the job. The lead stays accountable for the combined result. */
+        Strand: {
+            id: string;
+            role: components["schemas"]["StrandRole"];
+            title: string;
+            /** @default  */
+            assignment: string;
+            model: string;
+            status: string;
+            /** @default 0 */
+            steps: number;
+            spent_usd: string;
+            /** @default  */
+            activity: string;
+            /** @default  */
+            result: string;
+        };
+        /** @enum {string} */
+        StrandRole: "lead" | "assistant" | "reviewer";
+        /**
+         * @description Does the passage support the claim? Judged by a reviewer that never sees the worker's story.
+         * @enum {string}
+         */
+        Support: "not_judged" | "supported" | "partial" | "overstated" | "insufficient" | "contradicted" | "error";
+        SystemPart: {
+            name: string;
+            ok: boolean;
+            /** @default  */
+            detail: string;
+        };
+        SystemStatus: {
+            version: string;
+            parts: components["schemas"]["SystemPart"][];
+            isolation: string;
+            isolation_detail: string;
+            search: components["schemas"]["SearchProvider"][];
+            /** @default false */
+            email_ready: boolean;
+        };
+        TimeSummary: {
+            working_seconds: number;
+            waiting_seconds: number;
+            working_limit_seconds: number | null;
+            deadline_at: string | null;
+            /** @default null */
+            unlikely_to_fit: string | null;
+        };
+        TraceEvent: {
+            seq: number;
+            job_id: string | null;
+            type: string;
+            actor: string;
+            /** Format: date-time */
+            at: string;
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description A paired comparison on unfamiliar tasks at equal budgets. */
+        Trial: {
+            id: string;
+            subject: string;
+            status: string;
+            /** @default 0 */
+            cases: number;
+            /** @default 0 */
+            better: number;
+            /** @default 0 */
+            worse: number;
+            /** @default 0 */
+            same: number;
+            baseline_cost_usd: string;
+            candidate_cost_usd: string;
+            /** @default  */
+            conclusion: string;
+            /** @default  */
+            explanation: string;
+            /** @default  */
+            model: string;
+            /** Format: date-time */
+            at: string;
+        };
+        Trigger: {
+            kind: components["schemas"]["TriggerKind"];
+            /** @default  */
+            cron: string;
+            /** @default UTC */
+            timezone: string;
+            /** @default null */
+            at: string | null;
+            /** @default  */
+            url: string;
+            /** @default 60 */
+            every_minutes: number;
+            /** @default  */
+            hook_path: string;
+        };
+        TriggerInput: {
+            kind: components["schemas"]["TriggerKind"];
+            /** @default  */
+            cron?: string;
+            /** @default UTC */
+            timezone?: string;
+            /** @default null */
+            at?: string | null;
+            /** @default  */
+            url?: string;
+            /** @default 60 */
+            every_minutes?: number;
+            /** @default  */
+            hook_path?: string;
+        };
+        /** @enum {string} */
+        TriggerKind: "cron" | "once" | "webhook" | "page_change";
+        /** @description What finished jobs have cost here. Absent until there are enough to say. */
+        TypicalCost: {
+            jobs: number;
+            median_usd: string;
+            high_usd: string;
+            median_minutes: number;
+        };
+        /**
+         * @description Kinds of authority. Permission for one never implies another.
+         * @enum {string}
+         */
+        Verb: "inspect" | "draft" | "change" | "share" | "publish" | "spend";
+        /** @description The person's own judgement of a finished job: the independent outcome for calibration. */
+        Verdict: {
+            correct: boolean;
+            /** @default  */
+            note: string;
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        VerdictCreate: {
+            correct: boolean;
+            /** @default  */
+            note?: string;
+        };
+        /** @description A person's own edit of a text deliverable. Changed passages are locked by default. */
+        VersionCreate: {
+            text: string;
+            base_version: number;
+            /** @default  */
+            note?: string;
+            /** @default true */
+            lock_changes?: boolean;
+        };
+        VersionDiff: {
+            deliverable_id: string;
+            before: number;
+            after: number;
+            /** @default [] */
+            parts: components["schemas"]["DiffPart"][];
+            /** @default  */
+            note: string;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type Action = components['schemas']['Action'];
+export type ActionChange = components['schemas']['ActionChange'];
+export type ActionDecision = components['schemas']['ActionDecision'];
+export type ActionStatus = components['schemas']['ActionStatus'];
+export type Attention = components['schemas']['Attention'];
+export type Brief = components['schemas']['Brief'];
+export type Capability = components['schemas']['Capability'];
+export type Change = components['schemas']['Change'];
+export type Check = components['schemas']['Check'];
+export type CheckMethod = components['schemas']['CheckMethod'];
+export type CheckStatus = components['schemas']['CheckStatus'];
+export type CheckWaiver = components['schemas']['CheckWaiver'];
+export type Claim = components['schemas']['Claim'];
+export type ClaimKind = components['schemas']['ClaimKind'];
+export type ClaimMark = components['schemas']['ClaimMark'];
+export type Clause = components['schemas']['Clause'];
+export type ClauseEdit = components['schemas']['ClauseEdit'];
+export type ClauseOrigin = components['schemas']['ClauseOrigin'];
+export type Command = components['schemas']['Command'];
+export type CommandCreate = components['schemas']['CommandCreate'];
+export type CommandKind = components['schemas']['CommandKind'];
+export type CommandStatus = components['schemas']['CommandStatus'];
+export type CommandTiming = components['schemas']['CommandTiming'];
+export type Conflict = components['schemas']['Conflict'];
+export type ConflictPosition = components['schemas']['ConflictPosition'];
+export type Connection = components['schemas']['Connection'];
+export type ConnectionTool = components['schemas']['ConnectionTool'];
+export type ConnectionToolEdit = components['schemas']['ConnectionToolEdit'];
+export type ConnectionWrite = components['schemas']['ConnectionWrite'];
+export type CostBasis = components['schemas']['CostBasis'];
+export type Decision = components['schemas']['Decision'];
+export type Deliverable = components['schemas']['Deliverable'];
+export type DeliverableContent = components['schemas']['DeliverableContent'];
+export type DeliverableKind = components['schemas']['DeliverableKind'];
+export type DeliverableVersion = components['schemas']['DeliverableVersion'];
+export type Desk = components['schemas']['Desk'];
+export type DiffPart = components['schemas']['DiffPart'];
+export type EffectiveLimits = components['schemas']['EffectiveLimits'];
+export type ErrorBody = components['schemas']['ErrorBody'];
+export type ErrorDetail = components['schemas']['ErrorDetail'];
+export type Evidence = components['schemas']['Evidence'];
+export type Fact = components['schemas']['Fact'];
+export type FileInfo = components['schemas']['FileInfo'];
+export type Gap = components['schemas']['Gap'];
+export type Gateway = components['schemas']['Gateway'];
+export type GatewayPreset = components['schemas']['GatewayPreset'];
+export type GatewayWrite = components['schemas']['GatewayWrite'];
+export type Health = components['schemas']['Health'];
+export type JobCard = components['schemas']['JobCard'];
+export type JobCreate = components['schemas']['JobCreate'];
+export type JobDetail = components['schemas']['JobDetail'];
+export type JobMode = components['schemas']['JobMode'];
+export type JobStatus = components['schemas']['JobStatus'];
+export type LaneSegment = components['schemas']['LaneSegment'];
+export type LaneState = components['schemas']['LaneState'];
+export type LearningReport = components['schemas']['LearningReport'];
+export type LimitSource = components['schemas']['LimitSource'];
+export type Limits = components['schemas']['Limits'];
+export type LimitsInput = components['schemas']['LimitsInput'];
+export type LiveEvent = components['schemas']['LiveEvent'];
+export type Located = components['schemas']['Located'];
+export type LockedPassage = components['schemas']['LockedPassage'];
+export type Memory = components['schemas']['Memory'];
+export type MemoryKind = components['schemas']['MemoryKind'];
+export type MemoryRevert = components['schemas']['MemoryRevert'];
+export type MemoryStatus = components['schemas']['MemoryStatus'];
+export type MemoryVersion = components['schemas']['MemoryVersion'];
+export type MemoryWrite = components['schemas']['MemoryWrite'];
+export type Milestone = components['schemas']['Milestone'];
+export type ModelChange = components['schemas']['ModelChange'];
+export type ModelEdit = components['schemas']['ModelEdit'];
+export type ModelInfo = components['schemas']['ModelInfo'];
+export type Notice = components['schemas']['Notice'];
+export type NotifyWhen = components['schemas']['NotifyWhen'];
+export type OrganisationPolicy = components['schemas']['OrganisationPolicy'];
+export type OrganisationPolicyInput = components['schemas']['OrganisationPolicyInput'];
+export type Outcome = components['schemas']['Outcome'];
+export type Permission = components['schemas']['Permission'];
+export type Person = components['schemas']['Person'];
+export type PersonWrite = components['schemas']['PersonWrite'];
+export type Phase = components['schemas']['Phase'];
+export type Profile = components['schemas']['Profile'];
+export type PromptActivate = components['schemas']['PromptActivate'];
+export type PromptVersion = components['schemas']['PromptVersion'];
+export type Proof = components['schemas']['Proof'];
+export type Provenance = components['schemas']['Provenance'];
+export type Question = components['schemas']['Question'];
+export type QuestionAnswer = components['schemas']['QuestionAnswer'];
+export type Rate = components['schemas']['Rate'];
+export type Role = components['schemas']['Role'];
+export type SearchProvider = components['schemas']['SearchProvider'];
+export type Session = components['schemas']['Session'];
+export type Settings = components['schemas']['Settings'];
+export type SettingsInput = components['schemas']['SettingsInput'];
+export type SheetPreview = components['schemas']['SheetPreview'];
+export type SignIn = components['schemas']['SignIn'];
+export type Source = components['schemas']['Source'];
+export type SourceKind = components['schemas']['SourceKind'];
+export type SourceMode = components['schemas']['SourceMode'];
+export type SourceText = components['schemas']['SourceText'];
+export type SpendEntry = components['schemas']['SpendEntry'];
+export type SpendPurpose = components['schemas']['SpendPurpose'];
+export type SpendSummary = components['schemas']['SpendSummary'];
+export type Stall = components['schemas']['Stall'];
+export type StandingWork = components['schemas']['StandingWork'];
+export type StandingWrite = components['schemas']['StandingWrite'];
+export type Strand = components['schemas']['Strand'];
+export type StrandRole = components['schemas']['StrandRole'];
+export type Support = components['schemas']['Support'];
+export type SystemPart = components['schemas']['SystemPart'];
+export type SystemStatus = components['schemas']['SystemStatus'];
+export type TimeSummary = components['schemas']['TimeSummary'];
+export type TraceEvent = components['schemas']['TraceEvent'];
+export type Trial = components['schemas']['Trial'];
+export type Trigger = components['schemas']['Trigger'];
+export type TriggerInput = components['schemas']['TriggerInput'];
+export type TriggerKind = components['schemas']['TriggerKind'];
+export type TypicalCost = components['schemas']['TypicalCost'];
+export type Verb = components['schemas']['Verb'];
+export type Verdict = components['schemas']['Verdict'];
+export type VerdictCreate = components['schemas']['VerdictCreate'];
+export type VersionCreate = components['schemas']['VersionCreate'];
+export type VersionDiff = components['schemas']['VersionDiff'];
+export type $defs = Record<string, never>;
+export type operations = Record<string, never>;

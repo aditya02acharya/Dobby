@@ -1,0 +1,139 @@
+# Dobby web app
+
+React, TypeScript and plain CSS modules. The look is "Proof sheet": read `../docs/DESIGN.md`, and above all its
+"Decisions after review", before drawing anything.
+
+## Start
+
+```
+npm install
+npm run dev:fixtures     # http://localhost:5173, with made-up answers and no backend
+npm run dev              # the same, with /api from a backend on port 8000
+```
+
+| Command | What it does |
+|---|---|
+| `npm run check` | Types, lint, unit tests and a build |
+| `npm run test:e2e` | Playwright against a built app with fixtures. Set `E2E_PORT` when someone else is testing too |
+| `npm run shots -- --path /archive --base http://127.0.0.1:5173 --out /tmp/shots` | Pictures at 1440 and 390 wide, light and dark. `--full` takes the whole page |
+| `npm run codegen` | Writes `src/api/contract.ts` from the backend's models. Needs `uv` |
+| `npm run check:api` | Lists routes the web app calls that the backend does not have |
+
+`/fixtures/specimen.html` on the fixture server shows every mark and control in every state.
+
+## Structure
+
+```
+src/app/          routes, search params, the shell, titles, theme
+src/views/        one folder for each page, loaded when it is opened
+src/components/   marks (Stamp, Patches, RegistrationMark …) and controls (Button, Field, Popover …)
+src/api/          typed client, query keys and one hook for each resource
+src/events/       the one event stream, what it refreshes, and text while it is being written
+src/lib/          words, times, money and the arithmetic of evidence, checks and margins
+src/lib/manuscript/  Markdown to marked-up text
+src/styles/       fonts, tokens and base styles
+fixtures/         the fixture server. Never part of a build
+tools/codegen/    a package of its own, because it needs an older TypeScript
+```
+
+Imports from `src` start with `@/`.
+
+## Add or replace a view
+
+The routes exist already, in `src/app/routes.tsx`. A view exports a component with the name that the route loads:
+
+```tsx
+import { getRouteApi } from "@tanstack/react-router";
+import { useJob } from "@/api/jobs";
+import { useTitle } from "@/app/title";
+import { Loaded } from "@/components/Loaded";
+
+const route = getRouteApi("/shell/jobs/$id"); // "/shell" is the frame. Only "/sign-in" does without it
+
+export function JobView() {
+  const { id } = route.useParams();
+  const { claim } = route.useSearch(); // typed in src/app/search.ts
+  const navigate = route.useNavigate();
+  const job = useJob(id);
+  useTitle(job.data?.title ?? "Job");
+  return <Loaded query={job} reading="Reading the job">{(detail) => …}</Loaded>;
+}
+```
+
+- What is selected or open belongs in the address, so that a link shows the same thing. Change it with
+  `navigate({ search: (old) => ({ ...old, claim: 4 }), replace: true })`.
+- An ordinary page is `<Page><PageHead title=…/><Section title=…>`. It has exactly one `h1`.
+- A route with `staticData: { fillsWindow: true }` gets a window that does not scroll, with a `main` that takes what is
+  left under the top line. Its parts scroll by themselves. At 960px and below, every page scrolls as usual.
+- A page with a blank brief on it puts `data-new-job-line` on the first line. The `N` key then goes there.
+
+## Data
+
+- Hooks return TanStack Query results. `<Loaded>` shows the data, or why there is none. A view of one job uses
+  `<LoadedJob>`, which shows an ordinary page when the job is not there.
+- Any event about a job refreshes everything about that job and the desk. Views never poll and never refetch by hand.
+- `useLiveText(jobId)` is the text being written now. It is unsaved and unchecked, so it is drawn in pencil:
+  `<Manuscript text={live.text} drafting />`. `useLive` has the rest.
+- Commands go through `useSendCommand(jobId)`, and `useLedger(jobId, job.commands)` lists them with those still on
+  their way. "Received" appears only once the server has stored the command.
+- A failed request is an `ApiError` whose `message` can be shown as it is. Put `<Result of={mutation} done="…" />` where
+  the person acted. There are no toasts.
+- `code === "conflict"` means that something changed meanwhile. Keep what the person wrote.
+
+## Marks
+
+| To show | Use |
+|---|---|
+| A web or email address | `<Address>`, so that a long one breaks after a slash or a dot |
+| The outcome of a job | `<Stamp job={job} />`, or `<StampButton>` as the trigger of a `<Popover>` |
+| Checks | `<PatchStrip checks={…} />`, `<PatchFor status=…/>` in lists, `<RequirementStrip>` when only totals are known |
+| A passage | `<RegistrationMark passage={evidence} />` beside `passageWords(evidence)` |
+| Text with claims | `<Manuscript text marks claims currentClaim onClaim pictureAddress />`. Find a claim with `[data-claim~="4"]` |
+| Charts in a text | `Manuscript` does this: ```` ```chart ```` data becomes a table with a bar for each number. The real chart is on the rendered pages |
+| A line to the current note | `<Leader from to />` in an `<svg>`, and `placeNotes()` for the notes |
+| Money and time | `<MoneyGauge>`, `<TimeGauge>`; `<Hatching />` for work held up by a decision |
+| What will leave | `<Sheet crop="proposed">`. Crop marks go round the exact content and nothing else |
+| Limits | `<LimitsSentence value onChange defaults organisation />` |
+
+Colours have one meaning each. Blue (`--pencil-…`) is what the agent supplied and nobody has confirmed, `--ink` is the
+person's own, `--fail` is a failed check. A selection is neutral. A mark never stands without words.
+
+Text in a deliverable or a source is a stranger's. Draw it with `Manuscript`, or as plain text. Pages of HTML that Dobby
+made go into `<iframe sandbox="allow-scripts">` with an address from `siteUrl()`.
+
+The content security policy in `Caddyfile` allows no inline scripts or styles. `style={…}` in React is fine;
+`<style>`, `style` attributes in HTML strings and `eval` are not.
+
+## Fixtures
+
+Each browser gets a world of its own, which starts again at `/__scenario/<name>?to=/path`:
+
+`usual`, `quiet` (set up, nothing asked yet), `first-run`, `demo`, `signed-out` (the passcode is `let me in`),
+`offline` (no event stream), `decisions` (every kind of question on the desk), `viewer` (somebody who may only look),
+`approvals` (an action of every kind and in every state, all in `job_outside`), `broken` (the worker and the sandbox stopped).
+
+The story takes place at 10:40 UTC on 30 December 2026. Times are moved so that this is now, except with `&clock=fixed`,
+which tests use with a fixed clock in the browser. Changes work: decide on an action, and the desk follows.
+
+| Job | Shows |
+|---|---|
+| `job_depot` | Writing, a failed check, an assumption, every state of a claim, two files, sources that disagree |
+| `job_handbook` | A brief of 23 clauses, in its checks |
+| `job_survey` | Learning nothing new |
+| `job_tyres`, `job_queued` | Paused, and not started |
+| `job_letters` | An approval that replaces an earlier one |
+| `job_fire_doors` | An action that may or may not have happened |
+| `job_stocktake` | A limit that is nearly spent |
+| `job_timetable` | Partial, with two gaps and a waived check |
+| `job_lease` | A direct answer, complete |
+| `job_slides`, `job_website` | Slides, and a website to preview |
+| `job_long` | About 60 pages with 150 claims, to see that the page stays quick |
+| `job_blocked`, `job_cancelled` | The other ways to end |
+
+To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on
+its card are worked out from its records. Names of models, people and companies are invented.
+
+## Image
+
+`docker build .` makes static files behind Caddy on port 8080, which passes `/api` to `api:8000` (`DOBBY_API` changes
+that). It runs without root, capabilities or a writable disk.

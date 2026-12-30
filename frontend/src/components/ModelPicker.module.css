@@ -1,0 +1,40 @@
+.positioner { z-index: 45; }
+.popup {
+  display: flex; flex-direction: column; width: min(600px, 100vw - 24px);
+  max-height: min(560px, var(--available-height)); background: var(--sheet); color: var(--text); border: 2px solid var(--text);
+}
+.popup:focus-visible { outline: none; }
+.trigger { text-align: start; white-space: normal; }
+.search {
+  width: 100%; padding: 13px var(--s5) 12px; background: none; border: 0; border-bottom: var(--hair); border-radius: 0;
+  font-size: var(--t-lead);
+}
+.search:focus-visible { outline: none; border-bottom-color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); }
+.search::placeholder { color: var(--text-2); opacity: 1; }
+.empty { padding: var(--s4) var(--s5); }
+.empty:empty { display: none; }
+.list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 44px 8px; }
+.list:focus-visible { outline: none; }
+.gateway {
+  position: sticky; top: 0; z-index: 1; padding: 10px var(--s5) 8px; background: var(--sheet-tint);
+  font-size: var(--t-small); color: var(--text-2);
+}
+.gateway strong { color: var(--text); }
+.model {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 1px var(--s2); align-items: baseline;
+  padding: 10px var(--s5) 11px 14px; border-bottom: var(--hair); cursor: pointer; scroll-margin-top: 44px;
+}
+.model:focus-visible { outline: none; }
+.model[data-highlighted] { background: var(--select); box-shadow: inset 3px 0 0 var(--text); }
+.model[data-disabled] { cursor: not-allowed; }
+.model[data-disabled] .name { color: var(--text-2); }
+.chosen { font-size: 0.75rem; }
+.name { grid-column: 2; font-weight: 600; font-size: 1.0625rem; }
+.price { grid-column: 3; }
+.about { grid-column: 2 / -1; font-size: var(--t-small); color: var(--text-2); }
+.foot { padding: 10px var(--s5); border-top: var(--hair); font-size: var(--t-small); color: var(--text-2); }
+
+@media (max-width: 960px) {
+  .model { grid-template-columns: 14px minmax(0, 1fr); }
+  .price { grid-column: 2; font-size: var(--t-small); }
+}

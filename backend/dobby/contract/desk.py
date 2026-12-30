@@ -37,7 +37,7 @@ class Trigger(Contract):
     timezone: str = "UTC"
     at: Timestamp | None = None
     url: str = ""  # page watched, for page_change
-    every_minutes: int = Field(default=60, ge=5)
+    every_minutes: int = Field(default=60, ge=5, le=366 * 24 * 60)
     hook_path: str = ""  # filled by the server for webhook triggers
 
 
@@ -73,7 +73,7 @@ class StandingWrite(Contract):
     recipients: list[str] = []
     run_if_missed: bool = True
     ends_at: Timestamp | None = None
-    max_runs: int | None = Field(default=None, ge=1)
+    max_runs: int | None = Field(default=None, ge=1, le=1_000_000)
     active: bool = True
 
 

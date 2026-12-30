@@ -17,6 +17,11 @@ class FileRow(Base):
     sha256: Mapped[BlobRef]
     text_sha256: Mapped[BlobRef | None] = mapped_column(default=None)  # extracted text, UTF-8
     outline: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # as in `sources`
+    # What the file says about itself, as in `sources`. The name is all that is certain.
+    title: Mapped[str] = mapped_column(default="")
+    author: Mapped[str] = mapped_column(default="")
+    published_at: Mapped[datetime | None] = mapped_column(default=None)
+    version: Mapped[str] = mapped_column(default="")
     private: Mapped[bool] = mapped_column(default=True)
     readable: Mapped[bool] = mapped_column(default=True)
     note: Mapped[str] = mapped_column(default="")

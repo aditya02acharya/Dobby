@@ -1,0 +1,24 @@
+/* Popovers and dialogs borrow the sheet's white while they are open */
+
+.positioner { z-index: 40; }
+.popup {
+  display: grid; gap: var(--s3); align-content: start; overflow: auto; overscroll-behavior: contain;
+  padding: var(--s5); background: var(--sheet); color: var(--text); border: 2px solid var(--text);
+  transition: opacity var(--m-state) var(--ease);
+}
+.popup[data-starting-style], .popup[data-ending-style] { opacity: 0; }
+.popup:focus-visible { outline: none; } /* the whole popup only holds focus for screen readers */
+.popover { width: max-content; min-width: 220px; max-width: min(440px, 100vw - 24px); max-height: var(--available-height); }
+.dialog {
+  position: fixed; z-index: 50; inset: 0; margin: auto; width: min(560px, 100vw - 24px); height: fit-content;
+  max-height: calc(100dvh - 48px);
+}
+.dialog[data-wide] { width: min(860px, 100vw - 24px); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; background: var(--booth); }
+.backdrop {
+  position: fixed; inset: 0; z-index: 49; background: color-mix(in srgb, var(--booth) 72%, transparent);
+  transition: opacity var(--m-state) var(--ease);
+}
+.backdrop[data-starting-style], .backdrop[data-ending-style] { opacity: 0; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s5); }
+.title { font-size: var(--t-lead); font-weight: 600; line-height: var(--lh-tight); }
+.acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }

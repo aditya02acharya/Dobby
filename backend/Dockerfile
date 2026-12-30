@@ -28,8 +28,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
     uv sync --locked --no-dev --no-editable
 
-FROM python:3.14-slim
-COPY --from=build /app /app
+FROM python:3.14-slim AS base
 # Named volumes take their owner from the directory they cover.
 RUN useradd --uid 10001 --no-create-home --home-dir /tmp dobby \
     && install --directory --owner=dobby --group=dobby --mode=0700 /data /data/blobs /data/keys
@@ -39,6 +38,26 @@ ENV PATH=/app/bin:$PATH \
     DOBBY_HOST=0.0.0.0 \
     DOBBY_BLOB_DIR=/data/blobs \
     DOBBY_KEY_FILE=/data/keys/master.json
+
+# Measures and improves prompts. Built only for `docker compose run evals`.
+FROM build AS build-evals
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    uv sync --locked --no-dev --no-editable --extra optimise
+
+FROM base AS evals
+COPY --from=build-evals /app /app
+COPY evals /opt/evals
+RUN install --directory --owner=dobby --group=dobby /work
+ENV PYTHONPATH=/opt \
+    DSPY_CACHEDIR=/tmp/dspy
+USER dobby
+WORKDIR /work
+ENTRYPOINT ["python", "-m", "evals"]
+CMD ["--help"]
+
+FROM base
+COPY --from=build /app /app
 USER dobby
 WORKDIR /data
 EXPOSE 8000

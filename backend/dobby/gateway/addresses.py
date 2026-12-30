@@ -1,0 +1,101 @@
+"""Gateway addresses as people paste them."""
+
+import ipaddress
+import re
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+from dobby.core.errors import Invalid
+
+DOCKER_HOST = "host.docker.internal"
+
+_ENDPOINTS = ("/chat/completions", "/completions", "/responses", "/embeddings", "/models")
+_HOST = re.compile(r"[\w.-]+|[0-9a-f:.]+(%\w+)?")  # a name, or an IPv6 address
+_KNOWN = {  # where the API lives on hosts whose front page people paste
+    "openrouter.ai": "/api/v1",
+    "api.groq.com": "/openai/v1",
+}
+
+
+def normalise(pasted: str) -> str:
+    """The base address: a scheme, no endpoint, no slash at the end, and `/v1` if no path is given.
+
+    Raises Invalid for something that is not a web address.
+    """
+    text = pasted.strip()
+    try:
+        if "://" not in text:
+            text = f"{'http' if _is_nearby(text) else 'https'}://{text}"
+        parts = urlsplit(text)
+        host, _ = parts.hostname, parts.port
+    except ValueError as error:
+        raise Invalid(f'"{pasted}" is not a web address: {error}.') from error
+    is_web = parts.scheme in ("http", "https") and bool(host) and " " not in text
+    if not is_web or not _HOST.fullmatch(host or ""):
+        raise Invalid(f'"{pasted}" is not a web address. It should look like https://host/v1.')
+    if parts.username or parts.password:
+        raise Invalid("Leave the user name and password out of the address. Use the key instead.")
+    path = parts.path.rstrip("/")
+    for endpoint in _ENDPOINTS:
+        path = path.removesuffix(endpoint)
+    usual = _KNOWN.get(host, "/v1")
+    if path in ("", "/v1") or (path and usual.startswith(f"{path}/")):
+        path = usual
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, "", ""))
+
+
+def with_version(base_url: str) -> str | None:
+    """The same address with `/v1`, to try when nothing answers without it."""
+    return None if base_url.endswith("/v1") else f"{base_url}/v1"
+
+
+def host_of(base_url: str) -> str:
+    """Host and port. A key that is stored for one is never sent to another."""
+    return urlsplit(base_url).netloc.lower()
+
+
+def root_of(base_url: str) -> str:
+    """Where a server's own API starts, beside its OpenAI-compatible one."""
+    return base_url.removesuffix("/v1")
+
+
+def is_loopback(base_url: str) -> bool:
+    return _is_loopback_host(urlsplit(base_url).hostname or "")
+
+
+def for_this_machine(base_url: str) -> str:
+    """The address to use for a server on the person's computer, also from inside a container."""
+    if not (is_loopback(base_url) and in_container()):
+        return base_url
+    return through_docker_host(base_url)
+
+
+def through_docker_host(base_url: str) -> str:
+    parts = urlsplit(base_url)
+    port = f":{parts.port}" if parts.port else ""
+    return urlunsplit((parts.scheme, f"{DOCKER_HOST}{port}", parts.path, "", ""))
+
+
+def in_container() -> bool:
+    return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
+
+
+def _is_nearby(address: str) -> bool:
+    """Whether an address without a scheme is on this machine or network, where TLS is rare."""
+    host = urlsplit(f"//{address}").hostname or ""
+    if _is_loopback_host(host) or host == DOCKER_HOST or (host and "." not in host):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return host.endswith(".local")
+
+
+def _is_loopback_host(host: str) -> bool:
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_unspecified

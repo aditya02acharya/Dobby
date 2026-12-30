@@ -1,0 +1,17 @@
+/* Signed on the line, as a sheet is: the same ruled lines and the same ink as a new job */
+.page { width: min(460px, 100%); margin: 0 auto; padding: 14dvh var(--s4) var(--s12); display: grid; gap: var(--s5); }
+.page h1 { font-size: var(--t-display); font-weight: 500; line-height: 1.15; letter-spacing: -0.015em; }
+.form { display: grid; gap: var(--s5); padding: var(--s6) var(--s8) var(--s8); }
+.form label { font-weight: 400; font-size: var(--t-small); color: var(--text-2); }
+.form input {
+  padding: 2px 0 6px; border: 0; border-bottom: var(--heavy); background: none; color: var(--ink); caret-color: var(--ink);
+  font-size: var(--t-head);
+}
+.form input:focus-visible { outline: none; border-bottom-color: var(--ink); box-shadow: 0 1px 0 var(--ink); }
+.form button { justify-self: start; margin-top: var(--s2); }
+
+@media (max-width: 960px) {
+  .page { padding-top: 8dvh; }
+  .page h1 { font-size: var(--t-title); }
+  .form { padding: var(--s5) var(--s4) var(--s6); }
+}

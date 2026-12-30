@@ -1,0 +1,6 @@
+.copyable { display: grid; gap: var(--s1); min-width: 0; }
+.head { display: flex; align-items: baseline; gap: var(--s3); font-size: var(--t-small); }
+.head strong { margin-inline-end: auto; }
+/* Wrapped anywhere: a line that has to be scrolled is one whose end nobody checks */
+.text { margin: 0; padding: var(--s2) var(--s3); background: var(--sheet-tint); font-size: 0.8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 960px) { .head button { min-height: 44px; } }

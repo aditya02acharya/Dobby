@@ -1,0 +1,34 @@
+/* A schedule is read as prose, like the limits beside it */
+
+.plan { display: grid; gap: var(--s3); }
+.sentence { line-height: 1.85; }
+.moment, .address {
+  background: transparent; border: 0; border-bottom: 1px dashed var(--text-2); border-radius: 0; padding: 0 1px 1px; font-weight: 600;
+}
+.moment[data-set], .address[data-set] { color: var(--ink); border-bottom: 2px solid var(--ink); }
+.address { width: 100%; padding-block: 6px; }
+.address::placeholder { color: var(--text-2); font-weight: 400; opacity: 1; }
+
+.days { display: inline-flex; flex-wrap: wrap; vertical-align: middle; border: 1px solid var(--text-2); }
+.days button {
+  min-width: 42px; height: 30px; padding: 0 6px; background: none; border: 0; border-inline-end: 1px solid var(--rule);
+  font-size: var(--t-small); font-weight: 600; color: var(--text-2); cursor: pointer;
+}
+.days button:last-child { border-inline-end: 0; }
+.days button:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.days button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.days button:focus-visible { outline-offset: -4px; }
+.days button[aria-pressed="true"]:focus-visible { outline-color: var(--on-ink); }
+
+/* The coming runs, as marks on a line: what a schedule means is easier to see than to read */
+.runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); border-top: 1.5px solid var(--text); margin-top: var(--s2); }
+.runs li { position: relative; padding: 10px var(--s2) 0 0; font-size: var(--t-small); }
+.runs li::before { content: ""; position: absolute; top: -5px; left: 0; width: 2px; height: 9px; background: var(--text); }
+.runs strong { display: block; font-size: var(--t-body); }
+
+@media (max-width: 960px) {
+  .days { display: flex; width: 100%; margin-block: var(--s1); }
+  .days button { flex: 1; min-width: 0; height: 44px; }
+  .runs { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); }
+  .runs li:nth-child(4) { display: none; } /* the line that holds them is one line */
+}

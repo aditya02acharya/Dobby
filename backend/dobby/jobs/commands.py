@@ -1,0 +1,166 @@
+"""Instructions from people: which are possible now, which overtake others, and what they wake.
+
+A worker that is acting on the job applies an instruction itself, between two steps or at once.
+When no worker holds the job, pausing and resuming take effect here, so that they work even while
+the worker is down. Everything else puts a waiting job back in the queue to be dealt with.
+"""
+
+from collections.abc import Sequence
+from datetime import datetime
+
+from sqlalchemy import Select, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dobby.contract import (
+    Command,
+    CommandCreate,
+    CommandKind,
+    CommandStatus,
+    JobStatus,
+    Person,
+    Phase,
+)
+from dobby.core.clock import Clock
+from dobby.core.errors import Conflict, Invalid
+from dobby.organisation.access import Authority, require_job
+from dobby.store.events import EventLog
+from dobby.store.session import Database
+from dobby.store.tables import ClauseRow, CommandRow, DeliverableRow, JobRow
+
+from .state import held_by_worker, is_final, move
+
+_NEEDS_TEXT = {CommandKind.STEER, CommandKind.REVISE}
+# Which waiting instructions a new one makes pointless. Stopping also overtakes those about work
+# that will not happen any more. What `_require_possible` refuses needs no entry.
+_OVERTAKES = {
+    CommandKind.RESUME: frozenset({CommandKind.PAUSE}),
+    CommandKind.FINISH: frozenset({CommandKind.PAUSE, CommandKind.STEER, CommandKind.REVISE}),
+    CommandKind.CANCEL: frozenset(CommandKind),
+}
+
+
+class Commands:
+    def __init__(self, database: Database, events: EventLog, clock: Clock) -> None:
+        self._database = database
+        self._events = events
+        self._clock = clock
+
+    async def send(self, job_id: str, wanted: CommandCreate, person: Person) -> Command:
+        async with self._database.session() as session:
+            job = await require_job(session, person, job_id, Authority.CHANGE, lock=True)
+            waiting = list(await session.scalars(_inbox(job_id)))
+            _require_possible(job, wanted, waiting)
+            await _require_targets(session, job_id, wanted)
+            now = self._clock.now()
+            for overtaken in waiting:
+                if overtaken.kind in _OVERTAKES.get(wanted.kind, frozenset()):
+                    overtaken.status = CommandStatus.SUPERSEDED
+            command = CommandRow(
+                job_id=job_id,
+                kind=wanted.kind,
+                timing=wanted.timing,
+                text=wanted.text.strip(),
+                clause_id=wanted.clause_id,
+                deliverable_id=wanted.deliverable_id,
+                passage=wanted.passage,
+                by=person.name,
+                person_id=person.id,
+                at=now,
+            )
+            session.add(command)
+            job.updated_at = now
+            data = {"command_id": command.id, "kind": command.kind}
+            await self._events.append(session, job_id, "command.received", data, person.name)
+            # A worker that still holds a paused job is only letting go of it, and applies nothing.
+            if job.status == JobStatus.PAUSED or not held_by_worker(job, now):
+                await self._apply_without_worker(session, job, command, now, person)
+            elif wanted.kind == CommandKind.RESUME:
+                # The pause it takes back had not happened yet, so there is nothing left to do.
+                await self._applied(session, job, command, now, person)
+            return Command.model_validate(command)
+
+    async def _apply_without_worker(
+        self, session: AsyncSession, job: JobRow, command: CommandRow, now: datetime, by: Person
+    ) -> None:
+        async def go(status: JobStatus) -> None:
+            job.epoch += 1  # a worker that lost the job without noticing must not act on it
+            job.lease_owner = job.lease_until = job.wake_at = None
+            await move(session, self._events, job, status, at=now, actor=by.name)
+
+        match command.kind:
+            case CommandKind.PAUSE:
+                await go(JobStatus.PAUSED)
+            case CommandKind.RESUME:
+                if job.status == JobStatus.PAUSED:
+                    await go(JobStatus.QUEUED)
+            case CommandKind.REVISE:
+                _reopen(job)
+                await go(JobStatus.QUEUED)
+                return
+            case CommandKind.STEER if job.status == JobStatus.PAUSED:
+                return  # it stays paused, and reads this when it resumes
+            case _:
+                await go(JobStatus.QUEUED)
+                return
+        await self._applied(session, job, command, now, by)
+
+    async def _applied(
+        self, session: AsyncSession, job: JobRow, command: CommandRow, now: datetime, by: Person
+    ) -> None:
+        command.status = CommandStatus.APPLIED
+        command.applied_at, command.applied_at_step = now, job.step
+        data = {"command_id": command.id, "kind": command.kind, "step": job.step}
+        await self._events.append(session, job.id, "command.applied", data, by.name)
+
+
+def _inbox(job_id: str) -> Select[CommandRow]:
+    return (
+        select(CommandRow)
+        .where(CommandRow.job_id == job_id, CommandRow.status == CommandStatus.RECEIVED)
+        .order_by(CommandRow.at)
+    )
+
+
+def _reopen(job: JobRow) -> None:
+    """Back to work, with everything found so far. The instruction itself is read by the engine."""
+    job.phase = Phase.WORK
+    job.round += 1
+    job.repairs = 0
+    job.stall = None
+    job.progress_step = job.step
+    job.headline = ""
+    job.unlikely_to_fit = None
+
+
+def _require_possible(job: JobRow, wanted: CommandCreate, waiting: Sequence[CommandRow]) -> None:
+    kind = wanted.kind
+    pending = {command.kind for command in waiting}
+    if kind in _NEEDS_TEXT and not wanted.text.strip():
+        raise Invalid("Say what should change.")
+    if CommandKind.CANCEL in pending:  # also in the moment between the end and its last record
+        raise Conflict("This job is being cancelled. Try again in a moment.")
+    if is_final(job):
+        if kind != CommandKind.REVISE:
+            raise Conflict("This job has ended. Send a revision to continue it.", status=job.status)
+        return
+    paused = job.status == JobStatus.PAUSED
+    match kind:
+        case CommandKind.REVISE:
+            raise Conflict("This job is still under way. Send an instruction instead.")
+        case CommandKind.PAUSE if paused or CommandKind.PAUSE in pending:
+            raise Conflict("This job is already paused, or pauses after its current step.")
+        case CommandKind.PAUSE if CommandKind.FINISH in pending:
+            raise Conflict("This job is already finishing.")
+        case CommandKind.RESUME if not paused and CommandKind.PAUSE not in pending:
+            raise Conflict("This job is not paused.")
+        case CommandKind.FINISH if CommandKind.FINISH in pending:
+            raise Conflict("This job is already finishing.")
+
+
+async def _require_targets(session: AsyncSession, job_id: str, wanted: CommandCreate) -> None:
+    for target, row in ((wanted.clause_id, ClauseRow), (wanted.deliverable_id, DeliverableRow)):
+        if target is None:
+            continue
+        found = await session.scalar(select(row.id).where(row.id == target, row.job_id == job_id))
+        if found is None:
+            raise Invalid("The marked line or file is no longer part of this job. Mark it again.")

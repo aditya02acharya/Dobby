@@ -1,0 +1,34 @@
+.workbook { width: 100%; }
+.formula { display: grid; grid-template-columns: 60px minmax(0, 1fr); border-bottom: 1px solid var(--text); }
+.formula > * { padding: 8px 12px; overflow-wrap: anywhere; }
+.formula b { border-inline-end: var(--hair); }
+.formula em { color: var(--fail); font-style: normal; font-weight: 600; margin-inline-start: var(--s2); }
+.scroll { overflow-x: auto; }
+.grid { width: 100%; font-size: 0.9375rem; }
+.grid :is(thead td, th) {
+  background: var(--sheet-tint); color: var(--text-2); font-weight: 400; font-size: var(--t-small); padding: 5px 10px;
+  border: 1px solid var(--rule); text-align: center;
+}
+.grid tr > :first-child { border-inline-start: 0; width: 38px; }
+.grid tr > :last-child { border-inline-end: 0; }
+.grid td { border: 1px solid var(--rule); padding: 5px 10px; height: 31px; white-space: nowrap; cursor: cell; }
+.grid td[data-number] { text-align: end; }
+.grid td:hover { background: var(--sheet-tint); }
+.grid td[aria-selected="true"] { outline: 2px solid var(--text); outline-offset: -2px; }
+.grid td[data-bad] { background: var(--fail-wash); }
+.grid td[data-bad][aria-selected="true"] { outline-color: var(--fail); }
+.sheets { display: flex; overflow-x: auto; background: var(--sheet-tint); border-top: 1px solid var(--rule); }
+.sheets button { border: 0; border-inline-end: 1px solid var(--rule); background: none; padding: 7px 14px; white-space: nowrap; color: var(--text-2); cursor: pointer; }
+.sheets button:hover { color: var(--text); }
+.sheets button:focus-visible { outline-offset: -2px; }
+.sheets [aria-pressed="true"] { background: var(--sheet); color: var(--text); font-weight: 700; }
+.cut { padding: var(--s2) var(--s3); font-size: var(--t-small); color: var(--text-2); border-top: 1px solid var(--rule); }
+
+@media (max-width: 1240px) {
+  /* A clipped figure is a wrong figure, so a small sheet shrinks before it scrolls. */
+  .grid { font-size: 0.8125rem; }
+  .grid :is(td, th) { padding: 5px 6px; }
+  .grid tr > :first-child { width: 26px; padding-inline: 3px; }
+  .grid td:not([data-number]) { white-space: normal; line-height: 1.2; }
+}
+@media (max-width: 960px) { .sheets button { min-height: 44px; } }

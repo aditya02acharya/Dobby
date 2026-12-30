@@ -1,0 +1,42 @@
+.limits { background: var(--booth-deep); border-top: var(--heavy); font-size: var(--t-small); line-height: 1.45; z-index: 7; }
+.strip { display: grid; grid-template-columns: minmax(300px, auto) minmax(260px, auto) minmax(0, 1fr) auto; }
+.strip > * { padding: 10px var(--s5) 11px; border-inline-end: var(--hair); min-width: 0; align-content: start; }
+.strip > :first-child { padding-inline-start: var(--s8); }
+.strip > :last-child { border-inline-end: 0; padding-inline-end: var(--s8); }
+.cell > :first-child:not(p) { margin-bottom: 7px; }
+.cell { --booth: var(--booth-deep); }
+.cell b { font-weight: 700; }
+.strip > .rules { display: grid; gap: 2px; align-content: center; }
+@media (min-width: 1241px) { .cell:not(.rules) p { white-space: nowrap; } }
+.last { display: flex; align-items: center; gap: var(--s4); }
+.verbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font-size: var(--t-body); }
+.wrong { display: grid; gap: var(--s3); justify-items: start; }
+.wrong > :first-child { width: 100%; }
+
+/* Opens over the foot of the work, above the strip, and never over the controls */
+.drawer { display: none; border-bottom: var(--hair); padding: var(--s4) var(--s8) var(--s5); }
+.drawer[data-open] { display: block; }
+.columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s5) var(--s8); }
+.columns h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: 6px; }
+.columns p { margin-top: 6px; }
+.split div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 4px 0; border-bottom: var(--hair); }
+.split dd { text-align: end; font-weight: 600; }
+.by { display: block; font-weight: 400; color: var(--text-2); }
+
+@media (min-width: 961px) and (max-width: 1240px) {
+  .strip { grid-template-columns: 276px 250px minmax(0, 1fr) auto; }
+  .strip > * { padding-inline: var(--s4); }
+  .strip > :last-child { padding-inline-end: var(--s6); }
+  .last { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .verbs, .verdict { flex-wrap: nowrap; }
+}
+@media (max-width: 960px) {
+  .limits { background: var(--booth); font-size: var(--t-body); z-index: 30; }
+  .limits[data-open] { display: flex; flex-direction: column; }
+  .strip { display: block; order: 1; }
+  .strip > *, .strip > :first-child, .strip > :last-child { padding: var(--s3) 0; border-inline: 0; border-bottom: var(--hair); }
+  .last { display: none; }
+  .drawer { display: block; order: 2; border: 0; padding: 0; }
+  .columns { grid-template-columns: 1fr; font-size: var(--t-small); padding-top: var(--s4); }
+}

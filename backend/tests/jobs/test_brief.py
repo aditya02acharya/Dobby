@@ -1,0 +1,160 @@
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from dobby.contract import (
+    CheckStatus,
+    ClauseEdit,
+    ClauseOrigin,
+    JobStatus,
+    Phase,
+)
+from dobby.core.errors import Conflict, Invalid, NotFound
+from dobby.store.tables import BriefRow, CheckRow, ClauseRow, JobRow, QuestionRow
+from tests.support.company import add_job, read_job
+
+
+@pytest.fixture
+async def agreed(services, people, model):
+    """A job at work, with one assumed line that is checked and one that is not."""
+    row = await add_job(services, people["Ann"], status=JobStatus.RUNNING, phase=Phase.WORK)
+    async with services.database.session() as session:
+        clauses = [
+            ClauseRow(job_id=row.id, number=1, text="Cover 2025", origin=ClauseOrigin.ASSUMED),
+            ClauseRow(job_id=row.id, number=2, text="Two pages", origin=ClauseOrigin.STATED),
+        ]
+        session.add_all(clauses)
+        session.add(
+            BriefRow(
+                job_id=row.id,
+                version=1,
+                purpose="Choose",
+                author="agent",
+                created_at=row.created_at,
+            )
+        )
+    return row.id, [clause.id for clause in clauses]
+
+
+async def test_an_edit_makes_a_new_version_and_keeps_the_old_one(services, people, agreed):
+    job_id, [first, _] = agreed
+    brief = await services.briefs.edit(
+        job_id, first, ClauseEdit(text=" Cover  2026 "), people["Ann"]
+    )
+    assert (brief.version, brief.purpose) == (2, "Choose")
+    assert (brief.clauses[0].text, brief.clauses[0].origin) == ("Cover 2026", ClauseOrigin.AMENDED)
+    async with services.database.session() as session:
+        versions = {
+            row.version: row
+            for row in await session.scalars(select(BriefRow).where(BriefRow.job_id == job_id))
+        }
+    assert versions[1].author == "agent"
+    assert versions[2].author == "Ann"
+    assert versions[2].clauses[0]["text"] == "Cover 2026"
+    event = next(e for e in await services.events.read(job_id=job_id) if e.type == "brief.changed")
+    assert event.data | {"changes": ["reworded"], "number": 1, "version": 2} == event.data
+
+
+async def test_confirming_an_assumption_leaves_its_words(services, people, agreed):
+    job_id, [first, _] = agreed
+    brief = await services.briefs.edit(job_id, first, ClauseEdit(confirm=True), people["Ann"])
+    assert (brief.clauses[0].text, brief.clauses[0].origin) == ("Cover 2025", ClauseOrigin.STATED)
+    again = await services.briefs.edit(job_id, first, ClauseEdit(confirm=True), people["Ann"])
+    assert again.version == brief.version  # nothing changed, so there is no new version
+
+
+async def test_lines_are_added_and_withdrawn_but_never_lost(services, people, agreed):
+    job_id, [_, second] = agreed
+    added = await services.briefs.add(job_id, ClauseEdit(text="In French"), people["Ann"])
+    assert [(c.number, c.text) for c in added.clauses][-1] == (3, "In French")
+    withdrawn = await services.briefs.edit(job_id, second, ClauseEdit(active=False), people["Ann"])
+    assert [clause.active for clause in withdrawn.clauses] == [True, False, True]
+    assert withdrawn.version == 3
+
+
+async def test_what_was_checked_against_other_words_must_be_checked_again(services, people, agreed):
+    job_id, [first, _] = agreed
+    checks = await services.checks.plan(job_id)
+    affected = next(check for check in checks if check.clause_id == first)
+    async with services.database.session() as session:
+        row = await session.get_one(CheckRow, affected.id)
+        row.status, row.basis = CheckStatus.PASSED, "as it was"
+    await services.briefs.edit(job_id, first, ClauseEdit(text="Cover 2026"), people["Ann"])
+    after = {check.id: check for check in await services.checks.list(job_id)}
+    assert affected.id not in after or after[affected.id].status != CheckStatus.PASSED
+
+
+async def test_a_brief_that_a_result_was_checked_against_is_fixed(services, people, agreed):
+    job_id, [first, _] = agreed
+    async with services.database.session() as session:
+        (await session.get_one(JobRow, job_id)).status = JobStatus.COMPLETE
+    with pytest.raises(Conflict, match="Send a revision"):
+        await services.briefs.edit(job_id, first, ClauseEdit(text="Cover 2026"), people["Ann"])
+
+
+async def test_edits_that_make_no_sense_are_refused(services, people, agreed):
+    job_id, [first, _] = agreed
+    with pytest.raises(Invalid, match="needs words"):
+        await services.briefs.edit(job_id, first, ClauseEdit(text="  "), people["Ann"])
+    with pytest.raises(NotFound):
+        await services.briefs.edit(job_id, "cls_none", ClauseEdit(confirm=True), people["Ann"])
+
+
+async def ask(services, job_id: str, *, blocking: bool = True) -> str:
+    async with services.database.session() as session:
+        row = QuestionRow(
+            job_id=job_id,
+            text="Which year?",
+            why="The prices differ.",
+            blocking=blocking,
+            asked_at=services.clock.now(),
+        )
+        session.add(row)
+    return row.id
+
+
+async def test_the_last_blocking_answer_lets_the_job_go_on(services, people, model):
+    row = await add_job(services, people["Ann"], status=JobStatus.WAITING, waiting_for="question")
+    first, second = await ask(services, row.id), await ask(services, row.id)
+    await ask(services, row.id, blocking=False)
+    answered = await services.briefs.answer(row.id, first, " 2026 ", people["Ann"])
+    assert answered.answer == "2026"
+    assert (await read_job(services, row.id)).status == JobStatus.WAITING
+    await services.briefs.answer(row.id, second, "2026", people["Ann"])
+    assert (await read_job(services, row.id)).status == JobStatus.QUEUED
+
+
+async def test_a_question_is_answered_once(services, people, model):
+    row = await add_job(services, people["Ann"])
+    question = await ask(services, row.id)
+    await services.briefs.answer(row.id, question, "2026", people["Ann"])
+    with pytest.raises(Conflict, match="Ann already answered") as refused:
+        await services.briefs.answer(row.id, question, "2025", people["Olga"])
+    assert refused.value.detail["answer"] == "2026"
+
+
+async def test_withdrawing_a_line_that_set_a_limit_lets_the_job_go_on(services, people, agreed):
+    job_id, [first, _] = agreed
+    async with services.database.session() as session:
+        job = await session.get_one(JobRow, job_id)
+        job.brief_limits = [{"field": "budget_usd", "value": "0.10", "clause_id": first}]
+        job.status, job.waiting_for = JobStatus.WAITING, "limit"
+    assert (await services.policy.effective(job_id)).budget_usd == Decimal("0.10")
+    await services.briefs.edit(job_id, first, ClauseEdit(active=False), people["Ann"])
+    assert (await services.policy.effective(job_id)).budget_usd != Decimal("0.10")
+    assert (await read_job(services, job_id)).status == JobStatus.QUEUED
+    kinds = [event.type for event in await services.events.read(job_id=job_id)]
+    assert "limits.changed" in kinds
+
+
+async def test_rewording_a_line_does_not_hide_that_its_limit_stays(services, people, agreed):
+    job_id, [first, _] = agreed
+    async with services.database.session() as session:
+        job = await session.get_one(JobRow, job_id)
+        job.brief_limits = [{"field": "budget_usd", "value": "0.10", "clause_id": first}]
+    edit = ClauseEdit(text="Spend at most $5")
+    await services.briefs.edit(job_id, first, edit, people["Ann"])
+    assert (await services.policy.effective(job_id)).budget_usd == Decimal("0.10")
+    [decision] = (await services.jobs.detail(job_id)).decisions
+    assert "The limit that line 1 set stays as it was." in decision.text

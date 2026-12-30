@@ -1,0 +1,636 @@
+import type {
+  Action,
+  ActionDecision,
+  CheckWaiver,
+  ClauseEdit,
+  Command,
+  CommandCreate,
+  ConnectionToolEdit,
+  ConnectionWrite,
+  Deliverable,
+  GatewayWrite,
+  JobCreate,
+  LimitsInput,
+  Memory,
+  MemoryRevert,
+  MemoryVersion,
+  MemoryWrite,
+  ModelChange,
+  ModelEdit,
+  PersonWrite,
+  PromptActivate,
+  QuestionAnswer,
+  SettingsInput,
+  StandingWork,
+  StandingWrite,
+  VerdictCreate,
+  VersionCreate,
+  VersionDiff,
+} from "../src/api/contract.ts";
+import { compareTexts } from "../src/lib/diff.ts";
+import type { JobFixture } from "./build.ts";
+import { card, clause, content, defaultLimits, file, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
+import { at } from "./clock.ts";
+import { traceOf, spendOf } from "./history.ts";
+import { newTrial } from "./learning.ts";
+import { pagePicture, photograph, site } from "./pages.ts";
+import { addGateway, tryGateway } from "./gateways.ts";
+import { newTools, presets, session } from "./setup.ts";
+import type { World } from "./world.ts";
+import { deskIn } from "./world.ts";
+
+// Answers for every route of the API. A request that changes something changes the world it was
+// given, simply: enough to see a view react, not enough to test the server's rules.
+
+export class Refusal extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Something that is not JSON: a picture, a page or a file. */
+export interface Raw {
+  raw: string;
+  type: string;
+  headers?: Record<string, string>;
+}
+
+export interface Request {
+  world: World;
+  params: Record<string, string>;
+  query: URLSearchParams;
+  body: unknown;
+  /** The moment it is in the story. */
+  now: string;
+  /** Tells every open page that something happened. */
+  tell: (type: string, job: string | null, data?: Record<string, unknown>) => void;
+  /** Does something a little later, as a worker would. */
+  later: (milliseconds: number, act: () => void) => void;
+}
+
+type Answer = (request: Request) => unknown;
+
+function found<T>(item: T | undefined, what: string): T {
+  if (item === undefined) throw new Refusal(404, "not_found", `This ${what} does not exist, or was deleted.`);
+  return item;
+}
+
+const jobIn = ({ world, params }: Request): JobFixture => found(world.jobs.find((each) => each.detail.id === params["job"]), "job");
+
+function byId<T extends { id: string }>(items: readonly T[], id: string | undefined, what: string): T {
+  return found(items.find((each) => each.id === id), what);
+}
+
+function removeById(items: { id: string }[], id: string | undefined, what: string): void {
+  items.splice(items.indexOf(byId(items, id, what)), 1);
+}
+
+let count = 0;
+const newId = (prefix: string) => `${prefix}_new${(count += 1)}`;
+
+const contentIn = (request: Request) =>
+  found(
+    jobIn(request).contents.find(
+      (each) => each.deliverable_id === request.params["deliverable"] && each.version === Number(request.params["version"]),
+    ),
+    "version",
+  );
+
+function reopen(fixture: JobFixture): void {
+  const { detail } = fixture;
+  detail.needs = [...detail.questions.filter((each) => each.answer === null), ...detail.actions.filter((each) => each.status === "proposed" || each.status === "unknown")].length;
+  if (detail.needs === 0 && detail.status === "waiting") Object.assign(detail, { status: "running", activity: "Carrying on with your answer." });
+}
+
+/** Words that differ. The server compares sentence by sentence first, and then the words in them. */
+function diff(deliverable: string, before: { version: number; text: string | null }, after: { version: number; text: string | null }): VersionDiff {
+  const parts = compareTexts(before.text ?? "", after.text ?? "").map((stretch) => ({
+    kind: stretch.changed ? "changed" : "same",
+    before: stretch.before,
+    after: stretch.after,
+  }));
+  return { deliverable_id: deliverable, before: before.version, after: after.version, parts, note: "" };
+}
+
+const statusAfter: Partial<Record<CommandCreate["kind"], [JobFixture["detail"]["status"], string]>> = {
+  pause: ["paused", "Paused by you."],
+  resume: ["running", "Carrying on."],
+  cancel: ["cancelled", ""],
+  finish: ["running", "Checking what exists, to finish."],
+  revise: ["running", "Reading what you asked for."],
+};
+
+function sendCommand(request: Request): Command {
+  const { body, now, tell, later } = request;
+  const { detail } = jobIn(request);
+  const wanted = body as CommandCreate;
+  const command: Command = {
+    text: "",
+    clause_id: null,
+    deliverable_id: null,
+    passage: "",
+    timing: "after_step",
+    ...wanted,
+    id: newId("cmd"),
+    status: "received",
+    by: ME,
+    at: now,
+    applied_at: null,
+    applied_at_step: null,
+  };
+  detail.commands.push(command);
+  tell("command.received", detail.id);
+  later(wanted.timing === "now" ? 400 : 2_500, () => {
+    Object.assign(command, { status: "applied", applied_at: now, applied_at_step: 47 });
+    const [status, activity] = statusAfter[wanted.kind] ?? [];
+    if (status === "cancelled") detail.finished_at = now;
+    if (status) Object.assign(detail, { status, activity, headline: status === "cancelled" ? "Stopped by you." : detail.headline });
+    tell("command.applied", detail.id);
+  });
+  return structuredClone(command);
+}
+
+function createJob({ world, body, now, tell }: Request): JobFixture["detail"] {
+  const wanted = body as JobCreate;
+  const lines = wanted.request.split("\n").map((line) => line.trim()).filter(Boolean);
+  const detail = newJob({
+    id: newId("job"),
+    title: lines[0]!.slice(0, 70),
+    request: wanted.request,
+    status: "running",
+    phase: "triage",
+    activity: "Reading your brief.",
+    created_at: now,
+    updated_at: now,
+    spend: spend("0", "0.05", String(wanted.limits?.budget_usd ?? defaultLimits.budget_usd), { calls: 0 }),
+    brief: { version: 1, purpose: "", audience: "You", success: "", clauses: lines.map((line, index) => clause(index + 1, line)) },
+  });
+  world.jobs.unshift({ detail, contents: [] });
+  tell("job.created", detail.id);
+  return detail;
+}
+
+function decide(request: Request): Action {
+  const fixture = jobIn(request);
+  const wanted = request.body as ActionDecision;
+  const action = byId(fixture.detail.actions, request.params["action"], "action");
+  const newer = fixture.overtakes?.[action.id];
+  if (newer && action.status === "proposed") {
+    Object.assign(action, { status: "voided", receipt: "A new version replaced it." });
+    fixture.detail.actions.push(newer);
+    request.tell("action.proposed", fixture.detail.id);
+  }
+  if (action.fingerprint !== wanted.fingerprint || action.status !== "proposed") {
+    throw new Refusal(409, "conflict", "A newer version took the place of this one. Read that one and decide on it.");
+  }
+  action.status = wanted.approve ? "approved" : "denied";
+  action.decided_by = ME;
+  action.decided_at = request.now;
+  action.guidance = wanted.guidance ?? "";
+  reopen(fixture);
+  request.tell("action.decided", fixture.detail.id);
+  if (wanted.approve) {
+    request.later(2_000, () => {
+      action.status = "confirmed";
+      action.receipt = "Accepted by mail.caldervalley.example.";
+      request.tell("action.finished", fixture.detail.id);
+    });
+  }
+  return action;
+}
+
+function saveVersion(request: Request): Deliverable {
+  const { detail, contents } = jobIn(request);
+  const wanted = request.body as VersionCreate;
+  const deliverable = byId(detail.deliverables, request.params["deliverable"], "deliverable");
+  if (wanted.base_version !== deliverable.current_version) {
+    throw new Refusal(409, "conflict", "A newer version was saved while you were writing. Your text is still here.");
+  }
+  const number = deliverable.current_version + 1;
+  deliverable.versions.push({ ...version(number, "10:40", { author: ME, note: wanted.note ?? "" }), created_at: request.now });
+  deliverable.current_version = number;
+  contents.push(content(deliverable.id, number, wanted.text));
+  request.tell("deliverable.version", detail.id, { deliverable_id: deliverable.id, version: number });
+  return deliverable;
+}
+
+const standingFrom = (wanted: StandingWrite, id: string, now: string): StandingWork => ({
+  model: null,
+  notify: "on_change",
+  recipients: [],
+  run_if_missed: true,
+  ends_at: null,
+  max_runs: null,
+  ...wanted,
+  id,
+  trigger: {
+    cron: "",
+    timezone: "Europe/London",
+    at: null,
+    url: "",
+    every_minutes: 60,
+    ...wanted.trigger,
+    hook_path: wanted.trigger.kind === "webhook" ? `/api/hooks/${hash(id).slice(0, 24)}` : "",
+  },
+  limits: { ...unsetLimits, ...(wanted.limits as object) },
+  runs: 0,
+  active: wanted.active ?? true,
+  end_reason: "",
+  next_run_at: wanted.trigger.kind === "once" ? (wanted.trigger.at ?? null) : wanted.trigger.kind === "cron" ? at("2026-12-31 09:00") : null,
+  last_run_at: null,
+  last_job_id: null,
+  last_change: "",
+  created_at: now,
+});
+
+function keepAnOwner(world: World, leaving: string | undefined, role: string | undefined): void {
+  if (role !== "owner" && !world.people.some((each) => each.role === "owner" && each.id !== leaving)) {
+    throw new Refusal(409, "conflict", "Somebody has to be the owner. Make another person an owner first.");
+  }
+}
+
+export const routes: Record<string, Answer> = {
+  "GET /health": ({ world }) => ({ status: "ok", version: world.system.version, database: true }),
+
+  "GET /session": ({ world }) => world.session,
+  "POST /session": ({ world, body }) => {
+    const { name, passcode } = body as { name: string; passcode: string };
+    if (passcode !== "let me in") throw new Refusal(401, "sign_in_required", "This name and passcode do not match.");
+    const person = world.people.find((each) => each.name === name) ?? session.person;
+    return (world.session = { person, needs_sign_in: false });
+  },
+  "DELETE /session": ({ world }) => void (world.session = { person: null, needs_sign_in: true }),
+
+  "GET /desk": ({ world }) => deskIn(world),
+  "POST /desk/seen": ({ world }) => {
+    world.seen = true;
+    return deskIn(world);
+  },
+  "POST /notices/:id/read": ({ world, params }) => {
+    world.readNotices.push(params["id"]!);
+    return deskIn(world);
+  },
+
+  "GET /jobs": ({ world, query }) => {
+    const statuses = query.getAll("status");
+    const words = (query.get("q") ?? "").toLowerCase();
+    const matching = world.jobs
+      .map(({ detail }) => card(detail))
+      .filter((each) => statuses.length === 0 || statuses.includes(each.status))
+      .filter((each) => `${each.title} ${each.request} ${each.headline}`.toLowerCase().includes(words))
+      .filter((each) => !query.get("standing") || each.standing_id === query.get("standing"))
+      .toSorted((a, b) => b.created_at.localeCompare(a.created_at));
+    const from = matching.findIndex((each) => each.id === query.get("before")) + 1;
+    return matching.slice(from, from + Number(query.get("limit") ?? 50));
+  },
+  "POST /jobs": createJob,
+  "GET /jobs/:job": (request) => jobIn(request).detail,
+  "DELETE /jobs/:job": (request) => {
+    request.world.jobs.splice(request.world.jobs.indexOf(jobIn(request)), 1);
+    request.tell("job.deleted", null);
+  },
+  "GET /jobs/:job/trace": (request) => {
+    const after = Number(request.query.get("after") ?? 0);
+    return traceOf(jobIn(request).detail)
+      .filter((each) => each.seq > after)
+      .slice(0, Number(request.query.get("limit") ?? 500));
+  },
+  "GET /jobs/:job/spend": (request) => spendOf(jobIn(request).detail),
+  "POST /jobs/:job/commands": sendCommand,
+  "POST /jobs/:job/clauses": (request) => {
+    const { brief, id } = jobIn(request).detail;
+    const { text } = request.body as ClauseEdit;
+    const number = brief.clauses.length + 1;
+    brief.clauses.push({ ...clause(number, text ?? ""), id: newId("cl") });
+    brief.version += 1;
+    request.tell("brief.changed", id);
+    return brief;
+  },
+  "PATCH /jobs/:job/clauses/:clause": (request) => {
+    const { brief, id } = jobIn(request).detail;
+    const { confirm, ...edit } = request.body as ClauseEdit;
+    const target = byId(brief.clauses, request.params["clause"], "clause");
+    Object.assign(target, given(edit), confirm || edit.text ? { origin: "stated" } : {});
+    brief.version += 1;
+    request.tell("brief.changed", id);
+    return brief;
+  },
+  "PATCH /jobs/:job/limits": (request) => {
+    const { detail } = jobIn(request);
+    for (const [field, value] of Object.entries(request.body as LimitsInput)) {
+      const cleared = value === null || value === "";
+      if (field === "permissions") Object.assign(detail.limits.permissions, value);
+      else Object.assign(detail.limits, { [field]: cleared ? defaultLimits[field as keyof typeof defaultLimits] : value });
+      const layer = detail.limits.sources.find((source) => source.field === field);
+      if (layer) layer.layer = cleared ? "default" : "job";
+    }
+    detail.limit_usd = detail.spend.limit_usd = detail.limits.budget_usd;
+    detail.time.working_limit_seconds = detail.limits.working_minutes === null ? null : detail.limits.working_minutes * 60;
+    detail.deadline_at = detail.time.deadline_at = detail.limits.deadline_at;
+    request.tell("limits.changed", detail.id);
+    return detail.limits;
+  },
+  "PATCH /jobs/:job/model": (request) => {
+    const { detail } = jobIn(request);
+    const wanted = request.body as ModelChange;
+    if (wanted.model) detail.model = wanted.model;
+    request.tell("model.changed", detail.id);
+    return detail;
+  },
+  "POST /jobs/:job/questions/:question/answer": (request) => {
+    const fixture = jobIn(request);
+    const question = byId(fixture.detail.questions, request.params["question"], "question");
+    Object.assign(question, { answer: (request.body as QuestionAnswer).answer, answered_at: request.now });
+    reopen(fixture);
+    request.tell("question.answered", fixture.detail.id);
+    return question;
+  },
+  "POST /jobs/:job/actions/:action/decision": decide,
+  "POST /jobs/:job/actions/:action/resolve": (request) => {
+    const fixture = jobIn(request);
+    const wanted = request.body as { happened: boolean; note?: string };
+    const action = byId(fixture.detail.actions, request.params["action"], "action");
+    action.status = wanted.happened ? "confirmed" : "failed";
+    action.receipt = wanted.note || `${ME} looked, and said so.`;
+    reopen(fixture);
+    request.tell("action.finished", fixture.detail.id);
+    return action;
+  },
+  "POST /jobs/:job/checks/:check/waive": (request) => {
+    const { detail } = jobIn(request);
+    const check = byId(detail.checks, request.params["check"], "check");
+    Object.assign(check, { status: "waived", waived_by: ME, waived_reason: (request.body as CheckWaiver).reason });
+    request.tell("check.finished", detail.id);
+    return check;
+  },
+  "POST /jobs/:job/checks/:check/rerun": (request) => {
+    const { detail } = jobIn(request);
+    const check = byId(detail.checks, request.params["check"], "check");
+    Object.assign(check, { status: "running" });
+    request.tell("check.started", detail.id);
+    return check;
+  },
+  "PUT /jobs/:job/verdict": (request) => {
+    const { detail } = jobIn(request);
+    detail.verdict = { note: "", ...(request.body as VerdictCreate), by: ME, at: request.now };
+    return detail.verdict;
+  },
+  "GET /jobs/:job/sources/:source": (request) => {
+    const { detail, sourceTexts } = jobIn(request);
+    const source = byId(detail.sources, request.params["source"], "source");
+    const quoted = detail.claims
+      .flatMap((claim) => claim.evidence)
+      .filter((each) => each.source_id === source.id)
+      .map((each) => `${each.locator}\n${each.before}${each.quote}${each.after}`);
+    return { source, text: sourceTexts?.[source.id] ?? [source.title, ...quoted].join("\n\n") };
+  },
+
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version": contentIn,
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/diff": (request) => {
+    const after = contentIn(request);
+    const wanted = Number(request.query.get("before") ?? after.version - 1);
+    const before = jobIn(request).contents.find((each) => each.deliverable_id === after.deliverable_id && each.version === wanted);
+    return diff(after.deliverable_id, before ?? { version: 0, text: "" }, after);
+  },
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/pages/:page": (request): Raw => {
+    const { deliverable = "", version: number, page } = request.params;
+    const picture = pagePicture(jobIn(request), deliverable, Number(number), Number(page));
+    return { raw: found(picture ?? undefined, "page"), type: "image/svg+xml" };
+  },
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/pictures/*": (): Raw => ({ raw: photograph, type: "image/svg+xml" }),
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/site/*": ({ params }): Raw => {
+    const part = found(site[params["*"] || "index.html"], "file");
+    return {
+      raw: part.body,
+      type: part.type,
+      // The site is a stranger: its own origin, no network, and only our pages may frame it.
+      headers: { "content-security-policy": "sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data:; frame-ancestors 'self'" },
+    };
+  },
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/download": (request): Raw => {
+    const deliverable = byId(jobIn(request).detail.deliverables, request.params["deliverable"], "deliverable");
+    const name = deliverable.filename.replace(/[^.]+$/, request.query.get("format") || "$&");
+    return { raw: contentIn(request).text ?? "", type: "application/octet-stream", headers: { "content-disposition": `attachment; filename="${name}"` } };
+  },
+  "POST /jobs/:job/deliverables/:deliverable/versions": saveVersion,
+  "DELETE /jobs/:job/deliverables/:deliverable/locks/:lock": (request) => {
+    const deliverable = byId(jobIn(request).detail.deliverables, request.params["deliverable"], "deliverable");
+    removeById(deliverable.locked, request.params["lock"], "passage");
+    return deliverable;
+  },
+
+  "POST /files": ({ body, now }) => {
+    const { name, size } = body as { name: string; size: number };
+    if (size > 2_000_000) throw new Refusal(413, "too_large", `${name} is larger than this server accepts.`);
+    // A scan has no text to read. Any file that says it is one stands for that.
+    const scan = /scan/i.test(name) ? { readable: false, note: "There is no text in it that can be read. Dobby can only look at its pages." } : {};
+    return file(newId("file"), name, { size_bytes: size, uploaded_at: now, sha256: hash(name), ...scan });
+  },
+  "GET /files/:id": ({ world, params }) => byId(world.jobs.flatMap(({ detail }) => detail.files), params["id"], "file"),
+  "GET /files/:id/content": (): Raw => ({ raw: "fleet number,route\n1201,14\n", type: "text/csv" }),
+  "DELETE /files/:id": () => undefined,
+
+  "GET /standing": ({ world }) => world.standing,
+  "POST /standing": ({ world, body, now, tell }) => {
+    const work = standingFrom(body as StandingWrite, newId("sw"), now);
+    world.standing.push(work);
+    tell("standing.changed", null);
+    return work;
+  },
+  "PUT /standing/:id": ({ world, params, body, now, tell }) => {
+    const work = byId(world.standing, params["id"], "standing work");
+    const wanted = body as StandingWrite;
+    Object.assign(work, standingFrom(wanted, work.id, now), {
+      runs: work.runs,
+      last_run_at: work.last_run_at,
+      last_job_id: work.last_job_id,
+      last_change: work.last_change,
+      created_at: work.created_at,
+      end_reason: wanted.active === false ? "Paused by a person." : "",
+    });
+    tell("standing.changed", null);
+    return work;
+  },
+  "DELETE /standing/:id": ({ world, params }) => removeById(world.standing, params["id"], "standing work"),
+  "POST /standing/:id/run": ({ world, params, now, tell }) => {
+    const work = byId(world.standing, params["id"], "standing work");
+    const job = createJob({ world, body: { request: work.request }, now, tell } as Request);
+    Object.assign(job, { title: work.title, standing_id: work.id });
+    Object.assign(work, { last_run_at: now, last_job_id: job.id, last_change: "", runs: work.runs + 1 });
+    tell("standing.changed", null);
+    return work;
+  },
+
+  "GET /gateways/presets": () => presets,
+  "GET /gateways": ({ world }) => world.gateways,
+  "POST /gateways": ({ world, body, now, tell }) => {
+    const gateway = addGateway(world, body as GatewayWrite, newId("gw"), now);
+    tell("gateway.changed", null);
+    return gateway;
+  },
+  "PUT /gateways/:id": ({ world, params, body, now }) => tryGateway(world, byId(world.gateways, params["id"], "gateway"), body as GatewayWrite, now),
+  "DELETE /gateways/:id": ({ world, params }) => removeById(world.gateways, params["id"], "gateway"),
+  "POST /gateways/:id/refresh": ({ world, params, now }) => Object.assign(byId(world.gateways, params["id"], "gateway"), { refreshed_at: now }),
+
+  "GET /models": ({ world, query }) => {
+    const words = (query.get("q") ?? "").toLowerCase();
+    const gateway = query.get("gateway");
+    return world.models.filter((each) => `${each.name} ${each.ref}`.toLowerCase().includes(words) && (!gateway || each.gateway_id === gateway));
+  },
+  "PATCH /models": ({ world, query, body }) => {
+    const model = found(world.models.find((each) => each.ref === query.get("ref")), "model");
+    const edit = body as ModelEdit;
+    // Null takes back what a person entered, and the fixtures remember nothing else about a price.
+    const price = edit.input_usd_per_million === undefined ? {} : { price_provenance: edit.input_usd_per_million === null ? "unknown" : "person" };
+    return Object.assign(model, edit, price);
+  },
+  "POST /models/probe": ({ world, query, now }) => {
+    const model = found(world.models.find((each) => each.ref === query.get("ref")), "model");
+    for (const field of ["tools", "structured_output", "vision", "parallel_tools"] as const) {
+      model[field] = { ...model[field], value: model[field].value ?? field !== "vision", provenance: "probe" };
+    }
+    return Object.assign(model, { probed_at: now, probe_notes: ["It calls one tool at a time."] });
+  },
+
+  "GET /settings": ({ world }) => world.settings,
+  "PUT /settings": ({ world, body, tell }) => {
+    const wanted = body as SettingsInput;
+    Object.assign(world.settings, given(wanted));
+    tell("settings.changed", null);
+    return world.settings;
+  },
+
+  "GET /people": ({ world }) => world.people,
+  "POST /people": ({ world, body, now }) => {
+    const { passcode, ...wanted } = body as PersonWrite;
+    if (world.people.some((each) => each.name === wanted.name)) throw new Refusal(409, "conflict", `There is already somebody called ${wanted.name}.`);
+    const person = { ...wanted, id: newId("pe"), has_passcode: Boolean(passcode), created_at: now };
+    world.people.push(person);
+    return person;
+  },
+  "PUT /people/:id": ({ world, params, body }) => {
+    const { passcode, ...wanted } = body as PersonWrite;
+    keepAnOwner(world, params["id"], wanted.role);
+    return Object.assign(byId(world.people, params["id"], "person"), given(wanted), passcode ? { has_passcode: true } : {});
+  },
+  "DELETE /people/:id": ({ world, params }) => {
+    keepAnOwner(world, params["id"], undefined);
+    removeById(world.people, params["id"], "person");
+  },
+
+  "GET /connections": ({ world }) => world.connections,
+  "POST /connections": ({ world, body }) => {
+    const { name, url } = body as ConnectionWrite;
+    const connection = { id: newId("co"), name, url, status: "ok" as const, status_detail: "", tools: structuredClone(newTools) };
+    world.connections.push(connection);
+    return connection;
+  },
+  "DELETE /connections/:id": ({ world, params }) => removeById(world.connections, params["id"], "connection"),
+  "POST /connections/:id/refresh": ({ world, params }) => byId(world.connections, params["id"], "connection"),
+  "PATCH /connections/:id/tools/:name": ({ world, params, body }) => {
+    const connection = byId(world.connections, params["id"], "connection");
+    const tool = found(connection.tools.find((each) => each.name === params["name"]), "tool");
+    const { definition_hash: _, ...edit } = body as ConnectionToolEdit;
+    Object.assign(tool, given(edit), edit.accepted ? { changed: false, changes: [] } : {});
+    return connection;
+  },
+
+  "GET /memory": ({ world }) => world.memories,
+  "POST /memory": ({ world, body, now }) => {
+    const write = body as MemoryWrite;
+    refuseOverreach(write);
+    const memory: Memory = {
+      kind: write.kind ?? "preference",
+      status: write.status ?? "active",
+      text: write.text,
+      applies_to: write.applies_to ?? "",
+      origin: "person",
+      job_id: null,
+      uses: 0,
+      helped: 0,
+      evidence: "",
+      trial: null,
+      expires_at: write.expires_at ?? null,
+      id: newId("me"),
+      created_at: now,
+      updated_at: now,
+    };
+    world.memories.unshift(memory);
+    return memory;
+  },
+  "PUT /memory/:id": ({ world, params, body, now }) => {
+    const write = body as MemoryWrite;
+    refuseOverreach(write);
+    const memory = byId(world.memories, params["id"], "memory");
+    if (write.text !== memory.text) memory.trial = null;
+    keepVersion(world, memory);
+    Object.assign(memory, given(write), { expires_at: write.expires_at ?? null, updated_at: now });
+    keepVersion(world, memory);
+    return memory;
+  },
+  "DELETE /memory/:id": ({ world, params }) => removeById(world.memories, params["id"], "memory"),
+  "GET /memory/:id/versions": ({ world, params }) => {
+    const memory = byId(world.memories, params["id"], "memory");
+    return world.memoryVersions[memory.id] ?? [asVersion(memory, 1)];
+  },
+  "POST /memory/:id/revert": ({ world, params, body, now }) => {
+    const memory = byId(world.memories, params["id"], "memory");
+    const wanted = found(world.memoryVersions[memory.id]?.find((each) => each.version === (body as MemoryRevert).version), "version");
+    Object.assign(memory, { text: wanted.text, applies_to: wanted.applies_to, status: wanted.status, trial: null, updated_at: now });
+    keepVersion(world, memory);
+    return memory;
+  },
+  "POST /memory/:id/trial": ({ world, params, now }) => {
+    const memory = byId(world.memories, params["id"], "memory");
+    if (memory.trial?.status === "running") throw new Refusal(409, "conflict", "This is being tried already.");
+    memory.trial = newTrial(memory.id, now);
+    return memory;
+  },
+
+  "GET /learning": ({ world }) => world.report,
+  "GET /prompts": ({ world }) => world.prompts,
+  "POST /prompts/:name/activate": ({ world, params, body }) => {
+    const { version: wanted, model = "" } = body as PromptActivate;
+    const versions = world.prompts.filter((each) => each.name === params["name"]);
+    const inScope = versions.filter((each) => each.model === model);
+    for (const each of inScope) each.active = each.version === wanted;
+    // The shipped words are in use for all while nothing takes their place for all.
+    const shipped = found(versions[0], "prompt");
+    shipped.active = !versions.some((each) => each !== shipped && each.active && each.model === "");
+    return versions;
+  },
+
+  "GET /system": ({ world }) => world.system,
+};
+
+const asVersion = (memory: Memory, number: number): MemoryVersion => ({
+  version: number,
+  status: memory.status,
+  text: memory.text,
+  applies_to: memory.applies_to,
+  author: memory.origin === "job" ? "Dobby" : ME,
+  created_at: memory.updated_at,
+});
+
+function keepVersion(world: World, memory: Memory): void {
+  const versions = (world.memoryVersions[memory.id] ??= []);
+  const last = versions[0];
+  if (last?.text === memory.text && last.applies_to === memory.applies_to && last.status === memory.status) return;
+  versions.unshift(asVersion(memory, (last?.version ?? 0) + 1));
+}
+
+function refuseOverreach({ text }: MemoryWrite): void {
+  if (/without asking|approv/i.test(text)) {
+    throw new Refusal(422, "invalid", "Dobby does not take advice about permissions. Permissions are set under Settings, and approvals are given one by one.");
+  }
+}
+
+/** Drops fields that were left empty, which mean "leave it as it is". */
+function given(edit: unknown): object {
+  return Object.fromEntries(Object.entries(edit as object).filter(([, value]) => value !== null && value !== undefined));
+}

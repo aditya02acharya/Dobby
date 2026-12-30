@@ -1,0 +1,72 @@
+/* Who says what a model can do. Solid: Dobby tested it. Outline: only its gateway says so. */
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 0 var(--s10); margin-top: var(--s10); align-items: start; }
+
+.mark { width: 12px; height: 12px; flex: none; display: inline-block; border: 1.5px solid var(--text); }
+.mark[data-standing="tested"] { background: var(--text); }
+.mark[data-standing="unknown"] { border: 0; border-bottom: 1.5px dashed var(--text-2); height: 7px; }
+.key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); color: var(--text-2); }
+.key span, .ability { display: inline-flex; align-items: center; gap: 7px; }
+
+.search { padding: var(--s3) 0; }
+.search input {
+  width: 100%; min-height: 38px; padding: 7px 12px; background: transparent; color: var(--text);
+  border: 1px solid var(--text-2); border-radius: 0;
+}
+.search input:hover { border-color: var(--text); }
+.search input::placeholder { color: var(--text-2); opacity: 1; }
+
+.table { width: 100%; margin-bottom: var(--s3); border-top: var(--hair); }
+.table :is(th, td) { padding: 11px 14px 11px 0; border-bottom: var(--hair); vertical-align: top; }
+.table thead th { padding-block: 8px; font-size: var(--t-small); color: var(--text-2); line-height: 1.2; vertical-align: bottom; }
+.table tr > :first-child { padding-inline-start: 12px; }
+.table tr > :last-child { padding-inline-end: 12px; }
+.table .number { text-align: end; }
+.table tbody th button { background: none; border: 0; padding: 0; font-weight: 700; text-align: start; cursor: pointer; }
+.table tbody th span, .table td.number > span { display: block; font-size: var(--t-small); color: var(--text-2); line-height: 1.25; }
+/* The whole row opens the model, and the button in it says so to everyone. */
+.table tbody tr { position: relative; }
+.table tbody th button::after { content: ""; position: absolute; inset: 0; }
+.table tbody tr:hover { background: var(--booth-deep); }
+.table tbody tr[data-open] { background: var(--booth-lift); box-shadow: inset 3px 0 0 var(--text); }
+.table tbody tr[data-off] { color: var(--text-2); }
+
+.beside { background: var(--booth-lift); border-top: var(--heavy); padding: var(--s4) var(--s5) var(--s6); position: sticky; top: var(--s4); }
+.beside h2 { font-size: var(--t-lead); }
+.evidence { line-height: 1.4; }
+.evidence h3 { font-size: var(--t-body); font-weight: 700; margin-top: var(--s5); margin-bottom: 3px; }
+.findings { width: 100%; margin-top: var(--s3); border-top: var(--hair); }
+.findings :is(th, td) { padding: 7px 10px 7px 0; border-bottom: var(--hair); vertical-align: top; line-height: 1.3; }
+.findings td { white-space: nowrap; }
+.findings thead th { font-size: var(--t-small); color: var(--text-2); }
+.findings tr[data-disagree] :is(th, td:last-child) { font-weight: 700; }
+.findings tr[data-disagree] td:nth-child(2) { text-decoration: line-through; }
+.aside { display: block; font-size: var(--t-small); color: var(--text-2); font-weight: 400; }
+.notes { margin-top: var(--s3); display: grid; gap: var(--s2); font-size: var(--t-small); }
+.test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s3); }
+.facts { display: grid; gap: var(--s3); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.problem { font-weight: 600; font-size: var(--t-small); }
+.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.plain > button { margin-top: var(--s2); }
+
+@media (max-width: 1240px) {
+  .columns { grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); }
+  .table :is(th, td) { padding-inline-end: 9px; }
+  .table tr > :first-child { padding-inline-start: 9px; }
+  .beside { padding-inline: var(--s4); }
+}
+@media (max-width: 960px) {
+  .columns { grid-template-columns: minmax(0, 1fr); margin-top: var(--s8); }
+  .search input { min-height: 44px; }
+  .table thead { position: absolute; clip-path: inset(50%); }
+  .table, .table tbody { display: block; }
+  .table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--s4); padding: var(--s3) 0; border-bottom: var(--hair); }
+  .table tbody th { grid-column: 1 / -1; padding: 0 0 6px !important; border: 0; }
+  .table tbody th button { font-size: var(--t-lead); }
+  .table tbody td { border: 0; padding: 3px 0 !important; text-align: start; font-size: var(--t-small); display: grid; grid-template-columns: 108px 1fr; }
+  .table tbody td::before { content: attr(data-label); color: var(--text-2); }
+  .table td.number { text-align: start; }
+  .table td.number > span { grid-column: 2; }
+  .table tbody tr[data-open] { background: none; box-shadow: none; }
+}

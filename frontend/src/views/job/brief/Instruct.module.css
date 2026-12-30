@@ -1,0 +1,31 @@
+.dock { border-top: var(--heavy); padding: 0 var(--s5) var(--s3) var(--s8); background: var(--booth); overflow-y: auto; max-height: 60cqh; }
+.dock > :first-child { padding: 10px 0 6px; }
+.form { display: grid; gap: var(--s2); padding: 2px; margin: -2px; }
+.form textarea { min-height: 38px; field-sizing: content; max-height: 220px; resize: none; }
+.form[data-wide] textarea { min-height: 82px; }
+.form :is(label):has(> :global(.visually-hidden)) { display: contents; }
+.send { display: grid; gap: var(--s2); justify-items: start; font-size: var(--t-small); }
+.about { font-size: var(--t-small); line-height: 1.4; }
+.about q { font-family: var(--text-face); font-size: var(--t-body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+.ledger { margin-top: var(--s3); font-size: var(--t-small); line-height: 1.35; }
+.ledger li { padding: 6px 0; border-top: var(--hair); overflow-wrap: anywhere; }
+.told { color: var(--ink); font-weight: 600; }
+.told q { font-family: var(--text-face); font-weight: 400; color: var(--text); }
+.became { color: var(--text-2); }
+.ledger summary { cursor: pointer; color: var(--text-2); padding: 6px 0 0; }
+.ledger summary:hover { color: var(--text); }
+
+/* In a low window the brief needs the room more than the history of instructions does */
+@container (max-height: 640px) {
+  .dock > :first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dock { padding-top: var(--s3); }
+  .ledger { margin-top: var(--s2); }
+  .told { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ledger li { border-top: 0; padding: 0; }
+  .ledger details { display: none; }
+}
+@media (max-width: 960px) {
+  .dock { padding: 0 var(--s4) var(--s4); max-height: 70dvh; }
+  .form textarea { min-height: 82px; }
+}

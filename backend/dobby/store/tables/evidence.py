@@ -46,6 +46,8 @@ class ClaimRow(Base):
     text: Mapped[str]
     kind: Mapped[ClaimKind]
     working: Mapped[str] = mapped_column(default="")
+    input_ids: Mapped[list[str]] = mapped_column(default_factory=list)  # claims it follows from
+    warnings: Mapped[list[str]] = mapped_column(default_factory=list)
     deliverable_ids: Mapped[list[str]] = mapped_column(default_factory=list)
     strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), default=None)
     created_at: Mapped[datetime]
@@ -63,13 +65,17 @@ class EvidenceRow(Base):
     locator: Mapped[str] = mapped_column(default="")
     start: Mapped[int | None] = mapped_column(default=None)
     end: Mapped[int | None] = mapped_column(default=None)
+    before: Mapped[str] = mapped_column(default="")  # a little of the source on each side
+    after: Mapped[str] = mapped_column(default="")
     located: Mapped[Located]
     support: Mapped[Support] = mapped_column(default=Support.NOT_JUDGED)
     support_note: Mapped[str] = mapped_column(default="")
     warnings: Mapped[list[str]] = mapped_column(default_factory=list)
     reviewer: Mapped[str] = mapped_column(default="")
     same_model_review: Mapped[bool] = mapped_column(default=False)
+    judged_words: Mapped[str] = mapped_column(default="")  # as the deliverables then put the claim
     judged_at: Mapped[datetime | None] = mapped_column(default=None)
+    challenged: Mapped[bool] = mapped_column(default=False)  # held against the other sources
 
 
 class ConflictRow(Base):

@@ -1,0 +1,13 @@
+.pages { display: grid; gap: var(--s6); }
+.pages li { scroll-margin-top: 60px; }
+.pages img { display: block; width: 100%; height: auto; }
+.pages[data-kind="slides"] img { aspect-ratio: 16 / 9; }
+.pages[data-kind="pages"] img { aspect-ratio: 210 / 297; object-fit: contain; object-position: top; }
+.pages p { margin-top: var(--s2); font-size: var(--t-small); color: var(--text-2); }
+
+.site { display: grid; gap: var(--s2); }
+.frame { margin-inline: auto; width: 100%; height: min(78dvh, 900px); }
+.frame[data-narrow] { width: 390px; max-width: 100%; }
+.frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; color-scheme: light; }
+.widths { display: flex; gap: var(--s4); font-size: var(--t-small); }
+.widths button[aria-pressed="true"] { font-weight: 700; text-decoration-color: currentColor; }

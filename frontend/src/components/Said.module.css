@@ -1,0 +1,6 @@
+.said { color: var(--ink); font-weight: 600; animation: ink-in var(--m-ink) var(--ease); }
+.problem {
+  display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: baseline; max-width: 66ch;
+  padding: var(--s2) var(--s3); border: 1px solid var(--text); border-inline-start-width: 6px;
+}
+.problem p { font-weight: 600; }

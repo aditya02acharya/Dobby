@@ -34,6 +34,7 @@ x-backend: &backend
     DOBBY_SMTP_PASSWORD: ${DOBBY_SMTP_PASSWORD:-}
     DOBBY_SMTP_FROM: ${DOBBY_SMTP_FROM:-}
     DOBBY_SMTP_STARTTLS: ${DOBBY_SMTP_STARTTLS:-}
+    DOBBY_OWN_DOMAINS: ${DOBBY_OWN_DOMAINS:-}
 
 services:
   web:
@@ -76,6 +77,19 @@ services:
     depends_on:
       db: {condition: service_healthy}
       sandbox: {condition: service_healthy}
+
+  # Measures and improves prompts with your own gateway:
+  #   docker compose run --rm evals run support_review --model "OpenRouter/vendor/model"
+  evals:
+    <<: *backend
+    profiles: [evals]
+    build: {context: ./backend, target: evals}
+    image: dobby-evals
+    restart: "no"
+    networks: [data, egress]
+    volumes: [blobs:/data/blobs, keys:/data/keys, eval-results:/work]
+    depends_on:
+      db: {condition: service_healthy}
 
   db:
     image: postgres:19-alpine
@@ -121,6 +135,7 @@ services:
     networks: [data, egress]
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:-local-only-instance}
+      GRANIAN_HOST: 0.0.0.0 # its default, ::, fails to start where Docker has no IPv6
     volumes: ["./searxng/settings.yml:/etc/searxng/settings.yml:ro"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -151,4 +166,5 @@ volumes:
   blobs:
   keys: # encrypts stored credentials: back it up together with the database
   workspaces:
+  eval-results:
   sandbox-token:

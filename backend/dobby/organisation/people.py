@@ -15,6 +15,7 @@ from dobby.store.tables import PersonRow, SessionRow
 
 from .passcodes import hash_passcode
 
+_RESERVED = frozenset({"agent", "engine"})  # authors of versions and events that nobody made
 _FIRST_OWNER = "Owner"
 _LOCK = 0x0D0BB2
 
@@ -108,6 +109,8 @@ async def _usable_name(session: AsyncSession, name: str, except_id: str = "") ->
     name = name.strip()
     if not name:
         raise Invalid("A person needs a name.")
+    if name.casefold() in _RESERVED:
+        raise Invalid(f"Records use the name “{name}” for Dobby itself. Choose another name.")
     taken = await session.scalar(
         select(PersonRow.id).where(
             func.lower(PersonRow.name) == func.lower(name), PersonRow.id != except_id

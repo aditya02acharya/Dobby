@@ -1,0 +1,61 @@
+/* One time axis for every lane. The hour lines run through all of them, so rows leave no gap between. */
+
+.stringline { --words: minmax(0, 1fr); --line: minmax(0, 1.75fr); --figures: 236px; --at: 25px; }
+.scale, .row { display: grid; grid-template-columns: var(--words) var(--line) var(--figures); column-gap: var(--s6); }
+.hours { grid-column: 2; position: relative; height: 34px; border-bottom: 1.5px solid var(--text); font-size: var(--t-small); }
+.hours :is(span, strong) { position: absolute; bottom: 5px; transform: translateX(-50%); white-space: nowrap; }
+.hours span { color: var(--text-2); }
+.hours span:first-child { transform: none; }
+.hours span[data-last] { transform: translateX(-100%); }
+
+.row { min-height: 78px; }
+.row .what, .row .figures { padding: 14px 0; border-bottom: var(--hair); }
+.row:last-child :is(.what, .figures) { border-bottom: 0; }
+.what h3 { font-size: 1.0625rem; margin-bottom: 2px; }
+.what h3 a { text-decoration: none; }
+.what h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.what p { font-size: var(--t-small); color: var(--text-2); max-width: 46ch; }
+.figures { font-size: var(--t-small); display: grid; gap: 3px; align-content: start; }
+
+/* The line runs level with the job's title, however much is said under it */
+.lane { position: relative; min-height: 64px; }
+.lane svg { position: absolute; inset: 0; overflow: visible; }
+.hour { stroke: var(--rule); stroke-width: 1; }
+.now { stroke: var(--text); stroke-width: 2; }
+.working { stroke: var(--text); stroke-width: 3; }
+.nothing_new { stroke: var(--text); stroke-width: 11; }
+.waiting { stroke: var(--text); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 0 8.5; }
+.milestone { fill: var(--text); transform: translate(-1.25px, -14px); }
+.deadline line { stroke: var(--text); stroke-width: 2; }
+.deadline line:first-child { transform: translateX(-2.5px); }
+.deadline line:last-child { transform: translateX(2.5px); }
+.still, .before { position: absolute; font-size: var(--t-small); white-space: nowrap; background: var(--booth); padding: 0 5px; }
+.still { top: calc(var(--at) + 9px); margin-right: 5px; font-weight: 600; }
+.before { left: 1px; top: calc(var(--at) + 9px); color: var(--text-2); }
+
+.key { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s6); padding-top: var(--s3); border-top: var(--hair); font-size: var(--t-small); }
+.key button { flex: none; }
+
+.table { width: 100%; }
+.table :is(th, td) { padding: 10px var(--s6) 10px 0; border-bottom: var(--hair); vertical-align: baseline; }
+.table thead th { font-size: var(--t-small); color: var(--text-2); }
+.table tbody th { font-weight: 600; width: 22%; }
+
+@media (max-width: 1160px) { .stringline { --words: minmax(0, 1.1fr); --line: minmax(0, 1.4fr); --figures: 190px; } }
+@media (max-width: 960px) {
+  /* The times stay in sight while the lanes go by under them */
+  .scale { grid-template-columns: minmax(0, 1fr); position: sticky; top: 0; z-index: 2; background: var(--booth); }
+  .hours { grid-column: 1; }
+  .row { grid-template-columns: minmax(0, 1fr); border-bottom: var(--hair); padding: 14px 0 0; }
+  .row .what, .row .figures { border: 0; padding: 0; }
+  .lane { height: 62px; margin-top: 6px; }
+  .row .figures { grid-auto-flow: row; padding: 6px 0 14px; }
+  .key { flex-direction: column; gap: var(--s2); }
+  .key button { min-height: 44px; }
+  .table thead { position: absolute; clip-path: inset(50%); }
+  .table :is(tbody, tr, th, td) { display: block; width: auto; }
+  .table tr { padding: var(--s3) 0; border-bottom: var(--hair); }
+  .table tbody :is(th, td) { padding: 1px 0; border: 0; width: auto; }
+  .table td { display: grid; grid-template-columns: 98px 1fr; }
+  .table td::before { content: attr(data-label); color: var(--text-2); }
+}

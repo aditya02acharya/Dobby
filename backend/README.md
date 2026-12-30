@@ -17,6 +17,11 @@ allowed to create databases. Every test gets a database of its own, so it may co
 
 Settings are environment variables. `dobby/core/config.py` documents all of them.
 
+## Changing a prompt
+
+Prompts are in `dobby/prompts/text`. Measure a new wording before it ships:
+[evals/README.md](evals/README.md).
+
 ## Adding a router
 
 Create `dobby/api/<name>.py` with a `router`, then in `dobby/api/__init__.py` import the module and

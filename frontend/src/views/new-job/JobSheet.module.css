@@ -1,0 +1,41 @@
+/* The blank sheet. On a page of its own the terms stand in its margin, as they do beside a proof. */
+
+.form { min-width: 0; }
+.form[data-layout="page"] { display: grid; grid-template-columns: minmax(0, 1fr) 400px; column-gap: var(--s12); align-items: start; }
+.sheet { display: grid; gap: var(--s4); padding: var(--s5) var(--s6) var(--s6); }
+.sheet[data-size="large"] { padding: var(--s8) var(--s10) var(--s10); }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); }
+.head h2 { font-size: var(--t-head); }
+.count { font-size: var(--t-small); color: var(--text-2); margin-top: calc(-1 * var(--s1)); }
+
+.term { display: grid; gap: var(--s1); padding-top: var(--s3); border-top: var(--hair); }
+.term > div { margin-top: var(--s2); }
+.term :is(h2, h3) { font-size: var(--t-body); font-weight: 700; }
+.sentence { line-height: 1.85; }
+.margin { display: grid; gap: var(--s5); }
+.margin .term:first-child { border-top: var(--heavy); }
+.margin .term { padding-top: var(--s3); }
+
+.start { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-top: var(--s1); }
+.go { min-width: 108px; min-height: 40px; }
+.later { margin-inline-start: auto; }
+
+.drop { display: none; }
+.sheet[data-over] .drop {
+  display: grid; place-items: center; position: absolute; inset: 0; z-index: 2; margin: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--sheet) 88%, transparent); border: 2px dashed var(--ink); color: var(--ink);
+  font-size: var(--t-title); font-weight: 600;
+}
+
+@media (max-width: 1160px) {
+  .form[data-layout="page"] { grid-template-columns: minmax(0, 1fr) 320px; column-gap: var(--s8); }
+  .sheet[data-size="large"] { padding: var(--s6); }
+}
+@media (max-width: 960px) {
+  .form { margin-inline: calc(-1 * var(--s4)); }
+  .form[data-layout="page"] { grid-template-columns: minmax(0, 1fr); row-gap: var(--s6); }
+  .margin { padding-inline: var(--s4); }
+  .sheet, .sheet[data-size="large"] { padding: var(--s5) var(--s4) var(--s6); }
+  .go { min-height: 48px; flex: 1 1 100%; }
+  .later { margin: 0; padding: var(--s2) 0; }
+}

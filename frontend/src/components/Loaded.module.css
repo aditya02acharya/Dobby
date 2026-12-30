@@ -1,0 +1,3 @@
+/* Most answers arrive before the eye would notice, so the words wait half a second */
+.reading { color: var(--text-2); animation: late 0s 500ms backwards; }
+@keyframes late { from { visibility: hidden; } }

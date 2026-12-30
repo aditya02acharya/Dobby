@@ -1,0 +1,126 @@
+/* Three columns drawn from one action: the terms, the exact content, and why it has to ask. */
+
+.view { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.view > * { min-width: 0; }
+
+.head {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--s8);
+  padding: var(--s3) var(--s8) 13px; border-bottom: var(--heavy);
+}
+.head h1 { font-size: var(--t-head); margin-bottom: 3px; overflow-wrap: anywhere; }
+.now { font-weight: 600; text-align: end; text-wrap: balance; max-width: 24em; }
+
+.columns { display: grid; grid-template-columns: 336px minmax(0, 1fr) 372px; min-height: 0; }
+.columns > * { min-height: 0; }
+
+/* --- The terms -------------------------------------------------------------------------- */
+
+.terms, .why { overflow-y: auto; scrollbar-width: thin; }
+.terms { border-inline-end: var(--hair); }
+.terms > :first-child { padding: var(--s3) var(--s5) 11px var(--s8); }
+.facts > div { padding: 9px var(--s5) 11px var(--s8); border-top: var(--hair); }
+.facts > div:last-child { border-bottom: var(--hair); }
+.facts dt { font-size: var(--t-small); color: var(--text-2); display: flex; justify-content: space-between; gap: var(--s3); }
+.facts dd { overflow-wrap: anywhere; }
+.changed { color: var(--text); font-weight: 600; }
+.aside { display: block; color: var(--text-2); font-size: var(--t-small); }
+.places li + li { margin-top: 2px; }
+.outside { font-weight: 700; margin-top: 3px; }
+.outside::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-inline-end: 7px; background: var(--text); }
+.warning { margin-top: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--text); border-inline-start-width: 6px; }
+
+/* --- The content -------------------------------------------------------------------------- */
+
+.middle { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.middle > .bench:only-child { grid-row: 1 / -1; }
+.bar { padding: 0 var(--s10); border-bottom: var(--hair); }
+.bar > * { border-bottom: 0; }
+.bench { overflow-y: auto; padding: 44px var(--s10) var(--s16); scrollbar-width: thin; }
+.bench:focus-visible { outline-offset: -2px; }
+
+.sheet { max-width: 680px; margin: 0 auto; padding: 40px 52px 48px; overflow-wrap: anywhere; }
+.letterhead { display: grid; grid-template-columns: fit-content(150px) minmax(0, 1fr); gap: 5px var(--s5); padding-bottom: var(--s4); margin-bottom: var(--s6); border-bottom: 1px solid var(--text); }
+.letterhead > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.letterhead dt { color: var(--text-2); font-size: var(--t-small); padding-top: 2px; }
+.letterhead [data-field="subject"] dd, .letterhead [data-field="address"] dd, .letterhead [data-field="tool"] dd { font-weight: 700; }
+.prose { font-family: var(--text-face); font-size: 1.125rem; line-height: var(--lh-read); white-space: pre-wrap; max-width: 62ch; }
+.exact { font-family: var(--text-face); font-size: 1.0625rem; line-height: 1.5; font-variant-ligatures: none; white-space: pre-wrap; }
+.empty { color: var(--text-2); }
+.values { width: 100%; }
+.values :is(th, td) { padding: 9px 0; border-bottom: var(--hair); vertical-align: top; }
+.values th { width: 38%; padding-inline-end: var(--s4); color: var(--text-2); }
+.values td { font-family: var(--text-face); font-size: 1.0625rem; }
+.lines { white-space: pre-line; }
+
+.number {
+  display: inline-block; min-width: 18px; padding: 0 4px; margin-inline: 3px 1px;
+  font-family: var(--sans); font-size: 0.8125rem; font-weight: 700; line-height: 18px; text-align: center; vertical-align: 0.3em;
+  background: var(--text); color: var(--sheet); user-select: none;
+}
+/* In the text it is part of the word before it, so that it never starts a line. */
+.sheet .number { display: inline; padding: 2px 5px; }
+.sheet [data-change]:focus { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* --- Why it has to ask -------------------------------------------------------------------- */
+
+.why { border-inline-start: var(--hair); padding: 0 var(--s8) var(--s8) var(--s6); }
+.reasons { padding-top: 13px; }
+.reasons + .reasons { margin-top: var(--s4); padding-top: var(--s4); }
+.reasons h3, .agent h3 { font-size: var(--t-body); font-weight: 700; }
+.reasons h3 { padding-bottom: var(--s2); border-bottom: var(--heavy); }
+.reasons > p { margin-top: var(--s2); }
+.reasons li { padding: 10px 0; border-bottom: var(--hair); line-height: 1.4; overflow-wrap: anywhere; }
+.reasons li strong { display: block; }
+.changes { margin-top: var(--s2); border-top: var(--hair); }
+.changes li { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
+.changes .number { place-self: start; margin: 3px 0 0; }
+.place { font-weight: 700; }
+.agent { margin-top: var(--s6); color: var(--pencil-text); }
+.agent p { margin-top: 3px; line-height: 1.45; white-space: pre-line; }
+
+/* --- The decision ------------------------------------------------------------------------- */
+
+.strip { background: var(--booth-deep); border-top: var(--heavy); max-height: 45dvh; overflow-y: auto; }
+.decision { padding: var(--s3) var(--s8) var(--s4); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3) var(--s8); align-items: center; }
+.decision > :is([role="status"], [role="alert"], .outcome, .declining) { grid-column: 1 / -1; }
+.decision > [role="status"]:empty { display: none; }
+.bound { max-width: 84ch; line-height: 1.4; }
+.print { white-space: nowrap; }
+.verbs { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.declining, .settling { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s5); align-items: end; }
+.settling { grid-template-columns: 260px auto; }
+.said { font-size: var(--t-lead); font-weight: 600; }
+.outcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3) var(--s8); align-items: center; }
+.outcome > div:first-child { display: grid; gap: 3px; }
+.outcome p { max-width: 90ch; overflow-wrap: anywhere; }
+.next { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--s2) var(--s4); }
+
+@media (max-width: 1240px) {
+  .columns { grid-template-columns: 272px minmax(0, 1fr) 292px; }
+  .terms > :first-child, .facts > div { padding-inline: var(--s6) var(--s4); }
+  .why { padding-inline: var(--s5); }
+  .bar, .bench { padding-inline: 36px; }
+  .sheet { padding: 30px 32px 36px; }
+  .prose { font-size: 1.0625rem; }
+}
+
+@media (max-width: 960px) {
+  .view { height: auto; display: block; padding-bottom: 60px; }
+  .head { display: block; padding: var(--s3) var(--s4); }
+  .now { text-align: start; margin-top: var(--s1); max-width: none; }
+  .columns, .middle { display: block; }
+  .bar { padding: 0 var(--s4); }
+  .bench { overflow: visible; padding: var(--s6) var(--s4) var(--s8); }
+  .sheet { padding: var(--s5) var(--s4) var(--s6); }
+  .terms > :first-child { padding: var(--s3) 0 var(--s2); }
+  .facts > div { padding-inline: 0; }
+  .why, .strip, .terms { border-inline: 0; max-height: 72dvh; }
+  .strip { background: var(--booth); padding-inline: var(--s4); }
+  .decision { display: flex; flex-direction: column; align-items: stretch; padding: 0 0 var(--s2); }
+  .bound { font-size: var(--t-small); }
+  .summary { display: grid; gap: 2px; margin-top: var(--s3); padding-top: var(--s3); border-top: var(--hair); font-size: var(--t-body); }
+  .verbs { flex-direction: column-reverse; }
+  .verbs button { min-height: 48px; }
+  .declining, .settling, .outcome { grid-template-columns: minmax(0, 1fr); }
+  .next { justify-content: start; }
+}

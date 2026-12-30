@@ -1,0 +1,37 @@
+"""Making one check, whatever goes wrong in it."""
+
+import asyncio
+import logging
+
+from dobby.contract import CheckStatus
+from dobby.core.errors import DobbyError
+
+from .context import CannotCheck, CheckContext
+from .registry import Checker, CheckResult, could_not_run
+
+log = logging.getLogger(__name__)
+
+_LONGEST = 20 * 60  # seconds; a check that takes longer is stuck
+
+_FINISHED = frozenset({CheckStatus.PASSED, CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN})
+
+
+async def make(checker: Checker, ctx: CheckContext) -> CheckResult:
+    """The result, or why there is none. An error is never a pass."""
+    try:
+        async with asyncio.timeout(_LONGEST) as limit:
+            result = await checker.run(ctx)
+    except CannotCheck as reason:
+        return could_not_run(reason.message, resolution=reason.resolution)
+    except DobbyError as error:  # the sandbox is down, the budget is used up, the model refused, …
+        return could_not_run(error.message)
+    except Exception:
+        if limit.expired():
+            return could_not_run("This check took longer than 20 minutes and was stopped.")
+        log.exception("A check stopped on an error", extra={"check": checker.key})
+        return could_not_run(
+            "This check stopped on an error inside Dobby. The details are in the worker's log."
+        )
+    if result.status not in _FINISHED:
+        raise ValueError(f"{checker.key} returned {result.status}, which is not a result.")
+    return result

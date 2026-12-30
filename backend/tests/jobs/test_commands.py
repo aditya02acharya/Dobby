@@ -1,0 +1,155 @@
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from dobby.contract import CommandCreate, CommandKind, CommandStatus, JobStatus, Phase
+from dobby.core.errors import Conflict, Forbidden, Invalid, NotFound
+from dobby.store.tables import CommandRow, JobRow
+from tests.support.company import add_job, read_job
+
+
+async def send(services, job_id, person, kind: CommandKind, text: str = "", **more):
+    wanted = CommandCreate(kind=kind, text=text, **more)
+    return await services.commands.send(job_id, wanted, person)
+
+
+async def statuses(services, job_id) -> list[tuple[str, str]]:
+    query = select(CommandRow).where(CommandRow.job_id == job_id).order_by(CommandRow.id)
+    async with services.database.session() as session:
+        return [(row.kind.value, row.status.value) for row in await session.scalars(query)]
+
+
+@pytest.fixture
+async def running(services, people):
+    """A job that a worker is acting on."""
+    lease = services.clock.now() + timedelta(seconds=45)
+    row = await add_job(
+        services, people["Ann"], status=JobStatus.RUNNING, lease_owner="w1", lease_until=lease
+    )
+    return row.id
+
+
+async def test_a_worker_applies_instructions_itself(services, people, running):
+    command = await send(services, running, people["Ann"], CommandKind.PAUSE)
+    assert command.status == CommandStatus.RECEIVED
+    row = await read_job(services, running)
+    assert (row.status, row.lease_owner) == (JobStatus.RUNNING, "w1")
+    [event] = await services.events.read(job_id=running)
+    assert (event.type, event.data["command_id"]) == ("command.received", command.id)
+
+
+async def test_pausing_and_resuming_work_without_a_worker(services, people):
+    row = await add_job(services, people["Ann"], epoch=4)
+    paused = await send(services, row.id, people["Ann"], CommandKind.PAUSE)
+    assert paused.status == CommandStatus.APPLIED
+    now = await read_job(services, row.id)
+    assert (now.status, now.epoch) == (JobStatus.PAUSED, 5)  # an old worker may no longer act
+    await send(services, row.id, people["Ann"], CommandKind.RESUME)
+    assert (await read_job(services, row.id)).status == JobStatus.QUEUED
+
+
+async def test_taking_back_a_pause_that_has_not_happened(services, people, running):
+    await send(services, running, people["Ann"], CommandKind.PAUSE)
+    resumed = await send(services, running, people["Ann"], CommandKind.RESUME)
+    assert resumed.status == CommandStatus.APPLIED
+    assert await statuses(services, running) == [("pause", "superseded"), ("resume", "applied")]
+
+
+async def test_an_instruction_wakes_a_waiting_job(services, people):
+    row = await add_job(services, people["Ann"], status=JobStatus.WAITING, waiting_for="question")
+    await send(services, row.id, people["Ann"], CommandKind.STEER, "Only look at 2026.")
+    now = await read_job(services, row.id)
+    assert (now.status, now.waiting_for) == (JobStatus.QUEUED, "")
+
+
+async def test_an_instruction_to_a_paused_job_waits_with_it(services, people):
+    row = await add_job(services, people["Ann"], status=JobStatus.PAUSED)
+    command = await send(services, row.id, people["Ann"], CommandKind.STEER, "Be brief.")
+    assert command.status == CommandStatus.RECEIVED
+    assert (await read_job(services, row.id)).status == JobStatus.PAUSED
+
+
+async def test_cancelling_overtakes_everything_and_nothing_follows_it(services, people, running):
+    ann = people["Ann"]
+    await send(services, running, ann, CommandKind.STEER, "Also look at Oslo.")
+    await send(services, running, ann, CommandKind.PAUSE)
+    await send(services, running, ann, CommandKind.CANCEL)
+    assert await statuses(services, running) == [
+        ("steer", "superseded"),
+        ("pause", "superseded"),
+        ("cancel", "received"),
+    ]
+    with pytest.raises(Conflict, match="being cancelled"):
+        await send(services, running, ann, CommandKind.STEER, "Wait!")
+
+
+async def test_finishing_leaves_no_instruction_about_further_work(services, people, running):
+    await send(services, running, people["Ann"], CommandKind.STEER, "Also look at Oslo.")
+    await send(services, running, people["Ann"], CommandKind.FINISH)
+    assert await statuses(services, running) == [("steer", "superseded"), ("finish", "received")]
+
+
+async def test_only_a_revision_reopens_an_ended_job(services, people):
+    ended = await add_job(
+        services,
+        people["Ann"],
+        status=JobStatus.PARTIAL,
+        phase=Phase.DONE,
+        repairs=2,
+        finished_at=services.clock.now(),
+    )
+    with pytest.raises(Conflict, match="Send a revision"):
+        await send(services, ended.id, people["Ann"], CommandKind.STEER, "More.")
+    await send(services, ended.id, people["Ann"], CommandKind.REVISE, "Add the missing prices.")
+    row = await read_job(services, ended.id)
+    assert (row.status, row.phase, row.round, row.repairs, row.finished_at) == (
+        JobStatus.QUEUED,
+        Phase.WORK,
+        ended.round + 1,
+        0,
+        None,
+    )
+
+
+async def test_instructions_that_make_no_sense_now_are_refused(services, people, running):
+    ann = people["Ann"]
+    with pytest.raises(Conflict, match="not paused"):
+        await send(services, running, ann, CommandKind.RESUME)
+    with pytest.raises(Conflict, match="still under way"):
+        await send(services, running, ann, CommandKind.REVISE, "Again.")
+    with pytest.raises(Invalid, match="what should change"):
+        await send(services, running, ann, CommandKind.STEER, "  ")
+    with pytest.raises(Invalid, match="no longer part"):
+        await send(services, running, ann, CommandKind.STEER, "This.", clause_id="cls_other")
+
+
+async def test_only_the_requester_and_owners_steer(services, people, running):
+    with pytest.raises(NotFound):
+        await send(services, running, people["Max"], CommandKind.CANCEL)
+    await send(services, running, people["Olga"], CommandKind.PAUSE)
+
+
+async def test_a_requester_who_became_a_viewer_no_longer_steers(services, people, running):
+    ann = people["Ann"].model_copy(update={"role": "viewer"})
+    with pytest.raises(Forbidden):
+        await send(services, running, ann, CommandKind.PAUSE)
+
+
+async def test_resuming_works_while_the_worker_still_holds_the_paused_job(services, people):
+    lease = services.clock.now() + timedelta(seconds=45)
+    row = await add_job(
+        services, people["Ann"], status=JobStatus.PAUSED, lease_owner="w1", lease_until=lease
+    )
+    command = await send(services, row.id, people["Ann"], CommandKind.RESUME)
+    assert command.status == CommandStatus.APPLIED
+    assert (await read_job(services, row.id)).status == JobStatus.QUEUED
+
+
+async def test_a_revision_is_not_lost_in_a_cancellation(services, people, running):
+    """The status changes before the worker has settled its cancel command."""
+    await send(services, running, people["Ann"], CommandKind.CANCEL)
+    async with services.database.session() as session:
+        (await session.get_one(JobRow, running)).status = JobStatus.CANCELLED
+    with pytest.raises(Conflict, match="being cancelled"):
+        await send(services, running, people["Ann"], CommandKind.REVISE, "Go on, please.")

@@ -1,0 +1,10 @@
+{
+  "name": "dobby-codegen",
+  "private": true,
+  "description": "Kept apart from the web app because openapi-typescript needs the TypeScript 5 compiler API, which TypeScript 7 no longer has.",
+  "type": "module",
+  "dependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "5.9"
+  }
+}
