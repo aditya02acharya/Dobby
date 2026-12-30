@@ -162,6 +162,8 @@ async def site_file(
         media_type=media_type(name) if "." in name else "text/html",
         headers={
             "Content-Security-Policy": _policy(request, folder),
+            # The policy does not cover WebRTC, which could carry data to any host.
+            "Connection-Allowlist": "(response-origin)",
             "Access-Control-Allow-Origin": "*",  # its scripts and fonts come from no origin
             "Cache-Control": "private, no-cache",
             "Referrer-Policy": "no-referrer",

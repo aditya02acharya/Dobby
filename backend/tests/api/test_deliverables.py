@@ -184,6 +184,7 @@ async def test_a_site_opens_without_a_cookie_and_without_any_rights(ann, ids, cl
     assert policy["frame-ancestors"] == "'self'"
     folder = "localhost/api" + address.rpartition("/")[0] + "/"
     assert policy["connect-src"] == folder
+    assert page.headers["connection-allowlist"] == "(response-origin)", "or WebRTC gets out"
     assert (await ann.get(address.replace("index.html", "nothing.js"))).status_code == 404
 
 
