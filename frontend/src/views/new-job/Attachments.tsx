@@ -2,6 +2,7 @@ import type { FileInfo } from "@/api/contract";
 import type { Upload } from "@/api/uploads";
 import { TextButton } from "@/components/Button";
 import styles from "./Attachments.module.css";
+import { sizeWords } from "@/lib/size";
 
 export interface AttachmentsProps {
   files: readonly FileInfo[];
@@ -68,9 +69,4 @@ export function Attachments({ files, uploads, onAdd, onRemove, onRetry, onDrop }
       </p>
     </div>
   );
-}
-
-function sizeWords(bytes: number): string {
-  if (bytes < 1_000) return `${bytes} bytes`;
-  return bytes < 1_000_000 ? `${Math.round(bytes / 1_000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 }

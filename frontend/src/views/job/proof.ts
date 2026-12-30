@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { JobDetail } from "@/api/contract";
+import type { CommandCreate, JobDetail } from "@/api/contract";
 import type { JobPanel, JobSearch } from "@/app/search";
 
 /** What an instruction is about: words the person selected, or a line of the brief. */
@@ -32,3 +32,11 @@ export function useProof(): ProofValue {
   if (!proof) throw new Error("This is only drawn inside a job");
   return proof;
 }
+
+/** Something to tell the job about words of its own. After it has ended, that is a revision. */
+export function aboutPassage(text: string, passage: string, deliverable: string | undefined, ended: boolean): CommandCreate {
+  return { kind: ended ? "revise" : "steer", text, passage, deliverable_id: deliverable ?? null, timing: "after_step" };
+}
+
+export const askForProof = (passage: string, deliverable: string | undefined, ended: boolean): CommandCreate =>
+  aboutPassage("Show the proof for this, or take it out.", passage, deliverable, ended);

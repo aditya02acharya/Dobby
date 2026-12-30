@@ -1,6 +1,7 @@
 import type { Deliverable, DeliverableVersion } from "@/api/contract";
 import { downloadUrl, useUnlockPassage } from "@/api/deliverables";
 import { TextButton } from "@/components/Button";
+import { DownloadLink } from "@/components/DownloadLink";
 import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
 import { useProof } from "../proof";
@@ -67,20 +68,14 @@ function Download({ deliverable, version }: { deliverable: Deliverable; version:
   const { job } = useProof();
   const { formats } = deliverable;
   if (formats.length < 2) {
-    return (
-      <a href={downloadUrl(job.id, deliverable.id, version, formats[0])} download>
-        Download
-      </a>
-    );
+    return <DownloadLink href={downloadUrl(job.id, deliverable.id, version, formats[0])}>Download</DownloadLink>;
   }
   return (
     <Popover trigger={<TextButton>Download</TextButton>} title={`Download version ${version}`} align="end">
       <ul className={styles.formats}>
         {formats.map((format) => (
           <li key={format}>
-            <a href={downloadUrl(job.id, deliverable.id, version, format)} download>
-              {formatWords[format] ?? format}
-            </a>
+            <DownloadLink href={downloadUrl(job.id, deliverable.id, version, format)}>{formatWords[format] ?? format}</DownloadLink>
           </li>
         ))}
       </ul>

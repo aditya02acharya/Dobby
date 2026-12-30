@@ -292,7 +292,7 @@ export const routes: Record<string, Answer> = {
   "GET /jobs/:job": (request) => jobIn(request).detail,
   "DELETE /jobs/:job": (request) => {
     request.world.jobs.splice(request.world.jobs.indexOf(jobIn(request)), 1);
-    request.tell("job.deleted", null);
+    request.tell("job.deleted", null, { job_id: request.params["job"] });
   },
   "GET /jobs/:job/trace": (request) => {
     const after = Number(request.query.get("after") ?? 0);

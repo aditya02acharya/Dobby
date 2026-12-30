@@ -141,11 +141,11 @@ function LaneTable({ jobs, now }: { jobs: readonly JobCard[]; now: number }) {
     <table className={styles.table}>
       <thead>
         <tr>
-          <th>Job</th>
-          <th>What it did</th>
-          <th>Now</th>
-          <th>Spent</th>
-          <th>Due</th>
+          <th scope="col">Job</th>
+          <th scope="col">What it did</th>
+          <th scope="col">Now</th>
+          <th scope="col">Spent</th>
+          <th scope="col">Due</th>
         </tr>
       </thead>
       <tbody>

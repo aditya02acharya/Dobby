@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { JobDetail, TraceEvent } from "@/api/contract";
 import { useTrace } from "@/api/jobs";
 import { useModels } from "@/api/setup";
@@ -22,16 +22,11 @@ const route = getRouteApi("/shell/jobs/$id/replay");
 export function ReplayView() {
   const { id } = route.useParams();
   const trace = useTrace(id);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = trace;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-  const events = useMemo(() => trace.data?.pages.flat() ?? [], [trace.data]);
   return (
     <LoadedJob id={id} reading="Reading the job">
       {(detail) => (
         <Loaded query={trace} reading="Reading what happened">
-          {() => (events.length === 0 ? <p className={styles.empty}>Nothing has happened yet.</p> : <Replay job={detail} events={events} />)}
+          {(events) => (events.length === 0 ? <p className={styles.empty}>Nothing has happened yet.</p> : <Replay job={detail} events={events} />)}
         </Loaded>
       )}
     </LoadedJob>

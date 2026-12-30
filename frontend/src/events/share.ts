@@ -2,7 +2,8 @@ import type { StreamMessage, StreamState } from "./stream";
 import { EventStream } from "./stream";
 
 const LOCK = "dobby-events";
-type TabMessage = StreamMessage | { kind: "hello" };
+/** `hello` asks how the connection is, and `restart` asks for a new one. Only the tab that connects can answer. */
+type TabMessage = StreamMessage | { kind: "hello" } | { kind: "restart" };
 
 export interface SharedStream {
   restart(): void;
@@ -37,7 +38,8 @@ export function shareStream(receive: (message: StreamMessage) => void): SharedSt
   const tellState = (state: StreamState) => channel.postMessage({ kind: "state", state } satisfies TabMessage);
 
   channel.addEventListener("message", ({ data }: MessageEvent<TabMessage>) => {
-    if (data.kind !== "hello") note(data);
+    if (data.kind === "restart") leading?.restart();
+    else if (data.kind !== "hello") note(data);
     else if (leading) tellState(leading.state);
   });
   channel.postMessage({ kind: "hello" } satisfies TabMessage);
@@ -57,7 +59,7 @@ export function shareStream(receive: (message: StreamMessage) => void): SharedSt
     });
 
   return {
-    restart: () => leading?.restart(),
+    restart: () => (leading ? leading.restart() : channel.postMessage({ kind: "restart" } satisfies TabMessage)),
     close: () => {
       finished.abort();
       channel.close();

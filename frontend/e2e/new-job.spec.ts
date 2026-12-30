@@ -62,6 +62,15 @@ test("files come along with the request", async ({ page }) => {
   expect(((await sent).postDataJSON() as { file_ids: string[] }).file_ids).toHaveLength(1);
 });
 
+test("a file that is taken away again does not stay on the server", async ({ page }) => {
+  await open(page, "/new");
+  await page.locator('input[type="file"]').setInputFiles({ name: "rota.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2") });
+  const deleted = page.waitForRequest((request) => request.method() === "DELETE" && /\/api\/files\/[^/]+$/.test(request.url()));
+  await page.getByRole("button", { name: "Remove rota.csv" }).click();
+  await deleted;
+  await expect(page.getByText("rota.csv")).toBeHidden();
+});
+
 test("a model is found by name, and one without a price cannot be chosen", async ({ page }) => {
   await open(page, "/new");
   await page.getByRole("combobox", { name: /does the work/ }).click();

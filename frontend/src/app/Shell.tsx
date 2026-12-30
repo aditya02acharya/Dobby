@@ -8,6 +8,7 @@ import { Popover } from "@/components/Popover";
 import { useConnection } from "@/events/EventsProvider";
 import { PersonMenu } from "./PersonMenu";
 import styles from "./Shell.module.css";
+import { useNewJobKeyChoice } from "./shortcut";
 import { usePageTitle, useWaitingCount } from "./title";
 
 const PLACES = [
@@ -26,7 +27,7 @@ export function Shell({ person, children }: { person: Person | null; children: R
   useWaitingCount(desk.data?.attention.length ?? 0);
   useFocusOnArrival(main);
   const mayStart = person?.role !== "viewer";
-  useNewJobKey(mayStart);
+  useNewJobKey(useNewJobKeyChoice() && mayStart);
 
   return (
     <div className={styles.shell} data-fills-window={fillsWindow || undefined}>
@@ -118,10 +119,10 @@ function useFocusOnArrival(main: React.RefObject<HTMLElement | null>): void {
 }
 
 /** `N` starts a new job from anywhere, unless the person is typing. */
-function useNewJobKey(mayStart: boolean): void {
+function useNewJobKey(works: boolean): void {
   const navigate = useNavigate();
   useEffect(() => {
-    if (!mayStart) return undefined;
+    if (!works) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "n" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable], [role='dialog']")) return;
@@ -133,5 +134,5 @@ function useNewJobKey(mayStart: boolean): void {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [navigate, mayStart]);
+  }, [navigate, works]);
 }

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { Limits, LimitsInput, OrganisationPolicy, Permission, SourceMode } from "@/api/contract";
 import { formatMoney, readMoney } from "@/lib/money";
-import { duration, future } from "@/lib/time";
+import { readSites } from "@/lib/sites";
+import { durationInFull, future } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 import { BlankChoice, BlankText } from "./Blank";
 import styles from "./LimitsSentence.module.css";
@@ -115,18 +116,12 @@ function WorkingTimeBlank(props: {
       value={String(props.value)}
       set={props.set}
       options={[
-        ...minutes.map((each) => ({ value: String(each), label: inFull(each) })),
+        ...minutes.map((each) => ({ value: String(each), label: durationInFull(each) })),
         { value: "null", label: "as long as it takes" },
       ]}
       onChange={(choice) => props.onChange(choice === "null" ? null : Number(choice))}
     />
   );
-}
-
-function inFull(minutes: number): string {
-  if (minutes < 60) return `${minutes} minutes`;
-  if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
-  return duration(minutes * 60);
 }
 
 function atHour(now: number, days: number, hour: number): Date {
@@ -221,10 +216,9 @@ function SourcesBlank({ value, defaults, onChange }: Pick<LimitsSentenceProps, "
             placeholder="gov.uk, example.org"
             set={value.allowed_domains !== undefined}
             read={(text) => {
-              const sites = text.split(/[\s,]+/).filter(Boolean);
-              return sites.every((site) => /^[\w-]+(\.[\w-]+)+$/.test(site))
-                ? { value: sites.join(",") }
-                : { problem: "Write site names with commas between them, such as gov.uk." };
+              const read = readSites(text);
+              if ("problem" in read) return read;
+              return read.sites.length > 0 ? { value: read.sites.join(",") } : { problem: "Write at least one site, such as gov.uk." };
             }}
             onChange={(sites) => onChange({ ...value, source_mode: "open", allowed_domains: sites.split(",") })}
           />

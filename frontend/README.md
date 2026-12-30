@@ -66,12 +66,19 @@ export function JobView() {
 - A route with `staticData: { fillsWindow: true }` gets a window that does not scroll, with a `main` that takes what is
   left under the top line. Its parts scroll by themselves. At 960px and below, every page scrolls as usual.
 - A page with a blank brief on it puts `data-new-job-line` on the first line. The `N` key then goes there.
+  Each person can switch the key off in the menu under their name.
+- `e2e/routes.spec.ts` lists every address and runs axe on it in both themes. Add a new address there.
 
 ## Data
 
 - Hooks return TanStack Query results. `<Loaded>` shows the data, or why there is none. A view of one job uses
   `<LoadedJob>`, which shows an ordinary page when the job is not there.
 - Any event about a job refreshes everything about that job and the desk. Views never poll and never refetch by hand.
+  A request that is on its way is not cancelled by the next event: it finishes, and is then sent once more.
+- `useTrace(id)` is the whole record of a job. When it is read again, only what happened since is asked for.
+- After an outage of the event stream everything on the page is read again, and after the database was replaced
+  everything starts anew.
+- A file that may still be in the making is offered with `<DownloadLink>`, which waits for it and says why there is none.
 - `useLiveText(jobId)` is the text being written now. It is unsaved and unchecked, so it is drawn in pencil:
   `<Manuscript text={live.text} drafting />`. `useLive` has the rest.
 - Commands go through `useSendCommand(jobId)`, and `useLedger(jobId, job.commands)` lists them with those still on

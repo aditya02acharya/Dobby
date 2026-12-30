@@ -23,7 +23,6 @@ export const keys = {
   // Versions and sources never change once stored, so they are kept outside the job's key.
   content: (job: string, deliverable: string, version: number) => ["content", job, deliverable, version],
   source: (job: string, source: string) => ["source", job, source],
-  file: (id: string) => ["file", id],
   standing: ["standing"],
   presets: ["presets"],
   gateways: ["gateways"],

@@ -1,4 +1,4 @@
-import { apiPath } from "@/api/http";
+import { fileUrl } from "@/api/files";
 import { useProof } from "../proof";
 import styles from "./Brief.module.css";
 
@@ -14,7 +14,7 @@ export function Files() {
           <ul className={styles.files}>
             {files.map((file) => (
               <li key={file.id}>
-                <a href={apiPath(["files", file.id, "content"])} target="_blank" rel="noopener">
+                <a href={fileUrl(file.id)} target="_blank" rel="noopener">
                   {file.name}
                 </a>
                 {!file.readable && <strong>{file.note || "Dobby cannot read it."}</strong>}

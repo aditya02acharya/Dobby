@@ -7,6 +7,7 @@ import { Section } from "@/components/Page";
 import { Problem } from "@/components/Said";
 import { count } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
+import { useSearchText } from "@/lib/useSearchText";
 import { OwnersOnly } from "../OwnersOnly";
 import setup from "../Setup.module.css";
 import { inOrder } from "./ability";
@@ -38,6 +39,7 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
   const navigate = route.useNavigate();
   const phone = useIsPhone();
   const save = useSaveSettings();
+  const [text, setText] = useSearchText(q, (words) => void navigate({ search: (old) => ({ ...old, q: words || undefined }), replace: true }));
 
   if (models.length === 0) {
     return (
@@ -74,11 +76,8 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
               type="search"
               aria-label="Search models"
               placeholder={`Search ${count(models.length, "model")} by name or gateway`}
-              value={q}
-              onChange={(event) => {
-                const text = event.target.value;
-                void navigate({ search: (old) => ({ ...old, q: text || undefined }), replace: true });
-              }}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
             />
           </div>
           {matching.length > 0 ? (

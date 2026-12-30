@@ -21,7 +21,7 @@ export function ClauseItem({ clause }: { clause: Clause }) {
   const checks = job.checks.filter((check) => check.clause_id === clause.id);
   const shown = selected ? checks : checks.filter((check) => check.status === "failed" || check.status === "could_not_run");
   const canEdit = mayAct && !ended;
-  const confirmed = edit.variables?.edit.confirm === true;
+  const became = edit.variables?.edit;
 
   useEffect(() => {
     if (selected) item.current?.scrollIntoView({ block: "nearest" });
@@ -61,7 +61,9 @@ export function ClauseItem({ clause }: { clause: Clause }) {
         </div>
       )}
       {edit.error && <Problem error={edit.error} />}
-      {edit.isSuccess && !editing && <Said>{confirmed ? `You confirmed line ${clause.number}.` : `Line ${clause.number} is now in your words.`}</Said>}
+      {edit.isSuccess && !editing && became?.active !== false && (
+        <Said>{became?.confirm ? `You confirmed line ${clause.number}.` : `Line ${clause.number} is now in your words.`}</Said>
+      )}
       {editing && <EditLine text={clause.text} busy={edit.isPending} onSave={change} onCancel={() => setEditing(false)} />}
 
       {shown.length > 0 && (
@@ -78,7 +80,9 @@ export function ClauseItem({ clause }: { clause: Clause }) {
             <p className={styles.verbs}>
               {!assumed && <TextButton onClick={() => setEditing(true)}>Change this line</TextButton>}
               <TextButton onClick={() => instruct({ clauseId: clause.id })}>Instruct about it</TextButton>
-              <TextButton onClick={() => edit.mutate({ clauseId: clause.id, edit: { active: false } })}>Withdraw it</TextButton>
+              <TextButton disabled={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { active: false } })}>
+                Withdraw it
+              </TextButton>
             </p>
           )}
         </div>
@@ -105,7 +109,7 @@ export function EditLine({ text, label = "In your words", save = "Save this line
       className={styles.edit}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onSave(words.trim());
+        if (ready && !busy) onSave(words.trim());
       }}
     >
       <TextArea
@@ -115,6 +119,8 @@ export function EditLine({ text, label = "In your words", save = "Save this line
         autoFocus
         onChange={(event) => setWords(event.target.value)}
         onKeyDown={(event) => {
+          // Enter and Escape also belong to the writing of Japanese, Chinese and Korean words.
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();

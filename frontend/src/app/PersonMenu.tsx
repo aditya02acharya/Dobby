@@ -1,9 +1,10 @@
 import type { Person } from "@/api/contract";
 import { useSignOut } from "@/api/session";
 import { TextButton } from "@/components/Button";
-import { Choices } from "@/components/Field";
+import { Choices, Tick } from "@/components/Field";
 import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
+import { setNewJobKey, useNewJobKeyChoice } from "./shortcut";
 import type { Theme } from "./theme";
 import { setTheme, useTheme } from "./theme";
 
@@ -18,6 +19,11 @@ export function PersonMenu({ person, inline = false }: { person: Person | null; 
   const settings = (
     <>
       <Appearance />
+      {person?.role !== "viewer" && (
+        <span className="wide-only">
+          <NewJobKey />
+        </span>
+      )}
       {person?.has_passcode && <SignOut />}
     </>
   );
@@ -31,6 +37,10 @@ export function PersonMenu({ person, inline = false }: { person: Person | null; 
 
 function Appearance() {
   return <Choices legend="Appearance" value={useTheme()} options={themes} onChange={setTheme} />;
+}
+
+function NewJobKey() {
+  return <Tick label="The N key starts a new job" checked={useNewJobKeyChoice()} onChange={(event) => setNewJobKey(event.target.checked)} />;
 }
 
 function SignOut() {

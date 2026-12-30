@@ -1,6 +1,5 @@
 import type { Limits, LimitsInput, NotifyWhen, Person, StandingWork, StandingWrite, TriggerInput } from "@/api/contract";
-import { duration, day } from "./time";
-import { formatMoney } from "./money";
+import { day } from "./time";
 import { list, notifyWords } from "./words";
 
 /** When standing work runs, who hears of it and when it ends. The rest is a brief like any other. */
@@ -75,12 +74,4 @@ export function endWords(work: Pick<StandingWork, "ends_at" | "max_runs">): stri
   const ends = [work.ends_at && `on ${day(work.ends_at)}`, work.max_runs !== null && `after ${work.max_runs} ${work.max_runs === 1 ? "run" : "runs"}`];
   const words = ends.filter(Boolean).join(" or ");
   return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : "When you stop it";
-}
-
-/** "Up to $1.00 and 20 min a run" */
-export function costWords(limits: Pick<Limits, "budget_usd" | "working_minutes">, defaults: Limits): string {
-  const money = limits.budget_usd ?? defaults.budget_usd;
-  const minutes = limits.working_minutes ?? defaults.working_minutes;
-  const most = [money !== null && formatMoney(money), minutes !== null && duration(minutes * 60)].filter(Boolean);
-  return most.length > 0 ? `Up to ${most.join(" and ")} a run` : "No limit for a run";
 }

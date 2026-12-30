@@ -22,6 +22,13 @@ export function useSendCommand(job: string) {
   return useMutation({
     mutationKey: sendKey(job),
     mutationFn: (command: CommandCreate) => api.post<Command>(["jobs", job, "commands"], command),
+    onMutate: (command) => {
+      // Sent again, so the ledger no longer says of the last attempt that it was not sent.
+      const attempts = client.getMutationCache();
+      for (const failed of attempts.findAll({ mutationKey: sendKey(job), status: "error" })) {
+        if (JSON.stringify(failed.state.variables) === JSON.stringify(command)) attempts.remove(failed);
+      }
+    },
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: keys.job(job) }),

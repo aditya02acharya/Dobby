@@ -71,7 +71,9 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
   const editing = edited !== null;
   const newest = deliverable.current_version;
   const version = deliverable.versions.find((each) => each.number === (edited ?? search.version)) ?? deliverable.versions.find((each) => each.number === newest)!;
-  const content = useDeliverableContent(job.id, deliverable.id, version.number);
+  // Whoever reads the newest version stays where they are while the next one comes.
+  const follows = !editing && search.version === undefined;
+  const content = useDeliverableContent(job.id, deliverable.id, version.number, follows);
   const { brief, checks } = job;
   const answers = useMemo(() => answersIn(content.data, { brief, checks }), [content.data, brief, checks]);
   const claims = useMemo(() => claimsOf(deliverable, content.data, job.claims), [deliverable, content.data, job.claims]);
@@ -83,7 +85,7 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
     () => (content.data && deliverable.kind === "slides" ? slidesOfClaims(content.data, version.page_count) : null),
     [content.data, deliverable.kind, version.page_count],
   );
-  const canEdit = mayAct && shape === "text" && version.number === newest && !editing;
+  const canEdit = mayAct && shape === "text" && version.number === newest && !editing && content.isSuccess && !content.isPlaceholderData;
 
   return (
     <div ref={setBench} className={styles.bench} data-shape={editing ? "text" : shape}>

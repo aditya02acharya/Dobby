@@ -1,5 +1,5 @@
 import type { Evidence, Source } from "@/api/contract";
-import { apiPath } from "@/api/http";
+import { fileUrl } from "@/api/files";
 import { useModels } from "@/api/setup";
 import { TextButton } from "@/components/Button";
 import { RegistrationMark } from "@/components/RegistrationMark";
@@ -7,6 +7,7 @@ import { locatedWords, supportWords } from "@/lib/evidence";
 import { judgeWords } from "@/lib/judges";
 import { day } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import { hostOf } from "@/lib/sites";
 import { useProof } from "../proof";
 import styles from "./Evidence.module.css";
 
@@ -81,16 +82,17 @@ export function PassageView({ passage, titled }: { passage: Evidence; titled: bo
 }
 
 export function OriginalLink({ source }: { source: Source }) {
-  if (source.url && /^https?:/i.test(source.url)) {
+  const host = source.url && /^https?:/i.test(source.url) ? hostOf(source.url) : "";
+  if (source.url && host) {
     return (
       <a href={source.url} target="_blank" rel="noopener noreferrer">
-        {`Open ${new URL(source.url).hostname}`}
+        {`Open ${host}`}
       </a>
     );
   }
   if (!source.file_id) return null;
   return (
-    <a href={apiPath(["files", source.file_id, "content"])} target="_blank" rel="noopener">
+    <a href={fileUrl(source.file_id)} target="_blank" rel="noopener">
       Open the file
     </a>
   );

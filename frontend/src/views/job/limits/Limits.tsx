@@ -1,32 +1,35 @@
 import { useState } from "react";
 import type { Verb } from "@/api/contract";
-import { useSpend } from "@/api/jobs";
+import { useLimitsProblem, useSpend } from "@/api/jobs";
 import { useModels } from "@/api/setup";
 import { TextButton } from "@/components/Button";
 import { Gauge } from "@/components/Gauge";
 import { Panel } from "@/components/Panel";
 import { Problem } from "@/components/Said";
-import { modelWords } from "@/lib/judges";
+import { modelName } from "@/lib/models";
 import { setBy, sourceRuleWords, verbList, VERBS } from "@/lib/limits";
 import { formatMoney, percentOf } from "@/lib/money";
 import { count, day, duration, future } from "@/lib/time";
+import { useIsPhone } from "@/lib/useMediaQuery";
 import { useNow } from "@/lib/useNow";
 import { purposeWords, verbWords } from "@/lib/words";
 import { useProof } from "../proof";
 import { Deadline, MoneyLimit, PermissionLimit, WorkingLimit, workingWords } from "./blanks";
 import styles from "./Limits.module.css";
-import { useLimitEdits } from "./useLimitEdits";
+import { ThisJob } from "./ThisJob";
 import { Verbs } from "./Verbs";
 
 /** Along the foot: money, time and what it may do, always in view and changed where they stand. */
 export function Limits() {
-  const { search, open } = useProof();
+  const { job, search, open } = useProof();
   const [drawer, setDrawer] = useState(false);
-  const { error } = useLimitEdits();
+  const isPhone = useIsPhone();
+  const error = useLimitsProblem(job.id);
   return (
     <Panel title="Limits" quietTitle open={search.panel === "limits"} onClose={() => open(undefined)} className={styles.limits}>
       <div className={styles.drawer} data-open={drawer || undefined} id="limits-drawer">
-        <Details />
+        {/* It reads every payment of the job again whenever something happens, so only while it is open. */}
+        {(isPhone ? search.panel === "limits" : drawer) && <Details />}
       </div>
       <div className={styles.strip}>
         <Money />
@@ -128,6 +131,9 @@ function Details() {
           {limits.budget_usd !== null && `${setBy("budget_usd", job)}. `}
           {limits.budget_firm ? "It stops before it would go over." : "It may go over to finish a step."}
         </p>
+        {spend.calls > 0 && (
+          <p className="quiet">{`${count(spend.calls, "call")} to a model, with ${tokens(spend.input_tokens)} tokens read and ${tokens(spend.output_tokens)} written.`}</p>
+        )}
         {spend.unknown_calls > 0 && (
           <p>{`${count(spend.unknown_calls, "call")} came back without a cost, so the real total is a little higher.`}</p>
         )}
@@ -167,15 +173,19 @@ function Details() {
           </Row>
           {limits.freshness_days !== null && <Row term="No older than">{count(limits.freshness_days, "day")}</Row>}
           {limits.blocked_domains.length > 0 && <Row term="Never">{limits.blocked_domains.join(", ")}</Row>}
-          <Row term="Written by">{modelWords(job.model, models)}</Row>
+          <Row term="Written by">{modelName(job.model, models)}</Row>
         </dl>
         <p className="quiet">
           {limits.require_no_training ? "Only providers that do not train on what they are sent." : "Providers may train on what they are sent."}
         </p>
       </section>
+      <ThisJob />
     </div>
   );
 }
+
+const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumSignificantDigits: 3 });
+const tokens = (amount: number) => compact.format(amount);
 
 const permissionTerm = (verb: Verb) => verbWords[verb].replace(/^./, (first) => first.toUpperCase());
 

@@ -4,6 +4,8 @@ import type { Action, JobDetail } from "@/api/contract";
 import { downloadUrl } from "@/api/deliverables";
 import { Address } from "@/components/Address";
 import { TextButton } from "@/components/Button";
+import { DownloadLink } from "@/components/DownloadLink";
+import { sizeWords } from "@/lib/size";
 import { future } from "@/lib/time";
 import styles from "./Approval.module.css";
 import type { Change } from "./compare";
@@ -158,14 +160,8 @@ function AttachedFile({ job, line, source }: { job: string; line: string; source
       {file?.name ?? line}
       <span className={styles.aside}>
         {file && `Version ${file.version}, ${sizeWords(file.size)}. `}
-        {source && <a href={downloadUrl(job, source.deliverable, source.version, source.format)}>Open it</a>}
+        {source && <DownloadLink href={downloadUrl(job, source.deliverable, source.version, source.format)}>Download it</DownloadLink>}
       </span>
     </>
   );
-}
-
-function sizeWords(bytes: number): string {
-  if (bytes < 1_000) return `${bytes} bytes`;
-  if (bytes < 1_000_000) return `${Math.round(bytes / 1_000)} KB`;
-  return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }

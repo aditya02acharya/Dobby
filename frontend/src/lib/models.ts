@@ -1,4 +1,4 @@
-import type { Capability, Gateway, Limits, ModelInfo, OrganisationPolicy } from "@/api/contract";
+import type { Capability, Gateway, GatewayPreset, Limits, ModelInfo, OrganisationPolicy } from "@/api/contract";
 import { formatPrice } from "./money";
 import { list } from "./words";
 
@@ -42,6 +42,13 @@ export function contextWords({ context_tokens: tokens }: ModelInfo): string {
 /** Dobby asks these for providers that do not train, with every request. For others a person has to state it. */
 const ASKED_EACH_TIME: ReadonlySet<string> = new Set(["openrouter", "demo"]);
 
+/** Whether a person has to state that a service does not train on what it gets. Nobody does for their own machine. */
+export function needsPromise(preset: Pick<GatewayPreset, "key" | "needs_key" | "base_url"> | undefined): boolean {
+  if (!preset) return true;
+  const ownMachine = !preset.needs_key && preset.base_url !== "";
+  return !ownMachine && !ASKED_EACH_TIME.has(preset.key);
+}
+
 /** Why a job may not use this model, or null when it may. */
 export function whyNot(
   model: ModelInfo,
@@ -64,6 +71,6 @@ export function privacyWords(gateway: Gateway | undefined): string {
 }
 
 /** The model's name, or the last part of its reference when it is not in the list. */
-export function modelName(ref: string, models: readonly ModelInfo[]): string {
+export function modelName(ref: string, models: readonly ModelInfo[] = []): string {
   return models.find((each) => each.ref === ref)?.name ?? ref.split("/").at(-1) ?? ref;
 }

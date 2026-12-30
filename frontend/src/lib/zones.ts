@@ -33,15 +33,6 @@ export function localZone(): string {
   return new Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-export function isZone(zone: string): boolean {
-  try {
-    formatFor(zone);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Every zone the browser knows, with the ones in use here first. */
 export function zones(first: readonly string[]): string[] {
   return [...new Set([...first, "UTC", ...Intl.supportedValuesOf("timeZone")])];

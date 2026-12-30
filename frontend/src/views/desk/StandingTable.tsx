@@ -13,11 +13,11 @@ export function StandingTable({ work, me }: { work: readonly StandingWork[]; me:
     <table className={styles.table}>
       <thead>
         <tr>
-          <th>Job</th>
-          <th>Runs</th>
-          <th>Tells</th>
-          <th>Last run</th>
-          <th>Ends</th>
+          <th scope="col">Job</th>
+          <th scope="col">Runs</th>
+          <th scope="col">Tells</th>
+          <th scope="col">Last run</th>
+          <th scope="col">Ends</th>
         </tr>
       </thead>
       <tbody>

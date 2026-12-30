@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSession } from "@/api/session";
+import { useSession, useSessionOfOtherTabs } from "@/api/session";
 import { Loaded } from "@/components/Loaded";
 import { Page } from "@/components/Page";
 import { EventsProvider } from "@/events/EventsProvider";
@@ -9,6 +9,7 @@ import { Shell } from "./Shell";
 /** Everything except the sign-in page. Leads there when the server wants to know who this is. */
 export function SignedIn() {
   const session = useSession();
+  useSessionOfOtherTabs();
   if (session.data === undefined) {
     return (
       <Page>

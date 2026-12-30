@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { JobDetail } from "@/api/contract";
 import type { JobSearch } from "@/app/search";
+import { Answered } from "@/views/job/brief/Answered";
 import { ClaimNote } from "@/views/job/evidence/ClaimNote";
 import { WorkbookSheet } from "@/views/job/sheet/WorkbookSheet";
 import type { ProofValue } from "@/views/job/proof";
@@ -15,12 +16,12 @@ function draw(children: ReactNode, more: Partial<ProofValue> = {}) {
   const instruct = vi.fn<ProofValue["instruct"]>();
   const job: JobDetail = depot.detail;
   const value: ProofValue = { job, search: {}, go, open: () => undefined, mayAct: true, ended: false, about: null, instruct, ...more };
-  render(
+  const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <Proof value={value}>{children}</Proof>
     </QueryClientProvider>,
   );
-  return { go, instruct };
+  return { go, instruct, container };
 }
 
 const claim = (number: number) => depot.detail.claims.find((each) => each.number === number)!;
@@ -70,5 +71,17 @@ describe("WorkbookSheet", () => {
     const { go } = draw(<WorkbookSheet content={content} onSheet={nothing} />);
     fireEvent.click(chosen());
     expect(go).toHaveBeenCalledWith({ check: "ck_inputs", claim: undefined });
+  });
+});
+
+describe("Answered", () => {
+  it("keeps what the person was asked and said", () => {
+    const job = depot.detail;
+    const asked = job.questions[0]!;
+    const { container } = draw(<Answered />);
+    expect(container.textContent).toBe("");
+    draw(<Answered />, { job: { ...job, questions: [{ ...asked, answer: "Yes, 9 hours", answered_at: "2026-12-30T10:00:00Z" }] } });
+    expect(screen.getByText("1 question answered")).toBeTruthy();
+    expect(screen.getByText(asked.text).nextElementSibling?.textContent).toContain("Yes, 9 hours");
   });
 });

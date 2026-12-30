@@ -2,7 +2,7 @@ import type {
   Action,
   ActionStatus,
   ClauseOrigin,
-  CommandStatus,
+  CommandKind,
   DeliverableKind,
   JobStatus,
   NotifyWhen,
@@ -58,10 +58,13 @@ export const actionStatusWords: Record<ActionStatus, string> = {
   unknown: "It may or may not have happened",
 };
 
-export const commandStatusWords: Record<CommandStatus, string> = {
-  received: "Received",
-  applied: "Applied",
-  superseded: "Overtaken by a later instruction",
+/** Commands that carry no words of their own. */
+export const commandWords: Partial<Record<CommandKind, string>> = {
+  pause: "Pause",
+  resume: "Go on",
+  finish: "Finish with what it has",
+  cancel: "Stop",
+  revise: "Revise it",
 };
 
 export const kindWords: Record<DeliverableKind, string> = {

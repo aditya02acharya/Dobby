@@ -43,7 +43,7 @@ export function EditSheet({ deliverable, content, onClose }: EditSheetProps) {
       className={styles.editing}
       onSubmit={(event) => {
         event.preventDefault();
-        if (changed) submit();
+        if (changed && !save.isPending) submit();
       }}
     >
       <Sheet className={styles.paper}>
@@ -52,6 +52,7 @@ export function EditSheet({ deliverable, content, onClose }: EditSheetProps) {
           aria-describedby="how-to-edit"
           value={text}
           spellCheck
+          readOnly={save.isPending}
           onChange={(event) => setText(event.target.value)}
         />
       </Sheet>

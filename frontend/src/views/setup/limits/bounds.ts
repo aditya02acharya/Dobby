@@ -44,14 +44,3 @@ export const readWhole =
       ? { value: String(number) }
       : { problem: `Write a number of ${unit} from ${least} to ${most.toLocaleString("en-GB")}.` };
   };
-
-/** "https://www.example.com/page" is read as "example.com". Returns the first line that is no site. */
-export function readSites(text: string): { sites: string[] } | { problem: string } {
-  const sites: string[] = [];
-  for (const line of text.split(/[\s,]+/).filter(Boolean)) {
-    const host = line.replace(/^[a-z]+:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0]!.toLowerCase();
-    if (!/^([\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]{2,}$/u.test(host)) return { problem: `This does not look like a site: ${line}` };
-    if (!sites.includes(host)) sites.push(host);
-  }
-  return { sites };
-}

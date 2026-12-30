@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import type {
   Action,
@@ -46,15 +46,25 @@ export function useJobs(filter: JobFilter) {
   });
 }
 
-/** The job's recorded history, in order. Long histories arrive in pages of 500. */
+const TRACE_PAGE = 500;
+
+/**
+ * The job's recorded history, in order. A record is only ever added to, so reading it again asks
+ * for what came after the last event here. A running job would otherwise send all of it each time.
+ */
 export function useTrace(id: string) {
-  return useInfiniteQuery({
+  const client = useQueryClient();
+  return useQuery({
     queryKey: keys.trace(id),
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      api.get<TraceEvent[]>(["jobs", id, "trace"], { query: { after: pageParam, limit: 500 }, signal }),
-    getNextPageParam: (page) => (page.length === 500 ? page.at(-1)?.seq : undefined),
+    queryFn: ({ signal }) => readTrace(id, client.getQueryData<TraceEvent[]>(keys.trace(id)) ?? [], signal),
   });
+}
+
+async function readTrace(id: string, known: TraceEvent[], signal: AbortSignal): Promise<TraceEvent[]> {
+  const query = { after: known.at(-1)?.seq ?? 0, limit: TRACE_PAGE };
+  const page = await api.get<TraceEvent[]>(["jobs", id, "trace"], { query, signal });
+  const events = page.length > 0 ? known.concat(page) : known;
+  return page.length < TRACE_PAGE ? events : readTrace(id, events, signal);
 }
 
 export function useSpend(id: string) {
@@ -110,9 +120,10 @@ export function useDeleteJob() {
 }
 
 /** For a change to one job. The whole job is read again, so that no part of a view is left behind. */
-function useJobChange<Input, Result>(id: string, send: (input: Input) => Promise<Result>) {
+function useJobChange<Input, Result>(id: string, send: (input: Input) => Promise<Result>, mutationKey?: readonly string[]) {
   const client = useQueryClient();
   return useMutation({
+    ...(mutationKey && { mutationKey }),
     mutationFn: send,
     // Also after a failure: a refused decision usually means that this page was out of date.
     onSettled: () =>
@@ -132,8 +143,16 @@ export function useEditClause(job: string) {
   );
 }
 
+const limitsKey = (job: string) => ["change-limits", job];
+
 export function useChangeLimits(job: string) {
-  return useJobChange(job, (limits: LimitsInput) => api.patch<EffectiveLimits>(["jobs", job, "limits"], limits));
+  return useJobChange(job, (limits: LimitsInput) => api.patch<EffectiveLimits>(["jobs", job, "limits"], limits), limitsKey(job));
+}
+
+/** Why the last change of a limit was refused. Each limit is changed where it is printed, and all of them share one place to say so. */
+export function useLimitsProblem(job: string): Error | null {
+  const attempts = useMutationState({ filters: { mutationKey: limitsKey(job) }, select: ({ state }) => state.error });
+  return attempts.at(-1) ?? null;
 }
 
 export function useChangeModel(job: string) {

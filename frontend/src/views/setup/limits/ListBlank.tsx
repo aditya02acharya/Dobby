@@ -3,9 +3,9 @@ import { BlankButton } from "@/components/BlankButton";
 import { Button } from "@/components/Button";
 import { TextArea, Tick } from "@/components/Field";
 import { Popover } from "@/components/Popover";
+import { readSites } from "@/lib/sites";
 import { list } from "@/lib/words";
 import styles from "../Setup.module.css";
-import { readSites } from "./bounds";
 
 const NAMED = 3;
 

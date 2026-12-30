@@ -17,6 +17,7 @@
 
 .changes { font-family: var(--text-face); font-size: 1.0625rem; line-height: var(--lh-read); }
 .changesTitle { font-family: var(--sans); font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s4); }
+.changesNotes { font-family: var(--sans); font-size: var(--t-small); line-height: 1.4; color: var(--text-2); margin: 0 0 var(--s4); }
 .changesText { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 66ch; }
 .changesText sup { font-family: var(--sans); font-size: 0.72em; font-weight: 700; color: var(--text-2); }
 .folded { display: block; font-family: var(--sans); font-size: var(--t-small); color: var(--text-2); margin-block: var(--s3); padding: 6px 0; }

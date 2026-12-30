@@ -8,7 +8,6 @@ export function useLimitEdits() {
   const change = useChangeLimits(job.id);
   return {
     editable: mayAct && !ended,
-    error: change.error,
     set: (limits: LimitsInput) => change.mutate(limits),
   };
 }

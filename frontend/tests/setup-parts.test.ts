@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { hostOf, readHeaders, writeHeaders } from "@/views/setup/gateways/address";
-import { narrower, readAmount, readSites, readWhole, within } from "@/views/setup/limits/bounds";
+import { hostOf, readSites } from "@/lib/sites";
+import { readHeaders, writeHeaders } from "@/views/setup/gateways/address";
+import { narrower, readAmount, readWhole, within } from "@/views/setup/limits/bounds";
 import { parameterChanges, parametersOf } from "@/views/setup/connections/schema";
 import { evidence, inOrder, standingOf } from "@/views/setup/models/ability";
 import { models, settings } from "../fixtures/setup.ts";

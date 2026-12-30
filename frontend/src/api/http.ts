@@ -56,12 +56,14 @@ async function request<T>(method: string, parts: readonly (string | number)[], o
     response = await fetch(apiPath(parts, query), init);
   } catch (cause) {
     if (signal?.aborted) throw cause;
-    throw new ApiError(0, "no_answer", "Dobby did not answer. Check that it is still running, then try again.");
+    throw noAnswer();
   }
   if (response.status === 204) return undefined as T;
   if (response.ok) return (await response.json()) as T;
   throw await readError(response);
 }
+
+const noAnswer = () => new ApiError(0, "no_answer", "Dobby did not answer. Check that it is still running, then try again.");
 
 async function readError(response: Response): Promise<ApiError> {
   try {
@@ -74,6 +76,31 @@ async function readError(response: Response): Promise<ApiError> {
       ? new ApiError(response.status, "unavailable", "Dobby is not ready yet. Try again in a moment.")
       : new ApiError(response.status, "unexpected", `Dobby gave an answer this page does not understand (${response.status}).`);
   }
+}
+
+/** A file to save, with the name the server gives it. */
+export async function fetchFile(path: string): Promise<File> {
+  let response: Response;
+  try {
+    response = await fetch(path);
+  } catch {
+    throw noAnswer();
+  }
+  if (!response.ok) throw await readError(response);
+  return new File([await response.blob()], fileName(response.headers.get("content-disposition") ?? ""));
+}
+
+/** Reads `attachment; filename*=utf-8''Fleet%20memo.docx` and the older form in quotation marks. */
+export function fileName(disposition: string): string {
+  const [, encoded] = /filename\*=utf-8''([^;]+)/i.exec(disposition) ?? [];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      // Not encoded as it says. The plain name may still be there.
+    }
+  }
+  return /filename="([^"]+)"/i.exec(disposition)?.[1] ?? "download";
 }
 
 /** The only way the web app talks to the server. Path parts are escaped for you. */

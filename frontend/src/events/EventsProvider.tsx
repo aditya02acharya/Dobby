@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { createContext, use, useEffect, useState } from "react";
 import { keys } from "@/api/keys";
 import { createInvalidator, endsLive } from "./invalidate";
-import { forgetLive, receiveLive } from "./live";
+import { forgetAllLive, forgetLive, receiveLive } from "./live";
 import { shareStream } from "./share";
 import type { StreamMessage, StreamState } from "./stream";
 
@@ -25,19 +25,25 @@ export function EventsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const invalidator = createInvalidator(client);
     let seen: number | null = null;
+    let wasLost = false;
 
     const receive = (message: StreamMessage) => {
       switch (message.kind) {
         case "state":
           setState(message.state);
           // The session may be what ended. If it did, this leads to the sign-in page.
-          if (message.state === "lost") void client.invalidateQueries({ queryKey: keys.session });
+          if (message.state === "lost") {
+            wasLost = true;
+            void client.invalidateQueries({ queryKey: keys.session });
+          }
           break;
         case "ready":
           setState("open");
-          // Answers read before the stream began may have missed something. An older number than
-          // before means that the database was replaced.
-          if (seen === null || message.seq < seen) invalidator.everything();
+          // An older number than before means that the database was replaced. Answers read before the
+          // stream began may have missed something, and those asked for while it was lost have failed.
+          if (seen !== null && message.seq < seen) invalidator.startOver();
+          else if (seen === null || wasLost) invalidator.everything();
+          wasLost = false;
           seen = message.seq;
           break;
         case "event":
@@ -64,6 +70,8 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       removeEventListener("online", onOnline);
       stream.close();
+      invalidator.close();
+      forgetAllLive();
     };
   }, [client]);
 

@@ -77,6 +77,12 @@ export function duration(seconds: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+/** For a choice of how long something may take: "30 minutes", "2 hours" or "1 h 45 min". */
+export function durationInFull(minutes: number): string {
+  if (minutes < 60) return count(minutes, "minute");
+  return minutes % 60 === 0 ? count(minutes / 60, "hour") : duration(minutes * 60);
+}
+
 /** "1 gap", "2 gaps". Pass `plural` when adding an s is wrong. */
 export function count(n: number, one: string, plural = `${one}s`): string {
   return `${n} ${n === 1 ? one : plural}`;

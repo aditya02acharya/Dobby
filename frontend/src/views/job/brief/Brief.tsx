@@ -5,6 +5,7 @@ import { Panel } from "@/components/Panel";
 import { PatchStrip } from "@/components/Patches";
 import { useProof } from "../proof";
 import { AddLine } from "./AddLine";
+import { Answered } from "./Answered";
 import styles from "./Brief.module.css";
 import { CheckLine } from "./CheckLine";
 import { ClauseItem } from "./ClauseItem";
@@ -70,6 +71,7 @@ export function Brief() {
           <AllOf checks={general} />
         </section>
       )}
+      <Answered />
       <Conflicts />
       <Withdrawn />
       <Files />

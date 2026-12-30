@@ -1,12 +1,3 @@
-/** Where a key would be sent. The server wants the key again when this changes. */
-export function hostOf(address: string): string {
-  try {
-    return new URL(/^[a-z]+:\/\//i.test(address) ? address : `https://${address}`).host;
-  } catch {
-    return "";
-  }
-}
-
 /** "X-Title: Dobby" on each line, or a sentence about the first line that is something else. */
 export function readHeaders(text: string): { headers: Record<string, string> } | { problem: string } {
   const headers: Record<string, string> = {};

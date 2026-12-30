@@ -17,7 +17,7 @@
 /* Opens over the foot of the work, above the strip, and never over the controls */
 .drawer { display: none; border-bottom: var(--hair); padding: var(--s4) var(--s8) var(--s5); }
 .drawer[data-open] { display: block; }
-.columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s5) var(--s8); }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s5) var(--s8); }
 .columns h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: 6px; }
 .columns p { margin-top: 6px; }
 .split div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 4px 0; border-bottom: var(--hair); }

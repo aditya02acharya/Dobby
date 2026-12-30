@@ -4,8 +4,10 @@ import { useSaveGateway } from "@/api/setup";
 import { Button } from "@/components/Button";
 import { SelectField, TextArea, TextField, Tick } from "@/components/Field";
 import { Problem } from "@/components/Said";
+import { needsPromise } from "@/lib/models";
+import { hostOf } from "@/lib/sites";
 import styles from "../Setup.module.css";
-import { hostOf, readHeaders, writeHeaders } from "./address";
+import { readHeaders, writeHeaders } from "./address";
 
 export interface GatewayFormProps {
   presets: readonly GatewayPreset[];
@@ -22,7 +24,8 @@ export function GatewayForm({ presets, gateway, onDone }: GatewayFormProps) {
   const [address, setAddress] = useState(gateway?.base_url ?? preset?.base_url ?? "");
   const [apiKey, setApiKey] = useState("");
   // Only a person can state this about somebody else’s service, so it is not filled in for them.
-  const [noTraining, setNoTraining] = useState(gateway?.no_training ?? false);
+  const [stated, setStated] = useState(gateway?.no_training ?? null);
+  const noTraining = stated ?? !needsPromise(preset);
   const [zeroRetention, setZeroRetention] = useState(gateway?.zero_retention ?? false);
   const [headers, setHeaders] = useState(writeHeaders(gateway?.headers ?? {}));
   const [tried, setTried] = useState(false);
@@ -30,6 +33,7 @@ export function GatewayForm({ presets, gateway, onDone }: GatewayFormProps) {
   const choose = (next: string) => {
     const [from, to] = [preset, presets.find((each) => each.key === next)];
     setKey(next);
+    setStated(null);
     // What the person wrote stays. What the last choice filled in is replaced.
     if (name === "" || name === from?.name) setName(to?.name ?? "");
     if (address === "" || address === from?.base_url) setAddress(to?.base_url ?? "");
@@ -106,7 +110,7 @@ export function GatewayForm({ presets, gateway, onDone }: GatewayFormProps) {
               : "You state this. Dobby cannot check it, and relies on it when it chooses a model."
           }
           checked={noTraining}
-          onChange={(event) => setNoTraining(event.target.checked)}
+          onChange={(event) => setStated(event.target.checked)}
         />
         <Tick
           label="Nothing is kept after answering"

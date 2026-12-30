@@ -1,18 +1,11 @@
 import type { LedgerEntry } from "@/api/commands";
 import { useLedger } from "@/api/commands";
-import type { CommandKind } from "@/api/contract";
 import { useSendCommand } from "@/api/commands";
 import { TextButton } from "@/components/Button";
 import { When } from "@/components/When";
+import { commandWords } from "@/lib/words";
 import { useProof } from "../proof";
 import styles from "./Instruct.module.css";
-
-const controlWords: Partial<Record<CommandKind, string>> = {
-  pause: "Pause",
-  resume: "Go on",
-  finish: "Finish with what it has",
-  cancel: "Stop",
-};
 
 /** What the person told the job, latest first. "Received" is a promise, so only the server makes it. */
 export function Ledger() {
@@ -49,7 +42,7 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   return (
     <li>
       <p className={styles.told}>
-        {command.text || controlWords[command.kind]}
+        {command.text || commandWords[command.kind]}
         {line && ` (line ${line.number})`}
         {command.passage && (
           <>

@@ -14,7 +14,10 @@ export function createQueryClient(): QueryClient {
     queryCache: new QueryCache({ onError: (error, query) => noticeSignOut(client, error, query.queryKey) }),
     mutationCache: new MutationCache({ onError: (error) => noticeSignOut(client, error) }),
     defaultOptions: {
+      // Dobby often runs on this computer, or beside it. It can be reached while the browser thinks it is offline.
+      mutations: { networkMode: "always" },
       queries: {
+        networkMode: "always",
         // Events say when something changed, so data does not go stale by itself.
         staleTime: Number.POSITIVE_INFINITY,
         refetchOnWindowFocus: false,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CommandCreate } from "@/api/contract";
 import { useSendCommand } from "@/api/commands";
-import { useProof } from "../proof";
+import { aboutPassage, askForProof, useProof } from "../proof";
 import styles from "./Sheet.module.css";
 
 interface Selected {
@@ -29,8 +29,7 @@ export function SelectionVerbs({ sheet, deliverable }: { sheet: HTMLElement | nu
 
   if (!selected) return null;
   const { words } = selected;
-  const tell = (text: string) => {
-    const command: CommandCreate = { kind: ended ? "revise" : "steer", text, passage: words, deliverable_id: deliverable, timing: "after_step" };
+  const tell = (command: CommandCreate) => {
     send.mutate(command);
     done();
   };
@@ -53,10 +52,10 @@ export function SelectionVerbs({ sheet, deliverable }: { sheet: HTMLElement | nu
       >
         Change this
       </button>
-      <button type="button" onClick={() => tell("Keep this wording exactly as it is.")}>
+      <button type="button" onClick={() => tell(aboutPassage("Keep this wording exactly as it is.", words, deliverable, ended))}>
         Keep this wording
       </button>
-      <button type="button" onClick={() => tell("Show the proof for this, or take it out.")}>
+      <button type="button" onClick={() => tell(askForProof(words, deliverable, ended))}>
         Ask for proof
       </button>
     </div>

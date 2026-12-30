@@ -55,6 +55,8 @@
 .clause .more { margin-inline-start: 26px; }
 .more summary { cursor: pointer; color: var(--text-2); }
 .more summary:hover { color: var(--text); }
+.answered div { padding: var(--s2) 0; }
+.answered dt { font-weight: 700; }
 .withdrawn { display: grid; gap: var(--s2); padding-top: var(--s2); }
 .files { display: grid; gap: 6px; overflow-wrap: anywhere; }
 .files strong { display: block; font-weight: 600; }

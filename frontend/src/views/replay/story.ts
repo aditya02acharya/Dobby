@@ -1,9 +1,9 @@
-import type { ActionStatus, CheckStatus, ClaimKind, JobDetail, JobStatus, ModelInfo, Phase, Support, TraceEvent } from "@/api/contract";
+import type { ActionStatus, CheckStatus, ClaimKind, CommandKind, JobDetail, JobStatus, ModelInfo, Phase, Support, TraceEvent } from "@/api/contract";
 import { checkWord } from "@/lib/checks";
-import { modelWords } from "@/lib/judges";
+import { modelName } from "@/lib/models";
 import { formatMoney } from "@/lib/money";
 import { count } from "@/lib/time";
-import { actionStatusWords, jobStatusWords, purposeWords } from "@/lib/words";
+import { actionStatusWords, commandWords, jobStatusWords, purposeWords } from "@/lib/words";
 
 /** One thing that happened, told in words. */
 export interface Moment {
@@ -109,7 +109,7 @@ function tell({ type, data }: TraceEvent, job: JobDetail, models: readonly Model
     case "command.received":
     case "command.applied": {
       const command = job.commands.find((each) => each.id === data["command_id"]);
-      const words = command?.text || commandWords[text("kind")] || "An instruction";
+      const words = command?.text || commandWords[text("kind") as CommandKind] || "An instruction";
       return type === "command.received"
         ? { title: `Told Dobby: ${words}`, detail: command?.passage ?? "", turning: true }
         : { title: `Applied at step ${number("step")}: ${words}` };
@@ -183,11 +183,11 @@ function tell({ type, data }: TraceEvent, job: JobDetail, models: readonly Model
     case "spend":
       return {
         title: typeof data["usd"] === "string" ? `Paid ${formatMoney(data["usd"])}` : "Paid an amount nobody reported",
-        detail: [purposeWords[text("purpose") as keyof typeof purposeWords], text("model") && modelWords(text("model"), models)].filter(Boolean).join(", "),
+        detail: [purposeWords[text("purpose") as keyof typeof purposeWords], text("model") && modelName(text("model"), models)].filter(Boolean).join(", "),
         small: true,
       };
     case "model.called":
-      return { title: `Asked ${modelWords(text("model"), models)}`, small: true };
+      return { title: `Asked ${modelName(text("model"), models)}`, small: true };
     case "model.degraded":
       return { title: text("note") || "Went on without something the model cannot do" };
     case "outcome":
@@ -198,14 +198,6 @@ function tell({ type, data }: TraceEvent, job: JobDetail, models: readonly Model
       return { title: capital(type.replaceAll(/[._]/g, " ")), small: true };
   }
 }
-
-const commandWords: Record<string, string> = {
-  pause: "Pause",
-  resume: "Go on",
-  finish: "Finish with what it has",
-  cancel: "Stop",
-  revise: "Revise it",
-};
 
 const toolWords = (tool: string) => tool.replaceAll("_", " ") || "a tool";
 const checkName = (job: JobDetail, id: string) => job.checks.find((check) => check.id === id)?.name ?? "one that is no longer needed";

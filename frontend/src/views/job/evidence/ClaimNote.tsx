@@ -1,10 +1,12 @@
+import { useSendCommand } from "@/api/commands";
 import type { Claim } from "@/api/contract";
 import { TextButton } from "@/components/Button";
 import { RegistrationMark } from "@/components/RegistrationMark";
 import { claimStanding, claimWords, passageStanding } from "@/lib/evidence";
 import { count } from "@/lib/time";
+import { list } from "@/lib/words";
 import { ConflictTable } from "../brief/Conflicts";
-import { useProof } from "../proof";
+import { askForProof, useProof } from "../proof";
 import styles from "./Evidence.module.css";
 import { PassageView } from "./PassageView";
 
@@ -53,6 +55,7 @@ export function ClaimNote({ claim, current, away = false, spelled = false, place
           {claim.warnings.map((warning) => (
             <p key={warning}>{warning}</p>
           ))}
+          <AlsoIn claim={claim} />
           <Disagreement claim={claim} />
           {changeable && <ClaimVerbs claim={claim} />}
         </div>
@@ -116,6 +119,15 @@ function Own({ claim }: { claim: Claim }) {
   );
 }
 
+/** A figure that stands in several files. When it changes, Dobby has to see to all of them. */
+function AlsoIn({ claim }: { claim: Claim }) {
+  const { job, search } = useProof();
+  const files = job.facts.filter((fact) => fact.claim_id === claim.id).flatMap((fact) => fact.deliverable_ids);
+  const titles = job.deliverables.filter((each) => files.includes(each.id) && each.id !== search.deliverable).map((each) => each.title);
+  if (new Set(files).size < 2) return null;
+  return <p>{`The same figure is used in ${list(titles)}.`}</p>;
+}
+
 function Disagreement({ claim }: { claim: Claim }) {
   const { job } = useProof();
   return job.conflicts
@@ -130,13 +142,16 @@ function Disagreement({ claim }: { claim: Claim }) {
 
 /** The same as selecting the words, for someone who uses a keyboard. */
 function ClaimVerbs({ claim }: { claim: Claim }) {
-  const { mayAct, instruct } = useProof();
-  const { job, search } = useProof();
+  const { job, search, ended, mayAct, instruct } = useProof();
+  const ask = useSendCommand(job.id);
   if (!mayAct) return null;
   const deliverableId = search.deliverable ?? claim.deliverable_ids[0] ?? job.deliverables[0]?.id;
   return (
     <p className={styles.verbs}>
       <TextButton onClick={() => instruct({ passage: claim.text, ...(deliverableId && { deliverableId }) })}>Change this</TextButton>
+      <TextButton disabled={ask.isPending} onClick={() => ask.mutate(askForProof(claim.text, deliverableId, ended))}>
+        Ask for proof
+      </TextButton>
     </p>
   );
 }

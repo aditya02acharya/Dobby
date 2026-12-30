@@ -28,6 +28,13 @@ export function forgetLive(job: string): void {
   if (snapshots.delete(job)) tell(job);
 }
 
+/** For the end of a session: the next person starts with nothing of the last one's. */
+export function forgetAllLive(): void {
+  const jobs = [...snapshots.keys()];
+  snapshots.clear();
+  for (const job of jobs) tell(job);
+}
+
 /** What a job is doing at this moment: one snapshot for each kind and strand. */
 export function useLive(job: string): readonly LiveEvent[] {
   const subscribe = useCallback(

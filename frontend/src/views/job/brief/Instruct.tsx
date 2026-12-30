@@ -27,6 +27,10 @@ export function Instruct({ asked }: { asked: number }) {
   const [writing, setWriting] = useState(false);
   const send = useSendCommand(job.id);
   const form = useRef<HTMLFormElement>(null);
+  const latest = useRef(words);
+  useEffect(() => {
+    latest.current = words;
+  });
   const wide = writing || words !== "" || about !== null;
 
   useEffect(() => {
@@ -34,7 +38,7 @@ export function Instruct({ asked }: { asked: number }) {
   }, [asked]);
 
   const submit = () => {
-    if (!words.trim()) return;
+    if (!words.trim() || send.isPending) return;
     const command: CommandCreate = {
       kind: ended ? "revise" : "steer",
       text: words.trim(),
@@ -45,7 +49,8 @@ export function Instruct({ asked }: { asked: number }) {
     };
     send.mutate(command, {
       onSuccess: () => {
-        clear();
+        // What was written while this was on its way is the next instruction.
+        if (latest.current.trim() === command.text) clear();
         instruct(null);
         setTiming("after_step");
       },

@@ -13,6 +13,7 @@ import styles from "./Sheet.module.css";
 export function DiffSheet({ deliverable, version, before }: { deliverable: Deliverable; version: number; before: number }) {
   const { job } = useProof();
   const diff = useVersionDiff(job.id, deliverable.id, version, before);
+  const between = deliverable.versions.filter((each) => each.number > before && each.number <= version && each.note !== "");
   return (
     <Loaded query={diff} reading="Comparing the two versions">
       {({ parts, note }) => {
@@ -23,6 +24,13 @@ export function DiffSheet({ deliverable, version, before }: { deliverable: Deliv
               {changed === 0 ? `No words differ between versions ${before} and ${version}.` : `Changes since version ${before}`}
             </p>
             {note && <p className={styles.changesTitle}>{note}</p>}
+            {between.length > 0 && (
+              <ul className={styles.changesNotes}>
+                {between.map((each) => (
+                  <li key={each.number}>{`Version ${each.number}: ${each.note}`}</li>
+                ))}
+              </ul>
+            )}
             <div className={styles.changesText}>
               {/* oxlint-disable-next-line react/no-array-index-key -- the parts of one comparison never move */}
               {changed > 0 && parts.map((part, index) => <Part key={index} part={part} first={index === 0} last={index === parts.length - 1} />)}

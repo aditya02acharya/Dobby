@@ -8,11 +8,13 @@ import { Manuscript } from "@/components/Manuscript";
 import { Sheet } from "@/components/Sheet";
 import { Stamp } from "@/components/Stamp";
 import { claimsOf } from "@/lib/clauses";
+import { copyText } from "@/lib/clipboard";
 import { formatMoney } from "@/lib/money";
 import { count, duration } from "@/lib/time";
 import { ClaimNote } from "../evidence/ClaimNote";
 import noteStyles from "../evidence/Evidence.module.css";
 import { GapList } from "../GapList";
+import { DeleteJob } from "../limits/DeleteJob";
 import { Verbs } from "../limits/Verbs";
 import { useProof } from "../proof";
 import { withSources } from "./copy";
@@ -80,6 +82,7 @@ export function DirectAnswer() {
               Turn into a job
             </ButtonLink>
           )}
+          {mayAct && <DeleteJob />}
         </div>
         <Verbs again={false} />
       </div>
@@ -90,15 +93,10 @@ export function DirectAnswer() {
 function Copy({ text, claims }: { text: string; claims: readonly Claim[] }) {
   const { job } = useProof();
   const [state, setState] = useState<"ready" | "copied" | "refused">("ready");
-  const copy = () => {
-    navigator.clipboard.writeText(withSources(text, claims, job.sources)).then(
-      () => setState("copied"),
-      () => setState("refused"),
-    );
-  };
+  const copy = async () => setState((await copyText(withSources(text, claims, job.sources))) ? "copied" : "refused");
   return (
     <>
-      <Button onClick={copy}>{state === "copied" ? "Copied" : claims.length > 0 ? "Copy with its source" : "Copy"}</Button>
+      <Button onClick={() => void copy()}>{state === "copied" ? "Copied" : claims.length > 0 ? "Copy with its source" : "Copy"}</Button>
       {state === "refused" && <p role="alert">Your browser did not allow copying. Select the words instead.</p>}
     </>
   );

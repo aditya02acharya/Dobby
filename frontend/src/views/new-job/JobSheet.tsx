@@ -4,10 +4,12 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { afterwards } from "@/api/afterwards";
 import type { Person, TypicalCost } from "@/api/contract";
+import { useDeleteFile } from "@/api/files";
 import { useCreateJob } from "@/api/jobs";
 import { useGateways, useModels, usePeople, useSettings } from "@/api/setup";
 import { useSaveStanding } from "@/api/standing";
 import { useUploads } from "@/api/uploads";
+import { useNewJobKeyChoice } from "@/app/shortcut";
 import { BriefLines } from "@/components/BriefLines";
 import { Button, TextButton } from "@/components/Button";
 import { Field } from "@/components/Field";
@@ -51,6 +53,8 @@ export function JobSheet({ me, layout, size = "usual", typical, titled = true }:
   const people = usePeople().data ?? [];
   const create = useCreateJob();
   const schedule = useSaveStanding();
+  const forget = useDeleteFile();
+  const newJobKey = useNewJobKeyChoice();
   const form = useRef<HTMLFormElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const uploads = useUploads((file) => changeDraft((now) => ({ files: [...now.files, file] })));
@@ -139,9 +143,11 @@ export function JobSheet({ me, layout, size = "usual", typical, titled = true }:
         {titled && (
           <div className={styles.head}>
             <h2>New job</h2>
-            <span className="quiet small wide-only">
-              <kbd>N</kbd> to start writing
-            </span>
+            {newJobKey && (
+              <span className="quiet small wide-only">
+                <kbd>N</kbd> to start writing
+              </span>
+            )}
           </div>
         )}
         <BriefLines lines={lines} onChange={(next) => changeDraft({ lines: next })} prompts={PROMPTS} size={size} forNewJob onFiles={uploads.add} />
@@ -154,7 +160,10 @@ export function JobSheet({ me, layout, size = "usual", typical, titled = true }:
           files={files}
           uploads={uploads.uploads}
           onAdd={uploads.add}
-          onRemove={(id) => changeDraft((now) => ({ files: now.files.filter((each) => each.id !== id) }))}
+          onRemove={(id) => {
+            changeDraft((now) => ({ files: now.files.filter((each) => each.id !== id) }));
+            forget.mutate(id);
+          }}
           onRetry={uploads.retry}
           onDrop={uploads.drop}
         />

@@ -3,6 +3,7 @@ import type { DataBlock, DataCell } from "@/lib/manuscript/data";
 import { readData } from "@/lib/manuscript/data";
 import styles from "./Manuscript.module.css";
 import { ClaimMarker, ClaimWords } from "./ManuscriptClaims";
+import { Wide } from "./Wide";
 
 /**
  * Data in a manuscript, as a table. For a chart each number also has a bar, so that it reads as a
@@ -19,7 +20,7 @@ export function DataFigure({ kind, source }: { kind: "chart" | "table"; source: 
           {data.title} {data.unit && <span>({data.unit})</span>}
         </figcaption>
       )}
-      <div className={styles.wide}>
+      <Wide label={data.title || "Table"}>
         <table className={longest === null ? undefined : styles.bars}>
           <thead>
             <tr>
@@ -45,7 +46,7 @@ export function DataFigure({ kind, source }: { kind: "chart" | "table"; source: 
             ))}
           </tbody>
         </table>
-      </div>
+      </Wide>
       {data.source && (
         <p className={styles.source}>
           <Words cell={data.source} />

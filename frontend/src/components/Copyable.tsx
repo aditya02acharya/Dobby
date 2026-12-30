@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { copyText } from "@/lib/clipboard";
 import { TextButton } from "./Button";
 import styles from "./Copyable.module.css";
 
@@ -15,14 +16,9 @@ export function Copyable({ label, text }: CopyableProps) {
   const [said, setSaid] = useState("");
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setSaid("Copied");
-    } catch {
-      // Browsers refuse when Dobby is opened by plain http from another computer.
-      if (code.current) getSelection()?.selectAllChildren(code.current);
-      setSaid("Selected. Copy it with your keyboard.");
-    }
+    if (await copyText(text)) return setSaid("Copied");
+    if (code.current) getSelection()?.selectAllChildren(code.current);
+    setSaid("Selected. Copy it with your keyboard.");
   };
 
   return (

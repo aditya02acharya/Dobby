@@ -2,7 +2,7 @@ import type { Element, Root } from "hast";
 import type { Components } from "hast-util-to-jsx-runtime";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import type { ReactNode } from "react";
-import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, use, useMemo } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -13,6 +13,7 @@ import { CLAIM_MARKER, CLAIM_WORDS, PERSON_WORDS, remarkMarks } from "@/lib/manu
 import { DataFigure } from "./DataFigure";
 import styles from "./Manuscript.module.css";
 import { ClaimMarker, Claims, ClaimWords } from "./ManuscriptClaims";
+import { Wide } from "./Wide";
 
 export interface ManuscriptProps {
   /** Markdown, exactly as `DeliverableContent.text` holds it. */
@@ -211,24 +212,6 @@ function TaskBox({ checked }: { checked?: boolean | undefined }) {
     <span className={styles.box} data-done={checked || undefined}>
       <span className="visually-hidden">{checked ? "Done: " : "To do: "}</span>
     </span>
-  );
-}
-
-/** Scrolls sideways when it has to, and only then takes a place in the tab order. */
-function Wide({ label, children, ...place }: { label: string; children: ReactNode } & Place) {
-  const box = useRef<HTMLDivElement>(null);
-  const [scrolls, setScrolls] = useState(false);
-  useEffect(() => {
-    const element = box.current;
-    if (!element || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => setScrolls(element.scrollWidth > element.clientWidth + 1));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={box} className={styles.wide} {...place} {...(scrolls && { tabIndex: 0, role: "region", "aria-label": label })}>
-      {children}
-    </div>
   );
 }
 

@@ -1,7 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { FileInfo } from "./contract";
 import { api, apiPath } from "./http";
-import { keys } from "./keys";
 
 export function useUploadFile() {
   return useMutation({
@@ -13,16 +12,9 @@ export function useUploadFile() {
   });
 }
 
+/** For a file no job has yet. If it fails, nothing is lost: the server drops files nobody used by itself. */
 export function useDeleteFile() {
   return useMutation({ mutationFn: (id: string) => api.delete(["files", id]) });
-}
-
-export function useFile(id: string | undefined) {
-  return useQuery({
-    queryKey: keys.file(id ?? ""),
-    queryFn: ({ signal }) => api.get<FileInfo>(["files", id ?? ""], { signal }),
-    enabled: id !== undefined,
-  });
 }
 
 export function fileUrl(id: string): string {

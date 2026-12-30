@@ -5,7 +5,8 @@ import { useSaveGateway, useSettings } from "@/api/setup";
 import { Button } from "@/components/Button";
 import { Choices, TextField, Tick } from "@/components/Field";
 import { Problem } from "@/components/Said";
-import { hostOf } from "@/views/setup/gateways/address";
+import { needsPromise } from "@/lib/models";
+import { hostOf } from "@/lib/sites";
 import styles from "./StartView.module.css";
 import { Step } from "./Step";
 
@@ -33,8 +34,7 @@ export function ConnectForm({ presets, stored, onConnected }: ConnectFormProps) 
     address: hostOf(address) === "" ? "Paste the address of the service, such as https://models.example.com/v1." : null,
     key: preset?.needs_key && apiKey.trim() === "" && !keyKept ? "Paste the key that this service gave you." : null,
   };
-  const ownMachine = preset !== undefined && !preset.needs_key && preset.base_url !== "";
-  const asksForPromise = !ownMachine && key !== "openrouter"; // Dobby asks OpenRouter for it with every request
+  const asksForPromise = needsPromise(preset);
   const isRequired = useSettings().data?.organisation.require_no_training ?? false;
   // The address of a well-known service is right as it is. One on somebody's own machine may differ.
   const fixed = preset?.base_url.startsWith("https:") ?? false;

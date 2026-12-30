@@ -1,17 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Deliverable, DeliverableContent, VersionCreate, VersionDiff } from "./contract";
-import { api, apiPath } from "./http";
+import { ApiError, api, apiPath, fetchFile } from "./http";
 import { keys } from "./keys";
 
 const base = (job: string, deliverable: string, version: number) =>
   ["jobs", job, "deliverables", deliverable, "versions", version] as const;
 
-/** Text, claim marks and sheets of one version. Version 0 means that nothing is written yet. */
-export function useDeliverableContent(job: string, deliverable: string | undefined, version: number) {
+/**
+ * Text, claim marks and sheets of one version. Version 0 means that nothing is written yet. `follow`
+ * keeps the version before on the page until the next one has come, so that the place of whoever is
+ * reading it is not lost. `isPlaceholderData` is then true.
+ */
+export function useDeliverableContent(job: string, deliverable: string | undefined, version: number, follow = false) {
   return useQuery({
     queryKey: keys.content(job, deliverable ?? "", version),
     queryFn: ({ signal }) => api.get<DeliverableContent>(base(job, deliverable ?? "", version), { signal }),
     enabled: deliverable !== undefined && version > 0,
+    ...(follow && { placeholderData: keepPreviousData<DeliverableContent> }),
   });
 }
 
@@ -32,7 +37,9 @@ export function pageUrl(job: string, deliverable: string, version: number, page:
 
 /** Address of a picture that the text of a version shows, by the name it uses. */
 export function pictureUrl(job: string, deliverable: string, version: number, name: string): string {
-  return apiPath([...base(job, deliverable, version), "pictures", ...name.split("/")]);
+  // A browser takes ".." as the folder above, which would lead to another part of the API.
+  const parts = name.split("/").filter((part) => part !== "." && part !== "..");
+  return apiPath([...base(job, deliverable, version), "pictures", ...parts]);
 }
 
 /** Address of a website deliverable, for an `<iframe sandbox="allow-scripts">`. */
@@ -43,9 +50,31 @@ export function siteUrl(job: string, deliverable: string, version: number, path 
 /** Whether a zip has a page to open. One with a program in it, or a set of files, has none. */
 export function useHasSite(job: string, deliverable: string, version: number) {
   return useQuery({
-    queryKey: ["jobs", job, "deliverables", deliverable, "versions", version, "site"],
-    queryFn: async ({ signal }) => (await fetch(siteUrl(job, deliverable, version, ""), { signal })).ok,
-    staleTime: Number.POSITIVE_INFINITY,
+    queryKey: [...keys.content(job, deliverable, version), "site"],
+    queryFn: async () => {
+      try {
+        await fetchFile(siteUrl(job, deliverable, version, ""));
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 401) return false;
+        throw error;
+      }
+    },
+  });
+}
+
+const ASK_AGAIN = 3_000;
+const MOST_TRIES = 60;
+
+/**
+ * Fetches a file to save. A PDF is only made when somebody asks for it, and the server says so until
+ * it is there. `failureCount` then tells that this is still waiting.
+ */
+export function useDownload() {
+  return useMutation({
+    mutationFn: fetchFile,
+    retry: (failures, error) => error instanceof ApiError && error.code === "not_ready" && failures < MOST_TRIES,
+    retryDelay: ASK_AGAIN,
   });
 }
 

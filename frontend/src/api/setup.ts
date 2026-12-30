@@ -100,13 +100,19 @@ export function useSettings() {
 export function useSaveSettings() {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: ["save-settings"],
     scope: { id: "settings" },
     mutationFn: (settings: SettingsInput) => api.put<Settings>(["settings"], settings),
     onMutate: async (settings) => {
       await client.cancelQueries({ queryKey: keys.settings });
       client.setQueryData<Settings>(keys.settings, (old) => old && ({ ...old, ...settings } as Settings));
     },
-    onSettled: () => Promise.all([keys.settings, keys.desk].map((queryKey) => client.invalidateQueries({ queryKey }))),
+    onSettled: () => {
+      // Each change is made to what the page shows. Reading the answer to this one while another waits
+      // would show the settings without that one, and the change after it would take it back.
+      if (client.isMutating({ mutationKey: ["save-settings"] }) > 1) return undefined;
+      return Promise.all([keys.settings, keys.desk].map((queryKey) => client.invalidateQueries({ queryKey })));
+    },
   });
 }
 

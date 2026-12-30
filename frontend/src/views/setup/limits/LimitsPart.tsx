@@ -5,6 +5,7 @@ import { Section } from "@/components/Page";
 import { Problem } from "@/components/Said";
 import { BlankChoice, BlankText } from "@/components/Blank";
 import { formatMoney } from "@/lib/money";
+import { durationInFull } from "@/lib/time";
 import { zones, zoneWords } from "@/lib/zones";
 import { OwnersOnly } from "../OwnersOnly";
 import styles from "../Setup.module.css";
@@ -173,7 +174,6 @@ function Organisation({ settings, models, onChange }: PartProps & { models: read
 }
 
 const TIMES = [30, 60, 120, 240, 480];
-const timeWords = (minutes: number) => (minutes < 60 || minutes % 60 !== 0 ? `${minutes} minutes` : minutes === 60 ? "1 hour" : `${minutes / 60} hours`);
 
 function NewJobs({ settings, onChange }: PartProps) {
   const { defaults, organisation } = settings;
@@ -198,7 +198,7 @@ function NewJobs({ settings, onChange }: PartProps) {
           set
           value={String(defaults.working_minutes)}
           options={[
-            ...minutes.map((each) => ({ value: String(each), label: timeWords(each) })),
+            ...minutes.map((each) => ({ value: String(each), label: durationInFull(each) })),
             { value: "null", label: "as long as it takes" },
           ]}
           onChange={(choice) => change({ working_minutes: choice === "null" ? null : Number(choice) })}

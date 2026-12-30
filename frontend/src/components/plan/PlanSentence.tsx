@@ -218,7 +218,7 @@ function EndBlanks({ value, onChange }: Pick<PlanSentenceProps, "value" | "onCha
             read={(text) => (/^[1-9]\d{0,5}$/.test(text.trim()) ? { value: text.trim() } : { problem: "Write a whole number, such as 10." })}
             onChange={(text) => onChange({ max_runs: Number(text) })}
           />
-          {" runs"}
+          {maxRuns === 1 ? " run" : " runs"}
         </>
       )}
     </>
