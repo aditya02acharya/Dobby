@@ -1,0 +1,198 @@
+# Architecture
+
+Dobby takes a request, agrees what a good result is, does the work inside limits the person controls, and proves the result before calling it complete. This document is the agreement between the parts. The product requirements are in [SPEC.md](SPEC.md).
+
+## Principles
+
+1. **The server decides what is true.** Models propose; code records. Completion, permission, spending, coverage and provenance are computed from records and never read from model prose.
+2. **Events first.** `events` is append-only and ordered. Every state change writes its event in the same transaction as its table rows.
+3. **One gate for each promise.** All model calls go through `budget`. All outside effects go through `actions`. All fetching goes through `sources.fetch`. All completions go through `checks.gate`.
+4. **Gates do not depend on the model.** A weaker model gets more scaffolding (`guided` profile), never looser checks.
+5. **Say what is not known.** "Found nothing", "could not look" and "not checked" are three different results everywhere.
+
+## Services
+
+| Service | Role | Networks | Published |
+|---|---|---|---|
+| `web` | Caddy: static React app, proxies `/api` | edge | `127.0.0.1:${DOBBY_PORT:-8080}` |
+| `api` | FastAPI: queries, commands, one SSE stream | edge, data, egress | no |
+| `worker` | Same image as `api`. Engine, scheduler, tools. **No listening port.** | data, egress, sandbox | no |
+| `db` | Postgres 19, volume mounted at `/var/lib/postgresql` | data | no |
+| `sandbox` | Code execution, LibreOffice, Chromium. No secrets, no internet | sandbox (internal, gateway isolated) | no |
+| `searxng` | Keyless web search | data, egress | no |
+| `mock-gateway` | Scripted OpenAI-compatible gateway; compose profile `demo` | data | no |
+
+Volumes: `pgdata`, `blobs` (content-addressed files, api + worker), `keys` (master key, api + worker), `workspaces` (sandbox only). The sandbox can reach nothing but whatever joins its network, and the worker does not listen there.
+
+## Backend packages (`backend/dobby/`)
+
+Dependencies point downwards; nothing imports from a layer above it.
+
+```
+api/            routers only: validate, call a service, return contract models
+worker.py       process entry: engine supervisor + scheduler + reaper
+engine/         supervisor, loop, phases, context, stall, inbox, strands
+standing/       schedules, triggers, notices            learning/  memory, trials, prompt versions, report
+tools/          what the model can call                 checks/    registry, runners, completion gate
+deliverables/   versions, rendering, export, facts      evidence/  claims, matching, guards, support review
+sources/        fetch, search, extraction, intake       actions/   ledger, policy, executors
+gateway/        model client, adapters, registry        budget/    ledger
+connections/    MCP                                     sandbox/   client for the sandbox service
+prompts/        text + registry (see Prompts)
+store/          tables, sessions, events, blobs         core/      config, ids, clock, crypto, errors
+contract/       public models (the web app's types are generated from these)
+```
+
+### Interfaces the parts rely on
+
+Services are plain classes built once in `dobby/services.py` (`Services` dataclass; one constructor `build_services(settings) -> Services`, used by both processes and by tests with fakes). Every service takes its collaborators in its constructor. All I/O is async.
+
+```python
+# store
+class Database:  # store/session.py
+    def session(self) -> AsyncContextManager[AsyncSession]        # transaction; commits on success
+class EventLog:  # store/events.py
+    async def append(self, s: AsyncSession, job_id: str | None, type: str, data: dict, actor: str = "engine") -> int
+    def follow(self, after: int) -> AsyncIterator[TraceEvent]     # replay, then LISTEN/NOTIFY; never misses, never repeats
+    async def live(self, job_id: str, kind: str, data: dict) -> None   # ephemeral, throttled, not stored (text being drafted)
+class Blobs:     # store/blobs.py
+    async def put(self, data: bytes) -> str                       # sha256
+    async def get(self, sha: str) -> bytes
+
+# gateway
+@dataclass(frozen=True) class ToolCall:  id: str; name: str; arguments: dict; error: str | None
+@dataclass(frozen=True) class ModelTurn: text: str; tool_calls: list[ToolCall]; raw: dict; finish: str; usage: Usage; model: str; provider: str
+class ModelClient:  # gateway/client.py - the only way to call a model
+    async def complete(self, call: ModelCall, on_text: Callable[[str], Awaitable[None]] | None = None) -> ModelTurn
+    async def structured(self, call: ModelCall, schema: type[T]) -> T   # strict schema -> loose -> forced tool -> JSON mode -> prompted; one repair
+@dataclass class ModelCall: model_ref: str; system: str; messages: list[dict]; tools: list[ToolSpec]; purpose: SpendPurpose; job_id: str | None; strand_id: str | None; max_output: int | None; reasoning_effort: str | None
+
+# budget
+class Budget:
+    async def reserve(self, call: ModelCall, estimate: Estimate) -> Reservation    # atomic; raises BudgetExceeded / PriceUnknown
+    async def settle(self, r: Reservation, usage: Usage) -> None
+    async def release(self, r: Reservation) -> None
+    async def summary(self, job_id: str) -> SpendSummary
+
+# actions
+class Actions:
+    async def propose(self, job_id, tool, verb, title, destination, terms, payload, preview, reason, reversible) -> Action
+    async def decide(self, action_id, decision: ActionDecision, person: Person) -> Action
+    async def run(self, action_id) -> Action                      # re-checks policy, consumes approval, executes stored bytes
+    async def reconcile(self, job_id) -> list[Action]             # executing after a crash -> unknown
+class Policy:
+    async def effective(self, job_id) -> EffectiveLimits          # organisation ∩ defaults ∩ job, with sources
+    async def permission(self, job_id, verb, destination) -> Permission
+
+# sources
+class Fetcher:  async def get(self, url, *, limits: EffectiveLimits) -> Fetched   # SSRF-safe, pinned IP, manual redirects
+class Search:   async def search(self, query, *, limits, count=8) -> SearchResult  # .status: "ok" | "empty" | "failed", .errors
+class Sources:  async def add(...) -> Source;  async def text(self, source_id) -> str
+class Files:    async def intake(self, name, data) -> FileInfo                    # extract text; tables; scans flagged
+
+# evidence
+class Evidences: async def claim(self, job_id, text, kind, quotes: list[QuoteIn], working="") -> Claim
+                 async def review(self, job_id, model_ref) -> None                # support judgements, then the sceptic pass
+# deliverables
+class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, author, note, base_version=None) -> DeliverableVersion
+                    async def render(self, deliverable_id, version) -> int         # page PNGs via sandbox; returns count
+                    async def export(self, deliverable_id, version, fmt) -> Path   # citations survive as numbered notes
+# checks
+class Checks: async def plan(self, job_id) -> list[Check];  async def run(self, job_id) -> list[Check]
+class Gate:   async def decide(self, job_id) -> Outcome                            # the only writer of final statuses
+# tools
+class Tool(Protocol): name: str; description: str; schema: type[BaseModel]; verb: Verb; profile: set[Profile]
+    def available(self, ctx: ToolContext) -> bool
+    async def __call__(self, ctx: ToolContext, args: BaseModel) -> ToolResult     # .text for the model, .data for the event log
+# sandbox
+class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> ExecResult; put(...); get(...); list(...)
+```
+
+## Life of a job
+
+`triage → brief → work → check → done`
+
+- **Triage** (small model): direct answer or substantial work; title; kinds of deliverable; clauses with origin; questions. Direct answers skip the brief but not citations. A blocking question sets status `waiting` only when nothing independent can proceed.
+- **Brief**: clauses, success and check plan are stored as version 1. The agent has no tool to weaken them. A person's edits create a new version and mark affected checks stale.
+- **Work**: the lead loop. Each turn: read the inbox → build context → reserve → call → settle → run tools → append events. Model and tool calls are cancellable asyncio tasks, so *Stop* and *Apply now* interrupt immediately. Commands are recorded as `received` and then `applied` at a step.
+- **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most `max_repairs` (2) times with the failure text.
+- **Done**: `Gate` computes `complete` only if every required check passed or was waived by a person; `partial` when something useful exists; `blocked` when nothing verifiable does; `cancelled` on request. Gaps come from check records.
+- **Revise** reopens a finished job, keeping sources, claims, locked passages and approved material.
+
+**Durability.** The supervisor claims jobs with `FOR UPDATE SKIP LOCKED`, a lease and an `epoch`. Every write checks the epoch, so a worker that lost its lease cannot act. On restart: unfinished model calls are re-sent, tool calls marked `effect=False` are re-run, and any action left `executing` becomes `unknown`.
+
+**Context** is a pure function of stored records: stable prefix (role prompt, tool specs) → pinned (brief, limits, decisions, corrections, open questions, verbatim) → running notes → recent messages. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %. The model sees money, time and context left.
+
+**Stall ladder.** Progress means a new source, claim, deliverable version, passing check or milestone. Repeated call+result fingerprints, short cycles, or 6 steps without progress → nudge → require a different approach → fresh context from a structured handoff → stop and explain the obstacle.
+
+**Delegation.** `delegate` starts up to `max_assistants` read-mostly strands at depth 1, inside the parent's budget and permissions. They return findings with source ids. Only the lead writes deliverables.
+
+## Trust
+
+- **Citations.** The worker calls `cite` with a claim, a source id and a verbatim quote, then writes `[^c12]` after the claim. Located (code) and supported (reviewer) are separate states. Differences in numbers, units, dates or negation raise warnings that a fuzzy match cannot hide.
+- **Actions.** `fingerprint` = SHA-256 of canonical JSON of tool, definition hash, payload, destination, terms and attached content hashes. The approval card is rendered from the stored row, and execution uses the same bytes. One approval, one execution.
+- **Exposure.** Each job carries three sticky bits: read private material, read untrusted material, can affect the outside. An action that completes all three always asks, whatever the permission says.
+- **Injection.** Text from sources is data. Authority never comes from content; policy is code outside the model.
+- **Secrets.** AES-256-GCM, key in the `keys` volume, row id and host as associated data, write-only in the API.
+
+## Gateway
+
+`openai` 3.x is transport only (`max_retries=0`); it uses **httpx2**, so tests use `httpx2.MockTransport` or the mock gateway, never respx. Own accumulator: a new non-empty id at the same or missing index starts a new call; ids and names are set once; only arguments append. Adapters `chat` and `responses`, both stateless. Prices are `Decimal` per token; missing, null and `-1` mean unknown, never zero. Cost basis: reported → computed → unknown. Retries only for 408/429/5xx/connection errors before output is committed, honouring `Retry-After`, each one in the ledger. Errors learned in use (no tools, no schema, tools need Responses) update the model's capabilities as `learned`.
+
+## Prompts
+
+Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matter (`name`, `version`, `purpose`, `inputs`, `model`). `evals/` holds the cases, graders, tournament results and the DSPy/GEPA optimiser. A prompt changes only when a candidate beats it on held-out cases. Tool descriptions count as prompts.
+
+## HTTP API (all under `/api`)
+
+| Method and path | Body → Response |
+|---|---|
+| `GET /session` · `POST /session` · `DELETE /session` | → `Session` · `SignIn` → `Session` |
+| `GET /desk` · `POST /desk/seen` · `POST /notices/{id}/read` | → `Desk` |
+| `GET /jobs?status=&q=&standing=&before=&limit=` · `POST /jobs` | → `list[JobCard]` · `JobCreate` → `JobDetail` |
+| `GET /jobs/{id}` · `DELETE /jobs/{id}` | → `JobDetail` |
+| `GET /jobs/{id}/trace?after=&limit=` | → `list[TraceEvent]` |
+| `GET /jobs/{id}/spend` | → `list[SpendEntry]` |
+| `POST /jobs/{id}/commands` | `CommandCreate` → `Command` |
+| `POST /jobs/{id}/clauses` · `PATCH /jobs/{id}/clauses/{cid}` | `ClauseEdit` → `Brief` |
+| `PATCH /jobs/{id}/limits` | `Limits` → `EffectiveLimits` |
+| `PATCH /jobs/{id}/model` | `{"model": ref, "review_model": ref}` → `JobDetail` |
+| `POST /jobs/{id}/questions/{qid}/answer` | `QuestionAnswer` → `Question` |
+| `POST /jobs/{id}/actions/{aid}/decision` | `ActionDecision` → `Action` (409 if the fingerprint changed) |
+| `POST /jobs/{id}/actions/{aid}/resolve` | `{"happened": bool, "note": str}` → `Action`; settles an `unknown` |
+| `POST /jobs/{id}/checks/{cid}/waive` | `CheckWaiver` → `Check` |
+| `PUT /jobs/{id}/verdict` | `VerdictCreate` → `Verdict` |
+| `GET /jobs/{id}/sources/{sid}` | → `SourceText` |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}` | → `DeliverableContent` |
+| `POST /jobs/{id}/deliverables/{did}/versions` | `VersionCreate` → `Deliverable` |
+| `DELETE /jobs/{id}/deliverables/{did}/locks/{lid}` | → `Deliverable` |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/pages/{p}` | → `image/png` |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → HTML preview with a sandboxing CSP |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file |
+| `POST /files` (multipart) · `GET /files/{id}` | → `FileInfo` |
+| `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` | `StandingWrite` → `StandingWork` |
+| `POST /hooks/{token}` | any JSON → 202; one run per delivery id |
+| `GET /gateways/presets` · `GET /gateways` · `POST /gateways` · `PUT /gateways/{id}` · `DELETE /gateways/{id}` · `POST /gateways/{id}/refresh` | `GatewayWrite` → `Gateway` |
+| `GET /models?q=&gateway=` · `PATCH /models?ref=` · `POST /models/probe?ref=` | → `list[ModelInfo]` / `ModelInfo` |
+| `GET /settings` · `PUT /settings` | `Settings` |
+| `GET /people` · `POST /people` · `PUT /people/{id}` · `DELETE /people/{id}` | `PersonWrite` → `Person` |
+| `GET /connections` · `POST /connections` · `DELETE /connections/{id}` · `POST /connections/{id}/refresh` · `PATCH /connections/{id}/tools/{name}` | → `Connection` |
+| `GET /memory` · `POST /memory` · `PUT /memory/{id}` · `DELETE /memory/{id}` · `POST /memory/{id}/trial` | → `Memory` |
+| `GET /learning` · `GET /prompts` · `POST /prompts/{name}/activate` | → `LearningReport` / `list[PromptVersion]` |
+| `GET /system` · `GET /health` | → `SystemStatus` |
+| `GET /events?after=` (SSE) | `TraceEvent` with `id: seq`; ephemeral `event: live` has no id |
+
+Errors are `{"error": {"code": str, "message": str, "detail": {}}}`. Messages say what happened and what to do next.
+
+### Event types
+
+`job.created job.phase job.status job.title brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.version deliverable.rendered deliverable.stale fact.changed check.planned check.finished action.proposed action.decided action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
+
+The web app treats an event as "something about this job changed" and refetches; only `live` carries content to draw directly.
+
+## Engineering rules
+
+- Python 3.14, typed throughout, `ruff` (line length 100) and `ty` clean. Small modules with one responsibility; files over ~350 lines are a smell. No `utils.py`.
+- No global state. Time comes from `core.clock.Clock`, ids from `core.ids`. Settings are read once.
+- Tests run against real Postgres and the mock gateway, not mocks of our own code. Test behaviour named in the spec.
+- Comments explain why. No commented-out code, no TODOs without a sentence saying what is missing.

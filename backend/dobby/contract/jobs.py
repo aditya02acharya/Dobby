@@ -1,0 +1,536 @@
+"""Jobs: the brief, limits, deliverables, evidence, checks, approvals and spending."""
+
+from typing import Any
+
+from pydantic import Field
+
+from .base import Contract, Money, Timestamp
+from .enums import (
+    ActionStatus,
+    CheckMethod,
+    CheckStatus,
+    ClaimKind,
+    ClauseOrigin,
+    CommandKind,
+    CommandStatus,
+    CommandTiming,
+    CostBasis,
+    DeliverableKind,
+    JobMode,
+    JobStatus,
+    Located,
+    Permission,
+    Phase,
+    SourceKind,
+    SourceMode,
+    SpendPurpose,
+    StrandRole,
+    Support,
+    Verb,
+)
+
+# --- Limits -----------------------------------------------------------------
+
+
+class Limits(Contract):
+    """The limits in force. Each layer (organisation, person, job) may only narrow the one above."""
+
+    budget_usd: Money | None = None
+    budget_firm: bool = True
+    deadline_at: Timestamp | None = None
+    working_minutes: int | None = Field(default=None, ge=1)
+    source_mode: SourceMode = SourceMode.OPEN
+    as_of: Timestamp | None = None  # ignore material published after this moment
+    freshness_days: int | None = Field(default=None, ge=1)
+    allowed_domains: list[str] = []
+    blocked_domains: list[str] = []
+    permissions: dict[Verb, Permission] = {}
+    allowed_models: list[str] = []  # empty means any configured model
+    model_locked: bool = False  # ask before switching away from the chosen model
+    allow_unknown_price: bool = False
+    require_no_training: bool = True  # only providers that do not train on the data
+
+
+class LimitSource(Contract):
+    """Names which layer set each limit, so the interface can say why it applies."""
+
+    field: str
+    layer: str  # "organisation" | "default" | "job"
+
+
+class EffectiveLimits(Limits):
+    sources: list[LimitSource] = []
+
+
+# --- Brief ------------------------------------------------------------------
+
+
+class Clause(Contract):
+    id: str
+    number: int
+    text: str
+    origin: ClauseOrigin
+    required: bool = True
+    active: bool = True
+    how_checked: str = ""
+    deliverable_ids: list[str] = []
+
+
+class Brief(Contract):
+    version: int = 0
+    purpose: str = ""
+    audience: str = ""
+    success: str = ""
+    clauses: list[Clause] = []
+
+
+class Question(Contract):
+    id: str
+    text: str
+    why: str
+    options: list[str] = []
+    blocking: bool
+    assumption: str = ""  # what the agent does meanwhile
+    answer: str | None = None
+    asked_at: Timestamp
+    answered_at: Timestamp | None = None
+
+
+# --- Deliverables -------------------------------------------------------------
+
+
+class DeliverableVersion(Contract):
+    number: int
+    author: str  # "agent" or a person's name
+    note: str = ""
+    created_at: Timestamp
+    size_bytes: int
+    sha256: str
+    page_count: int = 0  # rendered preview pages; 0 means not rendered
+
+
+class LockedPassage(Contract):
+    """Text a person wrote or approved. Later agent versions must keep it verbatim."""
+
+    id: str
+    text: str
+    reason: str = ""
+
+
+class Deliverable(Contract):
+    id: str
+    kind: DeliverableKind
+    title: str
+    filename: str
+    media_type: str
+    current_version: int = 0
+    versions: list[DeliverableVersion] = []
+    locked: list[LockedPassage] = []
+    stale_reason: str | None = None  # set when a linked fact changed elsewhere
+
+
+class DeliverableContent(Contract):
+    """Text of one version, when it has any. Binary files are viewed through rendered pages."""
+
+    deliverable_id: str
+    version: int
+    media_type: str
+    text: str | None
+    sheet: list["SheetPreview"] = []
+
+
+class SheetPreview(Contract):
+    name: str
+    rows: list[list[str | None]]
+    formulas: dict[str, str] = {}  # cell reference to formula
+    truncated: bool = False
+
+
+class Fact(Contract):
+    """A value used in more than one place, so that a change can be traced to its dependants."""
+
+    id: str
+    key: str
+    value: str
+    unit: str = ""
+    claim_id: str | None = None
+    deliverable_ids: list[str] = []
+    changed_at: Timestamp
+
+
+# --- Evidence -----------------------------------------------------------------
+
+
+class Source(Contract):
+    id: str
+    number: int  # stable within a job; shown as the citation number
+    kind: SourceKind
+    title: str
+    author: str = ""
+    publisher: str = ""
+    published_at: Timestamp | None = None
+    version: str = ""
+    url: str | None = None
+    file_id: str | None = None
+    retrieved_at: Timestamp
+    sha256: str
+    private: bool = False
+    size_chars: int = 0
+
+
+class SourceText(Contract):
+    source: Source
+    text: str
+
+
+class Evidence(Contract):
+    id: str
+    source_id: str
+    quote: str
+    locator: str = ""  # page, section, table or cell
+    start: int | None = None  # offsets into the stored source text
+    end: int | None = None
+    located: Located
+    support: Support = Support.NOT_JUDGED
+    support_note: str = ""
+    warnings: list[str] = []  # e.g. "number differs", "negation differs"
+    reviewer: str = ""  # model that judged it
+    same_model_review: bool = False
+
+
+class Claim(Contract):
+    """Referenced from deliverable text as a footnote marker, `[^c12]` for number 12."""
+
+    id: str
+    number: int
+    text: str
+    kind: ClaimKind
+    working: str = ""  # how a calculation follows from its inputs
+    deliverable_ids: list[str] = []
+    evidence: list[Evidence] = []
+
+
+class Conflict(Contract):
+    id: str
+    summary: str
+    effect: str = ""  # how it affects the conclusion
+    claim_ids: list[str] = []
+    source_ids: list[str] = []
+    resolved: bool = False
+
+
+# --- Checks -------------------------------------------------------------------
+
+
+class Proof(Contract):
+    """Something a person can open to see why a check has its status."""
+
+    label: str
+    kind: str  # "text" | "page" | "table" | "log" | "link"
+    content: str = ""
+    deliverable_id: str | None = None
+    version: int | None = None
+    page: int | None = None
+
+
+class Check(Contract):
+    id: str
+    name: str
+    description: str = ""
+    method: CheckMethod
+    status: CheckStatus
+    required: bool = True
+    clause_id: str | None = None
+    deliverable_id: str | None = None
+    version: int | None = None
+    summary: str = ""
+    proofs: list[Proof] = []
+    ran_at: Timestamp | None = None
+    waived_by: str | None = None
+    waived_reason: str | None = None
+
+
+class Gap(Contract):
+    """Why a job is not complete, in words a reader can act on."""
+
+    text: str
+    clause_id: str | None = None
+    check_id: str | None = None
+    resolution: str = ""  # what would close it
+
+
+class Outcome(Contract):
+    status: JobStatus
+    headline: str
+    summary: str = ""
+    gaps: list[Gap] = []
+    disclosures: list[str] = []  # waivers, irreversible effects, outstanding costs
+    decided_at: Timestamp
+
+
+# --- Actions --------------------------------------------------------------------
+
+
+class Action(Contract):
+    """An effect outside the workspace. Approval binds to `fingerprint`; what runs is these exact bytes."""
+
+    id: str
+    tool: str
+    verb: Verb
+    title: str
+    destination: str
+    terms: str = ""
+    payload: dict[str, Any]
+    preview: str = ""  # exact content the recipient would see
+    fingerprint: str
+    status: ActionStatus
+    reversible: bool = False
+    reason: str = ""  # the agent's reason, shown as its own words
+    exposure: list[str] = []  # e.g. "This job has read private files"
+    proposed_at: Timestamp
+    expires_at: Timestamp | None = None
+    decided_by: str | None = None
+    decided_at: Timestamp | None = None
+    guidance: str = ""
+    receipt: str = ""
+
+
+# --- Progress ---------------------------------------------------------------------
+
+
+class Milestone(Contract):
+    """An outcome reached, described as a result and never as activity."""
+
+    id: str
+    text: str
+    at: Timestamp
+
+
+class Decision(Contract):
+    id: str
+    text: str
+    rationale: str
+    by: str  # "agent" or a person's name
+    at: Timestamp
+
+
+class Strand(Contract):
+    """An agent working on the job. The lead stays accountable for the combined result."""
+
+    id: str
+    role: StrandRole
+    title: str
+    assignment: str = ""
+    model: str
+    status: str  # "running" | "done" | "failed" | "stopped"
+    steps: int = 0
+    spent_usd: Money
+    activity: str = ""  # present-tense line about the current step
+    result: str = ""
+
+
+class Command(Contract):
+    id: str
+    kind: CommandKind
+    timing: CommandTiming
+    text: str = ""
+    clause_id: str | None = None
+    deliverable_id: str | None = None
+    passage: str = ""
+    status: CommandStatus
+    by: str
+    at: Timestamp
+    applied_at: Timestamp | None = None
+    applied_at_step: int | None = None
+
+
+class Stall(Contract):
+    """Shown as its own state: the job is running but is learning nothing new."""
+
+    since: Timestamp
+    steps: int
+    obstacle: str
+    response: str  # what the engine is doing about it
+
+
+# --- Spending -----------------------------------------------------------------------
+
+
+class SpendEntry(Contract):
+    id: str
+    purpose: SpendPurpose
+    model: str
+    strand_id: str | None = None
+    reserved_usd: Money
+    actual_usd: Money | None
+    basis: CostBasis
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    output_tokens: int = 0
+    provider: str = ""
+    settled: bool
+    at: Timestamp
+
+
+class SpendSummary(Contract):
+    spent_usd: Money
+    reserved_usd: Money
+    limit_usd: Money | None
+    unknown_calls: int = 0  # calls whose cost no one reported
+    calls: int = 0
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    output_tokens: int = 0
+    by_purpose: dict[SpendPurpose, Money] = {}
+
+
+class TimeSummary(Contract):
+    working_seconds: int
+    waiting_seconds: int
+    working_limit_seconds: int | None
+    deadline_at: Timestamp | None
+    unlikely_to_fit: str | None = None  # early warning, in words
+
+
+# --- Views --------------------------------------------------------------------------
+
+
+class JobCard(Contract):
+    id: str
+    title: str
+    request: str
+    mode: JobMode
+    phase: Phase
+    status: JobStatus
+    activity: str = ""
+    headline: str = ""
+    model: str
+    requested_by: str
+    created_at: Timestamp
+    updated_at: Timestamp
+    finished_at: Timestamp | None = None
+    clauses_met: int = 0
+    clauses_total: int = 0
+    gaps: int = 0
+    needs: int = 0  # open questions and approvals
+    spent_usd: Money
+    limit_usd: Money | None = None
+    stalled: bool = False
+    standing_id: str | None = None
+    deliverable_kinds: list[DeliverableKind] = []
+
+
+class JobDetail(JobCard):
+    brief: Brief
+    limits: EffectiveLimits
+    questions: list[Question] = []
+    deliverables: list[Deliverable] = []
+    sources: list[Source] = []
+    claims: list[Claim] = []
+    conflicts: list[Conflict] = []
+    facts: list[Fact] = []
+    checks: list[Check] = []
+    actions: list[Action] = []
+    milestones: list[Milestone] = []
+    decisions: list[Decision] = []
+    strands: list[Strand] = []
+    commands: list[Command] = []
+    files: list["FileInfo"] = []
+    spend: SpendSummary
+    time: TimeSummary
+    stall: Stall | None = None
+    outcome: Outcome | None = None
+    verdict: "Verdict | None" = None
+    lessons_used: list[str] = []
+    prompt_versions: dict[str, str] = {}
+    viewers: list[str] = []
+    approvers: list[str] = []
+
+
+class FileInfo(Contract):
+    id: str
+    name: str
+    media_type: str
+    size_bytes: int
+    sha256: str
+    private: bool = True
+    readable: bool = True  # False when no text could be extracted
+    note: str = ""
+    uploaded_at: Timestamp
+
+
+class Verdict(Contract):
+    """The person's own judgement of a finished job: the independent outcome for calibration."""
+
+    correct: bool
+    note: str = ""
+    by: str
+    at: Timestamp
+
+
+# --- Requests -------------------------------------------------------------------------
+
+
+class JobCreate(Contract):
+    request: str = Field(min_length=1, max_length=100_000)
+    file_ids: list[str] = []
+    model: str | None = None  # "gateway_id/model_id"; None uses the default
+    review_model: str | None = None
+    limits: Limits | None = None
+    viewers: list[str] = []
+    approvers: list[str] = []
+
+
+class CommandCreate(Contract):
+    kind: CommandKind
+    timing: CommandTiming = CommandTiming.AFTER_STEP
+    text: str = Field(default="", max_length=20_000)
+    clause_id: str | None = None
+    deliverable_id: str | None = None
+    passage: str = Field(default="", max_length=20_000)
+
+
+class ClauseEdit(Contract):
+    """Edit, confirm (assumed becomes stated), add (no id in the path) or withdraw a clause."""
+
+    text: str | None = None
+    required: bool | None = None
+    active: bool | None = None
+    confirm: bool = False
+
+
+class QuestionAnswer(Contract):
+    answer: str = Field(min_length=1, max_length=20_000)
+
+
+class ActionDecision(Contract):
+    approve: bool
+    fingerprint: str  # must equal the action's current fingerprint
+    guidance: str = Field(default="", max_length=20_000)
+
+
+class CheckWaiver(Contract):
+    reason: str = Field(min_length=3, max_length=2_000)
+
+
+class VersionCreate(Contract):
+    """A person's own edit of a text deliverable. Changed passages are locked by default."""
+
+    text: str
+    base_version: int
+    note: str = ""
+    lock_changes: bool = True
+
+
+class VerdictCreate(Contract):
+    correct: bool
+    note: str = Field(default="", max_length=10_000)
+
+
+class TraceEvent(Contract):
+    seq: int
+    job_id: str | None
+    type: str
+    actor: str
+    at: Timestamp
+    data: dict[str, Any]

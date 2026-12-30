@@ -1,0 +1,236 @@
+"""Vocabulary shared by the database, the engine, the API and the web app."""
+
+from enum import StrEnum
+
+
+class Phase(StrEnum):
+    """Where a job is in its life. Only the engine moves a job between phases."""
+
+    TRIAGE = "triage"
+    BRIEF = "brief"
+    WORK = "work"
+    CHECK = "check"
+    DONE = "done"
+
+
+class JobStatus(StrEnum):
+    """What a job is doing now. The last four are outcomes; only the completion gate writes them."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING = "waiting"  # blocked on a person: question, approval, budget or model choice
+    PAUSED = "paused"
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+    BLOCKED = "blocked"
+    CANCELLED = "cancelled"
+
+
+FINAL_STATUSES = frozenset(
+    {JobStatus.COMPLETE, JobStatus.PARTIAL, JobStatus.BLOCKED, JobStatus.CANCELLED}
+)
+
+
+class JobMode(StrEnum):
+    DIRECT = "direct"  # a straightforward question, answered without a full brief
+    SUBSTANTIAL = "substantial"
+
+
+class DeliverableKind(StrEnum):
+    """One value per row of the specification's deliverable table (section 7)."""
+
+    ANSWER = "answer"
+    DOCUMENT = "document"
+    SLIDES = "slides"
+    SPREADSHEET = "spreadsheet"
+    ANALYSIS = "analysis"
+    SOFTWARE = "software"
+    PROCESS = "process"
+    DESIGN = "design"
+    EXPERIMENT = "experiment"
+    MONITORING = "monitoring"
+
+
+class ClauseOrigin(StrEnum):
+    STATED = "stated"  # the person said it
+    ASSUMED = "assumed"  # the agent inferred it
+    AMENDED = "amended"  # changed after work began, by a person
+
+
+class Verb(StrEnum):
+    """Kinds of authority. Permission for one never implies another."""
+
+    INSPECT = "inspect"
+    DRAFT = "draft"
+    CHANGE = "change"
+    SHARE = "share"
+    PUBLISH = "publish"
+    SPEND = "spend"
+
+
+class Permission(StrEnum):
+    ALLOW = "allow"
+    ASK = "ask"
+    DENY = "deny"
+
+
+class SourceMode(StrEnum):
+    OPEN = "open"  # web and supplied material
+    SUPPLIED_ONLY = "supplied_only"  # web tools are removed, not merely discouraged
+
+
+class SourceKind(StrEnum):
+    WEB = "web"
+    FILE = "file"
+    TOOL = "tool"
+    PERSON = "person"
+
+
+class ClaimKind(StrEnum):
+    FINDING = "finding"
+    ESTIMATE = "estimate"
+    INTERPRETATION = "interpretation"
+    CALCULATION = "calculation"
+    UNKNOWN = "unknown"
+
+
+class Located(StrEnum):
+    """Did the quoted passage occur in the stored source? Decided by code."""
+
+    EXACT = "exact"
+    NORMALISED = "normalised"
+    NEAR = "near"
+    NOT_FOUND = "not_found"
+
+
+class Support(StrEnum):
+    """Does the passage support the claim? Judged by a reviewer that never sees the worker's story."""
+
+    NOT_JUDGED = "not_judged"
+    SUPPORTED = "supported"
+    PARTIAL = "partial"
+    OVERSTATED = "overstated"
+    INSUFFICIENT = "insufficient"
+    CONTRADICTED = "contradicted"
+    ERROR = "error"
+
+
+class CheckMethod(StrEnum):
+    CODE = "code"
+    REVIEW = "review"  # judged by a model
+    PERSON = "person"
+
+
+class CheckStatus(StrEnum):
+    NOT_RUN = "not_run"
+    RUNNING = "running"
+    PASSED = "passed"
+    FAILED = "failed"
+    COULD_NOT_RUN = "could_not_run"
+    WAIVED = "waived"  # a person accepted the gap; always disclosed
+    STALE = "stale"  # the thing it checked has changed since
+
+
+class ActionStatus(StrEnum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    DENIED = "denied"
+    VOIDED = "voided"  # content, destination, terms or permission changed
+    EXPIRED = "expired"
+    EXECUTING = "executing"
+    CONFIRMED = "confirmed"
+    FAILED = "failed"
+    UNKNOWN = "unknown"  # may or may not have happened; never repeated blindly
+
+
+class CostBasis(StrEnum):
+    REPORTED = "reported"
+    COMPUTED = "computed"
+    UNKNOWN = "unknown"
+
+
+class SpendPurpose(StrEnum):
+    TRIAGE = "triage"
+    WORK = "work"
+    DELEGATED = "delegated"
+    REVIEW = "review"
+    RETRY = "retry"
+    SUMMARY = "summary"
+    PROBE = "probe"
+    LEARNING = "learning"
+    ACTION = "action"
+
+
+class CommandKind(StrEnum):
+    STEER = "steer"
+    PAUSE = "pause"
+    RESUME = "resume"
+    CANCEL = "cancel"
+    REVISE = "revise"  # reopen a finished job with a new instruction
+
+
+class CommandTiming(StrEnum):
+    NOW = "now"  # interrupt the current step
+    AFTER_STEP = "after_step"
+
+
+class CommandStatus(StrEnum):
+    RECEIVED = "received"
+    APPLIED = "applied"
+    SUPERSEDED = "superseded"
+
+
+class StrandRole(StrEnum):
+    LEAD = "lead"
+    ASSISTANT = "assistant"
+    REVIEWER = "reviewer"
+
+
+class TriggerKind(StrEnum):
+    CRON = "cron"
+    ONCE = "once"
+    WEBHOOK = "webhook"
+    PAGE_CHANGE = "page_change"
+
+
+class NotifyWhen(StrEnum):
+    ALWAYS = "always"
+    ON_CHANGE = "on_change"
+    ON_PROBLEM = "on_problem"
+
+
+class MemoryKind(StrEnum):
+    PREFERENCE = "preference"
+    PERSONAL = "personal"  # kept apart from working methods
+    METHOD = "method"  # a reusable lesson; learned ones start as candidates
+
+
+class MemoryStatus(StrEnum):
+    CANDIDATE = "candidate"
+    ACTIVE = "active"
+    RETIRED = "retired"
+
+
+class Role(StrEnum):
+    OWNER = "owner"
+    APPROVER = "approver"
+    MEMBER = "member"
+    VIEWER = "viewer"
+
+
+class Provenance(StrEnum):
+    """Where a fact about a model came from."""
+
+    GATEWAY = "gateway"
+    CATALOG = "catalog"
+    PROBE = "probe"
+    LEARNED = "learned"  # inferred from an error seen in use
+    PERSON = "person"
+    UNKNOWN = "unknown"
+
+
+class Profile(StrEnum):
+    """How much scaffolding a model gets. Gates and checks are identical for both."""
+
+    LEAN = "lean"
+    GUIDED = "guided"
