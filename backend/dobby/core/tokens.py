@@ -1,17 +1,31 @@
-"""A deliberately high guess at how many tokens something takes, for any tokenizer."""
+"""How many tokens something takes. Nobody can say exactly before the model has read it.
+
+The one counter of the backend: the engine fills a context window by it, and the gateway sets
+money aside by it. It guesses a little high for usual text.
+"""
 
 import json
 import math
 from typing import Any
 
-_ASCII_PER_TOKEN = 3.6  # English prose averages four or more; code and JSON fewer
+# Tokens for each character, measured with four tokenizers on prose, code, tables and logs. Counted
+# by kind, because a table of numbers takes twice the tokens of prose of the same length.
+_LETTER, _DIGIT, _MARK, _SPACE = 0.27, 0.5, 0.9, 0.1
+_OTHER = 1.4  # outside ASCII a character is often a token, or several in rarer scripts
+_DIGITS = b"0123456789"
+_LETTERS = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_LEAST = min(_LETTER, _DIGIT, _MARK, _SPACE)
 _PER_MESSAGE = 6
 
 
 def text_tokens(text: str) -> int:
-    ascii_characters = sum(map(str.isascii, text)) if not text.isascii() else len(text)
-    # Outside ASCII a character is often a token of its own, or several in rarer scripts.
-    return math.ceil(ascii_characters / _ASCII_PER_TOKEN + (len(text) - ascii_characters) * 1.2)
+    plain = text.encode("ascii", "ignore")
+    letters = len(plain) - len(plain.translate(None, _LETTERS))
+    digits = len(plain) - len(plain.translate(None, _DIGITS))
+    spaces = plain.count(b" ")
+    marks = len(plain) - letters - digits - spaces
+    counted = letters * _LETTER + digits * _DIGIT + marks * _MARK + spaces * _SPACE
+    return math.ceil(counted + (len(text) - len(plain)) * _OTHER)
 
 
 def message_tokens(message: dict[str, Any]) -> int:
@@ -30,17 +44,16 @@ def json_tokens(value: Any) -> int:
     return text_tokens(json.dumps(value, ensure_ascii=False, default=str))
 
 
-def characters_for(tokens: int) -> int:
-    """How much ASCII text fits. Other scripts need `shorten`, which counts again."""
-    return max(0, int(tokens * _ASCII_PER_TOKEN))
-
-
 def shorten(text: str, tokens: int, note: str = "") -> str:
     """`text`, or its start and `note`, in at most `tokens` as far as there is room for the note."""
     if text_tokens(text) <= tokens:
         return text
     room = max(0, tokens - text_tokens(note) - 1)
-    kept = text[: characters_for(room)]
-    while kept and text_tokens(kept) > room:
-        kept = kept[: int(len(kept) * 0.7)]
-    return f"{kept}{note}"
+    fits, too_long = 0, min(len(text), math.ceil(room / _LEAST)) + 1
+    while too_long - fits > 1:  # the longest start that fits, since a table ends sooner than prose
+        middle = (fits + too_long) // 2
+        if text_tokens(text[:middle]) <= room:
+            fits = middle
+        else:
+            too_long = middle
+    return f"{text[:fits]}{note}"

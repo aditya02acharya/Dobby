@@ -5,6 +5,7 @@ import time
 import pytest
 
 from dobby.checks.kinds.arithmetic import figures_worked_out
+from dobby.checks.kinds.confidence import unfounded_confidence
 from dobby.checks.kinds.documents import headings
 from dobby.checks.kinds.links import _written
 from dobby.checks.pointing import Shown
@@ -95,6 +96,29 @@ def test_listing_a_folder_is_not_reading_it(code: str, read: bool) -> None:
 
 
 @pytest.mark.parametrize(
+    ("code", "read"),
+    [
+        ("print('sales.csv is the one to read')", False),
+        ("# open('supplied/sales.csv')\nprint(open('other.csv').read())", False),
+        ("x = open('other.csv').read()  # not sales.csv", False),
+        ("open('report.md', 'w').write('Read sales.csv and summed it.')", False),
+        ("open('supplied/sales.csv', 'w').write('a,b')", False),
+        ("echo 'sales.csv has 12 rows' > notes.txt", False),
+        ("path = 'supplied/sales.csv'\nrows = list(csv.reader(open(path)))", True),
+        (
+            "FILES = ['supplied/sales.csv', 'supplied/b.csv']\nfor f in FILES:\n    pd.read_csv(f)",
+            True,
+        ),
+        ("df = pd.read_csv('supplied/sales.csv')  # the sales", True),
+        ("wc -l supplied/sales.csv", True),
+        ("python analyse.py < supplied/sales.csv", True),
+    ],
+)
+def test_naming_a_file_is_not_reading_it(code: str, read: bool) -> None:
+    assert _reads(code, "sales.csv") == read
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "1" * 40_000,
@@ -132,3 +156,34 @@ def test_lists_and_counts() -> None:
     assert listed(["a", "b", "c"]) == "a, b and c"
     assert listed(["a", "b", "c"], most=2) == "a, b and 1 more"
     assert count(1, "check") == "1 check"
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "We are 87% confident that the supplier will deliver in May.",
+        "Confidence: 92%",
+        "There is a 73 per cent chance of a delay.",
+        "The probability of a recall is about 12.5%.",
+        "It is 95% likely that prices rise.",
+        "| Supplier A | confidence 80% |",
+    ],
+)
+def test_a_percentage_of_confidence_without_a_basis(sentence: str) -> None:
+    assert unfounded_confidence(f"The offers differ.\n\n{sentence}\n") != []
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The forecast gives a 73% chance of a delay.[^c4]",
+        "The survey reports a 95% confidence interval of 3 to 5 points.",
+        "Prices rose by 12% and the chance of a strike was discussed.",
+        "We are fairly confident that the supplier will deliver in May.",
+        "87% of customers were confident about the product.[^c2]",
+        "The margin is 40%, which is likely to hold.",
+        "```\nconfidence = 0.87  # 87% confident\n```",
+    ],
+)
+def test_figures_that_are_cited_measured_or_about_something_else(sentence: str) -> None:
+    assert unfounded_confidence(f"The offers differ.\n\n{sentence}\n") == []

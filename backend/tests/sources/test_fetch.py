@@ -4,6 +4,7 @@ import gzip
 import pytest
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
+from dobby.sources import fetch
 from dobby.sources.fetched import FetchOutcome
 from dobby.sources.robots import Robots
 from tests.support.limits import limits
@@ -190,9 +191,40 @@ async def test_what_robots_txt_forbids_is_not_read(site, fetcher, clock):
     assert site.paths() == ["/open"]
     assert len(site.requests) == 2  # the rules are remembered
 
-    site.pages["/robots.txt"] = Response("broken", 500)
-    clock.advance(3601)
-    assert (await fetcher.get(f"{site.url}/private/a", limits=OPEN)).ok
+
+async def test_a_site_that_cannot_say_what_its_rules_are_is_left_alone_for_a_while(
+    site, fetcher, clock
+):
+    """RFC 9309: a server error for robots.txt means "do not fetch", a missing file "fetch"."""
+    site.html("/open", "hi")
+    site.pages["/robots.txt"] = Response("broken", 503)
+    refused = await fetcher.get(f"{site.url}/open", limits=OPEN)
+    assert refused.outcome == FetchOutcome.UNREACHABLE
+    assert "robots.txt gave a server error" in refused.message
+    assert site.paths() == []
+
+    del site.pages["/robots.txt"]  # 404 from now on
+    assert not (await fetcher.get(f"{site.url}/open", limits=OPEN)).ok  # not asked again yet
+    assert len(site.requests) == 1
+    clock.advance(601)
+    assert (await fetcher.get(f"{site.url}/open", limits=OPEN)).ok
+
+
+async def test_a_robots_txt_that_never_arrives_counts_as_a_server_error(site, fetcher):
+    async def slowly():
+        await asyncio.sleep(30)
+        yield b"User-agent: *"
+
+    site.html("/open", "hi")
+    site.pages["/robots.txt"] = in_pieces(slowly, {"Content-Type": "text/plain"})
+    fetcher_seconds = fetch.__dict__["_ROBOTS_SECONDS"]
+    fetch.__dict__["_ROBOTS_SECONDS"] = 0.3
+    try:
+        refused = await fetcher.get(f"{site.url}/open", limits=OPEN)
+    finally:
+        fetch.__dict__["_ROBOTS_SECONDS"] = fetcher_seconds
+    assert refused.outcome == FetchOutcome.UNREACHABLE
+    assert site.paths() == []
 
 
 async def test_robots_txt_is_followed_to_where_the_site_moved_it(site, fetcher):

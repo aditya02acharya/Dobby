@@ -6,7 +6,7 @@ from .checks import CheckRow
 from .connections import ConnectionRow, ConnectionToolRow
 from .deliverables import DeliverableRow, DeliverableVersionRow, FactRow, LockedPassageRow
 from .events import EventRow, WorkerRow
-from .evidence import ClaimRow, ConflictRow, EvidenceRow, SourceRow
+from .evidence import ClaimRow, ConflictRow, EvidenceRow, KnownAddressRow, SourceRow
 from .files import FileRow, JobFileRow
 from .gateways import EnvironmentGatewayRow, GatewayRow, ModelFactRow, ModelRow
 from .jobs import BriefRow, ClauseRow, CommandRow, JobGrantRow, JobRow, QuestionRow
@@ -50,6 +50,7 @@ __all__ = [
     "JobFileRow",
     "JobGrantRow",
     "JobRow",
+    "KnownAddressRow",
     "LockedPassageRow",
     "MemoryRow",
     "MemoryUseRow",

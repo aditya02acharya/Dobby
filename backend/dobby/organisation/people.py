@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Protocol
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,13 +21,24 @@ _FIRST_OWNER = "Owner"
 _LOCK = 0x0D0BB2
 
 
+class Leaving(Protocol):
+    """Deals with the work of somebody who is being removed, in the transaction that does it."""
+
+    async def settle(
+        self, session: AsyncSession, leaving: PersonRow, successor: PersonRow | None, by: Person
+    ) -> None: ...
+
+
 class People:
     """Keeps two promises: there is always an owner, and passcodes never lock every owner out."""
 
-    def __init__(self, database: Database, events: EventLog, clock: Clock) -> None:
+    def __init__(
+        self, database: Database, events: EventLog, clock: Clock, leaving: Leaving
+    ) -> None:
         self._database = database
         self._events = events
         self._clock = clock
+        self._leaving = leaving
 
     async def ensure_owner(self) -> None:
         """Create the person that a fresh installation acts as."""
@@ -67,9 +79,20 @@ class People:
             await self._finish(session, by)
             return Person.model_validate(row)
 
-    async def remove(self, person_id: str, by: Person) -> None:
+    async def remove(self, person_id: str, by: Person, successor_id: str | None = None) -> None:
+        """Remove a person. Their unfinished jobs are stopped and their standing work is paused,
+        or both go to `successor_id`, who then answers for them."""
+        if successor_id == person_id:
+            raise Invalid("Nobody can take over their own work. Choose another person.")
         async with self._one_at_a_time() as session:
             row = await _find(session, person_id)
+            successor = await _find(session, successor_id) if successor_id else None
+            if successor is not None and successor.role == Role.VIEWER:
+                raise Invalid(
+                    f"{successor.name} can only read jobs, and so cannot take any over. "
+                    "Choose somebody else, or give them another role first."
+                )
+            await self._leaving.settle(session, row, successor, by)
             await session.delete(row)
             # Without this, removing the last passcode would open everything to anyone.
             await self._finish(session, by, passcodes_in_use=row.has_passcode)

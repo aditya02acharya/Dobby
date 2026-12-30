@@ -16,6 +16,7 @@ class GatewayPreset(Contract):
     needs_key: bool
     note: str = ""
     warning: str = ""
+    suggested_model: str = ""  # its model to start with, as the gateway names it; empty if none
 
 
 class Gateway(Contract):

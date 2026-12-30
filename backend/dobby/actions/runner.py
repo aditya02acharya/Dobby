@@ -77,12 +77,13 @@ class Runner:
             row = await _find(session, action_id)
         if row.status == ActionStatus.PROPOSED:
             raise Conflict("Nobody has approved this action yet.")
-        if row.status == ActionStatus.APPROVED:
-            task = self._under_way.get(action_id)
-            if task is None:
-                task = asyncio.create_task(self._carry_out(row))
-                self._under_way[action_id] = task
-                task.add_done_callback(lambda _: self._under_way.pop(action_id))
+        # Whoever asks while it is being carried out here waits for the same effect.
+        task = self._under_way.get(action_id)
+        if task is None and row.status == ActionStatus.APPROVED:
+            task = asyncio.create_task(self._carry_out(row))
+            self._under_way[action_id] = task
+            task.add_done_callback(lambda _: self._under_way.pop(action_id))
+        if task is not None:
             # Stopping the job must not leave an effect half done and unrecorded, so the task goes
             # on when the caller is cancelled. It includes the claim: once `executing` is stored,
             # somebody has to go through with it.

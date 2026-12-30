@@ -15,11 +15,14 @@ from dobby.contract import (
     CheckStatus,
     ClaimKind,
     DeliverableKind,
+    JobStatus,
     NotifyWhen,
     SourceKind,
     Verb,
     VersionCreate,
 )
+from dobby.core.errors import LimitReached
+from dobby.evidence.sceptic import Sceptic
 from dobby.store.tables import (
     ConflictRow,
     FileRow,
@@ -28,6 +31,7 @@ from dobby.store.tables import (
     LockedPassageRow,
     QuestionRow,
     StandingWorkRow,
+    ToolCallState,
 )
 from tests.support.rows import MOMENT
 
@@ -360,7 +364,10 @@ async def test_supplied_files_are_counted_by_code(world: World) -> None:
     assert check.status == FAILED
     assert "0 of 2 files opened" in check.summary
     code = "import glob\nfor f in glob.glob('supplied/*.csv'): print(open(f).read())"
-    await world.tool_call("run_code", {"code": code})
+    await world.tool_call("run_code", {"code": code}, data={"exit_code": 1})
+    check = (await world.run())["supplied_files_read"]
+    assert check.status == FAILED, "a program that stopped on an error shows nothing"
+    await world.tool_call("run_code", {"code": code}, data={"exit_code": 0})
     assert (await world.run())["supplied_files_read"].status == PASSED
 
 
@@ -499,7 +506,7 @@ async def test_what_the_outcome_admits(world: World) -> None:
     as_of = {"budget_usd": "5", "as_of": "2026-01-01T00:00:00Z"}
     await world.job(clauses=["Gives the price"], limits=as_of)
     await world.deliver("The price is not known.\n")
-    await world.tool_call("web_search", {"query": "price"}, data={"dropped": 3})
+    await world.tool_call("search_web", {"query": "price"}, data={"dropped": 3})
     await world.add(
         QuestionRow(
             job_id=world.job_id,
@@ -513,3 +520,50 @@ async def test_what_the_outcome_admits(world: World) -> None:
     told = " ".join((await world.decide()).disclosures)
     assert "3 search results published after 1 January 2026 were left out." in told
     assert "assumed: Euros." in told
+    assert "Not every" not in told
+
+
+async def test_a_search_that_failed_is_not_one_that_found_nothing(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    await world.deliver("No price was found anywhere.\n")
+    failed, done = ToolCallState.FAILED, ToolCallState.DONE
+    await world.tool_call("search_web", {"query": "price list 2026"}, {"status": "failed"}, failed)
+    await world.tool_call("search_web", {"query": "tariff"}, {"status": "failed"}, failed)
+    await world.tool_call("search_web", {"query": "tariff"}, {"status": "empty"}, done)
+    await world.tool_call("open_page", {"url": "https://example.com/prices"}, state=failed)
+    await world.tool_call("open_page", {"url": "https://example.com/list"}, state=failed)
+    await world.tool_call("open_page", {"url": "https://example.com/list"}, state=done)
+
+    told = (await world.decide()).disclosures
+
+    searches = next(each for each in told if each.startswith("Not every search"))
+    assert "1 failed (“price list 2026”)" in searches
+    assert "may only mean that nobody could look" in searches
+    pages = next(each for each in told if each.startswith("Not every page"))
+    assert "1 stayed closed (“https://example.com/prices”)" in pages
+
+
+async def test_a_search_for_objections_that_the_budget_stopped(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await world.job(clauses=["Gives the price"])
+    offer = await world.source("The price is 140 euros per unit.")
+    await world.claim("The price is 140 euros.", offer, "The price is 140 euros per unit")
+    await world.source("An older list gives the price as 150 euros per unit.", "Older list")
+    await world.deliver("The price is 140 euros.[^c1]\n")
+
+    async def out_of_money(*_: object) -> None:
+        raise LimitReached("The budget of this job is used up.")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Sceptic, "_ask", out_of_money)
+        checks = await world.run()
+        outcome = await world.gate.preview(world.job_id)
+    for key in ("citations_support", "conflicts_disclosed"):
+        assert checks[key].status == COULD_NOT_RUN, key
+        assert "The budget of this job is used up." in checks[key].summary
+    assert outcome.status != JobStatus.COMPLETE
+
+    checks = await world.run()  # with money again, the search is made after all
+    assert checks["citations_support"].status == PASSED
+    assert checks["conflicts_disclosed"].status == PASSED

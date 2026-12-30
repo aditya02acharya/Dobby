@@ -11,7 +11,9 @@ class Attention(Contract):
     """One decision only the person can make. Computed from records, never stored."""
 
     id: str
-    kind: str  # "question" | "approval" | "limit" | "model" | "tool_change" | "unknown_action" | "lesson"
+    # "question" | "approval" | "limit" | "day_limit" | "model" | "tool_change" | "unknown_action"
+    # | "lesson"
+    kind: str
     job_id: str | None
     job_title: str
     text: str

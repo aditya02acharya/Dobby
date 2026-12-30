@@ -20,9 +20,10 @@ Dobby takes a request, agrees what a good result is, does the work inside limits
 | `db` | Postgres 19, volume mounted at `/var/lib/postgresql` | data | no |
 | `sandbox` | Code execution, LibreOffice, Chromium. No secrets, no internet | sandbox (internal, gateway isolated) | no |
 | `searxng` | Keyless web search | data, egress | no |
+| `evals` | Same code as `api`, with the prompt cases and the optimiser. Runs one command and ends; compose profile `evals` | data, egress | no |
 | `mock-gateway` | Scripted OpenAI-compatible gateway with a small invented web, which is searched while the default model is one of its own; compose profile `demo` | data | no |
 
-Volumes: `pgdata`, `blobs` (content-addressed files, api + worker), `keys` (master key, api + worker), `workspaces` (sandbox only). The sandbox can reach nothing but whatever joins its network, and the worker does not listen there.
+Volumes: `database`, `blobs` (content-addressed files, api + worker), `keys` (master key, api + worker), `workspaces` (sandbox only), `sandbox-token` (the token the sandbox makes when it first starts; the worker reads it) and `eval-results` (evals only). A backup is `database`, `blobs` and `keys`: see [OPERATIONS.md](OPERATIONS.md). The sandbox can reach nothing but whatever joins its network, and the worker does not listen there.
 
 ## Backend packages (`backend/dobby/`)
 
@@ -64,15 +65,15 @@ class Blobs:     # store/blobs.py
 
 # gateway
 @dataclass(frozen=True) class ToolCall:  id: str; name: str; arguments: dict; error: str | None
-@dataclass(frozen=True) class ModelTurn: text: str; tool_calls: list[ToolCall]; raw: dict; finish: str; usage: Usage; model: str; provider: str
+@dataclass(frozen=True) class ModelTurn: text: str; tool_calls: list[ToolCall]; raw: dict; finish: Finish; usage: Usage; model: str; provider: str; reasoning: str; notes: tuple[str, ...]
 class ModelClient:  # gateway/client.py - the only way to call a model
     async def complete(self, call: ModelCall, on_text: OnText | None = None, on_call: OnCall | None = None) -> ModelTurn   # both receive all of it so far
     async def structured(self, call: ModelCall, schema: type[T]) -> T   # strict schema -> loose -> forced tool -> JSON mode -> prompted; one repair
-@dataclass class ModelCall: model_ref: str; system: str; messages: list[dict]; tools: list[ToolSpec]; purpose: SpendPurpose; job_id: str | None; strand_id: str | None; max_output: int | None; reasoning_effort: str | None
+@dataclass class ModelCall: model_ref: str; messages: list[dict]; purpose: SpendPurpose; system: str; tools: list[ToolSpec]; tool_choice: str; parallel_tools: bool; job_id: str | None; strand_id: str | None; run_id: str; max_output: int | None; reasoning_effort: str | None; temperature: float | None
 
 # budget
 class Budget:
-    async def reserve(self, call: ModelCall, estimate: Estimate) -> Reservation    # atomic; raises BudgetExceeded / PriceUnknown
+    async def reserve(self, call: ModelCall, estimate: Estimate, *, retry=False) -> Reservation    # atomic; raises BudgetExceeded / PriceUnknown
     async def settle(self, r: Reservation, usage: Usage) -> None
     async def release(self, r: Reservation) -> None
     async def summary(self, job_id: str) -> SpendSummary
@@ -98,17 +99,18 @@ class Policy:
 class Fetcher:  async def get(self, url, *, limits: EffectiveLimits) -> Fetched   # SSRF-safe, pinned IP, manual redirects
 class Search:   async def search(self, query, *, limits, count=8) -> SearchResult  # .status: "ok" | "empty" | "failed", .errors
 class Sources:  async def add(...) -> Source;  async def text(self, source_id) -> str
-class Files:    async def intake(self, name, data) -> FileInfo                    # extract text; tables; scans flagged
+class Files:    async def intake(self, name, data, uploaded_by=None) -> FileInfo                    # extract text; tables; scans flagged
 
 # evidence
-class Evidences: async def claim(self, job_id, text, kind, quotes: list[QuoteIn], working="") -> Claim
-                 async def review(self, job_id, model_ref) -> None                # support judgements, then the sceptic pass
+class Evidences: async def claim(self, job_id, text, kind, quotes: Sequence[QuoteIn] = (), working="", *, inputs=(), strand_id=None) -> Claim
+                 async def review(self, job_id, model_ref) -> ReviewResult        # support judgements, then the sceptic pass
 # deliverables
 class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, author, note, base_version=None) -> DeliverableVersion
                     async def render(self, deliverable_id, version) -> int         # page PNGs via sandbox; returns count
                     async def export(self, deliverable_id, version, fmt) -> ExportedFile   # citations survive as numbered notes
 # checks
-class Checks: async def plan(self, job_id) -> list[Check];  async def run(self, job_id) -> list[Check]
+class Checks: async def plan(self, job_id) -> list[Check]
+              async def run(self, job_id, *, patient=False) -> list[Check]         # patient: raises Unavailable when something a check needs was down
               async def list(self, job_id) -> list[Check]                          # a result that something has overtaken shows as stale
               async def waive(self, job_id, check_id, reason, person) -> Check     # holds only while the work stays as it is
               async def rerun(self, job_id, check_id, person) -> Check             # sends a finished job back to its check phase
@@ -117,7 +119,8 @@ class Gate:   async def decide(self, job_id, *, epoch=None) -> Outcome          
               async def cancel(self, job_id, *, by) -> Outcome
               async def reconsider(self, job_id) -> Outcome | None                 # after a person changed something in a finished job
 # tools
-class Tool(Protocol): name: str; description: str; schema: type[BaseModel]; verb: Verb; profile: set[Profile]
+class Tool(Protocol): name: str; description: str; schema: type[BaseModel]; verb: Verb
+    effect: bool                                                                  # False: may simply be run again after a crash
     def available(self, ctx: ToolContext) -> bool
     async def __call__(self, ctx: ToolContext, args: BaseModel) -> ToolResult     # .text for the model, .data for the event log
 # jobs
@@ -133,7 +136,8 @@ class Notices:   async def tell(self, s, people, text, key, *, at, standing_id=N
 # system
 class Heartbeat: async def beat(self) -> None                          # what the worker sees of the sandbox and of search, for `GET /system`
 # sandbox
-class Sandbox: async def exec(self, job_id, argv, *, timeout, stdin=None) -> ExecResult; put(...); get(...); list(...)
+class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60, stdin="", env=None, cwd=".", loopback=False) -> ExecResult
+               put(...); get(...); list(...)
 ```
 
 ## Life of a job

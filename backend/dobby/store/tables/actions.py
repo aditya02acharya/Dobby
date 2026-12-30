@@ -42,8 +42,10 @@ class ActionRow(Base):
     reversible: Mapped[bool] = mapped_column(default=False)
     reason: Mapped[str] = mapped_column(default="")
     exposure: Mapped[list[str]] = mapped_column(default_factory=list)
-    strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), default=None)
-    replaces_id: Mapped[str | None] = mapped_column(refers_to("actions.id"), default=None)
+    strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), index=True, default=None)
+    replaces_id: Mapped[str | None] = mapped_column(
+        refers_to("actions.id"), index=True, default=None
+    )
     proposed_at: Mapped[datetime]
     expires_at: Mapped[datetime | None] = mapped_column(default=None)
     decided_by: Mapped[str | None] = mapped_column(default=None)
@@ -56,4 +58,11 @@ class ActionRow(Base):
 
     @property
     def payload(self) -> dict[str, Any]:
-        return json.loads(self.canonical)["payload"]
+        """What the fingerprinted bytes ask for. Damaged bytes ask for nothing, and the ledger
+        then voids the action instead of every reader failing on it."""
+        try:
+            content = json.loads(self.canonical)
+        except ValueError:
+            return {}
+        payload = content.get("payload") if isinstance(content, dict) else None
+        return payload if isinstance(payload, dict) else {}

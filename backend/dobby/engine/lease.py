@@ -167,7 +167,7 @@ def _unblocked_since_it_waits() -> ColumnElement[bool]:
             and_(
                 EventRow.job_id.is_(None),
                 EventRow.type.in_(UNBLOCKING_FOR_ALL),
-                JobRow.waiting_for.in_(("limit", "model")),
+                JobRow.waiting_for.in_(("limit", "day_limit", "model")),
             ),
         ),
     )

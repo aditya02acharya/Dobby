@@ -1,7 +1,7 @@
 """Whether the work still fits into the time that is left. Pure functions."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time, timedelta, tzinfo
 
 from dobby.contract import Limits, Phase
 
@@ -53,6 +53,12 @@ def unlikely_to_fit(left: TimeLeft, phase: Phase, worked: float, *, has_draft: b
         f"{in_words(left.least)} left before {until}: {remaining} still has to be checked. "
         "The full task is unlikely to fit."
     )
+
+
+def next_day(now: datetime, zone: tzinfo) -> datetime:
+    """Midnight after `now` in that zone, also on a day of 23 or 25 hours."""
+    today = now.astimezone(zone).date()
+    return datetime.combine(today + timedelta(days=1), time.min, zone)
 
 
 def in_words(seconds: float) -> str:

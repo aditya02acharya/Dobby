@@ -111,11 +111,13 @@ class ModelRegistry:
         async with self._database.session() as session:
             await self._note(session, ref, facts, Provenance.LEARNED, note)
 
-    async def forget_lessons(self, ref: str) -> None:
+    async def forget_findings(self, ref: str) -> None:
+        """What errors taught and what an earlier test found, so that a new test starts open."""
+        found = (Provenance.LEARNED, Provenance.PROBE)
         async with self._database.session() as session:
             await session.execute(
                 delete(ModelFactRow).where(
-                    ModelFactRow.ref == ref, ModelFactRow.provenance == Provenance.LEARNED
+                    ModelFactRow.ref == ref, ModelFactRow.provenance.in_(found)
                 )
             )
 

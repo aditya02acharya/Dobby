@@ -175,6 +175,19 @@ class Budget:
             await self._close(reservation, most, CostBasis.UNKNOWN, Usage())
         return len(entries)
 
+    async def keep_open_calls(self, session: AsyncSession, job_id: str) -> None:
+        """Before a job is deleted, in the same transaction: its open reservations stay.
+
+        They still hold a part of the day's limit. The call's own worker settles them, or
+        `recover` does when that worker has crashed. Deleted with the job, they would hold it
+        until the day is over.
+        """
+        await session.execute(
+            update(SpendEntryRow)
+            .where(SpendEntryRow.job_id == job_id, ~SpendEntryRow.settled)
+            .values(job_id=None, strand_id=None)
+        )
+
     async def summary(self, job_id: str) -> SpendSummary:
         """Totals and the budget. Costs nobody reported are counted there, not shown as zero."""
         limits = await self._limits.effective(job_id)
@@ -235,7 +248,7 @@ class Budget:
     ) -> None:
         async with self._database.session() as session:
             entry = await session.get(SpendEntryRow, r.id, with_for_update=True)
-            if entry is None:  # the job was deleted meanwhile, but the day outlives it
+            if entry is None:  # deleted without `keep_open_calls`, but the day outlives it
                 await _count(session, DayBudgetRow, r.day, r.usd, actual or _NOTHING, 0)
                 return
             better = entry.basis == CostBasis.UNKNOWN and basis != CostBasis.UNKNOWN

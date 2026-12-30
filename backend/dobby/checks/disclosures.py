@@ -1,26 +1,55 @@
 """What a person must be told with a result, whether or not it is complete."""
 
+from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import ActionStatus, CheckStatus
-from dobby.store.tables import EvidenceRow, ToolCallRow
+from dobby.store.tables import EvidenceRow, ToolCallRow, ToolCallState
 
 from .plan import PlannedCheck
 from .records import JobRecords
-from .words import count, effect, quoted
+from .words import count, effect, listed, quoted
+
+_SEARCH, _OPEN = "search_web", "open_page"
+_LOOKING = (_SEARCH, _OPEN)
+_MOST_NAMED = 3
+_LONGEST_NAMED = 80
 
 
-async def dropped_results(session: AsyncSession, job_id: str) -> int:
-    """How many search results were left out because of the as-of date."""
-    dropped = ToolCallRow.data["dropped"].astext
-    query = select(dropped).where(ToolCallRow.job_id == job_id, dropped.is_not(None))
-    return sum(int(value) for value in await session.scalars(query) if value.isdecimal())
+@dataclass(frozen=True)
+class Looked:
+    """What the job could not look at. "Nothing was found" means less when some of this is set."""
+
+    left_out: int = 0  # search results published after the as-of date
+    failed_searches: tuple[str, ...] = ()  # queries that never got an answer
+    unopened: tuple[str, ...] = ()  # addresses that never opened
 
 
-def disclosures(records: JobRecords, planned: list[PlannedCheck], dropped: int) -> list[str]:
+async def looked(session: AsyncSession, job_id: str) -> Looked:
+    """From the record of what the tools did. A search or a page that worked at a later attempt
+    is not counted."""
+    calls = await session.execute(
+        select(ToolCallRow.tool, ToolCallRow.state, ToolCallRow.arguments, ToolCallRow.data)
+        .where(ToolCallRow.job_id == job_id, ToolCallRow.tool.in_(_LOOKING))
+        .order_by(ToolCallRow.step, ToolCallRow.id)
+    )
+    left_out, failed, unopened = 0, dict[str, None](), dict[str, None]()
+    for tool, state, arguments, data in calls:
+        dropped = str(data.get("dropped", ""))
+        left_out += int(dropped) if dropped.isdecimal() else 0
+        wanted = str(arguments.get("query" if tool == _SEARCH else "url", "")).strip()
+        missed = failed if tool == _SEARCH else unopened
+        if state == ToolCallState.FAILED and wanted:
+            missed[wanted] = None
+        elif state == ToolCallState.DONE:
+            missed.pop(wanted, None)
+    return Looked(left_out, tuple(failed), tuple(unopened))
+
+
+def disclosures(records: JobRecords, planned: list[PlannedCheck], seen: Looked) -> list[str]:
     return [
         *_waivers(planned),
         *_found(planned),
@@ -28,7 +57,8 @@ def disclosures(records: JobRecords, planned: list[PlannedCheck], dropped: int) 
         *_assumptions(records),
         *_reviews(records, planned),
         *_costs(records),
-        *_left_out(records, dropped),
+        *_left_out(records, seen.left_out),
+        *_not_looked_at(seen),
     ]
 
 
@@ -127,3 +157,24 @@ def _left_out(records: JobRecords, dropped: int) -> list[str]:
         f"{count(dropped, 'search result')} published after {records.limits.as_of:%-d %B %Y} "
         "were left out."
     ]
+
+
+def _not_looked_at(seen: Looked) -> list[str]:
+    """A search that failed is not a search that found nothing, and the reader must know which."""
+    said = []
+    if seen.failed_searches:
+        said.append(
+            f"Not every search could be made: {len(seen.failed_searches)} failed "
+            f"({_some(seen.failed_searches)}). Where this result says that nothing was found, it "
+            "may only mean that nobody could look."
+        )
+    if seen.unopened:
+        said.append(
+            f"Not every page could be opened: {len(seen.unopened)} stayed closed "
+            f"({_some(seen.unopened)}). Nothing on them was read."
+        )
+    return said
+
+
+def _some(items: tuple[str, ...]) -> str:
+    return listed([quoted(each, most=_LONGEST_NAMED) for each in items], most=_MOST_NAMED)

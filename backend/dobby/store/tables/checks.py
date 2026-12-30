@@ -22,8 +22,10 @@ class CheckRow(Base):
     method: Mapped[CheckMethod]
     status: Mapped[CheckStatus] = mapped_column(default=CheckStatus.NOT_RUN)
     required: Mapped[bool] = mapped_column(default=True)
-    clause_id: Mapped[str | None] = mapped_column(owned_by("clauses.id"), default=None)
-    deliverable_id: Mapped[str | None] = mapped_column(owned_by("deliverables.id"), default=None)
+    clause_id: Mapped[str | None] = mapped_column(owned_by("clauses.id"), index=True, default=None)
+    deliverable_id: Mapped[str | None] = mapped_column(
+        owned_by("deliverables.id"), index=True, default=None
+    )
     version: Mapped[int | None] = mapped_column(default=None)  # of the deliverable it looked at
     summary: Mapped[str] = mapped_column(default="")
     proofs: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Proof

@@ -1,8 +1,7 @@
 """The sources of a job: numbered snapshots of what the agent opened."""
 
 import asyncio
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -12,71 +11,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import EffectiveLimits, Source, SourceKind, SourceMode
 from dobby.core.canonical import sha256
 from dobby.core.clock import Clock
-from dobby.core.errors import Invalid, LimitReached, NotFound
+from dobby.core.errors import Conflict, Invalid, LimitReached, NotFound
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import FileRow, JobFileRow, JobRow, SourceRow
 
-from .extraction.document import Extracted, Link
+from .extraction.document import Extracted
 from .extraction.extractor import Extractor
 from .fetch import Fetcher
 from .fetched import FetchOutcome
-from .outline import Section, read_outline, span, write_outline
+from .known import Known, addresses_in, remember
+from .opened import NewSource, Opened, Slice
+from .outline import read_outline, span, write_outline
 from .passages import Passage, cut, find
 from .window import Window
 
 _FROM_OUTSIDE = frozenset({SourceKind.WEB, SourceKind.TOOL})
 """What a job that uses supplied documents only may not add."""
-
-
-@dataclass(frozen=True, kw_only=True)
-class NewSource:
-    """Something that was read. `sha256` is of the original bytes; "" means the text itself.
-
-    Of a web page only the text and this hash are kept, not the original.
-    """
-
-    kind: SourceKind
-    title: str
-    text: str
-    outline: Sequence[Section] = ()
-    author: str = ""
-    publisher: str = ""
-    published_at: datetime | None = None
-    version: str = ""
-    url: str | None = None
-    file_id: str | None = None
-    sha256: str = ""
-    private: bool = False
-
-
-@dataclass(frozen=True)
-class Opened:
-    """`source` is None when nothing was added, and `message` says why.
-
-    With a source, `message` is what a reader should know about it, such as pages that are missing.
-    """
-
-    source: Source | None
-    outcome: FetchOutcome = FetchOutcome.OK
-    message: str = ""
-    new: bool = False  # False: the job had already read exactly this
-    links: Sequence[Link] = field(default_factory=tuple)
-
-
-@dataclass(frozen=True)
-class Slice:
-    source: Source
-    text: str
-    start: int
-    end: int
-    section: str  # the part that `start` is in
-    sections: list[str]  # every part, for choosing the next one
-
-    @property
-    def more(self) -> bool:
-        return self.end < self.source.size_chars
+_MADE_UP = (
+    "This job has read private material, and this address is not one it was given: it is not in "
+    "the request, in a search result or on a page that was read. An address put together "
+    "afterwards could carry private material out, so a person has to agree before it is opened."
+)
 
 
 class Sources:
@@ -95,11 +52,26 @@ class Sources:
         self._clock = clock
         self._fetcher = fetcher
         self._extractor = extractor
+        self.known = Known(database, blobs)
 
     # --- Adding ---------------------------------------------------------------
 
-    async def open_web(self, job_id: str, url: str, *, limits: EffectiveLimits) -> Opened:
-        """Fetch and read a page or document. Never raises for anything the web can do."""
+    async def open_web(
+        self,
+        job_id: str,
+        url: str,
+        *,
+        limits: EffectiveLimits,
+        agreed: bool = False,
+        epoch: int | None = None,
+    ) -> Opened:
+        """Fetch and read a page or document. Never raises for anything the web can do.
+
+        An address that the agent made up after the job read private material is opened only
+        when a person has `agreed` to it: see `known`.
+        """
+        if not agreed and await self.known.made_up_address(job_id, url):
+            return Opened(None, FetchOutcome.NEEDS_A_PERSON, _MADE_UP)
         fetched = await self._fetcher.get(url, limits=limits)
         if not fetched.ok:
             return Opened(None, fetched.outcome, fetched.message)
@@ -122,11 +94,18 @@ class Sources:
                 url=fetched.final_url,
                 sha256=sha256(fetched.data),
             ),
+            given=[url, fetched.final_url, *(link.url for link in read.links)],
+            epoch=epoch,
         )
         return Opened(source, message=self._remarks(read, limits), new=new, links=read.links)
 
     async def add_file(
-        self, job_id: str, file_id: str, *, limits: EffectiveLimits | None = None
+        self,
+        job_id: str,
+        file_id: str,
+        *,
+        limits: EffectiveLimits | None = None,
+        epoch: int | None = None,
     ) -> Opened:
         """Make a source of a file that belongs to the job. Only such files can be read.
 
@@ -156,13 +135,16 @@ class Sources:
                 sha256=file.sha256,
                 private=file.private,
             ),
+            epoch=epoch,
         )
         remarks = [file.note]
         if limits and Window.of(limits, self._clock.now()).is_later(file.published_at):
             remarks.append("It was published after the date this job is limited to.")
         return Opened(source, message=" ".join(filter(None, remarks)), new=new)
 
-    async def add(self, job_id: str, new: NewSource, *, limits: EffectiveLimits) -> Source:
+    async def add(
+        self, job_id: str, new: NewSource, *, limits: EffectiveLimits, epoch: int | None = None
+    ) -> Source:
         """Store what a tool returned or a person said, so that it can be quoted.
 
         Returns the existing source when the job already holds the same.
@@ -173,18 +155,27 @@ class Sources:
             raise LimitReached(reason)
         if not new.text.strip():
             raise Invalid("A source needs text, and this has none.")
-        source, _ = await self._store(job_id, new)
+        source, _ = await self._store(job_id, new, epoch=epoch)
         return source
 
     async def mark_read(
-        self, job_id: str, *, private: bool = False, untrusted: bool = False
+        self,
+        job_id: str,
+        *,
+        private: bool = False,
+        untrusted: bool = False,
+        given: Iterable[str] = (),
+        epoch: int | None = None,
     ) -> None:
         """Remember that the job has seen such material, for things that do not become sources.
 
-        Search results and answers of other systems are written by strangers too.
+        Search results and answers of other systems are written by strangers too. `given` are the
+        web addresses in it, such as those of search results.
         """
         async with self._database.session() as session:
-            _expose(await _lock_job(session, job_id), private=private, untrusted=untrusted)
+            job = await _lock_job(session, job_id, epoch)
+            _expose(job, private=private, untrusted=untrusted)
+            await remember(session, job_id, given)
 
     # --- Reading --------------------------------------------------------------
 
@@ -241,11 +232,16 @@ class Sources:
 
     # --- Storing ----------------------------------------------------------------
 
-    async def _store(self, job_id: str, new: NewSource) -> tuple[Source, bool]:
+    async def _store(
+        self, job_id: str, new: NewSource, *, given: Iterable[str] = (), epoch: int | None = None
+    ) -> tuple[Source, bool]:
         text_sha = await self._blobs.put_text(new.text)
+        if new.kind != SourceKind.TOOL:  # another system can repeat what the agent sent it
+            given = [*given, *addresses_in(new.text)]
         async with self._database.session() as session:
-            job = await _lock_job(session, job_id)
+            job = await _lock_job(session, job_id, epoch)
             _expose(job, private=new.private, untrusted=new.kind != SourceKind.PERSON)
+            await remember(session, job_id, given)
             known = await session.scalar(
                 select(SourceRow).where(
                     SourceRow.job_id == job_id,
@@ -330,13 +326,18 @@ def _same_origin(new: NewSource) -> ColumnElement[bool]:
     return SourceRow.title == new.title
 
 
-async def _lock_job(session: AsyncSession, job_id: str) -> JobRow:
-    """One at a time per job, so that numbers do not collide. Rows of the job can still be added."""
+async def _lock_job(session: AsyncSession, job_id: str, epoch: int | None = None) -> JobRow:
+    """One at a time per job, so that numbers do not collide. Rows of the job can still be added.
+
+    `epoch` is the caller's claim on the job. A worker that lost it writes nothing.
+    """
     job = await session.scalar(
         select(JobRow).where(JobRow.id == job_id).with_for_update(key_share=True)
     )
     if job is None:
         raise NotFound("There is no such job.")
+    if epoch is not None and job.epoch != epoch:
+        raise Conflict("Another worker has taken this job over, so nothing was written.")
     return job
 
 

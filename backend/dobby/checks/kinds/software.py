@@ -18,8 +18,10 @@ from dobby.checks.registry import (
     failed,
     passed,
 )
+from dobby.checks.suites import Suite, other_runner, passed_tests, suites
 from dobby.checks.words import count, listed
 from dobby.contract import DeliverableKind, Proof
+from dobby.sandbox.errors import SandboxFileMissing
 from dobby.sandbox.models import ExecResult
 from dobby.tools.workspace import SUPPLIED
 
@@ -32,10 +34,6 @@ _NOT_INSTALLED = re.compile(
     r"No module named '([\w.-]+)'|Cannot find (?:module|package) '([^'./][^']*)'"
 )
 _CRASH = re.compile(r"^Traceback \(most recent call last\):$", re.MULTILINE)
-_PASSED = re.compile(  # pytest, unittest, doctest, node, jest, vitest, mocha
-    r"\b(\d+) (?:tests? )?pass(?:ed|ing)\b|^\S{0,2} ?pass (\d+)$|^Ran (\d+) tests? in ",
-    re.MULTILINE,
-)
 _STRIP_TYPES = (
     "require('node:module').stripTypeScriptTypes(require('fs').readFileSync("
     "process.argv[1], 'utf8'))"
@@ -79,25 +77,24 @@ def _missing_package(run: ExecResult, project: Project) -> str:
     return "" if name in own else name
 
 
-def _tests_passed(run: ExecResult) -> int:
-    """As the last summary in the log says. A run can end well without one."""
-    found = list(_PASSED.finditer(run.stdout + "\n" + run.stderr))
-    return max((int(next(filter(None, each.groups()))) for each in found[-3:]), default=0)
-
-
 async def _run_tests(ctx: CheckContext, project: Project, note: str = "") -> CheckResult:
+    if runner := other_runner(project):
+        return could_not_run(
+            f"Its tests are written for {runner}, which is not installed where they run.",
+            resolution=f"its tests have run somewhere that has {runner}",
+        )
     logs, made = [], 0
     async with ctx.workspace() as space:
         await _fill(space, ctx, project)
-        for command in project.test_commands:
-            run = await space.sandbox.exec(space.id, _shell(command), timeout=_TEST_SECONDS)
-            logs.append(_log("Test run", command, run))
+        for each in suites(project):
+            run = await space.sandbox.exec(space.id, _shell(each.command), timeout=_TEST_SECONDS)
+            logs.append(_log("Test run", each.command, run))
             if run.ok:
-                if number := _tests_passed(run):
+                if number := await _recorded(space, each):
                     made += number
                     continue
                 return failed(
-                    "The test run ended well, and no test in it passed.",
+                    "The test run ended well, and its runner recorded no test that passed.",
                     *logs,
                     resolution="there are tests that run and pass, and none that is only skipped",
                 )
@@ -117,6 +114,14 @@ async def _run_tests(ctx: CheckContext, project: Project, note: str = "") -> Che
     return passed(f"{count(made, 'test')} passed{note}.", *logs)
 
 
+async def _recorded(space: Workspace, suite: Suite) -> int:
+    """How many tests passed according to the runner's own record, and not to what was printed."""
+    try:
+        return passed_tests(await space.sandbox.get(space.id, suite.report))
+    except SandboxFileMissing:
+        return 0
+
+
 class TestsPass(Checker):
     key = "tests_pass"
     name = "Its tests pass"
@@ -130,7 +135,7 @@ class TestsPass(Checker):
         project = await _with_tests(ctx, await ctx.project())
         if not project.code:
             return _without_code(ctx, project)
-        if not project.test_commands:
+        if not suites(project):
             if project.test_files:
                 return could_not_run(
                     f"Its tests are {listed(_endings(project.test_files))} files, and nothing here "

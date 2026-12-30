@@ -97,6 +97,7 @@ async def _propose(
         strand_id=ctx.strand_id,
         replaces_id=args.replaces_id,
         action_id=ctx.record_id("act") if ctx.call_id else None,
+        epoch=ctx.epoch,
     )
     if action.status == ActionStatus.APPROVED:
         action = await actions.run(action.id)

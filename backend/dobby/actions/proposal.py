@@ -38,29 +38,46 @@ def canonical_action(tool: str, prepared: Prepared, terms: str) -> bytes:
 
 def read_order(row: ActionRow) -> Order:
     """The order in the approved bytes, once the whole record has been checked against them."""
-    content = json.loads(row.canonical)
+    content = _content(row.canonical)
     intact = (
         sha256(row.canonical) == row.fingerprint
-        and content["tool"] == row.tool
-        and content["verb"] == row.verb
-        and content["title"] == row.title
-        and content["destination"] == row.destination
-        and content["terms"] == row.terms
-        and content["preview_sha256"] == sha256(row.preview.encode())
+        and content.get("tool") == row.tool
+        and content.get("verb") == row.verb
+        and content.get("title") == row.title
+        and content.get("destination") == row.destination
+        and content.get("terms") == row.terms
+        and content.get("preview_sha256") == sha256(row.preview.encode())
     )
-    if not intact:
+    order = _order(row, content) if intact else None
+    if order is None:
         raise Altered(
             "The stored action no longer matches what was fingerprinted, so it was not carried "
             "out. Propose it again."
         )
-    return Order(
-        action_id=row.id,
-        job_id=row.job_id,
-        payload=content["payload"],
-        definition=content["definition"],
-        attachments=tuple(Attachment(**attachment) for attachment in content["attachments"]),
-        secrets=content["secrets"],
-    )
+    return order
+
+
+def _order(row: ActionRow, content: dict[str, Any]) -> Order | None:
+    try:
+        return Order(
+            action_id=row.id,
+            job_id=row.job_id,
+            payload=content["payload"],
+            definition=content["definition"],
+            attachments=tuple(Attachment(**attachment) for attachment in content["attachments"]),
+            secrets=content["secrets"],
+        )
+    except KeyError, TypeError:
+        return None
+
+
+def _content(canonical: bytes) -> dict[str, Any]:
+    """What the stored bytes say. Damaged bytes say nothing, which no record matches."""
+    try:
+        content = json.loads(canonical)
+    except ValueError:  # also bytes that are not text
+        return {}
+    return content if isinstance(content, dict) else {}
 
 
 def is_same_action(row: ActionRow, canonical: bytes) -> bool:
@@ -70,7 +87,7 @@ def is_same_action(row: ActionRow, canonical: bytes) -> bool:
 
 
 def _without_secrets(canonical: bytes) -> dict[str, Any]:
-    return json.loads(canonical) | {"secrets": {}}
+    return _content(canonical) | {"secrets": {}}
 
 
 def changes(before: ActionRow, after: ActionRow) -> list[ActionChange]:
@@ -86,7 +103,7 @@ def changes(before: ActionRow, after: ActionRow) -> list[ActionChange]:
         for field, (old, new) in pairs.items()
         if old != new
     ]
-    if not found and json.loads(after.canonical)["secrets"]:
+    if not found and _content(after.canonical).get("secrets"):
         hidden = "A hidden value"
         found.append(ActionChange(field="content", before=hidden, after=f"{hidden}, given again"))
     return found
@@ -94,7 +111,10 @@ def changes(before: ActionRow, after: ActionRow) -> list[ActionChange]:
 
 def _attachments(row: ActionRow) -> str:
     """A line for each file. The start of its hash shows a swap that keeps name and size."""
-    return "\n".join(
-        f"{item['name']} ({item['size_bytes']:,} bytes, {item['sha256'][:12]})"
-        for item in json.loads(row.canonical)["attachments"]
-    )
+    try:
+        return "\n".join(
+            f"{item['name']} ({item['size_bytes']:,} bytes, {item['sha256'][:12]})"
+            for item in _content(row.canonical).get("attachments", [])
+        )
+    except KeyError, TypeError:
+        return "(the record of the attachments is damaged)"

@@ -1,0 +1,29 @@
+# What the tests against a real stack add to ../../compose.yaml: a scripted model whose work they
+# know in advance, and a mail server that accepts every message and delivers none.
+#   docker compose -f compose.yaml -f frontend/e2e-real/compose.yaml --profile demo up --build
+x-mail: &mail
+  DOBBY_SMTP_HOST: mail
+  DOBBY_SMTP_PORT: "2525"
+  DOBBY_SMTP_FROM: dobby@velmora.example
+  DOBBY_SMTP_STARTTLS: "false"
+  DOBBY_OWN_DOMAINS: '["velmora.example"]'
+
+services:
+  api: {environment: *mail}
+  worker: {environment: *mail}
+
+  mock-gateway:
+    volumes:
+      - ./frontend/e2e-real/stack/walkthrough.py:/app/.venv/lib/python3.14/site-packages/mock_gateway/scenarios/walkthrough.py:ro
+
+  mail:
+    profiles: [demo]
+    image: python:3.14-slim
+    command: ["python", "/mail_sink.py"]
+    restart: unless-stopped
+    networks: [data]
+    volumes: ["./frontend/e2e-real/stack/mail_sink.py:/mail_sink.py:ro"]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

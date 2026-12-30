@@ -10,7 +10,7 @@ from dobby.contract import CheckStatus, ClauseEdit, JobStatus, LiveEvent, Versio
 from dobby.store.tables import CheckRow, ClauseRow, DecisionRow
 
 from .harness import Engine
-from .script import Script, submits, use, writes
+from .script import Script, in_text, said_in_text, submits, use, writes
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 type Shown = list[dict[str, Any]]
@@ -54,6 +54,29 @@ async def test_a_deliverable_is_shown_while_it_is_written(
     assert unfinished, "it must be visible before it is complete"
     assert all(LONG.startswith(each["text"]) for each in unfinished)
     assert {each["deliverable_id"] for each in unfinished} == {deliverable.id}
+
+
+async def test_a_model_without_tool_calling_shows_what_it_writes_too(
+    engine: Engine, script: Script, drafts: Shown
+) -> None:
+    script.triage = substantial()
+
+    def work(request):
+        if not said_in_text(request, "write_deliverable"):
+            return in_text("write_deliverable", filename="bus-report.md", text=LONG).delivered(
+                seconds=1.5
+            )
+        return in_text("submit")
+
+    script.in_text = work
+    engine.start()
+    job_id = await engine.add_job(model=f"{engine.gateway_id}/mock/toolless")
+    await engine.until_done(job_id)
+    (deliverable,) = await engine.services.deliverables.of_job(job_id)
+    unfinished = [each for each in drafts if 0 < len(each["text"]) < len(LONG)]
+    assert unfinished, "it must be visible before it is complete"
+    assert all(LONG.startswith(each["text"]) for each in unfinished)
+    assert {each.get("deliverable_id") for each in unfinished} == {deliverable.id}
 
 
 async def test_activity_says_what_happens(engine: Engine, script: Script) -> None:

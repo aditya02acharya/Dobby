@@ -91,7 +91,14 @@ def _parser() -> argparse.ArgumentParser:
     grade.add_argument("answers", type=Path)
     grade.add_argument("--by", default="somebody else", help="who answered")
     grade.add_argument("--candidate", type=Path, help="the wording they were given")
-    grade.add_argument("--out", type=Path, default=_FOLDER)
+    grade.add_argument(
+        "--out", type=Path, default=_FOLDER, help="a folder, or the .json file to write"
+    )
+    grade.add_argument(
+        "--show-all",
+        action="store_true",
+        help="also tell what went wrong on dev and held-out cases; not for who writes prompts",
+    )
     grade.set_defaults(act=_grade)
 
     compare = add("compare", help="compare two saved results and apply the gate, without a model")
@@ -227,8 +234,9 @@ def _grade(chosen: argparse.Namespace) -> int:
     graded = offline.grade(suite_for(chosen.prompt), chosen.answers)
     prompt = _wording(chosen.prompt, chosen.candidate)
     done = Run(chosen.prompt, prompt.version, chosen.by, graded, datetime.now(UTC))
-    print(results.describe(done))
-    print(f"Saved as {results.save(done, chosen.out)}")
+    print(results.describe(done, detailed=tuple(Split) if chosen.show_all else (Split.TRAIN,)))
+    keep = results.save_as if results.names_a_file(chosen.out) else results.save
+    print(f"Saved as {keep(done, chosen.out)}")
     return 0
 
 

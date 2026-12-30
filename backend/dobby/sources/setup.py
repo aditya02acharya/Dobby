@@ -33,6 +33,16 @@ def build_transport(settings: Settings, *, private_hosts: bool = True) -> Guarde
     return GuardedTransport(PrivateHosts.read(_named(settings) if private_hosts else []), proxies)
 
 
+def build_connection_transport(settings: Settings) -> GuardedTransport:
+    """For servers an owner connected by address, which may be anywhere but link-local."""
+    proxies = Proxies(
+        https=_proxy(settings.https_proxy),
+        http=_proxy(settings.http_proxy),
+        exceptions=settings.no_proxy,
+    )
+    return GuardedTransport(PrivateHosts.read([]), proxies, inside_too=True)
+
+
 def _named(settings: Settings) -> list[str]:
     """Hosts in our own network that jobs may read."""
     if settings.demo_gateway_url is None:

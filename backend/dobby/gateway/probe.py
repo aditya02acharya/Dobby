@@ -55,7 +55,8 @@ class Probe:
 
         Raises BudgetExceeded and ModelNotAllowed. Whatever else goes wrong is a finding.
         """
-        await self._registry.forget_lessons(ref)  # an old lesson would keep it from being tried
+        # An old lesson or finding would keep the model from being tried in that way again.
+        await self._registry.forget_findings(ref)
         claims_vision = (await self._registry.get(ref)).vision.value
         findings = _Findings()
         try:

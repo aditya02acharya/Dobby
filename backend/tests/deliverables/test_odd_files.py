@@ -3,12 +3,16 @@
 import io
 import time
 import zipfile
+from pathlib import Path
 
 import openpyxl
 import pytest
 
 from dobby.contract import DeliverableKind
+from dobby.core.config import Settings
+from dobby.core.crypto import KeyRing
 from dobby.core.errors import Forbidden, Invalid
+from dobby.deliverables import Originals, Sites
 from dobby.deliverables.passages import changes, compare, merge
 from dobby.deliverables.words import previews, words_of
 from dobby.sources.extraction.extractor import Extractor
@@ -70,3 +74,31 @@ def test_a_change_in_a_long_table_is_found_quickly() -> None:
 async def test_a_made_up_token_opens_nothing(desk: Desk, token: str) -> None:
     with pytest.raises(Forbidden, match="expired"):
         desk.services.sites.check(token, "dlv_1", 1)
+
+
+async def test_a_preview_outlives_a_restart(desk: Desk, settings: Settings) -> None:
+    """A second process, or the same one started again, reads the same master key."""
+    services = desk.services
+    token = services.sites.token("dlv_1", 1)
+
+    restarted = Sites(Originals(services.database, services.blobs), services.clock, _keys(settings))
+
+    restarted.check(token, "dlv_1", 1)
+    with pytest.raises(Forbidden, match="expired"):
+        restarted.check(token, "dlv_1", 2)
+
+
+async def test_a_preview_does_not_open_at_another_installation(
+    desk: Desk, settings: Settings, tmp_path: Path
+) -> None:
+    services = desk.services
+    token = services.sites.token("dlv_1", 1)
+    elsewhere = settings.model_copy(update={"key_file": tmp_path / "other" / "master.json"})
+    other = Sites(Originals(services.database, services.blobs), services.clock, _keys(elsewhere))
+
+    with pytest.raises(Forbidden, match="expired"):
+        other.check(token, "dlv_1", 1)
+
+
+def _keys(settings: Settings) -> KeyRing:
+    return KeyRing(settings.key_file)

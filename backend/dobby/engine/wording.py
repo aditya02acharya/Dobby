@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from dobby.budget.ledger import CHECKING_SHARE
 from dobby.contract import (
+    ActionStatus,
     ClauseOrigin,
     CommandKind,
     Deliverable,
@@ -25,8 +26,18 @@ from dobby.store.tables import (
     SourceRow,
 )
 from dobby.tools.base import in_one_line
+from dobby.tools.keeping import action_line, decision_line
 
 from .forecast import TimeLeft, in_words
+
+RECENT_DECISIONS = 12
+RECENT_ACTIONS = 8
+OPEN_ACTIONS = (
+    ActionStatus.PROPOSED,
+    ActionStatus.APPROVED,
+    ActionStatus.EXECUTING,
+    ActionStatus.UNKNOWN,
+)
 
 _PERMISSIONS = {Permission.ALLOW: "allowed", Permission.ASK: "a person decides"}
 _ORIGINS = {
@@ -47,8 +58,11 @@ def brief(row: BriefRow | None, clauses: Sequence[ClauseRow]) -> str:
 
 def clause_line(clause: ClauseRow) -> str:
     optional = "" if clause.required else ", optional"
-    checked = f" Checked by: {clause.how_checked}" if clause.how_checked else ""
-    return f"{clause.number}. [{_ORIGINS[clause.origin]}{optional}] {clause.text}{checked}"
+    line = f"{clause.number}. [{_ORIGINS[clause.origin]}{optional}] {clause.text}"
+    if not clause.how_checked:
+        return line
+    # A requirement often ends without a full stop, and then the two would read as one sentence.
+    return f"{line}\n   Checked by: {clause.how_checked}"
 
 
 def limits(limits: EffectiveLimits, zone: str) -> str:
@@ -84,7 +98,8 @@ def left(spend: SpendSummary, time: TimeLeft) -> str:
     if spend.limit_usd is not None:
         for_checking = spend.limit_usd * CHECKING_SHARE
         remaining = spend.limit_usd - for_checking - spend.spent_usd - spend.reserved_usd
-        parts.append(f"${max(remaining, 0):.2f} of ${spend.limit_usd:.2f}")
+        kept = " for the work (the rest is kept for checking)" if for_checking else ""
+        parts.append(f"${max(remaining, 0):.2f} of ${spend.limit_usd:.2f}{kept}")
     if time.working is not None:
         parts.append(f"{in_words(time.working).lower()} of working time")
     if time.deadline is not None:
@@ -112,10 +127,18 @@ def instruction(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
     return f"{command.by}{place}: {command.text}"
 
 
-def decisions(rows: Iterable[DecisionRow]) -> str:
-    return "\n".join(
-        f"- {row.text}{f' Because: {row.rationale}' if row.rationale else ''} ({row.by})"
-        for row in rows
+def decisions(rows: Sequence[DecisionRow]) -> str:
+    """The newest in full. A long job makes hundreds, and the state is shown at every step."""
+    earlier = len(rows) - RECENT_DECISIONS
+    lines = [_earlier(earlier, "decision", "decisions")] if earlier > 0 else []
+    lines += [f"- {decision_line(row)}" for row in rows[-RECENT_DECISIONS:]]
+    return "\n".join(lines)
+
+
+def _earlier(count: int, what: str, place: str) -> str:
+    return (
+        f"- [{count} earlier {what}{'' if count == 1 else 's'} not shown. Call recall with id "
+        f"{place} to read {'it' if count == 1 else 'them'}.]"
     )
 
 
@@ -155,8 +178,13 @@ def deliverables(items: Iterable[Deliverable]) -> str:
     return "\n".join(lines)
 
 
-def actions(rows: Iterable[ActionRow]) -> str:
-    return "\n".join(f"- {row.title} to {row.destination}: {row.status}" for row in rows)
+def actions(rows: Sequence[ActionRow]) -> str:
+    """Every proposal that is still open, and the newest of those that are settled."""
+    settled = [row for row in rows if row.status not in OPEN_ACTIONS]
+    hidden = {row.id for row in settled[:-RECENT_ACTIONS]} if len(settled) > RECENT_ACTIONS else ()
+    lines = [_earlier(len(hidden), "settled proposal", "actions")] if hidden else []
+    lines += [f"- {action_line(row)}" for row in rows if row.id not in hidden]
+    return "\n".join(lines)
 
 
 def moment(at: datetime, zone: str) -> str:

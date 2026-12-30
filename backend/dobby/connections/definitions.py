@@ -14,6 +14,10 @@ _NAME = re.compile(r"[A-Za-z0-9_./-]{1,128}")
 _LONGEST_DESCRIPTION = 10_000
 _LARGEST_SCHEMA = 50_000
 
+# In place of a definition's hash once the server no longer lists a tool that people had accepted.
+# The record stays, so that they are told instead of finding the tool quietly missing.
+GONE = "gone"
+
 # From least to most authority. Only a person may move a tool towards the start.
 _AUTHORITY = [Verb.INSPECT, Verb.DRAFT, Verb.CHANGE, Verb.SHARE, Verb.PUBLISH, Verb.SPEND]
 

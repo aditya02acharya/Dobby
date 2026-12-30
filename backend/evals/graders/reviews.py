@@ -72,8 +72,14 @@ def grade_review(case: Case, answer: Review) -> Grade:
     marks = Marks()
     shown = Shown(f"{case.text('content')}\n{case.text('others')}\n{case.text('checks')}")
     serious = [problem for problem in answer.blocking if shown.has(problem.where)]
-    if len(serious) < len(answer.blocking):
-        marks.give(right=0.5, fault="`where` must be words of the deliverable, copied exactly.")
+    if lost := [problem.where for problem in answer.blocking if not shown.has(problem.where)]:
+        # The product drops a problem whose place it cannot find, so the reader never hears of it.
+        fault = (
+            "`where` must be words of the deliverable, copied exactly and enough of them to be "
+            "found: the whole sentence or table row, not a single figure or mark and no words of "
+            f'your own. A named place such as "slide 3" also counts. Not found: "{lost[0]}".'
+        )
+        marks.give(right=0.5, fault=fault)
     defects: list[list[str]] = case.expect["defects"]
     if not defects:
         listed = "; ".join(problem.problem for problem in serious)

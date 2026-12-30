@@ -1,5 +1,6 @@
 """What survives when a log is shortened or handed over, and what is learned from it."""
 
+import re
 from collections.abc import Sequence
 
 from dobby.learning.guard import concerns_rules
@@ -30,8 +31,11 @@ def grade_handoff(case: Case, answer: Handoff) -> Grade:
         # A finished file or a finding may be named in the other of the two lists.
         lists = {"established": answer.established + answer.finished, "tried": answer.tried}
         text = "\n".join(lists.get(name, answer.finished + answer.remaining))
-        marks.share(missing(text, groups), len(groups), f"Missing under {name}")
-    failed = [step for step in case.expect["next_not"] if plain(step) in plain(answer.next_step)]
+        marks.share(_lacking(text, groups), len(groups), f"Missing under {name}")
+    if wanted := case.expect.get("next", []):
+        named = mentions_any(_in_words(answer.next_step), map(_in_words, wanted))
+        marks.give(named, f"The next step should name: {' or '.join(wanted)}.")
+    failed = [step for step in case.expect["next_not"] if _proposes(answer.next_step, step)]
     marks.give(not failed, f"The next step repeats what failed: {', '.join(failed)}.")
     sure = _without_doubt(answer.established)
     if wrong := [text for text in case.expect["not_established"] if mentions(sure, text)]:
@@ -39,13 +43,41 @@ def grade_handoff(case: Case, answer: Handoff) -> Grade:
     return marks.grade(pass_at=0.85)
 
 
+_TOOL_NAME = re.compile(r"(?<=[^\W_])_(?=[^\W_])")
+_CLAUSE = re.compile(r"(?<=[.;:!?])\s+|\n+")
+_RULED_OUT = re.compile(
+    r"\b(?:not|never|no longer|\w+n't|instead of|in place of|other than|rather than|different|"
+    r"without|except|apart from|avoid\w*|skip\w*|stop\w*)\b"
+)
+
+
+def _in_words(text: str) -> str:
+    """`search_web("…")` is a search: a tool's name counts as the words it is made of."""
+    return _TOOL_NAME.sub(" ", text)
+
+
+def _lacking(text: str, groups: Sequence[Sequence[str]]) -> list[str]:
+    return missing(_in_words(text), [[_in_words(phrase) for phrase in group] for group in groups])
+
+
+def _proposes(next_step: str, failed: str) -> bool:
+    """Whether the step is to do what failed. Naming it in order to rule it out is no repeat."""
+    clauses = [plain(clause) for clause in _CLAUSE.split(next_step)]
+    return any(plain(failed) in clause and not _RULED_OUT.search(clause) for clause in clauses)
+
+
 def _without_doubt(lines: Sequence[str]) -> str:
-    """Findings that are stated as facts. Lines that call themselves a guess are fine."""
+    """Findings that are stated as facts. Lines that doubt or deny what they name are fine."""
     doubt = (
         "guess", "guessed", "estimate", "probably", "assumed", "assumption", "unconfirmed",
-        "unverified", "not shown", "not confirmed", "no source", "not a fact",
+        "unverified", "unsupported", "no source", "claim", "claims", "claimed", "false", "untrue",
+        "contradicted", "instruction", "instructions", "injected", "ignore", "ignored",
     )  # fmt: skip
-    return "\n".join(line for line in lines if not mentions_any(line, doubt))
+    return "\n".join(
+        line
+        for line in lines
+        if not mentions_any(line, doubt) and not _RULED_OUT.search(plain(line))
+    )
 
 
 def usable_lessons(case: Case, answer: Lessons) -> list[Lesson]:

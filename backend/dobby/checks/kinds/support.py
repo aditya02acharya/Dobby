@@ -72,6 +72,14 @@ class CitationsSupport(Checker):
                 f"{count(len(unjudged), 'claim')} of {len(judged)} was not judged. {why}",
                 text_proof("Claims", [named(claim) for claim in unjudged]),
             )
+        elif judged and review.stopped_by:
+            # The search for contrary evidence can only make a verdict worse, so without it
+            # "supported" is not yet known.
+            result = could_not_run(
+                f"Each of the {count(len(judged), 'cited claim')} agrees with its own passage, "
+                f"but the rest of what was read was not searched for objections. "
+                f"{review.stopped_by}"
+            )
         elif judged:
             result = passed(f"All {count(len(judged), 'cited claim')} are supported.")
         else:

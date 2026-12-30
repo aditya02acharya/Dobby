@@ -18,6 +18,7 @@ from PIL import Image
 from dobby.contract import ClaimKind, DeliverableKind, JobStatus, Located, SourceKind, Support
 from dobby.deliverables.exports import Exported, Original, export
 from dobby.deliverables.exports.label import Label, label_for
+from dobby.deliverables.exports.notes import SourceNotes
 from dobby.deliverables.exports.stamped import stamped
 from dobby.deliverables.passages import changes
 from dobby.evidence.records import ClaimRecord
@@ -272,3 +273,45 @@ def test_a_pdf_says_what_its_font_cannot_write() -> None:
     assert "Prix élevé" in first
     assert "2 more" in first
     assert "?" not in first
+
+
+def test_a_plain_text_and_a_website_keep_their_citations() -> None:
+    """The formats that are handed out as they were written, with the notes added."""
+    note = "the words of passage 3"
+
+    text = _export("Map of depots[^c3].\n", "txt", filename="notes.txt")
+
+    assert text.notes == 1
+    assert note in text.data.decode()
+    assert "[^c" not in text.data.decode()
+
+    pages = io.BytesIO()
+    with zipfile.ZipFile(pages, "w") as archive:
+        archive.writestr("index.html", "<h1>Buses</h1><p>Map of depots[^c3]</p>")
+        archive.writestr("depots/index.html", "<p>All depots[^c1]</p>")
+        archive.writestr("style.css", "p { margin: 0 }")
+    site = zipfile.ZipFile(io.BytesIO(_export(pages.getvalue(), "zip", filename="site.zip").data))
+
+    start, depots = site.read("index.html").decode(), site.read("depots/index.html").decode()
+    assert note in start
+    assert "the words of passage 1" in depots, "each page explains its own notes"
+    assert "[^c" not in start + depots
+    assert site.read("style.css") == b"p { margin: 0 }"
+
+
+def test_an_open_question_says_what_would_settle_it() -> None:
+    open_question = ClaimRow(
+        id="clm_9",
+        job_id="job_1",
+        number=9,
+        text="Whether the depot opens in 2027",
+        kind=ClaimKind.UNKNOWN,
+        working="the council's decision of March 2027.",
+        created_at=MOMENT,
+    )
+    notes = SourceNotes({9: ClaimRecord(open_question, [])}, SOURCES)
+
+    assert notes.note(9).text == (
+        "Open question: no source settles this. What would settle it: the council's decision "
+        "of March 2027."
+    )

@@ -1,4 +1,10 @@
-"""Which supplied files were really opened, from the record of what tools did."""
+"""Which supplied files were opened, from the record of what tools did.
+
+A file that became a source was opened: the tool that did it read the bytes. For programs the
+record has only their text and how they ended, because the sandbox does not report which files a
+program opened. So a program counts for a file only when it ended well, names the file where it
+is used and not merely talked about, and reads something at all.
+"""
 
 import re
 from collections.abc import Iterable, Sequence
@@ -21,6 +27,19 @@ _OPENS_LISTED = re.compile(
     r"\b(?:cat|head|tail|sed|awk|grep|pdftotext)\b"
 )
 
+_COMMENT = re.compile(r"(?m)^\s*#.*$|\s#\s.*$")
+# The program reads something, in Python or in a shell.
+_READS = re.compile(
+    r"\bopen\(|\.read\w*\(|\bread_\w+\(|\bload\w*\(|\b(?:Document|Presentation|PdfReader|"
+    r"ZipFile|reader|DictReader|connect)\(|\b(?:cat|head|tail|sed|awk|grep|wc|sort|cut|jq|"
+    r"pdftotext|unzip|python3?)\b|<\s*[\w./\"']"
+)
+# A line that only says the name, or opens the file to write it.
+_ONLY_SAYS = re.compile(
+    r"^\s*(?:print|echo|printf|logging\.\w+|log(?:ger)?\.\w+|raise|assert)\b"
+    r"|\bopen\([^)\n]*,\s*[\"'][wax]|\.write(?:_text|_bytes)?\(|>\s*[\w./\"']"
+)
+
 
 async def opened_files(
     session: AsyncSession, job_id: str, files: Sequence[FileRow], sources: Iterable[SourceRow]
@@ -34,6 +53,8 @@ async def opened_files(
             ToolCallRow.job_id == job_id,
             ToolCallRow.tool == "run_code",
             ToolCallRow.state == ToolCallState.DONE,
+            # One that stopped on an error, such as a file it did not find, shows nothing.
+            ToolCallRow.data["exit_code"].astext == "0",
         )
     )
     for code in filter(None, programs):
@@ -42,7 +63,11 @@ async def opened_files(
 
 
 def _reads(code: str, name: str) -> bool:
-    if re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", code):
+    code = _COMMENT.sub("", code)
+    if not _READS.search(code):
+        return False
+    named = re.compile(rf"(?<![\w.-]){re.escape(name)}(?![\w-])")
+    if any(named.search(line) and not _ONLY_SAYS.search(line) for line in code.splitlines()):
         return True
     if not _OPENS_LISTED.search(code):
         return False

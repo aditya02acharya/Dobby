@@ -37,6 +37,12 @@ def visible(text: str, plan: Plan) -> str:
     return said if plan.native_tools else tool_text.visible(said)
 
 
+def call_in_text(text: str, plan: Plan) -> tuple[str, str] | None:
+    """The tool call an unfinished answer is writing into its text: its name and its arguments so
+    far. None for a model that calls tools the usual way, whose reader knows."""
+    return None if plan.native_tools else tool_text.writing(text)
+
+
 def make_turn(answer: Answer, call: ModelCall, plan: Plan, notes: tuple[str, ...]) -> ModelTurn:
     text, thinking = _split_thinking(answer.text)
     calls = answer.calls

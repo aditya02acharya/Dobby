@@ -1,0 +1,177 @@
+# Running Dobby
+
+How to back it up, restore it, upgrade it, change its keys and move it. Every command on this page
+was run once, on Linux with Docker Engine 29, unless it says otherwise. None has been run on Docker
+Desktop.
+
+Run the commands in the folder that holds `compose.yaml`. If you start Dobby with more than one
+compose file (`-f compose.yaml -f compose.proxy.yaml`) or with a profile, use the same options
+here.
+
+## What holds your data
+
+| Volume | Holds | Back it up? |
+|---|---|---|
+| `database` | Jobs, their records, people, settings, encrypted credentials | Yes |
+| `blobs` | The contents of files, named by their hash | Yes |
+| `keys` | The master key that encrypts the credentials in the database | Yes, and keep it as safe as a password |
+| `workspaces` | The sandbox's working folders. Made again from the records when needed | No |
+| `sandbox-token` | A token the sandbox makes when it first starts | No |
+| `eval-results` | Results of prompt measurements | If you want to keep them |
+
+Docker names them after the project: `dobby_database` and so on. `.env` belongs to the backup too.
+
+A database without its `keys` volume still has all jobs, but the keys of gateways, the tokens of
+MCP servers and the addresses of webhooks no longer open, and have to be entered again.
+
+## Backup
+
+```sh
+docker compose stop api worker
+docker compose exec -T db pg_dump -U dobby -d dobby --format=custom > dobby-db.dump
+docker compose run --rm --no-deps -T api tar -C /data -cf - blobs keys > dobby-files.tar
+docker compose start api worker
+```
+
+Stopping the API and the worker first makes the database and the files agree with each other.
+Jobs that were running go on where they stopped.
+
+The two files and `.env` contain your keys. Keep them where only you can read them.
+
+On Windows, run these lines in `cmd` or Git Bash. Older versions of PowerShell change binary data
+that passes through `>`, and the backup would be unreadable. This has not been tried on Windows.
+
+## Restore
+
+Into an installation whose volumes are empty, or whose content you want to replace:
+
+```sh
+docker compose down
+docker compose up -d db
+docker compose run --rm --no-deps -T api tar -C /data -xf - < dobby-files.tar
+docker compose exec -T db pg_restore -U dobby -d dobby --clean --if-exists < dobby-db.dump
+docker compose up -d
+```
+
+A new, empty `database` volume takes its password from `.env`. An old one keeps the password it
+was made with, so `.env` has to hold that one.
+
+Check it under Setup, Health, and refresh a gateway under Setup, Gateways: if it answers, the
+master key matches the database.
+
+## Moving to another machine
+
+1. Make a backup on the old machine, and stop Dobby there: `docker compose down`.
+2. Copy this repository, `.env`, `dobby-db.dump` and `dobby-files.tar` to the new machine.
+3. Restore there, as above. The first `docker compose` command builds the images.
+
+Gateways on the old machine itself (`host.docker.internal`) have to exist on the new one too.
+The backup does not depend on the processor: one made on an Intel machine can be restored on Apple
+silicon. This follows from the formats and has not been tried.
+
+## Upgrade
+
+```sh
+# make a backup first
+git pull
+docker compose up -d --build
+```
+
+The API applies changes to the database when it starts, and the worker waits until it has. Jobs
+that were running are picked up again. If the worker and the API come from different versions,
+Setup, Health says so.
+
+There is no way back to an older version other than restoring the backup made before.
+
+Until the first release, the one migration that exists is still being edited in place. A database
+made by an earlier development version may therefore not match a later one. Before the first
+release, start again with empty volumes (`docker compose down -v`) after an upgrade.
+
+`searxng` uses the image `searxng/searxng:latest`. `docker compose pull searxng` fetches a newer
+one. This was not run here.
+
+## Changing keys
+
+### The key of a gateway
+
+Enter the new key under Setup, Gateways. If the gateway came from `.env` and nobody has changed it
+in the app since, change the key in `.env` and run `docker compose up -d`.
+
+Search and mail keys exist only in `.env`: change them there and run `docker compose up -d`.
+
+### The master key
+
+The master key file can hold several keys. New credentials are encrypted with the current one, and
+older ones stay readable as long as their key is in the file. To add a key and make it current:
+
+```sh
+docker compose exec -T api python -c "import base64, json, pathlib, secrets; path = pathlib.Path('/data/keys/master.json'); ring = json.loads(path.read_text()); new = max(map(int, ring['keys'])) + 1; ring['keys'][str(new)] = base64.b64encode(secrets.token_bytes(32)).decode(); ring['current'] = new; path.write_text(json.dumps(ring)); print('Master key', new, 'is now the current one.')"
+docker compose restart api worker
+```
+
+Existing credentials are not encrypted again by this. To move one to the new key, enter it again
+in the app. Do not remove an old key from the file while anything may still need it: Dobby then
+says that a stored credential needs a master key that is not there. Make a new backup afterwards,
+because an older backup of `keys` does not hold the new key.
+
+If you think the master key was copied, a new master key is not enough: whoever has the old one
+and an old copy of the database can read the credentials in it. Replace those credentials at the
+services that issued them.
+
+### Changing the database password
+
+`DOBBY_DB_PASSWORD` in `.env` sets the password only when the database is first made. Later:
+
+```sh
+docker compose exec -T db psql -U dobby -d dobby -c "ALTER USER dobby PASSWORD 'the-new-password'"
+```
+
+Then put the same password in `.env` and run `docker compose up -d`. Use letters, digits, `-` and
+`_` only, because the password becomes part of an address.
+
+### Passcodes
+
+A person changes a passcode under Setup, People; an owner can do it for anybody. A new passcode
+ends that person's sessions. Passcodes are at least 8 characters. After five wrong ones in a row,
+the name is locked for 30 seconds, then longer, up to 15 minutes.
+
+If no owner can sign in any more, remove all passcodes. Dobby then again treats whoever opens the
+page as the owner, so do it only while `DOBBY_BIND` is `127.0.0.1`:
+
+```sh
+docker compose exec -T db psql -U dobby -d dobby -c "UPDATE people SET passcode_hash = NULL; DELETE FROM sessions"
+```
+
+## Letting other people in
+
+1. Give every person a passcode (Setup, People). Until one person has a passcode, nobody is asked
+   to sign in, and everybody is the owner.
+2. In `.env`, set `DOBBY_BIND=0.0.0.0` and list the names people will type in
+   `DOBBY_ALLOWED_HOSTS`, for example `["dobby.local"]`. `docker compose up -d`.
+3. Dobby itself speaks plain HTTP. On anything but a trusted network, put a reverse proxy with TLS
+   in front of it. It has to pass the `Host` header on unchanged and must not buffer `/api/events`.
+   This arrangement has not been tried.
+
+## Looking at what it does
+
+```sh
+docker compose ps
+docker compose logs -f api worker
+docker compose logs --tail 200 sandbox searxng
+```
+
+Logs are one JSON object for each line, and credentials are filtered out of them.
+`DOBBY_LOG_LEVEL=DEBUG` in `.env` says more.
+
+`GET /api/health` answers without signing in and says whether the API and its database work.
+Setup, Health shows the database, the worker, the gateways, the sandbox with its isolation, the
+search providers and whether mail is set up.
+
+## Removing Dobby
+
+```sh
+docker compose --profile demo --profile evals down -v --rmi all
+```
+
+This deletes the containers, all volumes with everything in them, and the images. Delete `.env`
+and any backups yourself. `down -v` was run here; `--rmi all` was not.

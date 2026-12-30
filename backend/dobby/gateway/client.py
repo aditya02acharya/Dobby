@@ -38,7 +38,7 @@ from .responses import ResponsesReader
 from .structured import Problem, StructuredAnswer
 from .tokens import least_tokens, request_tokens
 from .transport import Connection, Transport
-from .turns import make_turn, visible
+from .turns import call_in_text, make_turn, visible
 from .types import Finish, ModelCall, ModelTurn, OnCall, OnText
 
 _ATTEMPTS = 4
@@ -209,6 +209,7 @@ class ModelClient:
             ):
                 in_header = read_price(reply.headers.get("x-litellm-response-cost"))
                 await _follow(reply.chunks, reader, plan, on_text, on_call)
+                reader.answer.stream_closed = reply.ending.announced
         except RequestFailed as problem:
             failure = problem
         except TimeoutError:
@@ -304,6 +305,8 @@ async def _follow(
             await on_text(text)
         if on_call and (writing := reader.writing):
             await on_call(writing.name, writing.arguments)
+        elif on_call and (written := call_in_text(reader.answer.text, plan)):
+            await on_call(*written)
 
 
 def _hidden_failure(answer: Answer) -> RequestFailed | None:

@@ -5,22 +5,24 @@ from sqlalchemy import select
 
 from dobby.actions.replies import reply
 from dobby.contract import (
+    Action,
     ActionDecision,
     ActionStatus,
     CommandKind,
     CommandTiming,
     JobStatus,
     Permission,
+    Person,
     PersonWrite,
     Role,
     SourceKind,
     Verb,
 )
 from dobby.core.errors import Conflict, Forbidden, Invalid, NotFound
-from dobby.store.tables import CommandRow, EventRow, JobGrantRow, JobRow, SourceRow
+from dobby.store.tables import CommandRow, EventRow, JobGrantRow, JobRow, PersonRow, SourceRow
 from tests.support.rows import MOMENT
 
-from .conftest import permit, set_job
+from .conftest import new_ledger, permit, set_action, set_job
 
 ASK = {"to": "bob@example.com", "content": "Dear Bob"}
 
@@ -195,11 +197,14 @@ async def test_a_decision_is_made_once(services, actions, job, ann):
     action = await actions.propose(job, "parcel", ASK)
     decided = await actions.decide(action.id, yes(action), ann)
     assert await actions.decide(action.id, yes(action), ann) == decided  # a second click
-    with pytest.raises(Conflict):
-        await actions.decide(action.id, no(action), ann)
     [owner, *_] = await services.people.everyone()
     with pytest.raises(Conflict):
         await actions.decide(action.id, yes(action), owner)
+    refused = await actions.decide(action.id, no(action), ann)  # withdraws the approval
+    assert await actions.decide(action.id, no(action), ann) == refused
+    for person in (ann, owner):
+        with pytest.raises(Conflict, match="already refused"):
+            await actions.decide(action.id, yes(action), person)
 
 
 async def test_opposite_decisions_at_the_same_moment_have_one_winner(services, actions, job, ann):
@@ -210,7 +215,13 @@ async def test_opposite_decisions_at_the_same_moment_have_one_winner(services, a
         actions.decide(action.id, no(action), owner),
         return_exceptions=True,
     )
-    assert sum(isinstance(result, Conflict) for result in results) == 1
+    # "No" after "yes" withdraws the approval, and "yes" after "no" is refused.
+    approval, refusal = results
+    assert isinstance(refusal, Action)
+    assert refusal.status == ActionStatus.DENIED
+    assert isinstance(approval, Conflict | Action)
+    [last] = await actions.of_job(job)
+    assert (last.status, last.decided_by) == (ActionStatus.DENIED, owner.name)
 
 
 async def test_strangers_and_viewers_cannot_approve(services, actions, job, ann):
@@ -375,3 +386,141 @@ async def test_verbs_are_separate(services, actions, job):
     published = await actions.propose(job, "parcel", ASK | {"verb": "publish"})
     assert (shared.status, published.status) == (ActionStatus.APPROVED, ActionStatus.PROPOSED)
     assert published.verb == Verb.PUBLISH
+
+
+# --- Taking an approval back, damaged records, and decisions that race ---------------
+
+
+async def test_an_approval_can_be_withdrawn_before_it_runs(services, actions, parcel, job, ann):
+    action = await actions.propose(job, "parcel", ASK)
+    await actions.decide(action.id, yes(action), ann)
+
+    withdrawn = await actions.decide(action.id, no(action, "Not today after all"), ann)
+    assert (withdrawn.status, withdrawn.decided_by) == (ActionStatus.DENIED, "Ann")
+    assert withdrawn.guidance == "Not today after all"
+    assert (await actions.run(action.id)).status == ActionStatus.DENIED
+    assert parcel.sent == []
+    assert await actions.ready(job) == []
+    assert (await events_of(services, job))[-2:] == ["action.decided", "action.decided"]
+
+
+async def test_what_the_limits_approved_can_be_withdrawn_by_a_person(
+    services, actions, parcel, job, ann
+):
+    await permit(services, share=Permission.ALLOW)
+    action = await actions.propose(job, "parcel", ASK)
+    assert action.status == ActionStatus.APPROVED
+    assert (await actions.decide(action.id, no(action), ann)).status == ActionStatus.DENIED
+    await actions.run(action.id)
+    assert parcel.sent == []
+
+
+async def test_once_it_has_begun_an_approval_cannot_be_withdrawn(actions, parcel, job, ann):
+    parcel.may_finish = asyncio.Event()
+    action = await actions.propose(job, "parcel", ASK)
+    await actions.decide(action.id, yes(action), ann)
+    running = asyncio.create_task(actions.run(action.id))
+    await parcel.began.wait()
+    with pytest.raises(Conflict, match="It is executing"):
+        await actions.decide(action.id, no(action), ann)
+    parcel.may_finish.set()
+    assert (await running).status == ActionStatus.CONFIRMED
+
+
+async def test_whoever_asks_while_it_is_being_carried_out_waits_for_it(actions, parcel, job, ann):
+    parcel.may_finish = asyncio.Event()
+    action = await actions.propose(job, "parcel", ASK)
+    await actions.decide(action.id, yes(action), ann)
+    first = asyncio.create_task(actions.run(action.id))
+    await parcel.began.wait()
+    second = asyncio.create_task(actions.run(action.id))
+    await asyncio.sleep(0.2)
+    assert not second.done()  # it used to return "executing" at once
+    parcel.may_finish.set()
+    assert {(await first).status, (await second).status} == {ActionStatus.CONFIRMED}
+    assert len(parcel.sent) == 1
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [b"\xff\xfe not text", b"{half", b"[]", b'"text"', b'{"tool": "parcel"}', b""],
+)
+async def test_damaged_stored_bytes_end_as_voided(services, actions, parcel, job, ann, damaged):
+    action = await actions.propose(job, "parcel", ASK)
+    await actions.decide(action.id, yes(action), ann)
+    await set_action(services, action.id, canonical=damaged)
+
+    ended = await actions.run(action.id)
+    assert ended.status == ActionStatus.VOIDED
+    assert "no longer matches what was fingerprinted" in ended.receipt
+    assert parcel.sent == []
+    # The damaged record does not stand in the way of anything else in the job.
+    assert [each.status for each in await actions.of_job(job)] == [ActionStatus.VOIDED]
+    again = await actions.propose(job, "parcel", ASK)
+    assert again.status == ActionStatus.PROPOSED
+    assert again.replaces_id == action.id
+    assert again.changes == []
+
+
+async def test_a_decision_that_races_with_the_end_of_the_job_never_leaves_it_approved(
+    services, policy, parcel, job, ann
+):
+    for _ in range(8):
+        one, other = new_ledger(services, policy, parcel), new_ledger(services, policy, parcel)
+        action = await one.propose(job, "parcel", ASK | {"content": f"Round {_}"})
+        results = await asyncio.gather(
+            one.decide(action.id, yes(action), ann),
+            other.void_open(job, "The job was cancelled."),
+            one.run(action.id),
+            return_exceptions=True,
+        )
+        assert all(isinstance(r, Conflict) or not isinstance(r, Exception) for r in results)
+        [*_, last] = await one.of_job(job)
+        # Either it ran before the job ended, or it never will.
+        assert last.status in {ActionStatus.VOIDED, ActionStatus.CONFIRMED}
+        assert len(parcel.sent) == (1 if last.status == ActionStatus.CONFIRMED else 0)
+        parcel.sent.clear()
+
+
+async def test_a_decision_that_races_with_narrower_limits_is_not_carried_out_against_them(
+    services, policy, parcel, job, ann
+):
+    for round_ in range(6):
+        await permit(services, share=Permission.ASK)
+        one, other = new_ledger(services, policy, parcel), new_ledger(services, policy, parcel)
+        action = await one.propose(job, "parcel", ASK | {"content": f"Round {round_}"})
+
+        async def forbid(ledger=other):
+            await permit(services, share=Permission.DENY)
+            return await ledger.reconsider(job)
+
+        results = await asyncio.gather(
+            one.decide(action.id, yes(action), ann), forbid(), return_exceptions=True
+        )
+        assert all(isinstance(r, Conflict) or not isinstance(r, Exception) for r in results)
+        ended = await one.run(action.id) if results[0] is not None else None
+        [*_, last] = await one.of_job(job)
+        assert last.status == ActionStatus.VOIDED, (round_, results, ended)
+        assert parcel.sent == []
+
+
+async def test_two_people_deciding_at_once_leave_one_decision(services, policy, parcel, job, ann):
+    async with services.database.session() as session:
+        bob = PersonRow(id="bob", name="Bob", role=Role.APPROVER, created_at=MOMENT)
+        session.add_all([bob, JobGrantRow(job_id=job, person_id="bob", can_approve=True)])
+    other_person = Person.model_validate(bob)
+    for round_ in range(6):
+        ledger = new_ledger(services, policy, parcel)
+        action = await ledger.propose(job, "parcel", ASK | {"content": f"Round {round_}"})
+        results = await asyncio.gather(
+            ledger.decide(action.id, yes(action), ann),
+            ledger.decide(action.id, no(action), other_person),
+            return_exceptions=True,
+        )
+        [*_, last] = await ledger.of_job(job)
+        # A refusal after an approval withdraws it, so "no" wins whenever both were recorded.
+        refused = not isinstance(results[1], Exception)
+        assert last.status == (ActionStatus.DENIED if refused else ActionStatus.APPROVED)
+        assert (await ledger.run(action.id)).status in {ActionStatus.DENIED, ActionStatus.CONFIRMED}
+        assert len(parcel.sent) == (0 if refused else 1)
+        parcel.sent.clear()

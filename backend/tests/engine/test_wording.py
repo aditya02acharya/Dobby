@@ -1,0 +1,78 @@
+"""Records in the words an agent reads. Each of these was hard to read in a job done by hand."""
+
+from decimal import Decimal
+
+from dobby.contract import Check, CheckMethod, CheckStatus, ClauseOrigin, Proof, SpendSummary
+from dobby.engine import wording
+from dobby.engine.checking import failures_text
+from dobby.engine.forecast import TimeLeft
+from dobby.store.tables import ClauseRow
+
+
+def failed(name: str, summary: str, *proofs: Proof) -> Check:
+    return Check(
+        id="chk_1",
+        name=name,
+        method=CheckMethod.REVIEW,
+        status=CheckStatus.FAILED,
+        summary=summary,
+        proofs=list(proofs),
+    )
+
+
+def test_a_requirement_and_how_it_is_checked_do_not_run_together() -> None:
+    clause = ClauseRow(
+        job_id="job_1",
+        number=1,
+        text="States the figure of the city and of its auditor",
+        origin=ClauseOrigin.STATED,
+        how_checked="Both figures appear.",
+    )
+    assert wording.clause_line(clause).splitlines() == [
+        "1. [stated] States the figure of the city and of its auditor",
+        "   Checked by: Both figures appear.",
+    ]
+
+
+def test_a_failure_is_said_once() -> None:
+    """A check's summary is its first finding, and the proof lists all of them."""
+    first = "[^c4] “Harrow Lane had 40 buses”: the passage has no 40."
+    second = "[^c4] “Harrow Lane had 40 buses”: the passage has no 24."
+    review = "“A5: Total”: The row has no numbers."
+    text = failures_text(
+        [
+            failed(
+                "Cited figures match",
+                first,
+                Proof(label="Differences", kind="text", content=f"{first}\n{second}"),
+            ),
+            failed(
+                "Stands up to a critical reader",
+                review,
+                Proof(
+                    label="“A5: Total”",
+                    kind="text",
+                    content=f"{review}\nTo put it right: Add them.",
+                ),
+            ),
+        ],
+        [],
+    )
+    assert text.splitlines() == [
+        f"1. Cited figures match: {first}",
+        f"   Differences: {second}",
+        f"2. Stands up to a critical reader: {review}",
+        "   “A5: Total”: To put it right: Add them.",
+    ]
+
+
+def test_a_proof_of_several_lines_stays_under_its_failure() -> None:
+    proof = Proof(label="Sentences without a citation", kind="text", content="One.\nTwo.")
+    text = failures_text([failed("Facts have a source", "Two sentences state facts.", proof)], [])
+    assert text.splitlines()[1:] == ["   Sentences without a citation: One.", "   Two."]
+
+
+def test_the_money_left_says_that_a_part_is_kept_for_checking() -> None:
+    spend = SpendSummary(spent_usd=Decimal("0.01"), reserved_usd=Decimal(0), limit_usd=Decimal(5))
+    left = wording.left(spend, TimeLeft(None, None))
+    assert left == "$4.24 of $5.00 for the work (the rest is kept for checking)"

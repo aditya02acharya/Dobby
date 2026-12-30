@@ -1,9 +1,22 @@
+import httpx2
 import pytest
 
 from dobby.core.errors import Invalid
 from dobby.gateway import addresses, failures
-from dobby.gateway.addresses import host_of, normalise, root_of, through_docker_host
+from dobby.gateway.addresses import (
+    endpoint,
+    host_of,
+    normalise,
+    query_of,
+    root_of,
+    through_docker_host,
+    with_version,
+    without_query,
+)
+from dobby.gateway.discovery import discover, generation_url
 from dobby.gateway.failures import RequestFailed, explain
+from dobby.gateway.presets import PRESETS
+from dobby.gateway.transport import Connection, Transport
 
 
 @pytest.mark.parametrize(
@@ -14,7 +27,13 @@ from dobby.gateway.failures import RequestFailed, explain
         ("openrouter.ai/api/v1/chat/completions", "https://openrouter.ai/api/v1"),
         ("https://gateway.example", "https://gateway.example/v1"),
         (" https://Gateway.example/v1/ ", "https://gateway.example/v1"),
-        ("https://gateway.example/v1/models?x=1#y", "https://gateway.example/v1"),
+        ("https://gateway.example/v1/models#y", "https://gateway.example/v1"),
+        ("https://gateway.example/v1/models?x=1#y", "https://gateway.example/v1?x=1"),
+        (
+            "https://res.openai.azure.com/openai/deployments/gpt/chat/completions?api-version=2026-10-01",
+            "https://res.openai.azure.com/openai/deployments/gpt?api-version=2026-10-01",
+        ),
+        ("gateway.example?api-version=1", "https://gateway.example/v1?api-version=1"),
         ("https://gateway.example/v1/responses", "https://gateway.example/v1"),
         ("https://gateway.example/llm", "https://gateway.example/llm"),
         ("localhost:11434", "http://localhost:11434/v1"),
@@ -45,6 +64,46 @@ def test_addresses_are_understood_in_any_form(pasted: str, expected: str) -> Non
 def test_what_is_no_address_is_refused(pasted: str) -> None:
     with pytest.raises(Invalid):
         normalise(pasted)
+
+
+def test_a_query_stays_with_every_part_of_the_api() -> None:
+    base = "https://gateway.example/openai?api-version=2026-10-01&x="
+    assert (
+        endpoint(base, "/models")
+        == "https://gateway.example/openai/models?api-version=2026-10-01&x="
+    )
+    assert query_of(base) == {"api-version": "2026-10-01", "x": ""}
+    assert without_query(base) == "https://gateway.example/openai"
+    assert with_version(base) == "https://gateway.example/openai/v1?api-version=2026-10-01&x="
+    assert with_version("https://gateway.example/v1?a=1") is None
+    assert root_of("https://gateway.example/v1?a=1") == "https://gateway.example"
+    assert (
+        through_docker_host("http://localhost:1/v1?a=1") == "http://host.docker.internal:1/v1?a=1"
+    )
+    assert endpoint("http://localhost:1/v1", "/models") == "http://localhost:1/v1/models"
+
+
+async def test_the_query_of_an_address_is_sent_with_every_request() -> None:
+    seen: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.append(str(request.url))
+        return httpx2.Response(200, json={"data": [], "choices": []})
+
+    transport = Transport(httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
+    base = normalise("https://gateway.example/openai/v1/chat/completions?api-version=2026-10-01")
+    connection = Connection("gtw_1", "Azure", PRESETS["custom"], base, "key", {}, False, False)
+    await discover(transport, connection)
+    async with transport.post(connection, "/chat/completions", {"model": "m"}) as reply:
+        assert [chunk async for chunk in reply.chunks] == [{"data": [], "choices": []}]
+    assert generation_url(connection, "gen 1").endswith(
+        "/generation?api-version=2026-10-01&id=gen%201"
+    )
+    await transport.close()
+    assert seen == [
+        "https://gateway.example/openai/v1/models?api-version=2026-10-01",
+        "https://gateway.example/openai/v1/chat/completions?api-version=2026-10-01",
+    ]
 
 
 def test_parts_of_an_address() -> None:

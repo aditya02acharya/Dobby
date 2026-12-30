@@ -7,12 +7,22 @@ from typing import Any
 import httpx2
 import pytest
 
-from dobby.gateway.errors import (
-    ModelInterrupted,
-)
+from dobby.gateway.errors import ModelInterrupted, ModelUnavailable
 from dobby.gateway.types import Finish
+from dobby.services import Services
 
-from .scripted import FINE, TIME, WEATHER, ScriptedGateway, ask, delta, piece, stream, usage
+from .scripted import (
+    FINE,
+    TIME,
+    WEATHER,
+    ScriptedGateway,
+    ask,
+    delta,
+    ledger,
+    piece,
+    stream,
+    usage,
+)
 
 
 @pytest.mark.parametrize("finish", ["error", "network_error", "abort", "malformed_function_call"])
@@ -36,6 +46,51 @@ async def test_an_answer_without_a_finish_is_whole_when_its_usage_came_last(
     gateway: ScriptedGateway,
 ) -> None:
     assert (await ask(gateway, stream(delta(content="Fine."), usage()))).text == "Fine."
+
+
+async def test_a_stream_that_only_says_done_is_an_answer_with_unknown_usage(
+    services: Services, gateway: ScriptedGateway
+) -> None:
+    turn = await ask(gateway, stream(delta(content="Fine.")))
+    assert (turn.text, turn.finish, turn.usage.reported) == ("Fine.", Finish.STOP, False)
+    (entry,) = await ledger(services, gateway)
+    assert entry.basis == "unknown"
+
+
+async def test_whole_tool_calls_and_done_are_an_answer(gateway: ScriptedGateway) -> None:
+    pieces = [piece("get_weather", '{"city":', id="a", index=0), piece("", ' "Oslo"}', index=0)]
+    turn = await ask(gateway, stream(*pieces), tools=[WEATHER])
+    assert [(call.name, call.arguments) for call in turn.tool_calls] == [
+        ("get_weather", {"city": "Oslo"})
+    ]
+
+
+@pytest.mark.parametrize(
+    ("pieces", "done", "error"),
+    [
+        ([delta(content="Half")], False, ModelInterrupted),  # cut off before it was over
+        ([piece("get_weather", '{"city": "Os', id="a", index=0)], True, ModelInterrupted),
+        ([], True, ModelUnavailable),  # over, and nothing was said: asked again, in vain
+        ([delta(content="   ")], True, ModelInterrupted),
+    ],
+)
+async def test_done_alone_does_not_make_half_an_answer_whole(
+    gateway: ScriptedGateway, pieces: list[dict[str, Any]], done: bool, error: type[Exception]
+) -> None:
+    with pytest.raises(error):
+        await ask(gateway, stream(*pieces, done=done), tools=[WEATHER])
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", ""])
+async def test_done_counts_in_a_stream_that_is_not_announced(
+    gateway: ScriptedGateway, content_type: str
+) -> None:
+    headers = {"content-type": content_type} if content_type else {}
+    said = stream(delta(content="Fine.")).content
+    assert (await ask(gateway, httpx2.Response(200, headers=headers, content=said))).text == "Fine."
+    cut = stream(delta(content="Fine."), done=False).content
+    with pytest.raises(ModelInterrupted):
+        await ask(gateway, httpx2.Response(200, headers=headers, content=cut))
 
 
 @pytest.mark.parametrize(

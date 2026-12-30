@@ -1,5 +1,6 @@
 """The servers people connected, the definitions they accepted, and using a tool of theirs."""
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -19,7 +20,7 @@ from dobby.store.session import Database
 from dobby.store.tables import ConnectionRow, ConnectionToolRow
 
 from .client import McpClient, Server, shown_address
-from .definitions import Definition, Unreviewable, more_authority, read_definition
+from .definitions import GONE, Definition, Unreviewable, more_authority, read_definition
 from .problems import ConnectionProblem, SignInRefused, ToolNotUsable, Unreachable
 
 
@@ -50,11 +51,15 @@ class Servers:
         self._secrets = secrets
         self._client = client
 
-    def seal(self, connection_id: str, url: str, token: str | None) -> str | None:
-        """The token opens only for this connection and the host it was entered for."""
-        if not token:
+    def seal(self, connection_id: str, address: str, token: str | None, query: str) -> str | None:
+        """What signs in: the token, and the query of the address, where some servers want a key.
+
+        Both open only for this connection and the host they were entered for.
+        """
+        if not token and not query:
             return None
-        return self._secrets.seal(token, context=_token_context(connection_id, url))
+        signs_in = json.dumps({"token": token or "", "query": query})
+        return self._secrets.seal(signs_in, context=_token_context(connection_id, address))
 
     async def accepted(self) -> list[AcceptedTool]:
         """Every tool whose present definition a person has accepted."""
@@ -76,6 +81,8 @@ class Servers:
             raise ToolNotUsable(f"The tool {name} is no longer connected.")
         if tool.accepted:
             return _accepted(connection, tool)
+        if tool.definition_hash == GONE:
+            raise _gone(connection.name, name)
         if tool.changed:
             raise _changed(connection.name, name)
         raise ToolNotUsable(f"Nobody has accepted the tool {name} of {connection.name} yet.")
@@ -119,10 +126,12 @@ class Servers:
         if row.sealed_token is None:
             return Server(row.name, row.url, None)
         try:
-            token = self._secrets.open(row.sealed_token, context=_token_context(row.id, row.url))
+            opened = self._secrets.open(row.sealed_token, context=_token_context(row.id, row.url))
         except SecretUnreadable as error:
             raise SignInRefused(error.message) from error
-        return Server(row.name, row.url, token)
+        signs_in = json.loads(opened)
+        query = f"?{signs_in['query']}" if signs_in["query"] else ""
+        return Server(row.name, f"{row.url}{query}", signs_in["token"] or None)
 
     async def _note(self, connection_id: str, status: str, detail: str) -> None:
         async with self._database.session() as session:
@@ -146,8 +155,13 @@ class Servers:
                 )
             }
             for name, row in known.items():
-                if name not in definitions:
+                if name in definitions:
+                    continue
+                if row.accepted_hash is None:
                     await session.delete(row)
+                elif row.definition_hash != GONE:
+                    row.definition_hash = GONE
+                    row.seen_at = now
             for name, definition in definitions.items():
                 row = known.get(name)
                 if row is None:
@@ -204,6 +218,13 @@ def _accepted(connection: ConnectionRow, tool: ConnectionToolRow) -> AcceptedToo
 
 def definition_of(row: ConnectionToolRow) -> Definition:
     return Definition(row.name, row.description, row.input_schema, row.annotations)
+
+
+def _gone(connection: str, name: str) -> ToolNotUsable:
+    return ToolNotUsable(
+        f"{connection} no longer offers the tool {name}, which a person had accepted. Nothing was "
+        "sent. Someone who manages connections has been told."
+    )
 
 
 def _changed(connection: str, name: str) -> ToolNotUsable:

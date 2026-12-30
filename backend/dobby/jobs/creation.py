@@ -13,13 +13,13 @@ from dobby.core.errors import Conflict, Forbidden, Invalid
 from dobby.organisation.preferences import Preferences
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import FileRow, JobFileRow, JobGrantRow, JobRow, PersonRow
+from dobby.store.tables import FileRow, JobFileRow, JobGrantRow, JobRow
 
 from .limits import as_stated, require_allowed
 from .models import ModelChoices
+from .sharing import grants_for
 
 _LONGEST_TITLE = 80
-_MAY_APPROVE = frozenset({Role.OWNER, Role.APPROVER})
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,7 @@ class JobCreation:
             await self._models.require_usable(review_model, settings, wanted.limits)
         async with self._database.session() as session:
             await _require_own_files(session, person, wanted.file_ids)
-            grants = await _grants(session, wanted, person)
+            grants = await grants_for(session, wanted.viewers, wanted.approvers, person.id)
         return Vetted(wanted, model, review_model, grants)
 
     async def insert(
@@ -166,23 +166,3 @@ async def _require_own_files(session: AsyncSession, person: Person, ids: Sequenc
             "An attached file is no longer there, or someone else uploaded it. Attach it again.",
             file_ids=sorted(missing),
         )
-
-
-async def _grants(session: AsyncSession, wanted: JobCreate, person: Person) -> dict[str, bool]:
-    ids = {*wanted.viewers, *wanted.approvers}
-    if not ids:
-        return {}
-    rows = await session.scalars(select(PersonRow).where(PersonRow.id.in_(ids)))
-    people = {row.id: row for row in rows}
-    if missing := ids - people.keys():
-        raise Invalid(
-            "Someone named for this job is no longer here. Choose people from the list.",
-            person_ids=sorted(missing),
-        )
-    unable = [people[i].name for i in wanted.approvers if people[i].role not in _MAY_APPROVE]
-    if unable:
-        raise Invalid(
-            f"{', '.join(unable)} cannot approve actions. An owner can give them the approver role."
-        )
-    approvers = set(wanted.approvers)
-    return {person_id: person_id in approvers for person_id in ids if person_id != person.id}

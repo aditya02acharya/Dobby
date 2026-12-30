@@ -12,7 +12,11 @@ class EventRow(Base):
     """Written only by `EventLog.append`, which is what makes `seq` safe to resume from."""
 
     __tablename__ = "events"
-    __table_args__ = (Index("ix_events_job_id_seq", "job_id", "seq"),)
+    __table_args__ = (
+        Index("ix_events_job_id_seq", "job_id", "seq"),
+        # Lanes, stalls and outcomes are a few events of one type among the thousands of a job.
+        Index("ix_events_job_id_type_seq", "job_id", "type", "seq"),
+    )
 
     seq: Mapped[int] = mapped_column(
         BigInteger, Identity(always=True), primary_key=True, init=False

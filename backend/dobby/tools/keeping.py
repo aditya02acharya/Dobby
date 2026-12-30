@@ -10,6 +10,7 @@ from dobby.core.clock import Clock
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import (
+    ActionRow,
     DecisionRow,
     JobRow,
     MemoryUseRow,
@@ -27,6 +28,7 @@ from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
 _MOST_OPEN_QUESTIONS = 5
 _RECALL_LENGTH = 12_000
+_LONGEST_LINE = 500  # characters of one decision or its reason
 
 
 class _Keeper(BuiltIn):
@@ -159,6 +161,16 @@ class TakeNote(_Keeper):
         return ToolResult("Noted.")
 
 
+def decision_line(row: DecisionRow) -> str:
+    """A decision as the state of a job shows it, and as `recall` gives the older ones."""
+    because = f" Because: {in_one_line(row.rationale, _LONGEST_LINE)}" if row.rationale else ""
+    return f"{in_one_line(row.text, _LONGEST_LINE)}{because} ({row.by})"
+
+
+def action_line(row: ActionRow) -> str:
+    return f"{in_one_line(row.title)} to {in_one_line(row.destination)}: {row.status}"
+
+
 class RecallArguments(Arguments):
     id: str = Field(description="The id in the pointer, such as tcl_….")
     start: int = Field(default=0, ge=0, description="Character to start from.")
@@ -220,6 +232,20 @@ class Recall(BuiltIn):
                 return "\n".join(
                     f"[source {row.number}] “{in_one_line(row.title)}”" for row in sources
                 )
+            if key == "decisions":
+                decisions = await session.scalars(
+                    select(DecisionRow)
+                    .where(DecisionRow.job_id == ctx.job_id)
+                    .order_by(DecisionRow.at)
+                )
+                return "\n".join(f"- {decision_line(row)}" for row in decisions)
+            if key == "actions":
+                actions = await session.scalars(
+                    select(ActionRow)
+                    .where(ActionRow.job_id == ctx.job_id)
+                    .order_by(ActionRow.proposed_at)
+                )
+                return "\n".join(f"- {action_line(row)}" for row in actions)
             call = await session.get(ToolCallRow, key)
         if call is None or call.job_id != ctx.job_id:
             raise ToolFailed(

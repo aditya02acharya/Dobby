@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass, replace
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
@@ -10,7 +11,13 @@ from dobby.core.canonical import sha256
 from dobby.evidence.records import load_claims
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
-from dobby.store.tables import DeliverableVersionRow, JobRow, OutcomeRow, SourceRow
+from dobby.store.tables import (
+    DeliverableVersionRow,
+    JobRow,
+    OutcomeRow,
+    SettingsRow,
+    SourceRow,
+)
 
 from .exports import Exported, Original, export
 from .exports.label import label_for
@@ -44,6 +51,7 @@ class Originals:
                 .order_by(OutcomeRow.decided_at.desc())
                 .limit(1)
             )
+            settings = await session.get(SettingsRow, 1)
         pictures = {
             name: await self._blobs.get(sha)
             for name, sha in zip(version.picture_names, version.pictures, strict=True)
@@ -62,6 +70,7 @@ class Originals:
             pictures=pictures,
             locked=[each.text for each in record.locks if not each.removed] if is_current else [],
             label=label_for(JobStatus(job.status), outcome.gaps if outcome else []),
+            zone=ZoneInfo(settings.data.get("timezone", "UTC") if settings else "UTC"),
         )
         return Loaded(version, original)
 

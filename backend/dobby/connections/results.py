@@ -4,7 +4,11 @@ from typing import Any
 
 from mcp.types import CallToolResult, EmbeddedResource, ResourceLink, TextContent
 
+from dobby.contract import SourceKind
 from dobby.core.canonical import canonical_json
+from dobby.sources.opened import NewSource
+
+from .servers import AcceptedTool
 
 _LONGEST = 200_000  # characters
 
@@ -32,3 +36,15 @@ def _block_text(block: Any) -> str:
             inside = getattr(block.resource, "text", None)
             return inside or f"[File not shown: {block.resource.uri}]"
     return f"[{getattr(block, 'type', 'content')} not shown]"
+
+
+def as_source(tool: AcceptedTool, text: str) -> NewSource:
+    """The answer as something claims can cite. It names the system, which already knows it."""
+    return NewSource(
+        kind=SourceKind.TOOL,
+        title=f"{tool.definition.name} in {tool.connection}",
+        text=text,
+        publisher=tool.connection,
+        # Private, because it comes from a system that only this organisation's token opens.
+        private=True,
+    )

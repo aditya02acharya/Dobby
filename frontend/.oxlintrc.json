@@ -21,7 +21,7 @@
   },
   "overrides": [
     {
-      "files": ["fixtures/**", "e2e/**", "tools/**", "tests/**"],
+      "files": ["fixtures/**", "e2e/**", "e2e-real/**", "tools/**", "tests/**"],
       "rules": { "no-console": "off", "no-await-in-loop": "off", "oxc/no-map-spread": "off" }
     }
   ],

@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass, replace
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
-from .addresses import root_of, with_version
+from .addresses import endpoint, root_of, with_version
 from .cards import Card, ListedModel, read_cards, read_price_list_entry
 from .facts import Field
 from .failures import RequestFailed
@@ -40,7 +40,7 @@ async def discover(transport: Transport, connection: Connection) -> Discovery:
 async def _check_key(transport: Transport, connection: Connection) -> None:
     """The model list is public here, so only this shows whether the key works."""
     try:
-        await transport.get(connection, f"{connection.base_url}/key")
+        await transport.get(connection, endpoint(connection.base_url, "/key"))
     except RequestFailed as failure:
         if failure.status != 404:  # something in between that passes on only the usual paths
             raise
@@ -48,14 +48,14 @@ async def _check_key(transport: Transport, connection: Connection) -> None:
 
 async def _list(transport: Transport, connection: Connection) -> tuple[Connection, Any]:
     try:
-        return connection, await transport.get(connection, f"{connection.base_url}/models")
+        return connection, await transport.get(connection, endpoint(connection.base_url, "/models"))
     except RequestFailed as failure:
         longer = with_version(connection.base_url)
         if failure.status != 404 or longer is None:
             raise
         connection = replace(connection, base_url=longer)
         try:
-            return connection, await transport.get(connection, f"{longer}/models")
+            return connection, await transport.get(connection, endpoint(longer, "/models"))
         except RequestFailed:
             raise failure from None  # the address as the person wrote it
 
@@ -135,9 +135,10 @@ async def _ollama_details(
     for model in models[:_MOST_LOCAL_MODELS]:
         about = await transport.get(connection, f"{root}/api/show", {"model": model.id})
         abilities = about.get("capabilities") if isinstance(about, dict) else None
-        facts: dict[Field, Any] = {}
+        # Its OpenAI API takes `tool_choice` and does nothing with it, as its documentation says.
+        facts: dict[Field, Any] = {Field.TOOL_CHOICE: False}
         if isinstance(abilities, list):
-            facts = {
+            facts |= {
                 Field.TOOLS: "tools" in abilities,
                 Field.VISION: "vision" in abilities,
                 Field.REASONING: "thinking" in abilities,
@@ -175,7 +176,9 @@ async def _from_elsewhere(
 
 def generation_url(connection: Connection, generation_id: str) -> str:
     """Where a gateway that routes providers tells what one call cost."""
-    return f"{connection.base_url}/generation?id={quote(generation_id, safe='')}"
+    asked = urlsplit(endpoint(connection.base_url, "/generation"))
+    query = "&".join(filter(None, [asked.query, f"id={quote(generation_id, safe='')}"]))
+    return urlunsplit(asked._replace(query=query))
 
 
 def _price(facts: dict[Field, Any]) -> float:

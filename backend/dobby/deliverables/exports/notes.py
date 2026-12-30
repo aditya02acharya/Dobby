@@ -7,7 +7,7 @@ are the writer's own conclusions. Notes are numbered in the order the reader mee
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 
 from dobby.contract import ClaimKind, Located, SourceKind, Support
 from dobby.evidence.records import ClaimRecord
@@ -58,6 +58,7 @@ class SourceNotes:
 
     claims: Mapping[int, ClaimRecord]
     sources: Mapping[str, SourceRow]
+    zone: tzinfo = UTC  # the reader's: "read 3 May" is a day on their calendar
     used: list[Note] = field(default_factory=list)
     _numbers: dict[int, int] = field(default_factory=dict)
     _first_seen: dict[str, int] = field(default_factory=dict)  # source id to note number
@@ -118,7 +119,8 @@ class SourceNotes:
                 how = f": {row.working.rstrip('.')}" if row.working else ""
                 return f"Estimate{how}.{based_on}"
             case ClaimKind.UNKNOWN:
-                return "Open question: no source settles this."
+                how = f" What would settle it: {row.working.rstrip('.')}." if row.working else ""
+                return f"Open question: no source settles this.{how}"
         return ""
 
     def _based_on(self, claim: ClaimRecord) -> str:
@@ -150,7 +152,7 @@ class SourceNotes:
         first = self._first_seen.setdefault(source.id, number)
         details = [passage.locator] if passage.locator else []
         if first == number and not again:
-            details = [*_particulars(source), *details]
+            details = [*_particulars(source, self.zone), *details]
         elif first != number:
             details.append(f"see note {first}")
         yield NotePart("".join(f", {detail}" for detail in details))
@@ -177,7 +179,7 @@ def _located(claim: ClaimRecord) -> list[EvidenceRow]:
     return [each for each in claim.evidence if each.located is not Located.NOT_FOUND]
 
 
-def _particulars(source: SourceRow) -> Iterable[str]:
+def _particulars(source: SourceRow, zone: tzinfo) -> Iterable[str]:
     if source.author:
         yield source.author
     if source.publisher and source.publisher.casefold() not in source.title.casefold():
@@ -187,9 +189,9 @@ def _particulars(source: SourceRow) -> Iterable[str]:
     if source.version:
         yield source.version
     if source.kind is SourceKind.WEB:
-        yield f"read {day(source.retrieved_at)}"
+        yield f"read {day(source.retrieved_at.astimezone(zone))}"
     elif source.kind is SourceKind.PERSON:
-        yield f"told to us {day(source.retrieved_at)}"
+        yield f"told to us {day(source.retrieved_at.astimezone(zone))}"
 
 
 def _short(source: SourceRow) -> str:

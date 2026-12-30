@@ -3,7 +3,7 @@ import type { Claim, Deliverable, DeliverableContent } from "@/api/contract";
 import { pictureUrl } from "@/api/deliverables";
 import { Manuscript } from "@/components/Manuscript";
 import { Sheet } from "@/components/Sheet";
-import { useLiveText } from "@/events/live";
+import { fileOfDraft, useLiveText } from "@/events/live";
 import type { Answers } from "@/lib/clauses";
 import { useProof } from "../proof";
 import { ClauseNumbers } from "./ClauseNumbers";
@@ -67,8 +67,9 @@ export function ManuscriptSheet({ deliverable, content, claims, answers, onSheet
 
 /** Drawn on its own, so that new words several times a second do not draw the whole text again. */
 export function LiveDraft({ deliverable }: { deliverable: string | null }) {
-  const live = useLiveText(useProof().job.id);
-  if (!live || live.deliverableId !== deliverable) return null;
+  const { job } = useProof();
+  const live = useLiveText(job.id);
+  if (!live || fileOfDraft(job, live) !== deliverable) return null;
   return (
     <div className={styles.drafting}>
       <Manuscript text={live.text} drafting />

@@ -1,8 +1,9 @@
 """The first page: what needs this person, what changed, what runs and what recurs."""
 
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
@@ -76,13 +77,24 @@ class Desks:
                 demo=demo,
             )
 
-    async def seen(self, person: Person) -> None:
-        """What changes from now on is new to them."""
+    async def seen(self, person: Person, up_to: datetime | None = None) -> None:
+        """What changes after `up_to` is new to them.
+
+        `up_to` is the moment the desk they looked at was read. Without it, whatever arrived
+        between reading and marking would count as seen without ever having been shown. It is
+        never taken to be later than now, and never moves the mark back.
+        """
+        now = self._clock.now()
+        moment = min(up_to, now) if up_to else now
         async with self._database.session() as session:
             await session.execute(
                 update(PersonRow)
                 .where(PersonRow.id == person.id)
-                .values(desk_seen_at=self._clock.now())
+                .values(
+                    desk_seen_at=func.greatest(
+                        func.coalesce(PersonRow.desk_seen_at, moment), moment
+                    )
+                )
             )
 
     async def read_notice(self, notice_id: str, person: Person) -> None:

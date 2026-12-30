@@ -48,36 +48,42 @@ class Commands:
     async def send(self, job_id: str, wanted: CommandCreate, person: Person) -> Command:
         async with self._database.session() as session:
             job = await require_job(session, person, job_id, Authority.CHANGE, lock=True)
-            waiting = list(await session.scalars(_inbox(job_id)))
-            _require_possible(job, wanted, waiting)
-            await _require_targets(session, job_id, wanted)
-            now = self._clock.now()
-            for overtaken in waiting:
-                if overtaken.kind in _OVERTAKES.get(wanted.kind, frozenset()):
-                    overtaken.status = CommandStatus.SUPERSEDED
-            command = CommandRow(
-                job_id=job_id,
-                kind=wanted.kind,
-                timing=wanted.timing,
-                text=wanted.text.strip(),
-                clause_id=wanted.clause_id,
-                deliverable_id=wanted.deliverable_id,
-                passage=wanted.passage,
-                by=person.name,
-                person_id=person.id,
-                at=now,
-            )
-            session.add(command)
-            job.updated_at = now
-            data = {"command_id": command.id, "kind": command.kind}
-            await self._events.append(session, job_id, "command.received", data, person.name)
-            # A worker that still holds a paused job is only letting go of it, and applies nothing.
-            if job.status == JobStatus.PAUSED or not held_by_worker(job, now):
-                await self._apply_without_worker(session, job, command, now, person)
-            elif wanted.kind == CommandKind.RESUME:
-                # The pause it takes back had not happened yet, so there is nothing left to do.
-                await self._applied(session, job, command, now, person)
-            return Command.model_validate(command)
+            return await self.send_within(session, job, wanted, person)
+
+    async def send_within(
+        self, session: AsyncSession, job: JobRow, wanted: CommandCreate, person: Person
+    ) -> Command:
+        """The same as part of a larger change: the caller holds the lock on `job`."""
+        waiting = list(await session.scalars(_inbox(job.id)))
+        _require_possible(job, wanted, waiting)
+        await _require_targets(session, job.id, wanted)
+        now = self._clock.now()
+        for overtaken in waiting:
+            if overtaken.kind in _OVERTAKES.get(wanted.kind, frozenset()):
+                overtaken.status = CommandStatus.SUPERSEDED
+        command = CommandRow(
+            job_id=job.id,
+            kind=wanted.kind,
+            timing=wanted.timing,
+            text=wanted.text.strip(),
+            clause_id=wanted.clause_id,
+            deliverable_id=wanted.deliverable_id,
+            passage=wanted.passage,
+            by=person.name,
+            person_id=person.id,
+            at=now,
+        )
+        session.add(command)
+        job.updated_at = now
+        data = {"command_id": command.id, "kind": command.kind}
+        await self._events.append(session, job.id, "command.received", data, person.name)
+        # A worker that still holds a paused job is only letting go of it, and applies nothing.
+        if job.status == JobStatus.PAUSED or not held_by_worker(job, now):
+            await self._apply_without_worker(session, job, command, now, person)
+        elif wanted.kind == CommandKind.RESUME:
+            # The pause it takes back had not happened yet, so there is nothing left to do.
+            await self._applied(session, job, command, now, person)
+        return Command.model_validate(command)
 
     async def _apply_without_worker(
         self, session: AsyncSession, job: JobRow, command: CommandRow, now: datetime, by: Person

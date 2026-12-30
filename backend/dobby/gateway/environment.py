@@ -21,8 +21,9 @@ from dobby.store.tables import EnvironmentGatewayRow, GatewayRow
 
 from .addresses import normalise
 from .gateways import Gateways
-from .presets import CUSTOM, PRESETS, preset_named
+from .presets import CUSTOM, DEMO, PRESETS, preset_named
 from .registry import ModelRegistry
+from .starter import StarterModels
 
 log = logging.getLogger(__name__)
 
@@ -43,12 +44,14 @@ class EnvironmentGateways:
         gateways: Gateways,
         registry: ModelRegistry,
         preferences: Preferences,
+        starter: StarterModels,
     ) -> None:
         self._settings = settings
         self._database = database
         self._gateways = gateways
         self._registry = registry
         self._preferences = preferences
+        self._starter = starter
 
     async def ensure(self) -> None:
         """Safe to run in several processes at once. Contacts no one.
@@ -56,25 +59,30 @@ class EnvironmentGateways:
         A mistake in the environment is logged, because people correct it with Dobby running.
         """
         default: str | None = None
+        followed: list[str] = []
         for describe in (_openrouter, _any_gateway):
             try:
                 if wanted := describe(self._settings):
-                    default = await self._ensure_one(wanted) or default  # the last one counts
+                    gateway_id, named = await self._ensure_one(wanted)
+                    default = named or default  # the last one counts
+                    followed += [gateway_id] if gateway_id else []
             except Invalid as problem:
                 log.warning("A gateway in the environment is not set up: %s", problem.message)
         preferences = await self._preferences.get()
         if default and preferences.default_model is None:
             changed = preferences.model_copy(update={"default_model": default})
             await self._preferences.put(changed, by=_ACTOR)
+        for gateway_id in followed:  # for a gateway that brings its models, when none was named
+            await self._starter.use(gateway_id, by=_ACTOR)
 
-    async def _ensure_one(self, wanted: _Wanted) -> str | None:
-        """Returns the model that is named beside it."""
+    async def _ensure_one(self, wanted: _Wanted) -> tuple[str | None, str | None]:
+        """The gateway while it follows the environment, and the model that is named beside it."""
         model_id = (self._settings.model or "").strip()
         async with self._database.session() as session:
             gateway_id = await self._set_up(session, wanted)
             if gateway_id and model_id:
-                return await self._registry.ensure(session, gateway_id, model_id)
-        return None
+                return gateway_id, await self._registry.ensure(session, gateway_id, model_id)
+        return gateway_id, None
 
     async def _set_up(self, session: AsyncSession, wanted: _Wanted) -> str | None:
         """The id of the gateway while it follows the environment, and None when it does not."""
@@ -118,10 +126,12 @@ def _any_gateway(settings: Settings) -> _Wanted | None:
     if named == CUSTOM and not settings.gateway_url:
         return None
     preset = PRESETS[named]
+    # The demonstration answers where Compose started it, which the environment also says.
+    its_own = settings.demo_gateway_url if named == DEMO else None
     write = GatewayWrite(
         name="Gateway" if named == CUSTOM else preset.name,
         preset=preset.key,
-        base_url=normalise(settings.gateway_url or preset.public().base_url),
+        base_url=normalise(settings.gateway_url or its_own or preset.public().base_url),
         api_key=_read(settings.gateway_key),
     )
     return _Wanted("DOBBY_GATEWAY", write)

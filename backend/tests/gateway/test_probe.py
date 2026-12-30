@@ -6,6 +6,7 @@ import httpx2
 from sqlalchemy import select
 
 from dobby.contract import CostBasis, GatewayWrite, Profile, Provenance, SpendPurpose
+from dobby.gateway.facts import Field
 from dobby.gateway.gateways import Gateways
 from dobby.gateway.receipts import Receipts
 from dobby.gateway.transport import Transport
@@ -27,6 +28,19 @@ async def test_a_capable_model_passes_and_is_paid_for(services: Services, gatewa
     assert {entry.purpose for entry in entries} <= {SpendPurpose.PROBE, SpendPurpose.RETRY}
     assert all(entry.settled and entry.job_id is None for entry in entries)
     assert len(entries) == 5
+
+
+async def test_a_new_test_is_not_held_back_by_what_the_last_one_found(
+    services: Services, gateway_id: str
+) -> None:
+    """A model that failed once, perhaps while its server was being set up, can pass later."""
+    ref = f"{gateway_id}/mock/plain"
+    failed = {Field.TOOLS: False, Field.SCHEMA: False, Field.PROFILE: Profile.GUIDED}
+    await services.models.record_probe(ref, failed, ["It used no tool."])
+    assert (await services.models.get(ref)).tools.value is False
+    model = await services.probe.run(ref)
+    assert (model.tools.value, model.structured_output.value) == (True, True)
+    assert model.profile == Profile.LEAN
 
 
 async def test_a_model_without_tools_gets_more_guidance(

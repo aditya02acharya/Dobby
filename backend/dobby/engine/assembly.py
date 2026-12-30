@@ -50,14 +50,14 @@ def built_in_tools(services: Services) -> tuple[Tool, ...]:
     workspace = Workspace(database, services.blobs, services.sandbox, services.sources)
     return (
         SearchWeb(services.search, services.sources),
-        OpenPage(services.sources),
+        OpenPage(services.sources, services.actions),
         ReadSource(services.sources),
         ListFiles(database, workspace),
         ReadFile(database, services.sources, services.deliverables, workspace),
         WriteDeliverable(services.deliverables),
         EditDeliverable(services.deliverables),
         RegisterFile(services.deliverables),
-        RunCode(workspace),
+        RunCode(workspace, services.deliverables),
         BrowseLocal(workspace),
         Cite(services.evidences),
         RecordFact(services.facts),

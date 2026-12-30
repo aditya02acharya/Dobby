@@ -18,7 +18,8 @@ from .limits import require_allowed, with_change
 from .models import ModelChoices
 from .state import is_final, move
 
-_AMOUNTS = ("budget_usd", "deadline_at", "working_minutes")
+# What a person sets on purpose for one job. Their later word replaces what the request said.
+AMOUNTS = ("budget_usd", "deadline_at", "working_minutes")
 
 
 class Terms:
@@ -135,7 +136,7 @@ def _replace_those_of_the_brief(job: JobRow, change: Limits) -> list[str]:
     back whatever its person allows later. What it says about permissions, sites or models stays:
     those combine, and replacing them as a whole could permit what the person never mentioned.
     """
-    stated = {name for name in _AMOUNTS if getattr(change, name) is not None}
+    stated = {name for name in AMOUNTS if getattr(change, name) is not None}
     replaced = sorted({line["field"] for line in job.brief_limits} & stated)
     if replaced:
         job.brief_limits = [line for line in job.brief_limits if line["field"] not in stated]

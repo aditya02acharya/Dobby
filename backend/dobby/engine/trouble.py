@@ -1,7 +1,8 @@
 """What an error means for a job: wait and try again, ask a person, or stop."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from dobby.budget.errors import BudgetExceeded, PriceUnknown
 from dobby.contract import JobStatus
@@ -11,7 +12,7 @@ from dobby.jobs.state import move
 from dobby.store.tables import JobRow
 
 from .context import ContextTooSmall
-from .forecast import in_words
+from .forecast import in_words, next_day
 from .kit import Hold, ModelUnfit, Suspended
 from .timekeeping import wait_for_person
 
@@ -37,10 +38,15 @@ async def handle(hold: Hold, error: Exception) -> None:
     if isinstance(error, Suspended):
         error = error.cause
     match error:
+        case BudgetExceeded(scope="day"):
+            # Raising the job's own budget would not help, so this is a wait of its own kind. It
+            # ends when the day does, or when an owner raises the limit for all jobs.
+            await wait_for_person(hold, "day_limit", error.message, until=await _tomorrow(hold))
         case BudgetExceeded():
             await wait_for_person(hold, "limit", error.message)
         case ContextTooSmall():
-            text = f"{error} Choose a model that can read more, or shorten the brief."
+            shorter = ", or shorten the brief" if error.largest == "brief" else ""
+            text = f"{error} Choose a model that can read more{shorter}."
             await wait_for_person(hold, "model", text)
         case DobbyError() if isinstance(error, _NEEDS_ANOTHER_MODEL):
             await wait_for_person(hold, "model", error.message)
@@ -50,6 +56,12 @@ async def handle(hold: Hold, error: Exception) -> None:
         case _:
             log.error("Job %s hit an unexpected error", hold.job_id, exc_info=error)
             await _unexpected(hold, error)
+
+
+async def _tomorrow(hold: Hold) -> datetime:
+    """When the organisation's next day begins, which is when its day limit starts anew."""
+    zone = ZoneInfo((await hold.kit.preferences.get()).timezone)
+    return next_day(hold.kit.clock.now(), zone)
 
 
 async def _try_later(hold: Hold, why: str, stated: float | None) -> None:

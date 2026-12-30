@@ -55,6 +55,7 @@ const waitingWords: Record<string, string> = {
   question: "for an answer",
   approval: "for a decision",
   limit: "because a limit is reached",
+  day_limit: "because today's limit for all jobs is reached",
   model: "for a model that works",
 };
 

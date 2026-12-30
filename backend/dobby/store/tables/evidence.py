@@ -36,6 +36,19 @@ class SourceRow(Base):
     outline: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
 
 
+class KnownAddressRow(Base):
+    """A web address that the job was given: by the person, a search result or a page it read.
+
+    Only a digest is kept. It answers one question, "did the agent make this address up?", which
+    matters once the job has read private material: see `sources.known`.
+    """
+
+    __tablename__ = "known_addresses"
+
+    job_id: Mapped[str] = mapped_column(owned_by("jobs.id"), primary_key=True)
+    digest: Mapped[str] = mapped_column(primary_key=True)
+
+
 class ClaimRow(Base):
     __tablename__ = "claims"
     __table_args__ = (UniqueConstraint("job_id", "number"),)
@@ -49,7 +62,7 @@ class ClaimRow(Base):
     input_ids: Mapped[list[str]] = mapped_column(default_factory=list)  # claims it follows from
     warnings: Mapped[list[str]] = mapped_column(default_factory=list)
     deliverable_ids: Mapped[list[str]] = mapped_column(default_factory=list)
-    strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), default=None)
+    strand_id: Mapped[str | None] = mapped_column(refers_to("strands.id"), index=True, default=None)
     created_at: Mapped[datetime]
 
 

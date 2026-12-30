@@ -3,7 +3,7 @@
 import ipaddress
 import re
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from dobby.core.errors import Invalid
 
@@ -19,6 +19,8 @@ _KNOWN = {  # where the API lives on hosts whose front page people paste
 
 def normalise(pasted: str) -> str:
     """The base address: a scheme, no endpoint, no slash at the end, and `/v1` if no path is given.
+
+    A query stays, because some gateways need one with every request, such as `?api-version=`.
 
     Raises Invalid for something that is not a web address.
     """
@@ -41,12 +43,27 @@ def normalise(pasted: str) -> str:
     usual = _KNOWN.get(host, "/v1")
     if path in ("", "/v1") or (path and usual.startswith(f"{path}/")):
         path = usual
-    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, "", ""))
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
+
+
+def endpoint(base_url: str, path: str) -> str:
+    """The address of one part of the API, such as `/models`, with the query the gateway needs."""
+    parts = urlsplit(base_url)
+    return urlunsplit(parts._replace(path=f"{parts.path}{path}"))
+
+
+def without_query(base_url: str) -> str:
+    return urlunsplit(urlsplit(base_url)._replace(query=""))
+
+
+def query_of(base_url: str) -> dict[str, str]:
+    """What is sent with every request."""
+    return dict(parse_qsl(urlsplit(base_url).query, keep_blank_values=True))
 
 
 def with_version(base_url: str) -> str | None:
     """The same address with `/v1`, to try when nothing answers without it."""
-    return None if base_url.endswith("/v1") else f"{base_url}/v1"
+    return None if urlsplit(base_url).path.endswith("/v1") else endpoint(base_url, "/v1")
 
 
 def host_of(base_url: str) -> str:
@@ -56,7 +73,7 @@ def host_of(base_url: str) -> str:
 
 def root_of(base_url: str) -> str:
     """Where a server's own API starts, beside its OpenAI-compatible one."""
-    return base_url.removesuffix("/v1")
+    return without_query(base_url).removesuffix("/v1")
 
 
 def is_loopback(base_url: str) -> bool:
@@ -73,7 +90,7 @@ def for_this_machine(base_url: str) -> str:
 def through_docker_host(base_url: str) -> str:
     parts = urlsplit(base_url)
     port = f":{parts.port}" if parts.port else ""
-    return urlunsplit((parts.scheme, f"{DOCKER_HOST}{port}", parts.path, "", ""))
+    return urlunsplit((parts.scheme, f"{DOCKER_HOST}{port}", parts.path, parts.query, ""))
 
 
 def in_container() -> bool:

@@ -3,9 +3,18 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select
 
-from dobby.contract import ActionStatus, JobStatus, MemoryKind, MemoryStatus, Verb
+from dobby.contract import (
+    ActionStatus,
+    CommandKind,
+    CommandStatus,
+    JobStatus,
+    MemoryKind,
+    MemoryStatus,
+    Verb,
+)
 from dobby.core.errors import Conflict, Forbidden, NotFound
-from dobby.store.tables import ActionRow, FileRow, JobFileRow, JobRow, MemoryRow
+from dobby.jobs.removal import EVIDENCE_GONE
+from dobby.store.tables import ActionRow, CommandRow, FileRow, JobFileRow, JobRow, MemoryRow
 from tests.support.company import add_job, configure
 
 
@@ -73,7 +82,9 @@ async def test_accepted_lessons_outlive_the_job_without_quoting_it(services, peo
     await services.jobs.delete(row.id, people["Ann"])
     async with services.database.session() as session:
         [memory] = await session.scalars(select(MemoryRow))
-    assert (memory.text, memory.evidence, memory.job_id) == ("Kept", "", None)
+    assert (memory.text, memory.job_id) == ("Kept", None)
+    assert memory.evidence == EVIDENCE_GONE
+    assert "forty euros" not in memory.evidence
 
 
 @pytest.mark.parametrize("status", [ActionStatus.EXECUTING, ActionStatus.UNKNOWN])
@@ -122,3 +133,44 @@ async def test_uploads_that_no_job_used_are_forgotten(services, people, model):
     await services.jobs.expire()
     async with services.database.session() as session:
         assert set(await session.scalars(select(FileRow.id))) == {used, recent.id}
+
+
+async def test_a_job_that_a_worker_holds_is_stopped_before_it_goes(services, people, model):
+    """Deleting it under the worker would leave what its open call costs held for ever."""
+    ann, now = people["Ann"], services.clock.now()
+    held = {"status": JobStatus.RUNNING, "lease_owner": "w1", "lease_until": now + timedelta(60)}
+    row = await add_job(services, ann, **held)
+
+    await services.jobs.delete(row.id, ann)
+    await services.jobs.delete(row.id, ann)  # asking twice stops it once
+
+    assert await services.jobs.expire() == 0  # it has not ended yet
+    async with services.database.session() as session:
+        job = await session.get_one(JobRow, row.id)
+        commands = list(await session.scalars(select(CommandRow)))
+    assert job.delete_when_ended_by == "Ann"
+    assert [(c.kind, c.status) for c in commands] == [(CommandKind.CANCEL, CommandStatus.RECEIVED)]
+
+    async with services.database.session() as session:  # the worker stops it
+        job = await session.get_one(JobRow, row.id)
+        job.status, job.finished_at, job.lease_until = JobStatus.CANCELLED, now, None
+    assert await services.jobs.expire() == 1
+    assert await count(services, JobRow) == 0
+    deleted = [e for e in await services.events.read() if e.type == "job.deleted"]
+    assert [e.actor for e in deleted] == ["Ann"]
+
+
+async def test_a_job_that_nobody_holds_goes_at_once(services, people, model):
+    ann = people["Ann"]
+    for status in (JobStatus.QUEUED, JobStatus.WAITING, JobStatus.PAUSED):
+        row = await add_job(services, ann, status=status)
+        await services.jobs.delete(row.id, ann)
+    assert await count(services, JobRow) == 0
+
+
+async def test_a_finished_job_goes_at_once_even_before_its_worker_let_go(services, people, model):
+    ann, now = people["Ann"], services.clock.now()
+    ended = {"status": JobStatus.COMPLETE, "finished_at": now, "lease_until": now + timedelta(60)}
+    row = await add_job(services, ann, **ended)
+    await services.jobs.delete(row.id, ann)
+    assert await count(services, JobRow) == 0

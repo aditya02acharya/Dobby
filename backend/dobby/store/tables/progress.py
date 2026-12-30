@@ -52,7 +52,7 @@ class VerdictRow(Base):
 
     id: Mapped[str] = id_column("ver")
     job_id: Mapped[str] = mapped_column(owned_by("jobs.id"), unique=True)
-    outcome_id: Mapped[str] = mapped_column(owned_by("outcomes.id"))
+    outcome_id: Mapped[str] = mapped_column(owned_by("outcomes.id"), index=True)
     correct: Mapped[bool]
     note: Mapped[str] = mapped_column(default="")
     by: Mapped[str]

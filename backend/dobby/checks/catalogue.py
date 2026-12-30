@@ -7,6 +7,7 @@ from .kinds import (
     across,
     analysis,
     citations,
+    confidence,
     designs,
     documents,
     every_file,
@@ -39,6 +40,7 @@ REGISTRY = Registry(
         support.CitationsSupport(),
         support.ConclusionsFollow(),
         support.ConflictsDisclosed(),
+        confidence.ConfidenceHasABasis(),
         # By kind
         documents.PagesReadWell(),
         documents.HeadingsInOrder(),

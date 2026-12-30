@@ -158,7 +158,7 @@ async def test_removing_a_gateway_takes_its_models_along(
 
 
 def from_environment(services: Services, settings: Settings) -> EnvironmentGateways:
-    parts = (services.gateways, services.models, services.preferences)
+    parts = (services.gateways, services.models, services.preferences, services.starter_models)
     return EnvironmentGateways(settings, services.database, *parts)
 
 
@@ -227,6 +227,95 @@ async def test_the_environment_keeps_an_address_that_was_completed(
     await from_environment(services, named).ensure()
     [gateway] = await services.gateways.all()
     assert (gateway.base_url, gateway.status) == ("https://g.example/llm/v1", "ok")
+
+
+def demo_environment(settings: Settings, mock_url: str, **more: object) -> Settings:
+    address = mock_url.removesuffix("/v1")  # as Compose gives it
+    return settings.model_copy(
+        update={"gateway_preset": "demo", "demo_gateway_url": address, **more}
+    )
+
+
+async def test_the_demonstration_from_the_environment_is_ready_at_once(
+    services: Services, settings: Settings, owner: Person, mock_url: str
+) -> None:
+    environment = from_environment(services, demo_environment(settings, mock_url))
+    await environment.ensure()
+    await environment.ensure()
+    [gateway] = await services.gateways.all()
+    assert (gateway.is_demo, gateway.base_url, gateway.name) == (True, mock_url, "Demonstration")
+    chosen = await services.preferences.get()
+    assert (chosen.default_model, chosen.review_model, chosen.small_model) == (
+        f"{gateway.id}/demo/lead",
+        f"{gateway.id}/demo/reviewer",
+        f"{gateway.id}/demo/small",
+    )
+    desk = await services.desks.read(owner)
+    assert (desk.ready, desk.demo) == (True, True)
+
+    # The worker asks for its models within the minute, which tells what they cost.
+    await services.gateways.refresh_stale()
+    lead = await services.models.get(f"{gateway.id}/demo/lead")
+    assert (lead.name, lead.input_usd_per_million) == ("Demonstration lead", 3)
+
+
+async def test_the_demonstration_replaces_no_choice(
+    services: Services, settings: Settings, owner: Person, mock_url: str
+) -> None:
+    named = demo_environment(settings, mock_url, model="mock/plain")
+    await from_environment(services, named).ensure()
+    [gateway] = await services.gateways.all()
+    chosen = await services.preferences.get()
+    assert (chosen.default_model, chosen.review_model) == (f"{gateway.id}/mock/plain", None)
+
+    # Nor a model that a person has chosen meanwhile.
+    await services.preferences.put(chosen.model_copy(update={"default_model": None}), "test")
+    mine = chosen.model_copy(update={"default_model": f"{gateway.id}/mock/reasoning"})
+    await services.preferences.put(mine, owner.name)
+    await from_environment(services, demo_environment(settings, mock_url)).ensure()
+    assert (await services.preferences.get()).default_model == f"{gateway.id}/mock/reasoning"
+
+
+async def test_a_real_gateway_takes_the_place_of_the_demonstration(
+    services: Services, settings: Settings, owner: Person, mock_url: str
+) -> None:
+    await from_environment(services, demo_environment(settings, mock_url)).ensure()
+    unreachable = write("http://127.0.0.1:9/v1", name="Away", preset="custom")
+    await services.gateways.add(unreachable, owner)
+    assert (await services.desks.read(owner)).demo, "one that does not answer replaces nothing"
+
+    elsewhere = mock_url.replace("127.0.0.1", "localhost")
+    real = await services.gateways.add(write(elsewhere, name="Real", preset="custom"), owner)
+    assert (real.status, real.is_demo) == ("ok", False)
+    chosen = await services.preferences.get()
+    assert (chosen.default_model, chosen.review_model, chosen.small_model) == (None, None, None)
+    desk = await services.desks.read(owner)
+    assert (desk.ready, desk.demo) == (False, False)
+    assert len(await services.gateways.all()) == 3, "the demonstration stays to look at"
+
+
+async def test_a_gateway_that_is_still_starting_is_asked_again_soon(
+    services: Services, settings: Settings, clock: FakeClock
+) -> None:
+    away = demo_environment(settings, "http://127.0.0.1:9/v1")
+    await from_environment(services, away).ensure()
+    [gateway] = await services.gateways.all()
+
+    async def asked_again() -> bool:
+        async with services.database.session() as session:
+            row = await session.get_one(GatewayRow, gateway.id)
+            row.status, row.status_detail = "untested", ""
+        await services.gateways.refresh_stale()
+        return (await services.gateways.get(gateway.id)).status == "error"
+
+    assert await asked_again()
+    assert not await asked_again(), "not at once"
+    clock.advance(31)
+    assert await asked_again()
+    clock.advance(11 * 60)
+    assert await asked_again()
+    clock.advance(31)
+    assert not await asked_again(), "one that has been away for long is asked every ten minutes"
 
 
 async def test_the_demonstration_is_offered_only_while_it_runs(

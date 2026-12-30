@@ -29,6 +29,7 @@ const ownServer = "Runs on your own machine. Models that call tools well work be
 // The addresses, notes and warnings are the server's own.
 export const presets: GatewayPreset[] = [
   {
+    suggested_model: "",
     key: "openrouter",
     name: "OpenRouter",
     base_url: "https://openrouter.ai/api/v1",
@@ -37,6 +38,7 @@ export const presets: GatewayPreset[] = [
     warning: "",
   },
   {
+    suggested_model: "",
     key: "agentrouter",
     name: "AgentRouter",
     base_url: "https://agentrouter.org/v1",
@@ -46,6 +48,7 @@ export const presets: GatewayPreset[] = [
       'AgentRouter admits only programs it has approved. It may refuse Dobby with "unauthorized client detected" even when your key is valid. Ask AgentRouter to admit Dobby, or use another gateway. Dobby does not pretend to be another program.',
   },
   {
+    suggested_model: "",
     key: "litellm",
     name: "LiteLLM",
     base_url: "http://host.docker.internal:4000/v1",
@@ -53,8 +56,9 @@ export const presets: GatewayPreset[] = [
     note: "Your own LiteLLM proxy. Prices and abilities come from its model settings.",
     warning: "",
   },
-  { key: "vercel", name: "Vercel AI Gateway", base_url: "https://ai-gateway.vercel.sh/v1", needs_key: true, note: "One key for models of many providers. Publishes prices.", warning: "" },
+  { key: "vercel", name: "Vercel AI Gateway", base_url: "https://ai-gateway.vercel.sh/v1", needs_key: true, note: "One key for models of many providers. Publishes prices.", warning: "", suggested_model: "" },
   {
+    suggested_model: "",
     key: "ollama",
     name: "Ollama",
     base_url: "http://host.docker.internal:11434/v1",
@@ -63,6 +67,7 @@ export const presets: GatewayPreset[] = [
     warning: "Ollama cuts long conversations without saying so. Start it with OLLAMA_CONTEXT_LENGTH=32768 or more, and enter the same number under Models.",
   },
   {
+    suggested_model: "",
     key: "lmstudio",
     name: "LM Studio",
     base_url: "http://host.docker.internal:1234/v1",
@@ -70,8 +75,9 @@ export const presets: GatewayPreset[] = [
     note: `${ownServer} Turn on the server in LM Studio, and let it serve on the network.`,
     warning: "",
   },
-  { key: "custom", name: "Another gateway", base_url: "", needs_key: false, note: "Anything that speaks the OpenAI API. Paste its address in any form.", warning: "" },
+  { key: "custom", name: "Another gateway", base_url: "", needs_key: false, note: "Anything that speaks the OpenAI API. Paste its address in any form.", warning: "", suggested_model: "" },
   {
+    suggested_model: "",
     key: "demo",
     name: "Demonstration",
     base_url: "http://mock-gateway:9000/v1",

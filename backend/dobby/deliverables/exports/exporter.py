@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import PurePosixPath
 
 from dobby.contract import DeliverableKind
@@ -57,6 +57,7 @@ class Original:
     pictures: Mapping[str, bytes] = field(default_factory=dict)
     locked: Sequence[str] = ()  # passages that must still be there
     label: Label | None = None
+    zone: tzinfo = UTC  # in which the reader's days begin and end
 
     @property
     def is_markdown(self) -> bool:
@@ -71,7 +72,7 @@ def export(original: Original, fmt: str) -> Exported:
             f"{original.filename} cannot be downloaded as {fmt}. It is available as "
             f"{', '.join(known)}."
         )
-    notes = SourceNotes(original.claims, original.sources)
+    notes = SourceNotes(original.claims, original.sources, original.zone)
     written = _from_markdown(original, fmt, notes) if original.is_markdown else None
     data, actual = written or _from_file(original, fmt, notes)
     if actual in _OFFICE:
@@ -160,7 +161,7 @@ def _site(original: Original, notes: SourceNotes) -> bytes:
     for path, content in files.items():
         if ending(path) not in WEB_PAGES:
             continue
-        own = SourceNotes(notes.claims, notes.sources)
+        own = SourceNotes(notes.claims, notes.sources, notes.zone)
         page = finished_page(content.decode("utf-8", "replace"), own, original.label)
         if own.used and (missing := losses(page.encode(), "html", own.used)):
             raise ExportIncomplete(f"{path} was not handed out, because it lost {missing[0]}.")

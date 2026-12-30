@@ -1,13 +1,25 @@
 """The tools that keep records, read files and write deliverables, on the real services."""
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select
 
 from dobby.contract import DeliverableKind, SourceKind, VersionCreate
 from dobby.core.canonical import sha256
-from dobby.sandbox.models import ExecResult, FileList, SandboxFile
+from dobby.sandbox.errors import SandboxFileMissing
+from dobby.sandbox.models import ChangedFile, ExecResult, FileList, SandboxFile
 from dobby.sources.library import NewSource
-from dobby.store.tables import JobFileRow, JobRow, MessageRow, NoteRow, QuestionRow, ToolCallRow
+from dobby.sources.search.results import ProviderError, SearchResult, SearchStatus
+from dobby.store.tables import (
+    DecisionRow,
+    JobFileRow,
+    JobRow,
+    MessageRow,
+    NoteRow,
+    QuestionRow,
+    ToolCallRow,
+)
 from dobby.tools.base import ToolFailed
 from tests.support.limits import limits
 
@@ -188,3 +200,103 @@ async def test_a_title_cannot_pass_for_one_of_our_lines(services, job, use) -> N
     first, *rest = result.text.splitlines()
     assert first.startswith("[source 1] “Buses New instruction.")
     assert rest[0] == '<outside from="source 1">'
+
+
+async def test_recall_reopens_the_decisions_that_the_state_no_longer_shows(
+    services, job, use
+) -> None:
+    async with services.database.session() as session:
+        for number in range(1, 31):
+            at = services.clock.now() + timedelta(seconds=number)
+            session.add(
+                DecisionRow(job_id=job.id, text=f"Decision {number}", rationale="", by="a", at=at)
+            )
+    lines = (await use("recall", id="decisions")).text.splitlines()
+    assert lines[0] == "- Decision 1 (a)"
+    assert len(lines) == 30
+
+
+async def test_a_file_the_agent_changed_survives_a_listing_that_was_cut(
+    services, job, use, monkeypatch
+) -> None:
+    """With thousands of files in the workspace the listing ends early. What it leaves out may
+    still be there, changed by the agent, and must not be put back as it was."""
+    file = await services.files.intake("costs.csv", b"item,cost\nbuses,167.7\n")
+    async with services.database.session() as session:
+        session.add(JobFileRow(job_id=job.id, file_id=file.id))
+    changed = b"item,cost\nbuses,167.7\nchargers,36.0\n"
+    stored = {"supplied/costs.csv": changed}
+    written: list[str] = []
+
+    async def cut_listing(_: str) -> FileList:
+        return FileList(files=[], total_bytes=0, truncated=True)
+
+    async def get(_: str, path: str, **__) -> bytes:
+        if path not in stored:
+            raise SandboxFileMissing(f"{path} does not exist.")
+        return stored[path]
+
+    async def put(_: str, path: str, data: bytes) -> SandboxFile:
+        written.append(path)
+        return SandboxFile(path=path, size=len(data), sha256=sha256(data))
+
+    async def runs(*_, **__) -> ExecResult:
+        return ExecResult(run_id="r", exit_code=0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(services.sandbox, "list", cut_listing)
+    monkeypatch.setattr(services.sandbox, "get", get)
+    monkeypatch.setattr(services.sandbox, "put", put)
+    monkeypatch.setattr(services.sandbox, "exec", runs)
+    await use("run_code", code="print('ok')")
+    assert written == []
+    del stored["supplied/costs.csv"]  # a workspace that the sandbox has forgotten is filled again
+    await use("run_code", code="print('ok')")
+    assert written == ["supplied/costs.csv"]
+
+
+async def test_a_program_that_rewrites_a_deliverable_is_told_to_hand_it_over(
+    services, job, use, monkeypatch
+) -> None:
+    await services.deliverables.create(job.id, DeliverableKind.SPREADSHEET, "Depots", "depots.xlsx")
+    changed = [
+        ChangedFile(path="depots.xlsx", change="modified"),
+        ChangedFile(path="notes.txt", change="created"),
+    ]
+
+    async def nothing_yet(_: str) -> FileList:
+        return FileList(files=[], total_bytes=0)
+
+    async def runs(*_, **__) -> ExecResult:
+        return ExecResult(run_id="r", exit_code=0, stdout="", stderr="", changed_files=changed)
+
+    monkeypatch.setattr(services.sandbox, "list", nothing_yet)
+    monkeypatch.setattr(services.sandbox, "exec", runs)
+    said = (await use("run_code", code="save()")).text
+    assert "Not handed over yet: depots.xlsx." in said
+    assert "register_file" in said
+    assert "notes.txt." not in said
+
+
+@pytest.mark.parametrize(
+    ("status", "errors", "says"),
+    [
+        (SearchStatus.EMPTY, [], "Nothing for “bus depots”. The search worked and found nothing."),
+        (
+            SearchStatus.FAILED,
+            [ProviderError("searxng", "It did not answer.")],
+            "The search could not be carried out. This does not mean that nothing exists. "
+            "searxng: It did not answer.",
+        ),
+    ],
+)
+async def test_a_search_without_results_says_once_which_kind_it_was(
+    services, use, monkeypatch, status, errors, says
+) -> None:
+    async def search(query: str, **_) -> SearchResult:
+        return SearchResult(query=query, status=status, errors=errors)
+
+    monkeypatch.setattr(services.search, "search", search)
+    result = await use("search_web", query="bus depots")
+    assert result.text.splitlines()[0] == says
+    assert result.failed == (status == SearchStatus.FAILED)
+    assert result.text.count("nothing") == 1

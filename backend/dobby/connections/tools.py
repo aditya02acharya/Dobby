@@ -1,14 +1,14 @@
 """Accepted tools of other systems, in the shape the engine offers to the model."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from dobby.contract import Action, ActionStatus, Permission, SourceKind, Verb
+from dobby.contract import Action, ActionStatus, Permission, Verb
 from dobby.sources.domains import refusal
-from dobby.sources.library import NewSource, Sources
+from dobby.sources.library import Sources
 from dobby.tools.base import (
     RemoteArguments,
     Tool,
@@ -18,7 +18,7 @@ from dobby.tools.base import (
     remote_schema,
 )
 
-from .results import result_text
+from .results import as_source, result_text
 from .servers import AcceptedTool, Servers
 
 _LONGEST_NAME = 64
@@ -36,6 +36,7 @@ class Proposer(Protocol):
         *,
         strand_id: str | None = None,
         action_id: str | None = None,
+        epoch: int | None = None,
     ) -> Action: ...
 
     async def run(self, action_id: str) -> Action: ...
@@ -54,14 +55,26 @@ class _RemoteTool:
 
 
 class ReadingTool(_RemoteTool):
-    """Only reads, as a person has said. Its answer becomes a source that claims can cite."""
+    """Only reads, as a person has said. Its answer becomes a source that claims can cite.
+
+    What it is asked still goes to the other system. Once the job has read private material from
+    elsewhere, words that the agent wrote itself could carry it there, so a person sees them first.
+    """
 
     effect = False
 
-    def __init__(self, name: str, tool: AcceptedTool, servers: Servers, sources: Sources) -> None:
+    def __init__(
+        self,
+        name: str,
+        tool: AcceptedTool,
+        servers: Servers,
+        sources: Sources,
+        actions: Proposer,
+    ) -> None:
         super().__init__(name, tool)
         self._servers = servers
         self._sources = sources
+        self._actions = actions
 
     def available(self, ctx: ToolContext) -> bool:
         """What it returns becomes evidence, so the rules about sites apply to its server too."""
@@ -70,18 +83,24 @@ class ReadingTool(_RemoteTool):
         )
 
     async def __call__(self, ctx: ToolContext, args: RemoteArguments) -> ToolResult:
+        made_up = await self._sources.known.made_up_words(
+            ctx.job_id,
+            args.values(),
+            system=self._tool.connection,
+            schema=self._tool.definition.input_schema,
+        )
+        if made_up:
+            await ctx.say(f"Preparing a question for {self._tool.connection}")
+            return await _propose(self._actions, ctx, self._tool, args)
         await ctx.say(f"Looking in {self._tool.connection}")
         result = await self._servers.call(self._tool, args.values())
         text = result_text(result)
         if result.is_error:
-            await self._sources.mark_read(ctx.job_id, private=True, untrusted=True)
+            await self._sources.mark_read(ctx.job_id, private=True, untrusted=True, epoch=ctx.epoch)
             told = outside(self._tool.connection, text[:_FIRST_READ])
             return ToolResult(f"{self._title} did not work.\n{told}", failed=True)
         source = await self._sources.add(
-            ctx.job_id,
-            # Private, because it comes from a system that only this organisation's token opens.
-            NewSource(kind=SourceKind.TOOL, title=self._title, text=text, private=True),
-            limits=ctx.limits,
+            ctx.job_id, as_source(self._tool, text), limits=ctx.limits, epoch=ctx.epoch
         )
         label = f"source {source.number}"
         more = (
@@ -109,38 +128,51 @@ class ActingTool(_RemoteTool):
 
     async def __call__(self, ctx: ToolContext, args: RemoteArguments) -> ToolResult:
         await ctx.say(f"Preparing a change in {self._tool.connection}")
-        request = {
-            "connection_id": self._tool.connection_id,
-            "tool": self._tool.definition.name,
-            "arguments": args.values(),
-        }
-        action = await self._actions.propose(
-            ctx.job_id,
-            "mcp",
-            request,
-            strand_id=ctx.strand_id,
-            action_id=ctx.record_id("act") if ctx.call_id else None,
-        )
-        if action.status == ActionStatus.APPROVED:
-            action = await self._actions.run(action.id)
-        return ToolResult(
-            self._actions.reply(action),
-            {"action_id": action.id, "status": action.status},
-            failed=action.status == ActionStatus.FAILED,
-            action_id=action.id,
-        )
+        return await _propose(self._actions, ctx, self._tool, args)
+
+
+async def _propose(
+    actions: Proposer, ctx: ToolContext, tool: AcceptedTool, args: RemoteArguments
+) -> ToolResult:
+    request = {
+        "connection_id": tool.connection_id,
+        "tool": tool.definition.name,
+        "arguments": args.values(),
+    }
+    action = await actions.propose(
+        ctx.job_id,
+        "mcp",
+        request,
+        strand_id=ctx.strand_id,
+        action_id=ctx.record_id("act") if ctx.call_id else None,
+        epoch=ctx.epoch,
+    )
+    if action.status == ActionStatus.APPROVED:
+        action = await actions.run(action.id)
+    return ToolResult(
+        actions.reply(action),
+        {"action_id": action.id, "status": action.status},
+        failed=action.status == ActionStatus.FAILED,
+        action_id=action.id,
+    )
 
 
 def remote_tools(
-    accepted: Sequence[AcceptedTool], servers: Servers, sources: Sources, actions: Proposer
+    accepted: Sequence[AcceptedTool],
+    servers: Servers,
+    sources: Sources,
+    actions: Proposer,
+    *,
+    taken: Collection[str] = (),
 ) -> list[Tool]:
-    names: set[str] = set()
+    """`taken` are names that belong to other tools, such as Dobby's own."""
+    names = set(taken)
     tools: list[Tool] = []
     for tool in accepted:
         name = _free_name(f"{tool.connection}_{tool.definition.name}", names)
         names.add(name)
         if tool.verb == Verb.INSPECT:
-            tools.append(ReadingTool(name, tool, servers, sources))
+            tools.append(ReadingTool(name, tool, servers, sources, actions))
         else:
             tools.append(ActingTool(name, tool, actions))
     return tools

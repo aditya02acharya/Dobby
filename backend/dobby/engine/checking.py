@@ -12,6 +12,7 @@ from .forecast import time_left
 from .inbox import received
 from .kit import MAX_REPAIRS, Hold
 from .lease import LeaseLost
+from .leftovers import ENDED
 from .log import tell
 from .waiting import carry_out_what_was_approved
 
@@ -48,7 +49,7 @@ async def check(hold: Hold, job: JobRow) -> None:
     except Conflict as error:
         raise LeaseLost(hold.job_id) from error
     # The gate has reported what still waited for a decision. From here on it cannot be decided.
-    await hold.kit.actions.void_open(hold.job_id, "The job has ended.")
+    await hold.kit.actions.void_open(hold.job_id, ENDED)
 
 
 async def _time_remains(hold: Hold) -> bool:
@@ -88,10 +89,23 @@ def failures_text(failed: Sequence[Check], deliverables: Sequence[Deliverable]) 
     for number, each in enumerate(failed, 1):
         where = names.get(each.deliverable_id or "", "")
         lines = [f"{number}. {each.name}{f' in {where}' if where else ''}: {each.summary}"]
-        lines += [
-            f"   {proof.label}: {proof.content[:1_500]}"
-            for proof in each.proofs[:5]
-            if proof.kind in _READABLE and proof.content
-        ]
+        said = _plain(each.summary)
+        for proof in each.proofs[:5]:
+            if proof.kind not in _READABLE:
+                continue
+            new = _not_yet_said(proof.content[:1_500], said)
+            if new:
+                lines.append(f"   {proof.label}: {new.replace('\n', '\n   ')}")
+                said += f" {_plain(new)}"
         parts.append("\n".join(lines))
     return "\n".join(parts)
+
+
+def _not_yet_said(content: str, said: str) -> str:
+    """A proof without the lines that the summary or an earlier proof already gave word for word."""
+    lines = [line.strip() for line in content.splitlines()]
+    return "\n".join(line for line in lines if line and _plain(line).rstrip("…") not in said)
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.split())

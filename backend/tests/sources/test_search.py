@@ -265,6 +265,40 @@ async def test_an_answer_that_is_not_an_answer_is_a_failure(body: str):
         await Exa(service(lambda _: httpx2.Response(200, text=body)), "k").search(WANTED)
 
 
+async def test_brave_gets_no_more_of_a_query_than_it_accepts():
+    """It refuses more than 400 characters or 50 words with an error, which would look like
+    "the search could not be made"."""
+    asked: list[str] = []
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        asked.append(dict(request.url.params)["q"])
+        return httpx2.Response(200, json={"web": {"results": []}})
+
+    brave = Brave(service(reply), "k")
+    many_words = " ".join(f"w{number}" for number in range(70))
+    long_words = " ".join(["electrification"] * 30)
+    for query in (many_words, long_words):
+        await brave.search(Wanted(query, 8, WANTED.now, sites=["ok.example"]))
+    await brave.search(WANTED)
+    assert asked[0] == " ".join(f"w{number}" for number in range(50))
+    assert len(asked[1]) <= 400
+    assert asked[1].split() == ["electrification"] * 25
+    assert asked[2] == "bus costs site:ok.example"
+
+
+async def test_searxng_is_told_for_whom_it_searches():
+    """Without it, its bot detection logs an error for every search."""
+    seen: list[httpx2.Request] = []
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json={"results": []})
+
+    await SearXNG(service(reply), "http://searxng:8080").search(WANTED)
+    assert seen[0].headers["x-real-ip"] == "127.0.0.1"
+    assert seen[0].headers["x-forwarded-for"] == "127.0.0.1"
+
+
 async def test_brave_leaves_out_the_results_when_there_are_none():
     answer = await Brave(
         service(lambda _: httpx2.Response(200, json={"type": "search"})), "k"

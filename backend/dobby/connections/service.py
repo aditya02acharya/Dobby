@@ -1,10 +1,13 @@
 """MCP servers people connected, and which of their tools the agent may use."""
 
+from collections.abc import Collection
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
+    ActionChange,
     Connection,
     ConnectionTool,
     ConnectionToolEdit,
@@ -29,7 +32,7 @@ from dobby.store.tables import ConnectionRow, ConnectionToolRow
 from dobby.tools.base import Tool
 
 from .client import shown_address
-from .definitions import definition_changes
+from .definitions import GONE, definition_changes
 from .servers import Servers, definition_of
 from .tools import Proposer, remote_tools
 
@@ -75,14 +78,16 @@ class Connections:
                 row = await session.scalar(
                     select(ConnectionRow).where(ConnectionRow.name == name).with_for_update()
                 )
+                # A query can hold a key, so it is kept sealed like the token, not in the address.
+                address, _, query = url.partition("?")
                 if row is None:
                     row = ConnectionRow(
-                        id=new_id("con"), name=name, url=url, created_at=self._clock.now()
+                        id=new_id("con"), name=name, url=address, created_at=self._clock.now()
                     )
                     session.add(row)
-                elif row.url != url:
+                elif row.url != address:
                     raise Conflict(f"There is already a connection called {name}.")
-                row.sealed_token = self._servers.seal(row.id, url, write.token)
+                row.sealed_token = self._servers.seal(row.id, address, write.token, query)
                 await self._say(session, person)
         except IntegrityError as error:
             raise Conflict(f"There is already a connection called {name}.") from error
@@ -108,6 +113,15 @@ class Connections:
             row = await session.get(ConnectionToolRow, (connection_id, name), with_for_update=True)
             if row is None:
                 raise NotFound(f"{connection.name} no longer has a tool called {name}.")
+            if row.definition_hash == GONE:
+                if edit.accepted is not False:
+                    raise Conflict(
+                        f"{connection.name} no longer offers {name}. You can only withdraw it."
+                    )
+                await session.delete(row)  # a person has seen that it is gone
+                await self._say(session, person)
+                await session.flush()
+                return await _view(session, connection)
             if edit.accepted and edit.definition_hash != row.definition_hash:
                 raise Conflict(
                     f"The definition of {name} is not the one you were shown. Reload it, read it "
@@ -125,14 +139,15 @@ class Connections:
             await session.flush()
             return await _view(session, connection)
 
-    async def tools(self, job_id: str) -> list[Tool]:  # noqa: ARG002 - see below
+    async def tools(self, job_id: str, *, taken: Collection[str] = ()) -> list[Tool]:  # noqa: ARG002
         """The accepted tools. Those that only read run directly; the rest propose an action.
 
         Every job is offered the same ones today. Whether it may use them is decided by
-        `Tool.available`, from the job's limits.
+        `Tool.available`, from the job's limits. `taken` are the names of the job's other tools:
+        one of these gets another name instead of being left out for clashing with them.
         """
         accepted = await self._servers.accepted()
-        return remote_tools(accepted, self._servers, self._sources, self._actions)
+        return remote_tools(accepted, self._servers, self._sources, self._actions, taken=taken)
 
     async def _read(self, connection_id: str) -> Connection:
         async with self._database.session() as session:
@@ -183,13 +198,16 @@ async def _view(session: AsyncSession, row: ConnectionRow) -> Connection:
 def _tool_view(row: ConnectionToolRow) -> ConnectionTool:
     definition = definition_of(row)
     before = row.accepted_definition if row.changed else None
+    changes = definition_changes(before, definition.content()) if before else []
+    if row.definition_hash == GONE:
+        changes = [ActionChange(field="tool", before="offered", after="no longer offered")]
     return ConnectionTool(
         name=row.name,
         description=row.description,
         verb=row.verb,
         accepted=row.accepted,
         changed=row.changed,
-        changes=definition_changes(before, definition.content()) if before else [],
+        changes=changes,
         definition_hash=row.definition_hash,
         input_schema=row.input_schema,
         claims=definition.claims,

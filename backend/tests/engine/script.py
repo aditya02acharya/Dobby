@@ -1,5 +1,6 @@
 """A model that does what a test says, behind the mock gateway's real wire."""
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +35,25 @@ def is_met(request: ModelRequest) -> Reply:
     return answer(request, verdict="met", seen="It is there.", quote=some_words(request.last_user))
 
 
+def in_text(tool: str, **arguments: Any) -> Reply:
+    """A tool call written out, as a model without tool calling makes it."""
+    call = json.dumps({"name": tool, "arguments": arguments})
+    return Reply(text=f"<tool_call>\n{call}\n</tool_call>")
+
+
+def said_in_text(request: ModelRequest, tool: str) -> bool:
+    """Whether a result of this tool has come back to a model without tool calling."""
+    return any(f'<tool_result name="{tool}">' in each.text for each in request.messages)
+
+
+def writes_then_submits_in_text(request: ModelRequest) -> Reply:
+    if said_in_text(request, "write_deliverable"):
+        return in_text("submit")
+    return in_text(
+        "write_deliverable", filename="answer.md", text="Velmora runs 104 electric buses."
+    )
+
+
 @dataclass
 class Script:
     """What the model answers. A test sets the parts it cares about.
@@ -47,6 +67,7 @@ class Script:
     )
     work: Behaviour = submits
     assistant: Behaviour = submits
+    in_text: Behaviour = writes_then_submits_in_text  # the lead of a model without tool calling
     review: Behaviour = is_met
     seen: list[ModelRequest] = field(default_factory=list)
     error: Exception | None = None  # a mistake in the test, which `Engine.until` raises
@@ -73,6 +94,8 @@ class Script:
             return self.assistant(request)
         if request.tools:
             return self.work(request)
+        if "<tools>" in request.system:
+            return self.in_text(request)
         return Reply(text="What was found: 104 buses [source 1].")
 
     @property
@@ -80,4 +103,15 @@ class Script:
         return [each for each in self.seen if each.offers("submit")]
 
 
-__all__ = ["Reply", "Script", "answer", "call", "is_met", "submits", "use", "writes"]
+__all__ = [
+    "Reply",
+    "Script",
+    "answer",
+    "call",
+    "in_text",
+    "is_met",
+    "said_in_text",
+    "submits",
+    "use",
+    "writes",
+]

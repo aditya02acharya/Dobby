@@ -1,4 +1,10 @@
-"""Working out what a request asks for, and agreeing on it before the work starts."""
+"""Working out what a request asks for, and agreeing on it before the work starts.
+
+Limits that the request states narrow those of the job: the strictest holds. There is one
+exception. Money, working time and the deadline are amounts that a person sets on purpose, so
+when somebody has set one for this job after sending the request, that later word holds and
+the request's is recorded as replaced. `jobs.terms` does the same once the brief exists.
+"""
 
 import logging
 import re
@@ -22,6 +28,7 @@ from dobby.contract import (
 from dobby.core.errors import Invalid
 from dobby.gateway.errors import InvalidAnswer
 from dobby.gateway.types import ModelCall
+from dobby.jobs.terms import AMOUNTS
 from dobby.prompts.schemas import Triage, WantedClause, WantedDeliverable
 from dobby.prompts.stated_limits import ReadLimits, read_limits
 from dobby.store.tables import (
@@ -54,8 +61,13 @@ async def triage(hold: Hold, job: JobRow) -> None:
     found = await _ask(hold, job, request)
     zone = ZoneInfo((await hold.kit.preferences.get()).timezone)
     limits = read_limits(found.limits, request, zone, now=hold.kit.clock.now())
+    limits, replaced = await _without_replaced(hold, limits)
     async with hold.write() as (session, row):
         await _store(hold, session, row, request, found, limits)
+        for words, who in replaced:
+            text = f"The request's limit “{words}” does not apply."
+            why = f"{who} set this limit for the job afterwards, and the later word holds."
+            await _decide(hold, session, text, why)
 
 
 async def agree(hold: Hold) -> None:
@@ -82,6 +94,24 @@ async def _request(hold: Hold, job: JobRow) -> str:
             .order_by(CommandRow.at)
         )
         return "\n\n".join([job.request, *(f"Added later: {each.text}" for each in added)])
+
+
+async def _without_replaced(
+    hold: Hold, limits: ReadLimits
+) -> tuple[ReadLimits, list[tuple[str, str]]]:
+    """Without the amounts that a person has set for this job since they sent the request. Those
+    are returned too, as the words of the request and the name of that person."""
+    changes = await hold.kit.events.read(0, job_id=hold.job_id)
+    later = {
+        change["field"]: event.actor
+        for event in changes
+        if event.type == "limits.changed"
+        for change in event.data.get("changes", [])
+        if change["field"] in AMOUNTS
+    }
+    kept = [each for each in limits.kept if each[1] not in later]
+    replaced = [(limit.words, later[field]) for limit, field, _ in limits.kept if field in later]
+    return ReadLimits(kept, limits.refused), replaced
 
 
 async def _ask(hold: Hold, job: JobRow, request: str) -> Triage:
@@ -234,7 +264,6 @@ async def _add_limits(
     clauses: Sequence[ClauseRow],
     limits: ReadLimits,
 ) -> None:
-    events, now = hold.kit.events, hold.kit.clock.now()
     problems = [(limit.words, why) for limit, why in limits.refused if _said(limit.words, request)]
     kept = []
     for limit, field, value in limits.kept:
@@ -249,11 +278,16 @@ async def _add_limits(
     if kept:
         job.brief_limits = [*job.brief_limits, *kept]
         data = {"fields": [limit["field"] for limit in kept]}
-        await events.append(session, job.id, "limits.changed", data)
+        await hold.kit.events.append(session, job.id, "limits.changed", data)
     for words, why in problems:
         text = f"The limit “{words}” could not be read, so nothing enforces it."
-        session.add(DecisionRow(job_id=job.id, text=text, rationale=why, by="engine", at=now))
-        await events.append(session, job.id, "decision", {"text": text})
+        await _decide(hold, session, text, why)
+
+
+async def _decide(hold: Hold, session: AsyncSession, text: str, why: str) -> None:
+    now = hold.kit.clock.now()
+    session.add(DecisionRow(job_id=hold.job_id, text=text, rationale=why, by="engine", at=now))
+    await hold.kit.events.append(session, hold.job_id, "decision", {"text": text})
 
 
 def _line_with(words: str, clauses: Sequence[ClauseRow]) -> ClauseRow | None:

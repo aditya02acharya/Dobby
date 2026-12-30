@@ -29,6 +29,8 @@ from dobby.store.tables import ActionRow, JobRow, MemoryRow, QuestionRow, TrialR
 _DECIDE_LESSONS = frozenset({Role.OWNER, Role.APPROVER})
 _WAITS = {
     "limit": "It has reached a limit and waits for you.",
+    "day_limit": "Today's limit for all jobs is reached. It goes on tomorrow, or when an owner "
+    "raises that limit.",
     "model": "It needs your word before it goes on with another model.",
 }
 

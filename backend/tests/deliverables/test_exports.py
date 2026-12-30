@@ -221,3 +221,17 @@ async def test_a_picture_between_words_is_refused_when_it_is_written(desk: Desk)
         await desk.services.deliverables.write(
             desk.job.id, row.id, b"The depots ![Map](map.png) lie in the north."
         )
+
+
+async def test_a_source_note_gives_the_day_on_the_readers_calendar(desk: Desk) -> None:
+    """The sources were read at 09:00 UTC on 30 December, which is still the 29th in Honolulu."""
+    await _finish(desk, JobStatus.COMPLETE)
+    _, data = await _export(desk, DeliverableKind.DOCUMENT, "report.md", REPORT.encode(), "md")
+    assert "read 30 December 2026" in data.decode()
+
+    settings = await desk.services.preferences.get()
+    there = settings.model_copy(update={"timezone": "Pacific/Honolulu"})
+    await desk.services.preferences.put(there, "Owner")
+    _, data = await _export(desk, DeliverableKind.DOCUMENT, "notes.md", REPORT.encode(), "md")
+    assert "read 29 December 2026" in data.decode()
+    assert "read 30 December 2026" not in data.decode()

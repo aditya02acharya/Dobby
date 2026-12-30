@@ -15,16 +15,19 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import EnvironmentGatewayRow, GatewayRow, ModelRow
 
-from .addresses import host_of, normalise, with_version
+from .addresses import endpoint, host_of, normalise, with_version
 from .discovery import Discovery, discover
 from .errors import ClientNotAllowed, KeyRejected, PaymentRequired
 from .failures import RequestFailed, explain
 from .presets import DEMO, PRESETS, preset_named
 from .registry import ModelRegistry
+from .starter import StarterModels
 from .transport import Connection, Transport
 
 _KEEP_FRESH = timedelta(hours=24)
 _PAUSE_AFTER_FAILURE = timedelta(minutes=10)
+_STARTING = timedelta(minutes=10)  # after a gateway was added
+_RETRY_STARTING = timedelta(seconds=30)
 _MOST_HEADERS = 20
 _QUICK = 2.0  # seconds; somebody is waiting for a page
 _UNKNOWN = "There is no such gateway."
@@ -42,6 +45,7 @@ class Gateways:
         transport: Transport,
         registry: ModelRegistry,
         demo_url: str | None = None,
+        starter: StarterModels | None = None,
     ) -> None:
         self._database = database
         self._events = events
@@ -50,6 +54,7 @@ class Gateways:
         self._transport = transport
         self._registry = registry
         self._demo_url = demo_url
+        self._starter = starter
         self._leave_alone: dict[str, datetime] = {}
 
     async def presets(self) -> list[GatewayPreset]:
@@ -59,7 +64,7 @@ class Gateways:
             return offered
         try:
             base_url = normalise(self._demo_url)
-            await self._transport.get_public(f"{base_url}/models", seconds=_QUICK)
+            await self._transport.get_public(endpoint(base_url, "/models"), seconds=_QUICK)
         except Invalid, RequestFailed:
             return offered
         return [*offered, replace(PRESETS[DEMO], base_url=base_url).public()]
@@ -80,7 +85,7 @@ class Gateways:
                 gateway_id = await self.insert(session, write, by.name)
         except IntegrityError as error:
             raise _taken(write.name) from error
-        return await self.refresh(gateway_id)
+        return await self._connected(await self.refresh(gateway_id), by)
 
     async def insert(self, session: AsyncSession, write: GatewayWrite, by: str) -> str:
         """Store it in the caller's transaction, without contacting it. Returns its id."""
@@ -110,7 +115,7 @@ class Gateways:
                 await self._changed(session, gateway_id, by.name)
         except IntegrityError as error:
             raise _taken(write.name) from error
-        return await self.refresh(gateway_id)
+        return await self._connected(await self.refresh(gateway_id), by)
 
     async def follow(self, session: AsyncSession, gateway_id: str, base_url: str, key: str) -> None:
         """Take over an address or key that changed in the environment."""
@@ -154,7 +159,7 @@ class Gateways:
         Meant to run every minute: one that fails is left alone for a while.
         """
         now = self._clock.now()
-        stale = select(GatewayRow.id).where(
+        stale = select(GatewayRow.id, GatewayRow.created_at).where(
             or_(
                 GatewayRow.status == "untested",
                 GatewayRow.refreshed_at.is_(None),
@@ -162,11 +167,13 @@ class Gateways:
             )
         )
         async with self._database.session() as session:
-            ids = (await session.scalars(stale)).all()
-        for gateway_id in ids:
+            found = (await session.execute(stale)).all()
+        for gateway_id, created_at in found:
             if self._leave_alone.get(gateway_id, now) > now:
                 continue
-            self._leave_alone[gateway_id] = now + _PAUSE_AFTER_FAILURE
+            # A gateway that was only just set up may still be starting, like Dobby itself.
+            patience = _PAUSE_AFTER_FAILURE if now - created_at > _STARTING else _RETRY_STARTING
+            self._leave_alone[gateway_id] = now + patience
             try:
                 await self.refresh(gateway_id)
             except NotFound:
@@ -196,6 +203,13 @@ class Gateways:
     async def note_success(self, connection: Connection) -> None:
         if connection.status == "error":
             await self._set_status(connection.id, "ok", "")
+
+    async def _connected(self, gateway: Gateway, by: Person) -> Gateway:
+        """A person's own gateway that answers takes the place of the demonstration."""
+        real = gateway.status == "ok" and gateway.model_count and not gateway.is_demo
+        if self._starter and real:
+            await self._starter.leave_demonstration(by.name)
+        return gateway
 
     async def _store_found(self, gateway_id: str, found: Discovery) -> None:
         async with self._database.session() as session:

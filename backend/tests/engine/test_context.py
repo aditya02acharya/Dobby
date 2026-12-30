@@ -5,11 +5,14 @@ import random
 import re
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
+from dobby.contract import ActionStatus, Verb
 from dobby.core.tokens import message_tokens, text_tokens
+from dobby.engine import wording
 from dobby.engine.context import (
     CLEAR_AT,
     Context,
@@ -21,6 +24,7 @@ from dobby.engine.context import (
     beginning,
     build_context,
 )
+from dobby.store.tables import ActionRow, DecisionRow
 from dobby.tools.base import outside
 
 WORDS = [
@@ -240,3 +244,56 @@ def test_when_room_is_short_the_summary_keeps_more_than_a_single_step() -> None:
     shown = build_context(records([summary, *recent]), Window(8_192, 6_000))
     first, *_, last = [each["content"] for each in shown.messages if each["content"]][:-1]
     assert text_tokens(first) > 2 * text_tokens(last)
+
+
+def test_what_does_not_fit_is_named() -> None:
+    state = {
+        "brief": Section(BRIEF),
+        "decisions": Section("- The agent chose the audit as its main source. " * 2_000),
+    }
+    with pytest.raises(ContextTooSmall, match="most of them for the decisions and proposals"):
+        build_context(records([], state=state), Window(8_192, 2_000))
+    with pytest.raises(ContextTooSmall, match="most of them for the instructions and the tools"):
+        build_context(records([], tool_tokens=9_000), Window(8_192, 2_000))
+
+
+def decision(number: int) -> DecisionRow:
+    at = datetime(2026, 12, 30, tzinfo=UTC) + timedelta(minutes=number)
+    return DecisionRow(job_id="job_1", text=f"Decision {number}", rationale="", by="agent", at=at)
+
+
+def action(number: int, status: ActionStatus) -> ActionRow:
+    return ActionRow(
+        id=f"act_{number}",
+        job_id="job_1",
+        tool="propose_email",
+        verb=Verb.SHARE,
+        canonical=b"",
+        fingerprint="",
+        proposed_at=datetime(2026, 12, 30, tzinfo=UTC),
+        title=f"Email {number}",
+        destination="a@b.example",
+        status=status,
+    )
+
+
+def test_the_state_shows_the_newest_decisions_and_says_where_the_others_are() -> None:
+    shown = wording.decisions([decision(number) for number in range(1, 201)])
+    lines = shown.splitlines()
+    assert len(lines) == wording.RECENT_DECISIONS + 1
+    assert lines[0] == (
+        f"- [{200 - wording.RECENT_DECISIONS} earlier decisions not shown. Call recall with id "
+        "decisions to read them.]"
+    )
+    assert lines[-1] == "- Decision 200 (agent)"
+    assert wording.decisions([decision(1)]) == "- Decision 1 (agent)"
+
+
+def test_the_state_keeps_every_open_proposal_however_many_are_settled() -> None:
+    rows = [action(number, ActionStatus.CONFIRMED) for number in range(1, 101)]
+    rows.insert(3, action(0, ActionStatus.PROPOSED))
+    lines = wording.actions(rows).splitlines()
+    assert len(lines) == wording.RECENT_ACTIONS + 2
+    assert lines[0].startswith(f"- [{100 - wording.RECENT_ACTIONS} earlier settled proposals")
+    assert lines[1] == "- Email 0 to a@b.example: proposed"
+    assert lines[-1] == "- Email 100 to a@b.example: confirmed"

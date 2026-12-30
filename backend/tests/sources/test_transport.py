@@ -151,3 +151,36 @@ async def test_exceptions_to_the_proxy_are_contacted_directly_with_every_check(s
         async with client(named) as http:
             assert (await http.get(f"http://wiki:{site.port}/")).text == "direct"
     assert lines == ["GET http://outside.example/ HTTP/1.1"]
+
+
+async def test_a_connected_server_may_be_inside_but_never_where_clouds_keep_credentials(site):
+    """`inside_too`, for the servers an owner connected by address."""
+    site.html("/", "inside")
+    lookup = dns({"wiki.corp": ["127.0.0.1"], "turns.example": ["127.0.0.1", "169.254.169.254"]})
+    async with client(GuardedTransport(NOBODY, resolver=lookup, inside_too=True)) as http:
+        assert (await http.get(f"http://wiki.corp:{site.port}/")).text == "inside"
+        assert (await http.get(f"http://turns.example:{site.port}/")).text == "inside"
+        for inside in (
+            f"http://turns.example:{site.port}/",
+            "http://169.254.169.254/",
+            "http://[fe80::1]/",
+        ):
+            with pytest.raises(AddressRefused, match="link-local"):
+                await http.get(inside)
+    assert len(site.requests) == 2
+
+
+async def test_a_connected_server_behind_a_proxy_is_checked_as_far_as_can_be_known():
+    lookup = dns({"metadata.example": ["169.254.169.254"]})
+    async with proxy() as (url, lines):
+        transport = GuardedTransport(NOBODY, Proxies(http=url), lookup, inside_too=True)
+        async with client(transport) as http:
+            assert (await http.get("http://only-the-proxy-knows.example/")).text == "via proxy"
+            assert (await http.get("http://wiki/")).text == "via proxy"
+            for inside in ("http://metadata.example/", "http://169.254.169.254/"):
+                with pytest.raises(AddressRefused, match="link-local"):
+                    await http.get(inside)
+    assert lines == [
+        "GET http://only-the-proxy-knows.example/ HTTP/1.1",
+        "GET http://wiki/ HTTP/1.1",
+    ]

@@ -167,6 +167,7 @@ async def test_ollama_and_lm_studio_are_free_and_tell_their_real_window() -> Non
     found, _ = await ask("ollama", "http://localhost:11434/v1", answers)
     facts = found.models[0].facts
     assert (facts[Field.CONTEXT], facts[Field.TOOLS], facts[Field.VISION]) == (4096, True, False)
+    assert facts[Field.TOOL_CHOICE] is False, "Ollama ignores it, so no answer is forced by it"
     assert "large:120b-cloud" not in found.catalog  # runs at Ollama, which charges for it
     assert found.catalog["llama:8b"] == {Field.INPUT_USD: "0", Field.OUTPUT_USD: "0"}
 

@@ -5,15 +5,22 @@ from collections.abc import Generator
 import pytest
 from starlette.responses import HTMLResponse
 
-from dobby.contract import ActionDecision, ActionStatus, JobStatus, StrandRole
+from dobby.contract import (
+    ActionDecision,
+    ActionStatus,
+    CommandKind,
+    JobStatus,
+    Phase,
+    StrandRole,
+)
 from dobby.core.clock import SystemClock
 from dobby.core.config import Settings
-from dobby.store.tables import SourceRow, StrandRow, StrandStatus, ToolCallRow
+from dobby.store.tables import OutcomeRow, SourceRow, StrandRow, StrandStatus, ToolCallRow
 from tests.support.smtp import MailServer
 from tests.support.web import Site
 
 from .harness import Engine, python_program
-from .script import Script, is_met, use
+from .script import Script, is_met, submits, use, writes
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
@@ -26,9 +33,15 @@ def clock() -> SystemClock:
 class Victim:
     """`die` is called from inside the thing that the worker waits for."""
 
-    def __init__(self, settings: Settings) -> None:
-        self._process = python_program("tests.engine.worker_process", settings)
+    def __init__(self, settings: Settings, at: str = "") -> None:
+        """`at` is a moment at which it kills itself: see `worker_process`."""
+        extra = {"DOBBY_TEST_DIE": at} if at else {}
+        self._process = python_program("tests.engine.worker_process", settings, extra=extra)
         self.deaths = 0
+
+    @property
+    def is_dead(self) -> bool:
+        return self._process.poll() is not None
 
     def die(self) -> None:
         if self._process.poll() is None:
@@ -189,3 +202,76 @@ async def test_killed_while_an_assistant_works(
         (StrandRole.LEAD, StrandStatus.DONE),
     ]
     assert (await engine.services.budget.summary(job_id)).reserved_usd == 0
+
+
+async def test_killed_while_it_repairs(engine: Engine, script: Script, victim: Victim) -> None:
+    """The failures were told once. Whoever takes over repairs once and is checked once more."""
+    script.triage = substantial()
+
+    def work(request):
+        if "Checks found problems" in request.last_user:
+            victim.die()
+            return writes(request, GOOD, "Bus report.md")
+        if request.results("write_deliverable"):
+            return submits(request)
+        return writes(request, f"{GOOD} TODO: say where.", "Bus report.md")
+
+    script.work = work
+    job_id = await engine.add_job()
+    await rescue(engine, victim)
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE, outcome
+    job = await engine.job(job_id)
+    assert job.repairs == 1
+    (deliverable,) = await engine.services.deliverables.of_job(job_id)
+    assert deliverable.current_version == 2
+    told = [m.text for m in script.work_requests[-1].messages if m.role == "user"]
+    assert sum("Checks found problems" in text for text in told) == 1
+
+
+@pytest.mark.parametrize("moment", ["before_gate", "after_gate"])
+async def test_killed_while_it_finishes(
+    engine: Engine, script: Script, settings: Settings, mail: MailServer, moment: str
+) -> None:
+    """Around the decision that ends the job. It is decided once, the proposal that nobody
+    decided is closed, and nothing is sent."""
+
+    def work(request):
+        if not request.results("write_deliverable"):
+            return writes(request, GOOD)
+        if not request.results("propose_email"):
+            return use(
+                request, "propose_email", to=["ann@example.com"], subject="Buses", body="104"
+            )
+        return submits(request)
+
+    script.work = work
+    victim = Victim(settings, at=moment)
+    try:
+        job_id = await engine.add_job()
+        await engine.until_status(job_id, JobStatus.WAITING)
+        await engine.tell(job_id, CommandKind.FINISH)
+
+        async def dead() -> bool:
+            return victim.is_dead
+
+        await engine.until(dead, "the worker to kill itself")
+    finally:
+        victim.die()
+    engine.start()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status in (JobStatus.COMPLETE, JobStatus.PARTIAL)
+    assert len(await engine.rows(OutcomeRow, job_id)) == 1
+
+    async def closed() -> bool:
+        (action,) = await engine.services.actions.of_job(job_id)
+        return action.status == ActionStatus.VOIDED
+
+    await engine.until(closed, "the open proposal to be closed")
+
+    async def given_back() -> bool:
+        return (await engine.job(job_id)).lease_owner is None
+
+    await engine.until(given_back, "the dead worker's lease to be dropped")
+    assert (await engine.job(job_id)).phase == Phase.DONE
+    assert mail.raw == []

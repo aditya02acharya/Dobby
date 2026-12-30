@@ -2,8 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createContext, use, useEffect, useState } from "react";
 import { keys } from "@/api/keys";
-import { createInvalidator, endsLive } from "./invalidate";
-import { forgetAllLive, forgetLive, receiveLive } from "./live";
+import { createInvalidator } from "./invalidate";
+import { forgetAllLive, receiveLive, settleLive } from "./live";
 import { shareStream } from "./share";
 import type { StreamMessage, StreamState } from "./stream";
 
@@ -48,7 +48,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
           break;
         case "event":
           seen = message.event.seq;
-          if (message.event.job_id !== null && endsLive(message.event)) forgetLive(message.event.job_id);
+          settleLive(message.event);
           invalidator.note(message.event);
           break;
         case "live":

@@ -19,8 +19,9 @@ from .compaction import summarise
 from .context import Context, Records, Window, build_context
 from .drafting import Draft
 from .forecast import time_left, unlikely_to_fit
-from .kit import UNKNOWN_WINDOW, Hold, ModelUnfit
+from .kit import UNKNOWN_WINDOW, Hold
 from .log import add_message
+from .previous import previous_result
 from .records import StrandRecords, conversation, load_strand, state_of
 
 _OUTPUT = 16_000  # tokens; enough for a long chapter in one call
@@ -50,9 +51,8 @@ async def equip(
     hold: Hold, job: JobRow, strand: StrandRow, prompt: str, *own_tools: Tool
 ) -> Equipped:
     kit = hold.kit
+    # A model without tool calling still works: the gateway writes the tools into its text.
     model = await hold.model(strand.model)
-    if model.tools.value is False:
-        raise ModelUnfit(f"{model.name} cannot use tools, which this job needs.")
     limits = await kit.policy.effective(job.id)
     ctx = ToolContext(
         job_id=job.id,
@@ -61,11 +61,12 @@ async def equip(
         limits=limits,
         profile=model.profile,
         step=job.step,
+        epoch=hold.lease.epoch,
         say=hold.say if strand.role == StrandRole.LEAD else hold.speaker(strand.id),
     )
     tools = [*kit.tools, *own_tools]
     if strand.role == StrandRole.LEAD:  # which answers for what other systems are asked to do
-        tools += await kit.connections.tools(job.id)
+        tools += await kit.connections.tools(job.id, taken={tool.name for tool in tools})
     window = model.context_tokens or UNKNOWN_WINDOW
     box = Toolbox.for_agent(tools, ctx, kit.prompts, strand.model, window)
     if prompt == "lead" and model.profile == Profile.GUIDED:
@@ -127,6 +128,7 @@ async def _build(hold: Hold, agent: Equipped, window: Window) -> Context:
             system=agent.prompt.text,
             tool_tokens=sum(map(spec_tokens, agent.turn.box.specs)),
             request=_request(records),
+            background=await _background(hold, records),
             state=state,
             render_state=render,
             messages=conversation(records),
@@ -141,6 +143,12 @@ def _request(records: StrandRecords) -> str:
     if records.strand.role != StrandRole.LEAD:
         return f"<assignment>\n{records.strand.assignment}\n</assignment>"
     return f"<request>\n{records.job.request}\n</request>"
+
+
+async def _background(hold: Hold, records: StrandRecords) -> str:
+    if records.strand.role != StrandRole.LEAD:
+        return ""  # the lead says in each assignment what an assistant needs
+    return await previous_result(hold, records.job)
 
 
 async def _left(hold: Hold, agent: Equipped, *, has_draft: bool) -> str:

@@ -1,7 +1,11 @@
 from datetime import timedelta
 
-from dobby.jobs.lanes import segments
+from sqlalchemy import event as engine_events
+from sqlalchemy import text
+
+from dobby.jobs.lanes import lanes, segments
 from dobby.store.tables import EventRow
+from tests.support.company import add_job
 from tests.support.rows import MOMENT
 
 
@@ -65,3 +69,43 @@ def test_a_state_without_any_length_is_left_out():
 
 def test_the_end_of_a_job_ends_its_lane():
     assert drawn(status(0, "running"), status(6, "complete")) == [("working", 0, 6)]
+
+
+async def test_a_lane_is_read_without_reading_the_whole_record(services, people, model):
+    """A long job has thousands of events, and a handful of them draw its lane."""
+    jobs = [await add_job(services, people["Ann"]) for _ in range(8)]
+    several = "SELECT j, 'tool.finished', 'engine', now(), '{}'::jsonb"
+    few = "SELECT j, 'job.status', 'engine', now(), '{\"status\": \"running\"}'::jsonb"
+    series = "FROM unnest(CAST(:jobs AS text[])) AS j, generate_series(1, :count)"
+    insert = "INSERT INTO events (job_id, type, actor, at, data)"
+    ids = [job.id for job in jobs]
+    seen: list[tuple[str, object]] = []
+
+    def note(_conn, _cursor, statement: str, parameters: object, *_: object) -> None:
+        seen.append((statement, parameters))
+
+    async with services.database.session() as session:
+        await session.execute(text(f"{insert} {several} {series}"), {"jobs": ids, "count": 3_000})
+        await session.execute(text(f"{insert} {few} {series}"), {"jobs": ids, "count": 5})
+        await session.execute(text("ANALYZE events"))
+    engine = services.database.engine.sync_engine
+    engine_events.listen(engine, "before_cursor_execute", note)
+    try:
+        async with services.database.session() as session:
+            drawn_for = await lanes(session, ids[:3])
+    finally:
+        engine_events.remove(engine, "before_cursor_execute", note)
+    assert all(drawn_for[job_id] for job_id in ids[:3])
+
+    [(statement, parameters)] = [each for each in seen if "FROM events" in each[0]]
+    async with services.database.engine.connect() as connection:
+        plan = await connection.run_sync(
+            lambda sync: [
+                row[0]
+                for row in sync.exec_driver_sql(
+                    f"EXPLAIN (ANALYZE, COSTS OFF) {statement}", parameters
+                )
+            ]
+        )
+    removed = [int(line.rsplit(": ", 1)[1]) for line in plan if "Rows Removed by Filter" in line]
+    assert sum(removed) < 100, "\n".join(plan)

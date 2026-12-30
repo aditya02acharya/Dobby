@@ -9,12 +9,15 @@ brought up to date before it is used. A file the agent changed itself is left al
 
 from sqlalchemy import select
 
+from dobby.core.canonical import sha256
 from dobby.sandbox.client import Sandbox
+from dobby.sandbox.errors import SandboxFileMissing, SandboxTooLarge
 from dobby.sources.library import Sources
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import DeliverableRow, DeliverableVersionRow, FileRow, JobFileRow
 
+_TOO_LARGE = "too large to compare"
 SUPPLIED = "supplied"
 DELIVERABLES = "deliverables"
 
@@ -48,9 +51,23 @@ class Workspace:
         present = {file.path: file.sha256 for file in listed.files}
         for path, sha, replaces in wanted:
             found = present.get(path)
+            if found is None and listed.truncated:
+                found = await self._content_of(job_id, path)
             if found == sha or (found is not None and found not in replaces):
                 continue
             await self.sandbox.put(job_id, path, await self._blobs.get(sha))
+
+    async def _content_of(self, job_id: str, path: str) -> str | None:
+        """The hash of a file that a cut listing may have left out. None when it is not there.
+
+        A file too large to look at is not one of ours any more, so it counts as changed.
+        """
+        try:
+            return sha256(await self.sandbox.get(job_id, path))
+        except SandboxFileMissing:
+            return None
+        except SandboxTooLarge:
+            return _TOO_LARGE
 
     async def _deliverables(self, job_id: str) -> list[tuple[str, str, set[str]]]:
         """Path, content and the earlier contents that may be replaced by it."""

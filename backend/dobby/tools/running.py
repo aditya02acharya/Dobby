@@ -6,11 +6,13 @@ from typing import Literal
 from pydantic import Field
 
 from dobby.contract import Verb
+from dobby.deliverables import Deliverables
 from dobby.sandbox.models import BrowseResult, ExecResult, Step, Visit
 
 from .base import ToolContext, ToolResult, in_one_line, outside
 from .builtin import Arguments, BuiltIn
-from .workspace import Workspace
+from .workspace import DELIVERABLES, Workspace
+from .writing import find_deliverable
 
 _MOST_OUTPUT = 12_000  # characters of each stream; the rest can be written to a file and read
 _MOST_FINDINGS = 12
@@ -35,8 +37,9 @@ class RunCode(BuiltIn):
     verb = Verb.DRAFT
     effect = True
 
-    def __init__(self, workspace: Workspace) -> None:
+    def __init__(self, workspace: Workspace, deliverables: Deliverables) -> None:
         self._workspace = workspace
+        self._deliverables = deliverables
 
     async def __call__(self, ctx: ToolContext, args: RunCodeArguments) -> ToolResult:
         await ctx.say(args.purpose or "Running a program")
@@ -51,7 +54,24 @@ class RunCode(BuiltIn):
             "seconds": round(result.duration_ms / 1000, 1),
             "files": [f"{file.change} {file.path}" for file in result.changed_files],
         }
-        return ToolResult(_report(result, args.timeout_seconds), data, failed=not result.ok)
+        report = _report(result, args.timeout_seconds)
+        if not_handed_over := await self._changed_deliverables(ctx.job_id, result):
+            report += (
+                f"\nNot handed over yet: {', '.join(not_handed_over)}. What a program writes "
+                "reaches the person only when you call register_file with that path."
+            )
+        return ToolResult(report, data, failed=not result.ok)
+
+    async def _changed_deliverables(self, job_id: str, result: ExecResult) -> list[str]:
+        """Files this run wrote that are deliverables, which only `register_file` makes current."""
+        paths = [file.path for file in result.changed_files if file.change != "deleted"]
+        known = [
+            path
+            for path in paths
+            if not path.startswith(f"{DELIVERABLES}/")
+            and await find_deliverable(self._deliverables, job_id, path)
+        ]
+        return known[:10]
 
 
 def _report(result: ExecResult, limit: int) -> str:

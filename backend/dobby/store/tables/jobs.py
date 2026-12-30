@@ -91,6 +91,8 @@ class JobRow(Base):
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
     learned_at: Mapped[datetime | None] = mapped_column(default=None)  # last looked at for lessons
+    # Who asked for it to be deleted while a worker was acting on it. It goes once it has ended.
+    delete_when_ended_by: Mapped[str | None] = mapped_column(default=None)
 
 
 class JobGrantRow(Base):

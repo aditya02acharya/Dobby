@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Attention
 from dobby.store.tables import ConnectionRow, ConnectionToolRow
 
+from .definitions import GONE
+
 
 async def changed_tools(session: AsyncSession) -> list[Attention]:
     """For the desk of those who may manage connections."""
@@ -21,11 +23,28 @@ async def changed_tools(session: AsyncSession) -> list[Attention]:
             kind="tool_change",
             job_id=None,
             job_title="",
-            text=f"{connection.name} changed its tool “{tool.name}”, so it is switched off.",
-            detail="Compare the new definition with the one that was accepted. Then accept it, or "
-            "leave it off.",
+            text=_what_happened(connection.name, tool),
+            detail=_what_to_do(tool),
             blocking=False,
             since=tool.seen_at,
         )
         for connection, tool in await session.execute(query)
     ]
+
+
+def _what_happened(connection: str, tool: ConnectionToolRow) -> str:
+    if tool.definition_hash == GONE:
+        return f"{connection} no longer offers its tool “{tool.name}”, so jobs cannot use it."
+    return f"{connection} changed its tool “{tool.name}”, so it is switched off."
+
+
+def _what_to_do(tool: ConnectionToolRow) -> str:
+    if tool.definition_hash == GONE:
+        return (
+            "If the server brings it back unchanged, it works again. If you no longer need it, "
+            "withdraw it under Connections."
+        )
+    return (
+        "Compare the new definition with the one that was accepted. Then accept it, or leave it "
+        "off."
+    )

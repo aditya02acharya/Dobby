@@ -333,6 +333,7 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("learned_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("delete_when_ended_by", sa.Text(), nullable=True),
         sa.ForeignKeyConstraint(
             ["requested_by_id"],
             ["people.id"],
@@ -552,6 +553,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("seq", name=op.f("pk_events")),
     )
     op.create_index("ix_events_job_id_seq", "events", ["job_id", "seq"], unique=False)
+    op.create_index("ix_events_job_id_type_seq", "events", ["job_id", "type", "seq"], unique=False)
     op.create_table(
         "job_budgets",
         sa.Column("job_id", sa.Text(), nullable=False),
@@ -616,6 +618,20 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("job_id", "person_id", name=op.f("pk_job_grants")),
     )
     op.create_index(op.f("ix_job_grants_person_id"), "job_grants", ["person_id"], unique=False)
+    op.create_table(
+        "known_addresses",
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("digest", sa.Text(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_known_addresses_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("job_id", "digest", name=op.f("pk_known_addresses")),
+    )
     op.create_table(
         "memories",
         sa.Column("id", sa.Text(), nullable=False),
@@ -1455,11 +1471,13 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_memories_person_id"), table_name="memories")
     op.drop_index(op.f("ix_memories_job_id"), table_name="memories")
     op.drop_table("memories")
+    op.drop_table("known_addresses")
     op.drop_index(op.f("ix_job_grants_person_id"), table_name="job_grants")
     op.drop_table("job_grants")
     op.drop_index(op.f("ix_job_files_file_id"), table_name="job_files")
     op.drop_table("job_files")
     op.drop_table("job_budgets")
+    op.drop_index("ix_events_job_id_type_seq", table_name="events")
     op.drop_index("ix_events_job_id_seq", table_name="events")
     op.drop_table("events")
     op.drop_table("deliverables")

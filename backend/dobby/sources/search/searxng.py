@@ -8,6 +8,9 @@ from .provider import CouldNotSearch, Found, Provider, Wanted, ask, read_hits, w
 
 _NO_JSON = "It refuses JSON answers. Add json to search.formats in searxng/settings.yml."
 _PROBE_SECONDS = 5  # the system page is not kept waiting
+# Its bot detection wants to know for whom it searches, and logs an error with every search when
+# nobody says. It is always for us, the one neighbour that can reach it.
+_ASKED_BY = {"X-Real-IP": "127.0.0.1", "X-Forwarded-For": "127.0.0.1"}
 
 
 class SearXNG(Provider):
@@ -24,7 +27,10 @@ class SearXNG(Provider):
     @override
     async def search(self, wanted: Wanted) -> Found:
         request = self._client.build_request(
-            "GET", self._url, params={"q": with_sites(wanted), "format": "json"}
+            "GET",
+            self._url,
+            params={"q": with_sites(wanted), "format": "json"},
+            headers=_ASKED_BY,
         )
         try:
             answer = await ask(self._client, request)
@@ -44,7 +50,10 @@ class SearXNG(Provider):
         """An empty query is refused with 403 when JSON is off and with 400 when all is well."""
         try:
             response = await self._client.get(
-                self._url, params={"q": "", "format": "json"}, timeout=_PROBE_SECONDS
+                self._url,
+                params={"q": "", "format": "json"},
+                headers=_ASKED_BY,
+                timeout=_PROBE_SECONDS,
             )
         except httpx2.HTTPError as error:
             raise CouldNotSearch("It could not be reached.") from error

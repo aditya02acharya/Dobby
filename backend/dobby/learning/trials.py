@@ -30,7 +30,10 @@ from .tasks import Task, unfamiliar
 logger = logging.getLogger(__name__)
 
 TASKS = 12
-_LEASE = timedelta(hours=1)  # longer than the longest model call, or two workers would pay for it
+# The worker that runs a trial says so again and again. After a crash the next worker carries on
+# when this has passed, and not an hour later.
+_LEASE = timedelta(minutes=2)
+_RENEW_EVERY = 30.0  # seconds
 
 
 class Trials:
@@ -42,6 +45,8 @@ class Trials:
         preferences: Preferences,
         memories: Memories,
         comparison: Comparison,
+        *,
+        renew_every: float = _RENEW_EVERY,
     ) -> None:
         self._database = database
         self._events = events
@@ -49,6 +54,7 @@ class Trials:
         self._preferences = preferences
         self._memories = memories
         self._comparison = comparison
+        self._renew_every = renew_every
 
     async def start(self, memory_id: str, person: Person) -> Memory:
         """Queue a trial. The worker runs it and the memory shows how it goes."""
@@ -82,6 +88,7 @@ class Trials:
         trial_id = await self._claim()
         if trial_id is None:
             return False
+        holding = asyncio.create_task(self._hold(trial_id))
         try:
             await self._run(trial_id)
         except asyncio.CancelledError:
@@ -90,7 +97,21 @@ class Trials:
         except DobbyError as problem:
             logger.warning("Trial %s stopped: %s", trial_id, problem)
             await self._finish(trial_id, failed=f"It could not be finished. {problem.message}")
+        finally:
+            holding.cancel()
+            await asyncio.gather(holding, return_exceptions=True)
         return True
+
+    async def _hold(self, trial_id: str) -> None:
+        """Keep the trial ours for as long as this worker lives, however long one call takes."""
+        while True:
+            await asyncio.sleep(self._renew_every)
+            async with self._database.session() as session:
+                await session.execute(
+                    update(TrialRow)
+                    .where(TrialRow.id == trial_id, TrialRow.status == "running")
+                    .values(lease_until=self._clock.now() + _LEASE)
+                )
 
     async def _run(self, trial_id: str) -> None:
         async with self._database.session() as session:

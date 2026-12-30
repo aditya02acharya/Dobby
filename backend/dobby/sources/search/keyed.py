@@ -11,6 +11,8 @@ import httpx2
 from .provider import Found, Provider, Wanted, ask, read_hits, with_sites
 
 _TAG = re.compile(r"</?[a-z]+>")
+_BRAVE_LONGEST = 400  # characters; it refuses a longer query outright (422)
+_BRAVE_MOST_WORDS = 50
 
 
 class Tavily(Provider):
@@ -98,7 +100,7 @@ class Brave(Provider):
     @override
     async def search(self, wanted: Wanted) -> Found:
         params: dict[str, Any] = {
-            "q": with_sites(wanted),
+            "q": _brave_query(wanted),
             "count": min(wanted.count, 20),
             "text_decorations": "false",
         }
@@ -119,6 +121,22 @@ class Brave(Provider):
     @override
     async def probe(self) -> None:
         return None
+
+
+def _brave_query(wanted: Wanted) -> str:
+    """As much of the query as Brave accepts. The sites are left out before any word of the
+    question is: results from elsewhere are dropped afterwards in any case."""
+    query = with_sites(wanted)
+    if _fits_brave(query):
+        return query
+    words = wanted.query.split()[:_BRAVE_MOST_WORDS]
+    while words and not _fits_brave(" ".join(words)):
+        words.pop()
+    return " ".join(words) or wanted.query[:_BRAVE_LONGEST]
+
+
+def _fits_brave(query: str) -> bool:
+    return len(query) <= _BRAVE_LONGEST and len(query.split()) <= _BRAVE_MOST_WORDS
 
 
 def _window(wanted: Wanted) -> str:

@@ -77,6 +77,6 @@ class FactRow(Base):
     value: Mapped[str]
     unit: Mapped[str] = mapped_column(default="")
     previous_values: Mapped[list[str]] = mapped_column(default_factory=list)  # oldest first
-    claim_id: Mapped[str | None] = mapped_column(refers_to("claims.id"), default=None)
+    claim_id: Mapped[str | None] = mapped_column(refers_to("claims.id"), index=True, default=None)
     deliverable_ids: Mapped[list[str]] = mapped_column(default_factory=list)
     changed_at: Mapped[datetime]

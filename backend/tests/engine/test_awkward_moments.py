@@ -4,6 +4,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -17,12 +18,13 @@ from dobby.contract import (
     CommandKind,
     CommandTiming,
     JobStatus,
+    Limits,
     Phase,
 )
 from dobby.engine import drafting, team
 from dobby.engine import triage as triage_phase
 from dobby.engine.kit import MAX_REPAIRS
-from dobby.store.tables import CommandRow, OutcomeRow, StrandRow, ToolCallRow
+from dobby.store.tables import CommandRow, DecisionRow, OutcomeRow, StrandRow, ToolCallRow
 from tests.support.smtp import MailServer
 
 from .harness import MODEL, Engine
@@ -520,3 +522,29 @@ async def test_a_model_that_asks_too_much_is_held_to_two_questions(
     await engine.until_status(job_id, JobStatus.WAITING)
     kept = {each.text for each in await engine.questions(job_id)}
     assert kept == {"Question 9?", "Question 0?"}
+
+
+async def test_what_the_request_says_about_money_holds(engine: Engine, script: Script) -> None:
+    stated = {"field": "budget_usd", "value": "1", "words": "spend at most $1"}
+    script.triage = substantial(limits=[stated])
+    script.work = writes_then_submits()
+    engine.start()
+    job_id = await engine.add_job("How many buses are electric? But spend at most $1.")
+    await engine.until_done(job_id)
+    assert (await engine.services.policy.effective(job_id)).budget_usd == Decimal(1)
+
+
+async def test_an_amount_set_after_the_request_replaces_what_the_request_says(
+    engine: Engine, script: Script
+) -> None:
+    stated = {"field": "budget_usd", "value": "1", "words": "spend at most $1"}
+    script.triage = substantial(limits=[stated])
+    script.work = writes_then_submits()
+    job_id = await engine.add_job("How many buses are electric? But spend at most $1.")
+    later = Limits(budget_usd=Decimal(3))
+    await engine.services.terms.change_limits(job_id, later, engine.owner)
+    engine.start()  # nobody had read the request yet
+    await engine.until_done(job_id)
+    assert (await engine.services.policy.effective(job_id)).budget_usd == Decimal(3)
+    decisions = [each.text for each in await engine.rows(DecisionRow, job_id)]
+    assert "The request's limit “spend at most $1” does not apply." in decisions

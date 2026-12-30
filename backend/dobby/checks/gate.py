@@ -27,11 +27,13 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import JobRow, OutcomeRow
 
-from .disclosures import disclosures, dropped_results
+from .disclosures import Looked, disclosures, looked
 from .plan import PlannedCheck, planned_checks
 from .records import JobRecords, load
 from .registry import Registry
 from .words import effect, gap, headline, quoted, summary, worst_first
+
+_ALL_SEEN = Looked()
 
 
 class Gate:
@@ -98,8 +100,8 @@ class Gate:
         self, session: AsyncSession, records: JobRecords, *, cancelled: bool = False
     ) -> Outcome:
         planned = planned_checks(self._registry, records)
-        dropped = await dropped_results(session, records.job.id)
-        return judge(records, planned, at=self._clock.now(), dropped=dropped, cancelled=cancelled)
+        seen = await looked(session, records.job.id)
+        return judge(records, planned, at=self._clock.now(), seen=seen, cancelled=cancelled)
 
     async def _write(
         self, session: AsyncSession, job: JobRow, outcome: Outcome, actor: str = "engine"
@@ -141,7 +143,7 @@ def judge(
     planned: list[PlannedCheck],
     *,
     at: datetime,
-    dropped: int = 0,
+    seen: Looked = _ALL_SEEN,
     cancelled: bool = False,
 ) -> Outcome:
     """The decision, as a function of the records."""
@@ -159,7 +161,7 @@ def judge(
         headline=headline(status, open_checks, len(matters), waived),
         summary=summary(records, planned),
         gaps=[*matters, *(gap(each) for each in open_checks)],
-        disclosures=disclosures(records, planned, dropped),
+        disclosures=disclosures(records, planned, seen),
         decided_at=at,
     )
 

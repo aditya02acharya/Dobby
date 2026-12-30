@@ -345,3 +345,31 @@ async def test_only_the_job_itself_carries_a_long_request_in_full(services, peop
     [card] = (await services.desks.read(people["Ann"])).running
     assert len(card.request) <= 500
     assert (await services.jobs.detail(job.id)).request == job.request
+
+
+async def test_what_arrived_while_the_desk_was_open_is_still_new(services, people, model):
+    ann = people["Ann"]
+    job = await add_job(services, ann, title="A")
+    services.clock.advance(1)
+    await services.desks.seen(ann)
+    services.clock.advance(HOUR)
+    shown_at = services.clock.now()  # the desk is read, and shows nothing new
+    services.clock.advance(60)
+    await put(services, MilestoneRow(job_id=job.id, text="Prices found", at=services.clock.now()))
+    services.clock.advance(60)
+
+    await services.desks.seen(ann, up_to=shown_at)
+
+    desk = await services.desks.read(ann)
+    assert [change.text for change in desk.changes] == ["Prices found"]
+    assert desk.since == shown_at
+
+
+async def test_the_mark_never_moves_back_or_ahead_of_now(services, people, model):
+    ann = people["Ann"]
+    services.clock.advance(HOUR)
+    now = services.clock.now()
+    await services.desks.seen(ann, up_to=now + timedelta(days=1))
+    assert (await services.desks.read(ann)).since == now
+    await services.desks.seen(ann, up_to=now - timedelta(days=1))
+    assert (await services.desks.read(ann)).since == now

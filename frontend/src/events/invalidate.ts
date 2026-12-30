@@ -17,13 +17,6 @@ const byTopic: Record<string, readonly QueryKey[]> = {
   settings: [keys.settings, keys.people, keys.connections, keys.session],
 };
 
-/** Events that end what `live` was showing. */
-const ENDS_LIVE = new Set(["deliverable.version", "step.finished", "job.status", "outcome"]);
-
-export function endsLive(event: TraceEvent): boolean {
-  return ENDS_LIVE.has(event.type);
-}
-
 function keysFor(event: TraceEvent): readonly QueryKey[] {
   const topic = event.type.split(".")[0] ?? "";
   const about = byTopic[topic] ?? [];

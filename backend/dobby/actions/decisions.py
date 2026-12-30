@@ -41,7 +41,10 @@ class Decisions:
         self._record = record
 
     async def decide(self, action_id: str, decision: ActionDecision, person: Person) -> Action:
-        """Record a person's decision about the exact content they were shown."""
+        """Record a person's decision about the exact content they were shown.
+
+        Refusing what is approved and has not begun withdraws the approval, whoever gave it.
+        """
         async with self._database.session() as session:
             job_id = await job_of(session, action_id)
             await require_job(session, person, job_id, Authority.APPROVE)
@@ -51,7 +54,9 @@ class Decisions:
             row = await lock_action(session, action_id)
             if _is_repeat(row, decision, person):
                 return await view(session, row)
-            if row.status != ActionStatus.PROPOSED:
+            # An approval can be taken back until a worker has begun to carry it out.
+            withdrawing = row.status == ActionStatus.APPROVED and not decision.approve
+            if row.status != ActionStatus.PROPOSED and not withdrawing:
                 raise Conflict(_no_longer_open(row))
             if decision.fingerprint != row.fingerprint:
                 raise Conflict(

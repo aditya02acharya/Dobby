@@ -57,9 +57,13 @@ def grade(suite: Suite, path: Path) -> list[Result]:
             case, answer = cases[data["id"]], data["answer"]
         except (ValueError, KeyError, TypeError) as problem:
             raise Invalid(f"Line {number} is not an answer to {suite.prompt}: {problem}") from None
+        if "system" in data and "user" in data:
+            raise Invalid(f"Line {number} is a question. {path} seems to be the exported file.")
         if case.id in results:
             raise Invalid(f"Line {number} answers {data['id']} a second time.")
         results[case.id] = _graded(suite, case, answer)
+    if not results:
+        raise Invalid(f"{path} holds no answers.")
     return list(results.values())
 
 

@@ -1,6 +1,7 @@
 """Holding a job to its working time and deadline, and saying early that they may not suffice."""
 
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,10 +23,15 @@ type StillBlocked = Callable[[AsyncSession], Awaitable[bool]]
 
 
 async def wait_for_person(
-    hold: Hold, waiting_for: str, activity: str, still_blocked: StillBlocked | None = None
+    hold: Hold,
+    waiting_for: str,
+    activity: str,
+    still_blocked: StillBlocked | None = None,
+    *,
+    until: datetime | None = None,
 ) -> bool:
-    """Stop until somebody decides. A deadline ends the wait, because a result then is worth more
-    than an answer.
+    """Stop until somebody decides, or until `until` when the reason then ends by itself. A
+    deadline ends the wait, because a result then is worth more than an answer.
 
     `still_blocked` looks again while the job is locked, because an answer that came just before
     would not wake it. Returns False when the job goes on after all.
@@ -39,8 +45,8 @@ async def wait_for_person(
         await move(
             session, hold.kit.events, job, JobStatus.WAITING, at=now, waiting_for=waiting_for
         )
-        if limits.deadline_at is not None and limits.deadline_at > now:
-            job.wake_at = limits.deadline_at
+        ends = [at for at in (limits.deadline_at, until) if at is not None and at > now]
+        job.wake_at = min(ends, default=None)
     return True
 
 

@@ -17,6 +17,7 @@ class FetchOutcome(StrEnum):
     TIMED_OUT = "timed_out"
     TOO_LARGE = "too_large"
     UNSUPPORTED = "unsupported"  # video, archives and other content without text
+    NEEDS_A_PERSON = "needs_a_person"  # an address the agent made up after reading private material
 
 
 @dataclass(frozen=True)

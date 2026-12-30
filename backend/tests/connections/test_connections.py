@@ -1,17 +1,23 @@
 import math
+from ipaddress import ip_address
 
 import pytest
 from mcp.types import ToolAnnotations
 from sqlalchemy import select
 
 from dobby.connections.attention import changed_tools
+from dobby.connections.client import McpClient
+from dobby.connections.problems import ToolNotUsable
+from dobby.connections.servers import Servers
 from dobby.contract import ConnectionToolEdit, ConnectionWrite, Verb
 from dobby.core.errors import Conflict, Invalid, NotFound
+from dobby.sources.addresses import PrivateHosts
+from dobby.sources.transport import GuardedTransport
 from dobby.store.tables import ConnectionRow, EventRow
 from tests.support.old_mcp import PAY, OldServer, paid, serve
 from tests.support.web import running_site
 
-from .conftest import READS, tool_of
+from .conftest import READS, accept_tool, tool_of
 
 
 async def names(services, job):
@@ -149,9 +155,11 @@ async def test_the_token_is_sealed_and_only_its_server_sees_it(services, tracker
     assert connection.status == "ok"
     assert connection.url == tracker.url
     assert tracker.token not in connection.model_dump_json()
+    assert tracker.requests[-1].url.query == "key=hush"  # the server gets its key all the same
     async with services.database.session() as session:
         row = await session.get_one(ConnectionRow, connection.id)
         assert tracker.token not in (row.sealed_token or "")
+        assert "hush" not in f"{row.url} {row.sealed_token}"  # it used to be stored in the address
         events = await session.scalars(select(EventRow))
         assert all(tracker.token not in str(event.data) for event in events)
         row.url = "http://127.0.0.1:9/mcp"  # as if someone redirected it in the database
@@ -220,3 +228,114 @@ async def test_a_removed_connection_takes_its_tools_along(services, connected, a
     assert await names(services, job) == []
     with pytest.raises(NotFound):
         await services.connections.refresh(connected.id)
+
+
+async def test_an_accepted_tool_that_vanishes_is_shown_and_not_forgotten(
+    services, connected, accept, tracker, owner, job
+):
+    await accept("find_issues")
+    tracker.server.remove_tool("find_issues")
+    refreshed = await services.connections.refresh(connected.id)
+
+    tool = tool_of(refreshed, "find_issues")  # it used to disappear from the list
+    assert (tool.accepted, tool.changed) == (False, True)
+    assert [(change.field, change.after) for change in tool.changes] == [
+        ("tool", "no longer offered")
+    ]
+    assert "close_issue" in {each.name for each in refreshed.tools}
+    assert await names(services, job) == []
+    async with services.database.session() as session:
+        [item] = await changed_tools(session)
+    assert "Tracker no longer offers its tool “find_issues”" in item.text
+    with pytest.raises(ToolNotUsable, match="no longer offers the tool find_issues"):
+        await services.actions.propose(
+            job, "mcp", {"connection_id": connected.id, "tool": "find_issues", "arguments": {}}
+        )
+
+    # Nobody can accept what is not there, even with the hash that is shown for it.
+    again = ConnectionToolEdit(accepted=True, definition_hash=tool.definition_hash)
+    with pytest.raises(Conflict, match="no longer offers"):
+        await services.connections.edit_tool(connected.id, "find_issues", again, owner)
+
+    @tracker.server.tool(annotations=READS)
+    def find_issues(text: str) -> str:
+        """Find issues that contain a text."""
+        return text
+
+    back = await services.connections.refresh(connected.id)
+    assert tool_of(back, "find_issues").accepted  # unchanged, so what was accepted holds again
+    assert await names(services, job) == ["tracker_find_issues"]
+
+
+async def test_a_vanished_tool_goes_once_a_person_has_withdrawn_it(
+    services, connected, accept, tracker, owner
+):
+    await accept("find_issues")
+    tracker.server.remove_tool("find_issues")
+    tracker.server.remove_tool("close_issue")  # never accepted, so nobody misses it
+    refreshed = await services.connections.refresh(connected.id)
+    assert [tool.name for tool in refreshed.tools] == ["find_issues"]
+
+    withdrawn = await services.connections.edit_tool(
+        connected.id, "find_issues", ConnectionToolEdit(accepted=False), owner
+    )
+    assert withdrawn.tools == []
+    async with services.database.session() as session:
+        assert await changed_tools(session) == []
+
+
+async def test_a_tool_named_like_one_of_ours_gets_another_name(services, tracker, owner, job):
+    """It used to be left out without a word, because the name was taken."""
+    connection = await services.connections.add(
+        ConnectionWrite(name="Open", url=tracker.url), owner
+    )
+
+    @tracker.server.tool(annotations=READS)
+    def page(number: int) -> str:
+        """A page of the tracker."""
+        return str(number)
+
+    await services.connections.refresh(connection.id)
+    await accept_tool(services, connection.id, owner, "page")
+    ours = {"open_page", "read_source"}
+    offered = await services.connections.tools(job, taken=ours)
+    assert [tool.name for tool in offered] == ["open_page_2"]
+    assert "(A tool of Open.)" in offered[0].description
+
+
+async def test_a_name_that_later_leads_to_a_cloud_s_credentials_is_not_followed(
+    services, tracker, owner
+):
+    """The address is checked when a server is connected. The name can answer differently
+    afterwards, so every connection is checked again and goes to the address that was checked."""
+    answers = {"tracker.example": [ip_address("127.0.0.1")]}
+
+    async def lookup(host, port):
+        return answers[host]
+
+    client = McpClient(
+        lambda: GuardedTransport(PrivateHosts.read([]), resolver=lookup, inside_too=True),
+        list_seconds=5,
+    )
+    servers = Servers(services.database, services.events, services.clock, services.secrets, client)
+    async with services.database.session() as session:
+        row = ConnectionRow(
+            name="Elsewhere",
+            url=f"http://tracker.example:{tracker.port}/mcp",
+            created_at=services.clock.now(),
+        )
+        session.add(row)
+    await servers.refresh(row.id)
+    # The test's server answers to its own name only (421), which shows that it was reached at
+    # the address that was looked up, and asked under the name.
+    [connection] = await services.connections.everything()
+    assert "answered with HTTP 421" in connection.status_detail
+    assert tracker.requests[-1].headers["host"] == f"tracker.example:{tracker.port}"
+
+    answers["tracker.example"] = [ip_address("169.254.169.254")]
+    asked = len(tracker.requests)
+    await servers.refresh(row.id)
+    [connection] = await services.connections.everything()
+    assert connection.status == "error"
+    assert "link-local address, which is never opened" in connection.status_detail
+    assert len(tracker.requests) == asked

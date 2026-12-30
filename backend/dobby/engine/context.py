@@ -29,6 +29,8 @@ _WORTH_CLEARING = 120  # tokens
 _AGREED_SHARE = 0.6  # of the window at most, for what must be word for word
 _FLEXIBLE_SHARE = 0.2  # of the window, for the parts of the state that may be shortened
 _REQUEST_SHARE = 0.2
+_BACKGROUND_SHARE = 0.1
+_MOST_BACKGROUND = 6_000  # tokens; it is sent again with every step
 _MARGIN = 0.95  # our token counts are estimates
 _LEFT_TOKENS = 60  # for the last line, which can only be written when the rest is measured
 _POINTER_TOKENS = 45
@@ -36,16 +38,32 @@ _SQUEEZE = (3_000, 1_200, 500, 350, 200, 80, 40)
 _WORTH_SUMMARISING = 0.15  # of the room; less than this and it would be done again at each step
 _OPAQUE = ("reasoning", "reasoning_content", "reasoning_details")
 
+_PARTS = {  # in the words of a person who has to decide what to do about it
+    "instructions": "the instructions and the tools",
+    "request": "the request",
+    "assignment": "the assignment",
+    "brief": "the brief",
+    "limits": "the limits",
+    "corrections": "what people have said since the work began",
+    "decisions": "the decisions and proposals so far",
+    "questions": "the questions and their answers",
+    "deliverables": "the list of deliverables with their locked passages",
+}
+
 Message = dict[str, Any]
 
 
 class ContextTooSmall(Exception):
-    """The agreement with the person does not fit into this model's window."""
+    """What must be shown word for word does not fit into this model's window."""
 
-    def __init__(self, needed: int, available: int) -> None:
-        super().__init__(f"The brief needs {needed} tokens and the model has room for {available}.")
+    def __init__(self, needed: int, available: int, largest: str) -> None:
+        super().__init__(
+            f"What the model must be shown word for word needs {needed:,} tokens, most of them "
+            f"for {_PARTS.get(largest, largest)}, and the model has room for {available:,}."
+        )
         self.needed = needed
         self.available = available
+        self.largest = largest  # the part that takes most: a name of the state, or "instructions"
 
 
 @dataclass(frozen=True)
@@ -84,6 +102,7 @@ class Records:
     render_state: Callable[[Mapping[str, str]], str]  # a pure function: the prompt `state`
     messages: Sequence[StoredMessage]
     left: str = ""  # money and time
+    background: str = ""  # shown after the request: what an earlier run of the same work found
     model: str = ""
 
 
@@ -120,6 +139,12 @@ class _Draft:
 def build_context(records: Records, window: Window) -> Context:
     room = window.room
     request = shorten(records.request, int(room * _REQUEST_SHARE), _rest_at("request"))
+    if records.background:
+        most = min(_MOST_BACKGROUND, int(room * _BACKGROUND_SHARE))
+        background = shorten(records.background, most, "\n[The rest of it is not shown.]")
+        # The mark for somebody else's words may have been cut off with the rest.
+        end = "\n</outside>" if _is_open(background) else ""
+        request = f"{request}\n\n{background}{end}"
     state = _fit_state(records.state, room)
     fixed = (
         text_tokens(records.system)
@@ -129,7 +154,10 @@ def build_context(records: Records, window: Window) -> Context:
         + _LEFT_TOKENS
     )
     if fixed >= room:
-        raise ContextTooSmall(fixed, room)
+        sizes = {name: text_tokens(text) for name, text in state.items()}
+        sizes["instructions"] = text_tokens(records.system) + records.tool_tokens
+        sizes["request"] = text_tokens(request)
+        raise ContextTooSmall(fixed, room, max(sizes, key=lambda name: sizes[name]))
 
     draft = _Draft(_groups(_readable(records.messages, records.model)), room - fixed)
     if fixed + draft.size > CLEAR_AT * room:
@@ -158,9 +186,13 @@ def beginning(result: str, tokens: int, recall_id: str) -> str:
         return result
     kept = shorten(result, tokens - _POINTER_TOKENS)
     # The end of the mark for somebody else's words may have been cut off with the rest.
-    end = "\n</outside>" if kept.count("<outside from=") > kept.count("</outside>") else ""
+    end = "\n</outside>" if _is_open(kept) else ""
     where = f"id {recall_id}, start {len(kept)}"
     return f"{kept}{end}\n[Shortened. For the rest call recall with {where}.]"
+
+
+def _is_open(text: str) -> bool:
+    return text.count("<outside from=") > text.count("</outside>")
 
 
 def recent_start(messages: Sequence[StoredMessage]) -> int:
@@ -175,9 +207,12 @@ def recent_start(messages: Sequence[StoredMessage]) -> int:
 def _fit_state(state: Mapping[str, Section], room: int) -> dict[str, str]:
     """Everything agreed word for word, and as much of the rest as there is room for."""
     texts = {name: section.text.strip() for name, section in state.items()}
-    agreed = sum(text_tokens(texts[name]) for name, section in state.items() if not section.reopen)
-    if agreed > room * _AGREED_SHARE:
-        raise ContextTooSmall(agreed, int(room * _AGREED_SHARE))
+    agreed = {
+        name: text_tokens(texts[name]) for name, section in state.items() if not section.reopen
+    }
+    if sum(agreed.values()) > room * _AGREED_SHARE:
+        largest = max(agreed, key=lambda name: agreed[name])
+        raise ContextTooSmall(sum(agreed.values()), int(room * _AGREED_SHARE), largest)
     flexible = sorted(
         (name for name, section in state.items() if section.reopen),
         key=lambda name: text_tokens(texts[name]),

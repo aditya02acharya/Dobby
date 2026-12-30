@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .kit import Kit
 from .lease import UNBLOCKING, UNBLOCKING_FOR_ALL, Lease, LeaseLost
+from .leftovers import close_ended_jobs
 from .run import JobRun
 
 log = logging.getLogger(__name__)
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 _DATABASE_TROUBLE = (SQLAlchemyError, psycopg.Error, OSError, TimeoutError)
 _LOOK_EVERY = 2.0  # seconds, for jobs that wake by the clock
 _GRACE = 8.0  # seconds that a step may take to end when the worker stops
+_TIDY_EVERY = 30.0  # seconds between looks for what a killed worker left of an ended job
 _REST = 15.0  # seconds before a job whose work broke off is tried again
 _MAY_FREE_WORK = {"job.created", "job.status", "command.received", *UNBLOCKING, *UNBLOCKING_FOR_ALL}
 
@@ -44,6 +46,7 @@ class Supervisor:
     async def run(self) -> None:
         """Until `stop` is called. Then steps under way may end, and every lease is given back."""
         following = asyncio.create_task(self._follow())
+        tidying = asyncio.create_task(self._tidy())
         try:
             while not self._stopping:
                 self._look.clear()
@@ -53,7 +56,8 @@ class Supervisor:
                         await self._look.wait()
         finally:
             following.cancel()
-            await asyncio.gather(following, return_exceptions=True)
+            tidying.cancel()
+            await asyncio.gather(following, tidying, return_exceptions=True)
             await self._drain()
 
     def stop(self) -> None:
@@ -147,6 +151,17 @@ class Supervisor:
             except Exception:  # without this, every job would still go on, only more slowly
                 log.exception("Following the event log failed")
             await asyncio.sleep(1)
+
+    async def _tidy(self) -> None:
+        """Now, for what the worker before us left, and from time to time for the others'."""
+        while True:
+            try:
+                await close_ended_jobs(self._kit)
+            except _DATABASE_TROUBLE as error:
+                log.warning("Could not look for what ended jobs left open: %s", error)
+            except Exception:  # every job still goes on without this
+                log.exception("Closing what ended jobs left open failed")
+            await asyncio.sleep(_TIDY_EVERY)
 
     def _notice(self, job_id: str | None, kind: str) -> None:
         running = self._running.get(job_id or "")

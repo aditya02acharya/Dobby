@@ -1,7 +1,7 @@
 """Talking to MCP servers over streamable HTTP. One connection for each request, nothing kept."""
 
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, override
@@ -24,6 +24,8 @@ from pydantic import ValidationError
 
 from dobby import __version__
 from dobby.core.errors import DobbyError
+from dobby.sources.addresses import AddressRefused, NameNotFound, PrivateHosts
+from dobby.sources.transport import GuardedTransport
 
 from .problems import CallRefused, ConnectionProblem, NoAnswer, SignInRefused, Unreachable
 
@@ -50,10 +52,23 @@ def shown_address(url: str) -> str:
     return url.partition("?")[0]
 
 
+def _any_host() -> httpx2.AsyncBaseTransport:
+    return GuardedTransport(PrivateHosts.read([]), inside_too=True)
+
+
 class McpClient:
     """Every failure is a `ConnectionProblem`, and `NoAnswer` alone leaves an effect in doubt."""
 
-    def __init__(self, *, list_seconds: float = 30.0, call_seconds: float = 120.0) -> None:
+    def __init__(
+        self,
+        transport: Callable[[], httpx2.AsyncBaseTransport] | None = None,
+        *,
+        list_seconds: float = 30.0,
+        call_seconds: float = 120.0,
+    ) -> None:
+        """`transport` makes one for each connection. It is what keeps a name that was checked
+        when the server was connected from leading somewhere else afterwards."""
+        self._transport = transport or _any_host
         self._list_seconds = list_seconds
         self._call_seconds = call_seconds
 
@@ -65,7 +80,9 @@ class McpClient:
             headers["Authorization"] = f"Bearer {server.token}"
         watch, finished = _Watch(), False
         http = httpx2.AsyncClient(
+            transport=self._transport(),
             headers=headers,
+            trust_env=False,  # a proxy comes from the settings, with the transport
             timeout=httpx2.Timeout(self._call_seconds, connect=_CONNECT_SECONDS),
             event_hooks={"request": [_hurry_goodbye], "response": [watch.see]},
         )
@@ -88,7 +105,15 @@ class McpClient:
                     finished = True
         except* DobbyError as group:  # raised by `Session` or by the caller's own block
             raise _first(group) from None
-        except* (MCPError, httpx2.HTTPError, httpx2.InvalidURL, OSError, ValidationError) as group:
+        except* (
+            MCPError,
+            httpx2.HTTPError,
+            httpx2.InvalidURL,
+            OSError,
+            ValidationError,
+            AddressRefused,
+            NameNotFound,
+        ) as group:
             # Whatever `Session` did not translate happened while connecting, or while leaving when
             # everything is done. That must not make what was done look like a failure.
             if not finished:
@@ -220,6 +245,8 @@ def _not_connected(server: Server, watch: _Watch, error: Exception) -> Connectio
     log.info("Could not use an MCP server", extra={"server": server.name, "cause": repr(error)})
     if watch.status in {401, 403}:
         return _sign_in_refused(server)
+    if isinstance(error, AddressRefused):
+        return Unreachable(f"{error} Nothing was sent.")
     address = shown_address(server.url)
     if watch.status is None:
         return Unreachable(f"Nothing answered at {address}. Check the address and that it runs.")

@@ -231,6 +231,7 @@ def _everything_a_job_can_have() -> list[t.Base]:
                 id="src_x", job_id=job, number=1, kind=SourceKind.FILE, title="x", file_id="fil_x",
                 retrieved_at=at, sha256="x", text_sha256="x",
             ),
+            t.KnownAddressRow(job_id=job, digest="x"),
             t.ClaimRow(
                 id="clm_x", job_id=job, number=1, text="x", kind=ClaimKind.FINDING,
                 strand_id="str_x", created_at=at,

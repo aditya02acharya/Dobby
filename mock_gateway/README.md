@@ -2,6 +2,7 @@
 
 An OpenAI-compatible gateway for testing and demonstrating Dobby without an API key. It serves:
 
+- **Demonstration models** (`demo/…`): play one whole, believable job against the fixture web.
 - **Scripted models** (`mock/…`): deterministic behaviour, including the ways real gateways fail.
 - **Relay models** (`relay/…`): a person or another agent answers in place of the model.
 - **A fixture web**: nine fictional documents and a SearXNG-compatible search over them.
@@ -45,6 +46,29 @@ Any API key works except `invalid`, which always gets a 401.
 | `RELAY_KEEPALIVE` | `10` | Seconds between signs of life; at most 30 |
 | `RELAY_STRICTNESS` | `provider` | `provider`, `strict` or `off`; see [below](#relay-models) |
 | `FIXTURE_URL` | empty | URL template for search results; see [Fixture web](#fixture-web) |
+
+## Demonstration models
+
+`demo/lead`, `demo/reviewer` and `demo/small` are what Dobby uses with `DOBBY_GATEWAY_PRESET=demo`.
+No model runs behind them. They play one rehearsed job about the electric buses of Velmora, and all
+three behave alike: each answers whichever part it is asked to play.
+
+- **Reading a request.** A short question is answered directly. Anything else becomes a job with a
+  briefing and a workbook, stated and assumed requirements, and one question that does not block.
+- **The work.** Searches the fixture web, opens five pages, records the disagreement between the
+  city and its auditor, cites exact quotes, works out a difference in the sandbox, builds the
+  workbook from the opened dataset and writes the briefing. The first draft leaves one line
+  unfinished on purpose. When a check quotes it back, the line is written with its citation, and
+  an email to the committee clerk is prepared, which waits for approval.
+- **Reviewing.** A requirement is met only when a sentence of the result shows it, and that
+  sentence is quoted. A requirement the script does not know cannot be judged, and a request about
+  anything else is not answered: Dobby then ends the job as partial and says why.
+
+They go by the tools on offer and by what results hold (an address, `source 3`, a marker such as
+`[^c3]`), not by the wording of prompts. A tool that is missing or keeps failing is done without,
+and nothing is stated that was not read. The code is in `src/mock_gateway/scenarios/demo/`, with the
+facts of the story in `story.py`. `tests/test_demo.py` drives it with a stand-in engine, and Dobby's
+`backend/tests/engine/test_demonstration.py` with the real one.
 
 ## Scripted models
 

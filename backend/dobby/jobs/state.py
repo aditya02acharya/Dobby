@@ -32,7 +32,7 @@ async def move(
 ) -> None:
     """Give the job a new status, in the caller's transaction.
 
-    `waiting_for` is "question", "approval", "limit" or "model". Only the completion gate may pass
+    `waiting_for` is "question", "approval", "limit", "day_limit" or "model". Only the gate may pass
     one of `FINAL_STATUSES`.
     """
     if job.status == status and job.waiting_for == waiting_for:

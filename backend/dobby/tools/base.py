@@ -42,6 +42,8 @@ class ToolContext:
     # The stored call (`tool_calls.id`). It is the same when a call is run again after a crash, so
     # a tool that creates a record can tell that it already has: see `record_id`.
     call_id: str = ""
+    # The worker's claim on the job (`jobs.epoch`). What a tool writes is refused once it is lost.
+    epoch: int | None = None
     # Shows people what is happening now, as an outcome in progress: "Reading the 2025 accounts".
     say: Callable[[str], Awaitable[None]] = _say_nothing
 

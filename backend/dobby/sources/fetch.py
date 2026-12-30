@@ -34,16 +34,11 @@ _HEADERS = {
 _MOST_REDIRECTS = 6
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _AT_ONCE_PER_HOST = 2
-_ROBOTS_SECONDS = 5
-_NOT_READ = (
-    TimeoutError,
-    httpx2.HTTPError,
-    httpx2.InvalidURL,
-    FetchStopped,
-    AddressRefused,
-    NameNotFound,
-)
+_ROBOTS_SECONDS = 10
+_NO_ANSWER = (TimeoutError, httpx2.HTTPError, httpx2.InvalidURL)
 _ROBOTS_FRESH_SECONDS = 3600
+_ROBOTS_ASK_AGAIN_SECONDS = 600  # after a site could not say what its rules are
+_SERVER_ERROR = 500
 _MOST_ROBOTS = 500  # sites whose rules are remembered
 
 
@@ -71,7 +66,8 @@ class Fetcher:
             timeout=httpx2.Timeout(20, connect=10),
         )
         self._visits: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()
-        self._robots: OrderedDict[str, tuple[float, Robots]] = OrderedDict()
+        # None in place of the rules: the site could not be asked, so nothing is read from it.
+        self._robots: OrderedDict[str, tuple[float, Robots | None]] = OrderedDict()
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -135,7 +131,15 @@ class Fetcher:
             yield
 
     async def _visit(self, url: str) -> Fetched | str:
-        if not await self._may_read(url):
+        robots = await self._rules(url)
+        if robots is None:
+            raise FetchStopped(
+                FetchOutcome.UNREACHABLE,
+                f"{read_target(url).host} could not say whether automated readers may read it: "
+                "its robots.txt gave a server error or no answer. Until it does, nothing is read "
+                "from there. Try again in ten minutes, or use another source.",
+            )
+        if not robots.allow(url):
             raise FetchStopped(
                 FetchOutcome.DISALLOWED_BY_SITE,
                 f"{read_target(url).host} asks automated readers to stay away from this page "
@@ -156,36 +160,50 @@ class Fetcher:
                 data=await read_body(response, self._max_bytes),
             )
 
-    async def _may_read(self, url: str) -> bool:
+    async def _rules(self, url: str) -> Robots | None:
+        """The site's rules for us, or None while it cannot say what they are."""
         target = read_target(url)
         site = f"{target.scheme}://{target.host}:{target.port}"
         now = self._clock.monotonic()
-        read_at, robots = self._robots.get(site, (None, Robots()))
-        if read_at is None or now - read_at > _ROBOTS_FRESH_SECONDS:
+        read_at, robots = self._robots.get(site, (None, None))
+        fresh = _ROBOTS_ASK_AGAIN_SECONDS if robots is None else _ROBOTS_FRESH_SECONDS
+        if read_at is None or now - read_at > fresh:
             robots = await self._read_robots(urljoin(url, "/robots.txt"))
             self._robots[site] = (now, robots)
             if len(self._robots) > _MOST_ROBOTS:
                 self._robots.popitem(last=False)
-        return robots.allow(url)
+        return robots
 
-    async def _read_robots(self, url: str) -> Robots:
-        """A file that is missing, or that cannot be read just now, forbids nothing."""
+    async def _read_robots(self, url: str) -> Robots | None:
+        """As RFC 9309 has it: a file that is not there (4xx) forbids nothing, and a site that
+        cannot answer (5xx, no connection, no reply in time) is to be left alone for now.
+
+        A site that may not be contacted at all raises, as opening its page would.
+        """
         asked = read_target(url).host
+        here = url
         try:
             async with asyncio.timeout(_ROBOTS_SECONDS):
                 for _ in range(_MOST_REDIRECTS):
-                    host = read_target(url).host
+                    host = read_target(here).host
                     if host != asked and not belongs_to(host, [asked]):
                         break  # elsewhere may be a site that the job must not use
-                    async with self._client.stream("GET", url) as response:
-                        if onward := _redirect(response, url):
-                            url = onward
+                    async with self._client.stream("GET", here) as response:
+                        if onward := _redirect(response, here):
+                            here = onward
                             continue
+                        if response.status_code >= _SERVER_ERROR:
+                            return None
                         check_status(response, self._clock.now())
                         data = await read_body(response, MEGABYTE)
                     return Robots.parse(data.decode("utf-8", "replace"), PRODUCT)
-        except _NOT_READ:
-            pass
+        except FetchStopped:
+            pass  # the site answered, and it has no such file for us
+        except AddressRefused, NameNotFound:
+            if here == url:
+                raise
+        except _NO_ANSWER:
+            return None
         return Robots()
 
 

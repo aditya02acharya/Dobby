@@ -22,11 +22,13 @@ from dobby.contract import (
     ActionStatus,
     ConnectionWrite,
     Permission,
+    SourceKind,
     SourceMode,
     StrandRole,
     Verb,
 )
 from dobby.core.errors import Invalid
+from dobby.sources.library import NewSource
 from dobby.store.tables import JobRow
 from dobby.tools.base import RemoteArguments, ToolContext
 from tests.actions.conftest import permit
@@ -34,14 +36,14 @@ from tests.actions.conftest import permit
 from .conftest import CHANGES, READS, accept_tool
 
 
-async def context(services, job, **changes):
+async def context(services, job, call_id="call_01", **changes):
     limits = await services.policy.effective(job)
     return ToolContext(
         job_id=job,
         strand_id="str_1",
         role=StrandRole.LEAD,
         limits=limits.model_copy(update=changes),
-        call_id="call_01",
+        call_id=call_id,
     )
 
 
@@ -71,6 +73,55 @@ async def test_a_reading_tool_answers_with_a_source(services, accept, job):
         row = await session.get_one(JobRow, job)
         assert (row.read_private, row.read_untrusted) == (True, True)
     assert await services.actions.of_job(job) == []
+
+
+PAYROLL = NewSource(kind=SourceKind.FILE, title="Payroll", text="Ann earns 51,300.", private=True)
+
+
+async def test_words_the_agent_wrote_after_private_material_wait_for_a_person(
+    services, accept, tracker, owner, job
+):
+    """A tool that only reads still sends what it is asked."""
+    await accept("find_issues")
+    tool = await the_tool(services, job, "tracker_find_issues")
+    ctx = await context(services, job)
+    await tool(ctx, RemoteArguments(text="charger"))  # source 1, from the tracker itself
+    await services.sources.add(job, PAYROLL, limits=ctx.limits)
+    asked = len(tracker.requests)
+
+    result = await tool(ctx, RemoteArguments(text="Ann earns 51,300"))
+    assert result.text.startswith("proposed: find_issues in Tracker")
+    assert len(tracker.requests) == asked  # nothing was sent
+    [action] = await services.actions.of_job(job)
+    assert (action.verb, action.destination) == (Verb.SHARE, tracker.url)
+    assert '"text": "Ann earns 51,300"' in action.preview
+    assert "This tool only reads." in action.preview
+    assert "the agent wrote these parts itself: “Ann earns 51,300”" in action.preview
+
+    await approve(services, action, owner)
+    done = await services.actions.run(action.id)
+    assert done.status == ActionStatus.CONFIRMED
+    assert "The answer is source 3" in done.receipt
+    assert "Ann earns 51,300 is broken" in (await services.sources.read(job, 3)).text
+
+    # What the tracker said itself, and what the person asked for, goes there without asking.
+    for known in ("charger is broken", "Compare the two suppliers"):
+        direct = await tool(
+            await context(services, job, call_id="call_02"), RemoteArguments(text=known)
+        )
+        assert direct.action_id is None
+        assert "source" in direct.data
+
+
+async def test_a_reading_tool_is_no_action_while_nothing_could_be_carried_out(
+    services, accept, job
+):
+    await accept("find_issues")
+    request = {"connection_id": (await services.connections.everything())[0].id}
+    with pytest.raises(Invalid, match="only reads"):
+        await services.actions.propose(
+            job, "mcp", request | {"tool": "find_issues", "arguments": {"text": "x"}}
+        )
 
 
 @pytest.mark.parametrize(
@@ -225,7 +276,7 @@ async def test_no_answer_in_time_leaves_it_open(services, servers, tracker, conn
         services.events,
         services.clock,
         services.policy,
-        Executors.of([McpExecutor(servers, services.settings)]),
+        Executors.of([McpExecutor(servers, services.settings, services.sources, services.policy)]),
     )
     request = {"connection_id": connected.id, "tool": "slow"}
     action = await ledger.propose(job, "mcp", request)

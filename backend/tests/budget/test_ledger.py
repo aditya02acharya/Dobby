@@ -1,4 +1,5 @@
 import asyncio
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -248,6 +249,30 @@ async def test_deleting_a_job_keeps_the_day_right(services: Services, budget: Bu
     await budget.settle(reservation, cost("0.5"))
     day = await day_row(services)
     assert (day.spent_usd, day.reserved_usd) == (Decimal("0.5"), 0)
+
+
+@pytest.mark.parametrize("worker_lives", [True, False])
+async def test_a_call_that_was_open_when_its_job_was_deleted_lets_go_of_the_day(
+    services: Services, budget: Budget, clock: FakeClock, worker_lives: bool
+) -> None:
+    """Its worker holds the job, so nothing is settled at once. It may have crashed."""
+    owner = (await services.people.everyone())[0]
+    async with services.database.session() as session:
+        job = job_row(lease_owner="worker", lease_until=clock.now() + timedelta(minutes=1))
+        session.add(job)
+    reservation = await budget.reserve(call(job.id), dollars(2))
+    await services.jobs.delete(job.id, owner)
+    assert (await day_row(services)).reserved_usd == 2
+    if worker_lives:
+        await budget.settle(reservation, cost("0.5"))
+        spent = Decimal("0.5")
+    else:
+        clock.advance(3601)
+        assert await budget.recover() == 1
+        spent = Decimal(2)  # nobody knows what it cost, so all of it counts
+    day = await day_row(services)
+    assert (day.spent_usd, day.reserved_usd) == (spent, 0)
+    assert await budget.recover() == 0
 
 
 async def test_a_probe_needs_no_job(services: Services, budget: Budget) -> None:

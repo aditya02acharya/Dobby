@@ -1,7 +1,6 @@
 """A software deliverable as a set of files, and which of them are tests."""
 
 import io
-import json
 import re
 import zipfile
 from collections.abc import Mapping
@@ -16,7 +15,6 @@ _SKIP = ("node_modules/", ".git/", "__pycache__/", ".venv/", "__MACOSX/")
 _TEST_FILE = re.compile(
     r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.(?:py|go))$|\.(?:test|spec)\.[cm]?[jt]sx?$"
 )
-_SCRIPTS = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx")
 _TEST_NAME = re.compile(
     r"^\s*(?:async\s+)?def (test_\w+)|\b(?:it|test)\(\s*[\"'`]([^\"'`]+)", re.MULTILINE
 )
@@ -72,23 +70,13 @@ class Project:
         }
 
     @property
-    def test_commands(self) -> list[str]:
-        """How to run the tests that the project has."""
-        commands = []
-        if any(path.endswith(".py") for path in self.test_files):
-            commands.append("python -m pytest -q -p no:cacheprovider")
-        if any(suffix(path) in _SCRIPTS for path in self.test_files):
-            declared = self._npm_scripts().get("test", "no test specified")
-            own = "no test specified" not in declared
-            commands.append("npm test --silent" if own else "node --test")
-        documented = [
+    def documented(self) -> list[str]:
+        """Python files with examples that can be run as tests."""
+        return [
             path
             for path in self.code
             if path.endswith(".py") and re.search(r"^\s*>>> ", self.text(path), re.MULTILINE)
         ]
-        if documented and not commands:
-            commands.append("python -m doctest -v " + " ".join(f"'{path}'" for path in documented))
-        return commands
 
     @property
     def entry(self) -> str | None:
@@ -114,15 +102,6 @@ class Project:
         return "\n".join(
             self.text(path) for path in self.files if suffix(path) in {".md", ".txt", ".rst"}
         )
-
-    def _npm_scripts(self) -> dict[str, str]:
-        if "package.json" not in self.files:
-            return {}
-        try:
-            scripts = json.loads(self.files["package.json"]).get("scripts", {})
-        except ValueError, AttributeError:
-            return {}
-        return scripts if isinstance(scripts, dict) else {}
 
 
 def _skipped(path: str) -> bool:

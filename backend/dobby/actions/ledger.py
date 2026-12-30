@@ -82,13 +82,15 @@ class Actions:
         strand_id: str | None = None,
         replaces_id: str | None = None,
         action_id: str | None = None,
+        epoch: int | None = None,
     ) -> Action:
         """Record what the agent wants to do and find out whether it may.
 
         The verb, destination, title and preview come from the executor, not from the model.
         The result is `proposed` (a person must decide), `approved` (call `run`) or `denied`.
         Asking for the same thing twice returns the first record. Pass
-        `action_id=ctx.record_id("act")` so that a call repeated after a crash does too.
+        `action_id=ctx.record_id("act")` so that a call repeated after a crash does too, and
+        `epoch=ctx.epoch` so that a worker that lost the job proposes nothing.
         """
         if len(reason) > _LONGEST_TEXT or len(terms) > _LONGEST_TEXT:
             raise Invalid(f"Keep the reason and the terms under {_LONGEST_TEXT:,} characters each.")
@@ -100,6 +102,8 @@ class Actions:
 
         async with self._database.session() as session:
             job = await lock_job(session, job_id)
+            if epoch is not None and job.epoch != epoch:
+                raise Conflict("Another worker has taken this job over, so nothing was proposed.")
             if job.status in FINAL_STATUSES:
                 raise Conflict("The job has ended, so nothing more can be proposed for it.")
             earlier = await rows_of(session, job_id)

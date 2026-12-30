@@ -10,12 +10,12 @@ import base64
 import hashlib
 import hmac
 import re
-import secrets
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from dobby.core.clock import Clock
+from dobby.core.crypto import KeyRing
 from dobby.core.errors import Forbidden, NotFound
 
 from .exports.packages import Package, read_package
@@ -27,6 +27,7 @@ _LIFETIME = timedelta(hours=4)
 _TOKEN = re.compile(r"([0-9]{1,12})-([A-Za-z0-9_-]{43})")
 _KEPT = 3  # sites in memory, since a page asks for its files one after the other
 _KEPT_FOR = timedelta(minutes=5)
+_PURPOSE = b"dobby site preview"  # so that this key is of no use for anything else
 
 
 @dataclass(frozen=True)
@@ -43,10 +44,10 @@ class Site:
 
 
 class Sites:
-    def __init__(self, originals: Originals, clock: Clock) -> None:
+    def __init__(self, originals: Originals, clock: Clock, keys: KeyRing) -> None:
         self._originals = originals
         self._clock = clock
-        self._key = secrets.token_bytes(32)  # a new one with each start only ends open previews
+        self._keys = keys
         self._sites: OrderedDict[tuple[str, int], Site] = OrderedDict()
 
     async def open(self, deliverable_id: str, version: int) -> Site:
@@ -86,5 +87,11 @@ class Sites:
 
     def _signature(self, deliverable_id: str, version: int, until: int) -> str:
         message = f"{deliverable_id}/{version}/{until}".encode()
-        digest = hmac.new(self._key, message, hashlib.sha256).digest()
+        digest = hmac.new(self._key(), message, hashlib.sha256).digest()
         return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+    def _key(self) -> bytes:
+        """Derived from the installation's master key, which every API process reads from the
+        same file. So a preview outlives a restart and opens whichever process is asked."""
+        _, master = self._keys.current()
+        return hmac.new(master, _PURPOSE, hashlib.sha256).digest()

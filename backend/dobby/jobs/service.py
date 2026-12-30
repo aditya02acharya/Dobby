@@ -1,6 +1,6 @@
 """Creating, reading and deleting jobs, for everyone who deals with whole jobs."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from dobby.contract import JobCard, JobCreate, JobDetail, JobStatus, Person
 from dobby.organisation.preferences import Preferences
@@ -12,6 +12,7 @@ from .creation import JobCreation
 from .detail import JobReader
 from .removal import Removal
 from .search import find_jobs
+from .sharing import Sharing
 
 
 class Jobs:
@@ -22,12 +23,14 @@ class Jobs:
         creation: JobCreation,
         reader: JobReader,
         removal: Removal,
+        sharing: Sharing,
     ) -> None:
         self._database = database
         self._preferences = preferences
         self._creation = creation
         self._reader = reader
         self._removal = removal
+        self._sharing = sharing
 
     async def create(
         self,
@@ -71,10 +74,18 @@ class Jobs:
             )
             return await cards(session, rows, settings)
 
+    async def share(
+        self, job_id: str, viewers: Collection[str], approvers: Collection[str], person: Person
+    ) -> None:
+        """Say again who else may see the job and who may approve its actions, by their ids."""
+        await self._sharing.set(job_id, viewers, approvers, person)
+
     async def delete(self, job_id: str, person: Person) -> None:
-        """Delete a job with everything it holds. One that runs is stopped by this."""
+        """Delete a job with everything it holds. One that a worker is acting on is stopped
+        first and goes within a minute or so of ending."""
         await self._removal.delete(job_id, person)
 
     async def expire(self) -> int:
-        """Housekeeping: delete finished jobs older than the organisation keeps them."""
-        return await self._removal.expire()
+        """Housekeeping: delete the jobs that were stopped in order to be deleted, and finished
+        jobs older than the organisation keeps them."""
+        return await self._removal.finish_deletions() + await self._removal.expire()

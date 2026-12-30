@@ -93,7 +93,7 @@ class ToolCallRow(Base):
     result: Mapped[str] = mapped_column(default="")
     data: Mapped[JsonDict] = mapped_column(default_factory=dict)
     error: Mapped[str] = mapped_column(default="")
-    action_id: Mapped[str | None] = mapped_column(refers_to("actions.id"), default=None)
+    action_id: Mapped[str | None] = mapped_column(refers_to("actions.id"), index=True, default=None)
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
 

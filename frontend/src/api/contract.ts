@@ -542,6 +542,8 @@ export interface components {
             note: string;
             /** @default  */
             warning: string;
+            /** @default  */
+            suggested_model: string;
         };
         GatewayWrite: {
             name: string;

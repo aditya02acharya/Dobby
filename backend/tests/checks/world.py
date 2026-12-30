@@ -181,7 +181,11 @@ class World:
         await self.add(row)
 
     async def tool_call(
-        self, tool: str, arguments: dict[str, Any], data: dict[str, Any] | None = None
+        self,
+        tool: str,
+        arguments: dict[str, Any],
+        data: dict[str, Any] | None = None,
+        state: ToolCallState = ToolCallState.DONE,
     ) -> None:
         """A tool that the agent has used."""
         strand = StrandRow(
@@ -206,7 +210,7 @@ class World:
             tool=tool,
             arguments=arguments,
             effect=True,
-            state=ToolCallState.DONE,
+            state=state,
             data=data or {},
         )
         await self.add(call)

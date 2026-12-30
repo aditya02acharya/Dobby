@@ -10,7 +10,7 @@ import { LiveDraft } from "../sheet/ManuscriptSheet";
 import { TextButton } from "@/components/Button";
 import { useNow } from "@/lib/useNow";
 import { Sheet } from "@/components/Sheet";
-import { useLiveText } from "@/events/live";
+import { fileOfDraft, useLiveText } from "@/events/live";
 import sheetStyles from "../sheet/Sheet.module.css";
 import styles from "./Bench.module.css";
 
@@ -20,7 +20,7 @@ export function NothingWritten({ bar, deliverable }: { bar?: ReactNode; delivera
   const [bench, setBench] = useState<HTMLElement | null>(null);
   const live = useLiveText(job.id);
   const now = useNow();
-  const drafting = live !== null && deliverable !== undefined && live.deliverableId === deliverable.id;
+  const drafting = live !== null && deliverable !== undefined && fileOfDraft(job, live) === deliverable.id;
   return (
     <div ref={setBench} className={styles.bench} data-shape="none">
       <div className={styles.column}>

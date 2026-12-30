@@ -7,6 +7,7 @@ from typing import Any
 
 from dobby.budget.prices import read_price
 
+from .json_schema import is_json_object
 from .types import Usage
 
 # Finishes by which gateways say that something went wrong in the middle.
@@ -46,10 +47,24 @@ class Answer:
     message: dict[str, Any] = field(default_factory=dict)  # private parts to send back
     items: list[dict[str, Any]] = field(default_factory=list)  # Responses API only
     reached_end: bool = False  # something came that only comes at the end
+    stream_closed: bool = False  # the gateway ended its stream with [DONE]
 
     @property
     def is_whole(self) -> bool:
-        return (self.finish is not None or self.reached_end) and self.finish not in _BROKEN_OFF
+        if self.finish in _BROKEN_OFF:
+            return False
+        if self.finish is not None or self.reached_end:
+            return True
+        # Some gateways give no finish and no usage, and close the stream in good order. That is
+        # an answer if nothing in it is half-written. A connection that only breaks never says so.
+        return self.stream_closed and self._is_finished_work()
+
+    def _is_finished_work(self) -> bool:
+        calls_are_whole = all(
+            call.name and (not call.arguments.strip() or is_json_object(call.arguments))
+            for call in self.calls
+        )
+        return calls_are_whole and bool(self.calls or self.text.strip())
 
 
 def read_usage(body: object) -> Usage | None:

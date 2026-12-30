@@ -1,5 +1,6 @@
 """Everything that can stand in the way, and what a person then sees."""
 
+import asyncio
 from datetime import timedelta
 from decimal import Decimal
 
@@ -7,8 +8,8 @@ import pytest
 from mock_gateway.errors import GatewayError
 from mock_gateway.request import ToolCall
 
-from dobby.contract import JobStatus, Limits
-from dobby.store.tables import DecisionRow, JobRow, NoteKind, NoteRow, SourceRow
+from dobby.contract import FINAL_STATUSES, JobStatus, Limits
+from dobby.store.tables import DecisionRow, JobRow, NoteKind, NoteRow, SourceRow, ToolCallRow
 from tests.support.web import Site
 
 from .harness import MODEL, Engine
@@ -39,7 +40,17 @@ async def test_an_outage_is_waited_out(engine: Engine, script: Script) -> None:
     assert (await engine.job(job_id)).failures == 0
 
 
-@pytest.mark.parametrize("model", ["mock/toolless", "mock/priceless", "mock/gone"])
+async def test_a_model_without_tool_calling_works_through_its_text(engine: Engine) -> None:
+    engine.start()
+    job_id = await engine.add_job(model=f"{engine.gateway_id}/mock/toolless")
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE, outcome.gaps
+    assert "104" in await engine.text(job_id)
+    calls = await engine.rows(ToolCallRow, job_id)
+    assert [each.tool for each in calls] == ["write_deliverable", "submit"]
+
+
+@pytest.mark.parametrize("model", ["mock/priceless", "mock/gone"])
 async def test_a_model_that_cannot_do_it_needs_a_person(
     engine: Engine, script: Script, model: str
 ) -> None:
@@ -204,3 +215,71 @@ async def test_no_call_costs_more_than_is_left(engine: Engine, script: Script) -
         await engine.until_status(job_id, JobStatus.WAITING)
         spent = (await engine.services.budget.summary(job_id)).spent_usd
         assert spent <= Decimal("0.05")
+
+
+async def test_the_day_limit_is_a_wait_of_its_own_that_ends_with_the_day(
+    engine: Engine, script: Script
+) -> None:
+    script.work = writes_then_submits()
+    settings = await engine.services.preferences.get()
+    settings.organisation.max_day_usd = Decimal("0.0001")
+    await engine.services.preferences.put(settings, engine.owner.name)
+    engine.start()
+    job_id = await engine.add_job()
+    job = await engine.until_status(job_id, JobStatus.WAITING)
+    assert job.waiting_for == "day_limit", job.activity
+    assert "today's limit for all jobs" in job.activity
+    assert job.wake_at == engine.clock.now().replace(hour=0, minute=0) + timedelta(days=1)
+    # A larger budget of its own is no help, because that was never the obstacle.
+    await engine.services.terms.change_limits(job_id, Limits(budget_usd=Decimal(9)), engine.owner)
+    await asyncio.sleep(1)
+    assert (await engine.job(job_id)).waiting_for == "day_limit"
+    settings.organisation.max_day_usd = Decimal(50)
+    await engine.services.preferences.put(settings, engine.owner.name)
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+
+
+async def test_ten_minutes_without_a_gateway_cost_a_few_attempts_and_nothing_else(
+    engine: Engine, script: Script
+) -> None:
+    """The waits between attempts grow, so a long outage is not a storm of calls, and what was
+    done before it is neither lost nor done again."""
+    script.triage = substantial()
+    began = engine.clock.now()
+    attempts: list[float] = []
+
+    def work(request):
+        if not request.results("write_deliverable"):
+            return writes(request, GOOD, "Bus report.md")
+        outage = (engine.clock.now() - began).total_seconds()
+        if outage < 600:
+            attempts.append(outage)
+            raise GatewayError(503, "Service unavailable")
+        return submits(request)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+
+    async def waiting_or_done() -> JobRow | None:
+        job = await engine.job(job_id)
+        resting = (
+            job.status == JobStatus.QUEUED and job.wake_at and job.wake_at > engine.clock.now()
+        )
+        return job if resting or job.status in FINAL_STATUSES else None
+
+    rests = 0
+    while (job := await engine.until(waiting_or_done)).status not in FINAL_STATUSES:
+        assert job.wake_at is not None
+        assert "Trying again" in job.activity
+        rests += 1
+        engine.clock.advance((job.wake_at - engine.clock.now()).total_seconds() + 1)
+    outcome = await engine.outcome(job_id)
+    assert outcome.status == JobStatus.COMPLETE, outcome
+    assert 1 <= rests <= 6  # 30 s, then 1, 2, 4 and 8 minutes
+    assert len(attempts) <= 6 * 4, attempts  # the client asks a few times before it gives up
+    (deliverable,) = await engine.services.deliverables.of_job(job_id)
+    assert deliverable.current_version == 1
+    job = await engine.job(job_id)
+    assert job.failures == 0
+    assert (await engine.services.budget.summary(job_id)).reserved_usd == 0

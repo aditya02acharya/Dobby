@@ -72,6 +72,30 @@ async def test_a_run_of_standing_work_keeps_the_name_of_that_work(
     assert (await engine.job(job_id)).title == "Buses, weekly"
 
 
+async def test_a_run_of_standing_work_is_shown_what_the_last_run_delivered(
+    engine: Engine, script: Script
+) -> None:
+    script.work = writes_then_submits()
+    trigger = Trigger(kind=TriggerKind.WEBHOOK)
+    write = StandingWrite(title="Buses, weekly", request="How many buses?", trigger=trigger)
+    work = await engine.services.standing.add(write, engine.owner)
+    engine.start()
+    first = await engine.add_job("Buses, weekly", standing_id=work.id)
+    await engine.until_done(first)
+    assert "last run" not in script.work_requests[0].messages[1].text
+    engine.clock.advance(7 * 86_400)
+    seen = len(script.work_requests)
+    script.work = writes_then_submits("Velmora now runs 110 electric buses in passenger service.")
+    second = await engine.add_job("Buses, weekly", standing_id=work.id)
+    await engine.until_done(second)
+    shown = script.work_requests[seen].messages[1].text
+    assert "The last run of this standing work ended complete on 30 December 2026." in shown
+    assert f'<outside from="the last run\'s answer.md">\n{GOOD}\n</outside>' in shown
+    other = await engine.add_job()  # a job of its own has no earlier run
+    await engine.until_done(other)
+    assert "last run" not in script.work_requests[-1].messages[1].text
+
+
 async def test_an_answer_in_plain_text_is_kept_and_checked(engine: Engine, script: Script) -> None:
     script.work = lambda _: Reply(text=GOOD)
     engine.start()

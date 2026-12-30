@@ -2,7 +2,10 @@
 
 from pydantic import Field
 
+from dobby.actions.ledger import Actions
+from dobby.actions.opening import ask_to_open
 from dobby.contract import Source
+from dobby.sources.fetched import FetchOutcome
 from dobby.sources.library import Opened, Slice, Sources
 from dobby.sources.search.results import SearchResult, SearchStatus
 from dobby.sources.search.search import Search
@@ -34,23 +37,30 @@ class SearchWeb(BuiltIn):
         await ctx.say(f"Searching for “{args.query}”")
         result = await self._search.search(args.query, limits=ctx.limits, count=args.count)
         if result.hits:  # titles and snippets are written by strangers, like the pages themselves
-            await self._sources.mark_read(ctx.job_id, untrusted=True)
+            await self._sources.mark_read(
+                ctx.job_id,
+                untrusted=True,
+                given=[hit.url for hit in result.hits],
+                epoch=ctx.epoch,
+            )
         data = {
             "query": args.query,
             "status": result.status,
             "hits": len(result.hits),
             "dropped": result.dropped.published_later,  # disclosed with the outcome
         }
-        note = f"\n{result.note}" if result.note else ""
+        # `result.note` already says in sentences which of the three outcomes this is.
         match result.status:
             case SearchStatus.OK:
+                note = f"\n{result.note}" if result.note else ""
                 text = f"{outside('search results', _hits(result))}{note}\nOpen a result to use it."
             case SearchStatus.EMPTY:
-                text = f"The search worked and found nothing for “{args.query}”.{note}"
+                text = f"Nothing for “{args.query}”. {result.note}"
             case SearchStatus.FAILED:
                 text = (
-                    f"The search could not be made, so this says nothing about what exists.{note}\n"
-                    "Try once more, or open an address you already know."
+                    f"{result.note}\n"
+                    "Try it once more with other words. If that fails too, open an address you "
+                    "already know, or go on without the search and say that it was not possible."
                 )
         return ToolResult(text, data, failed=result.status == SearchStatus.FAILED)
 
@@ -65,12 +75,17 @@ class OpenPage(BuiltIn):
     roles = EVERY_AGENT
     uses_web = True
 
-    def __init__(self, sources: Sources) -> None:
+    def __init__(self, sources: Sources, actions: Actions | None = None) -> None:
         self._sources = sources
+        self._actions = actions
 
     async def __call__(self, ctx: ToolContext, args: OpenPageArguments) -> ToolResult:
         await ctx.say(f"Opening {_short_address(args.url)}")
-        opened = await self._sources.open_web(ctx.job_id, args.url, limits=ctx.limits)
+        opened = await self._sources.open_web(
+            ctx.job_id, args.url, limits=ctx.limits, epoch=ctx.epoch
+        )
+        if opened.outcome == FetchOutcome.NEEDS_A_PERSON and self._actions is not None:
+            return await ask_to_open(self._actions, ctx, args.url)
         source = _source_of(opened)
         await ctx.say(f"Reading {source.title}")
         text = await _beginning(self._sources, ctx.job_id, opened)

@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["vite.config.ts", "vite.fixtures.config.ts", "playwright.config.ts", "fixtures", "tests", "e2e", "tools/codegen/check-routes.ts"]
+  "include": ["vite.config.ts", "vite.fixtures.config.ts", "playwright.config.ts", "fixtures", "tests", "e2e", "e2e-real", "tools/codegen/check-routes.ts"]
 }

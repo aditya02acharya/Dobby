@@ -17,6 +17,6 @@ ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 MOCK_HOST=0.0.0.0 RELAY_DIR=/da
 USER mock
 VOLUME /data/relay
 EXPOSE 9000
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD ["python", "-c", \
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --start-interval=1s CMD ["python", "-c", \
     "import os, urllib.request as r; r.urlopen('http://127.0.0.1:' + os.environ.get('MOCK_PORT', '9000') + '/health')"]
 CMD ["mock-gateway"]

@@ -10,9 +10,11 @@ from typing import Any
 import httpx2
 import openai
 from openai import AsyncOpenAI, AsyncStream
+from openai._streaming import ServerSentEvent
 
 from dobby import __version__
 
+from .addresses import query_of, without_query
 from .failures import RequestFailed, from_body, from_response, from_sdk, not_an_answer
 from .presets import Preset
 
@@ -23,6 +25,7 @@ _LIMITS = httpx2.Limits(max_connections=200, max_keepalive_connections=20)
 
 _STREAM = re.compile(r"\s*(data|event|id|retry)?:")
 _DATA = re.compile(r"^data:(.*)$", re.MULTILINE)
+_DONE = "[DONE]"
 
 
 @dataclass(frozen=True)
@@ -40,10 +43,30 @@ class Connection:
     status: str = "untested"
 
 
+@dataclass
+class Ending:
+    announced: bool = False  # the gateway closed its stream with [DONE]
+
+
 @dataclass(frozen=True)
 class Reply:
     headers: Mapping[str, str]
     chunks: AsyncIterator[dict[str, Any]]
+    ending: Ending  # known once `chunks` has been read to its end
+
+
+class _Stream(AsyncStream[object]):
+    """Remembers the closing [DONE], which the package swallows.
+
+    Some gateways send nothing else to say that an answer is finished.
+    """
+
+    said_done = False
+
+    async def _iter_events(self) -> AsyncIterator[ServerSentEvent]:
+        async for event in super()._iter_events():
+            self.said_done = self.said_done or event.data.startswith(_DONE)
+            yield event
 
 
 class Transport:
@@ -61,12 +84,13 @@ class Transport:
         """
         try:
             stream = await self._sdk(connection).post(
-                path, cast_to=object, body=body, stream=True, stream_cls=AsyncStream[object]
+                path, cast_to=object, body=body, stream=True, stream_cls=_Stream
             )
         except openai.APIError as error:
             raise from_sdk(error, started=False) from error
         try:
-            yield Reply(stream.response.headers, _chunks(stream))
+            ending = Ending()
+            yield Reply(stream.response.headers, _chunks(stream, ending), ending)
         finally:
             await stream.close()
 
@@ -112,7 +136,8 @@ class Transport:
 
     def _sdk(self, connection: Connection) -> AsyncOpenAI:
         return AsyncOpenAI(
-            base_url=connection.base_url,
+            base_url=without_query(connection.base_url),
+            default_query=query_of(connection.base_url),
             # The package insists on a key. Local servers ignore it.
             api_key=connection.key or "none",
             max_retries=0,  # a hidden retry would be money the budget does not know about
@@ -125,11 +150,11 @@ class Transport:
 _USER_AGENT = f"Dobby/{__version__}"
 
 
-async def _chunks(stream: AsyncStream[object]) -> AsyncIterator[dict[str, Any]]:
+async def _chunks(stream: _Stream, ending: Ending) -> AsyncIterator[dict[str, Any]]:
     response = stream.response
     started = False
     if "text/event-stream" not in response.headers.get("content-type", ""):
-        for chunk in await _read_whole(response):
+        for chunk in await _read_whole(response, ending):
             yield chunk
         return
     try:
@@ -137,21 +162,23 @@ async def _chunks(stream: AsyncStream[object]) -> AsyncIterator[dict[str, Any]]:
             started = True
             if isinstance(chunk, dict):
                 yield chunk
+        ending.announced = stream.said_done
     except openai.APIError as error:
         raise from_sdk(error, started=started) from error
     except ValueError as error:  # a line that is not JSON
         raise RequestFailed(f"The stream is damaged: {error}", started=True) from error
 
 
-async def _read_whole(response: httpx2.Response) -> list[dict[str, Any]]:
+async def _read_whole(response: httpx2.Response, ending: Ending) -> list[dict[str, Any]]:
     """An answer in one piece, or a stream that its gateway forgot to announce."""
     try:
         text = (await response.aread()).decode("utf-8", "replace")
     except httpx2.TransportError as error:
         raise RequestFailed(f"{type(error).__name__}: {error}", started=True) from error
     lines = _DATA.findall(text) if _STREAM.match(text) else [text]
+    ending.announced = any(line.strip() == _DONE for line in lines)
     try:
-        chunks = [json.loads(line) for line in lines if line.strip() != "[DONE]"]
+        chunks = [json.loads(line) for line in lines if line.strip() != _DONE]
     except (ValueError, RecursionError) as error:
         raise not_an_answer(text) from error
     for chunk in chunks:

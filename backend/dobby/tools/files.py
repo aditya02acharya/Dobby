@@ -96,7 +96,9 @@ class ReadFile(BuiltIn):
 
     async def _read_supplied(self, ctx: ToolContext, file: FileRow, start: int) -> ToolResult:
         await ctx.say(f"Reading {file.name}")
-        opened = await self._sources.add_file(ctx.job_id, file.id, limits=ctx.limits)
+        opened = await self._sources.add_file(
+            ctx.job_id, file.id, limits=ctx.limits, epoch=ctx.epoch
+        )
         if opened.source is None:
             raise ToolFailed(f"{file.name} has no text to read. {opened.message}")
         source = opened.source

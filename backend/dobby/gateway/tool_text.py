@@ -16,6 +16,9 @@ from .types import ModelCall, ToolSpec
 
 _OPEN, _CLOSE = "<tool_call>", "</tool_call>"
 _BLOCK = re.compile(r"<tool_call>\s*(.*?)\s*(?:</tool_call>|(?=<tool_call>)|$)", re.DOTALL)
+_STARTED = re.compile(
+    r'\s*(?:```(?:json)?\s*)?\{\s*"name"\s*:\s*"([^"]+)"\s*,\s*"arguments"\s*:\s*'
+)
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 _INSTRUCTIONS = """\
@@ -135,6 +138,18 @@ def _read_call(block: str) -> RawCall:
     arguments = value.get("arguments", value.get("parameters", {}))
     written = arguments if isinstance(arguments, str) else json.dumps(arguments, ensure_ascii=False)
     return RawCall(name=str(value.get("name") or ""), arguments=written)
+
+
+def writing(text: str) -> tuple[str, str] | None:
+    """The name and the arguments, as far as they are written, of the call being written now.
+
+    Only for a call that names the tool before its arguments, as the instructions show it.
+    """
+    _, opening, block = text.rpartition(_OPEN)
+    if not opening or _CLOSE in block:
+        return None
+    found = _STARTED.match(block)
+    return (found[1], block[found.end() :]) if found else None
 
 
 def visible(text: str) -> str:

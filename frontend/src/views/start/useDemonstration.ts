@@ -12,7 +12,9 @@ export function useDemonstration() {
       const gateway = id === undefined ? await api.post<Gateway>(["gateways"], wanted) : await api.put<Gateway>(["gateways", id], wanted);
       if (gateway.status !== "ok") throw new Error(gateway.status_detail || "The demonstration does not answer.");
       const models = await api.get<ModelInfo[]>(["models"], { query: { gateway: gateway.id } });
-      const model = models.find((each) => each.tools.value === true) ?? models[0];
+      // Most of its models fail on purpose, each in a way of its own, so the gateway names the one to start with.
+      const model =
+        models.find((each) => each.model_id === preset.suggested_model) ?? models.find((each) => each.tools.value === true) ?? models[0];
       if (!model) throw new Error("The demonstration answers, but offers no model.");
       const settings = await api.get<Settings>(["settings"]);
       await api.put<Settings>(["settings"], { ...settings, default_model: model.ref });

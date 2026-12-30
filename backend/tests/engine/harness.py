@@ -82,7 +82,11 @@ def with_few_checks(s: Services) -> Services:
 
 
 def python_program(
-    module: str, settings: Settings, *arguments: str, capture: bool = False
+    module: str,
+    settings: Settings,
+    *arguments: str,
+    capture: bool = False,
+    extra: dict[str, str] | None = None,
 ) -> subprocess.Popen[str]:
     """A Dobby program in a process of its own, with these settings in its environment."""
     values = settings.model_dump(mode="json", exclude_none=True)
@@ -96,7 +100,10 @@ def python_program(
     return subprocess.Popen(
         [sys.executable, "-m", module, *arguments],
         cwd=_BACKEND,
-        env=os.environ | environment | {"PYTHONPATH": os.pathsep.join(map(str, folders))},
+        env=os.environ
+        | environment
+        | (extra or {})
+        | {"PYTHONPATH": os.pathsep.join(map(str, folders))},
         stderr=subprocess.PIPE if capture else None,
         text=True,
     )

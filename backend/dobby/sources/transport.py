@@ -71,8 +71,14 @@ class GuardedTransport(httpx2.AsyncBaseTransport):
         private_hosts: PrivateHosts,
         proxies: Proxies | None = None,
         resolver: Resolve = resolve,
+        *,
+        inside_too: bool = False,
     ) -> None:
+        """`inside_too` is for servers that an owner connected, which are often in their own
+        network: every host may then be contacted except where clouds hand out credentials, and
+        the connection still goes to the very address that was checked."""
         self._private_hosts = private_hosts
+        self._inside_too = inside_too
         self._proxies = proxies or Proxies()
         self._resolve = resolver
         # Connections are never reused: requests for two names at one address would share one,
@@ -84,13 +90,15 @@ class GuardedTransport(httpx2.AsyncBaseTransport):
     @override
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         target = read_target(str(request.url))
-        private = self._private_hosts.include(target)
-        proxy = None if private else self._proxies.choose(target)
+        named = self._private_hosts.include(target)
+        private = named or self._inside_too
+        proxy = None if named else self._proxies.choose(target)
         if not private:
             check_port(target)
         if proxy is not None:
-            check_name(target)
-            await self._check_if_known(target)
+            if not private:
+                check_name(target)
+            await self._check_if_known(target, private)
             return await self._through(proxy).handle_async_request(
                 _addressed_to(request, target.host)
             )
@@ -107,12 +115,15 @@ class GuardedTransport(httpx2.AsyncBaseTransport):
             check_link_local(target, addresses)
         return addresses
 
-    async def _check_if_known(self, target: Target) -> None:
-        if target.address is None:
-            try:
-                check_addresses(target, await self._resolve(target.host, target.port))
-            except NameNotFound:
-                pass  # ordinary behind a proxy: only it knows outside names
+    async def _check_if_known(self, target: Target, private: bool) -> None:
+        check = check_link_local if private else check_addresses
+        if target.address is not None:
+            check(target, [target.address])
+            return
+        try:
+            check(target, await self._resolve(target.host, target.port))
+        except NameNotFound:
+            pass  # ordinary behind a proxy: only it knows outside names
 
     async def _connect(
         self, request: httpx2.Request, target: Target, addresses: list[Address]

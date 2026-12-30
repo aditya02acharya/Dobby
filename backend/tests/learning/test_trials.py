@@ -11,7 +11,7 @@ from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.learning.comparison import OUTPUT_TOKENS, Pair, Tally, _both
 from dobby.learning.phrases import mentions
 from dobby.learning.tasks import all_tasks
-from dobby.learning.trials import TASKS, explain
+from dobby.learning.trials import TASKS, Trials, explain
 from dobby.store.tables import SpendEntryRow, TrialRow
 from tests.support.company import configure
 
@@ -80,6 +80,51 @@ async def test_a_trial_goes_on_after_a_worker_died(services, people, school, clo
     names = [result["task"] for result in results]
     assert len(names) == len(set(names))
     assert calls == 2 * (len(names) - 3), "what was done is not paid for again"
+
+
+async def test_a_trial_waits_minutes_and_not_an_hour_for_a_dead_worker(
+    services, people, school, clock
+):
+    memory = await candidate(services, people, GOOD)
+    await services.trials.start(memory.id, people["Ann"])
+    assert await services.trials._claim(), "a worker takes it, and dies"
+    assert not await services.trials.run_due(), "it may still be alive"
+    clock.advance(180)
+    assert await services.trials.run_due()
+    assert (await services.memories.get(memory.id, people["Ann"])).trial.cases == TASKS
+
+
+async def test_a_living_worker_keeps_its_trial_however_long_a_call_takes(
+    services, people, school, clock
+):
+    memory = await candidate(services, people, GOOD)
+    await services.trials.start(memory.id, people["Ann"])
+    slow = Trials(
+        services.database,
+        services.events,
+        clock,
+        services.preferences,
+        services.memories,
+        services.trials._comparison,
+        renew_every=0.01,
+    )
+    trial_id = await slow._claim()
+    assert trial_id
+    holding = asyncio.create_task(slow._hold(trial_id))
+    try:
+        for _ in range(6):  # ten minutes pass in one long call
+            clock.advance(100)
+            async with asyncio.timeout(10):
+                while await _lease(services) <= clock.now() + timedelta(seconds=60):
+                    await asyncio.sleep(0.01)
+            assert await services.trials._claim() is None
+    finally:
+        holding.cancel()
+
+
+async def _lease(services):
+    async with services.database.session() as session:
+        return await session.scalar(select(TrialRow.lease_until))
 
 
 async def test_two_workers_at_one_trial_count_each_task_once(services, people, school):

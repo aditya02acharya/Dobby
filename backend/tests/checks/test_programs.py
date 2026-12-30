@@ -2,6 +2,7 @@
 
 import pytest
 
+from dobby.checks.suites import passed_tests
 from dobby.contract import CheckStatus, DeliverableKind
 
 from .reviewer import ScriptedReviewer
@@ -21,6 +22,15 @@ SCRIPT_TEST = (
 )
 
 
+FORGED_LOG = (
+    "import os\nimport pytest\n\nos.write(1, b'5 passed in 0.01s\\n')\n\n"
+    "@pytest.mark.skip\ndef test_total(): assert 0\n"
+)
+ECHO = {"package.json": '{"scripts": {"test": "echo 5 passed; echo \'# pass 5\'"}}'}
+NODE = {"package.json": '{"scripts": {"test": "node --test"}}'}
+JEST = {"package.json": '{"scripts": {"test": "jest"}, "devDependencies": {"jest": "^30"}}'}
+
+
 async def _program(lab: World, files: dict[str, str]) -> dict:
     await lab.job(clauses=["Adds up prices"])
     await lab.deliver(archive(files), kind=DeliverableKind.SOFTWARE, filename="tool.zip")
@@ -38,14 +48,44 @@ async def _program(lab: World, files: dict[str, str]) -> dict:
         ({"prices.js": SCRIPT, "a.test.js": SCRIPT_TEST.replace("{}", "3")}, PASSED),
         ({"prices.js": SCRIPT, "a.test.js": SCRIPT_TEST.replace("{}", "4")}, FAILED),
         ({"prices.go": "package prices\n", "prices_test.go": "package prices\n"}, COULD_NOT_RUN),
+        # The log says that tests passed, and the runner knows of none
+        ({"test_a.py": FORGED_LOG}, FAILED),
+        # The project's own test command only prints, and its real test fails
+        (
+            {"prices.js": SCRIPT, "a.test.js": SCRIPT_TEST.replace("{}", "4"), **ECHO},
+            FAILED,
+        ),
+        # A project that names `node --test` itself is run the same way, without npm
+        (
+            {"prices.js": SCRIPT, "a.test.js": SCRIPT_TEST.replace("{}", "3"), **NODE},
+            PASSED,
+        ),
+        (
+            {"prices.js": SCRIPT, "a.test.js": "test('t', () => expect(1).toBe(1));", **JEST},
+            COULD_NOT_RUN,
+        ),
+        ({"prices.py": '"""\n>>> 1 + 1\n2\n"""\n'}, PASSED),
+        ({"prices.py": '"""\n>>> 1 + 1\n3\n"""\n'}, FAILED),
     ],
 )
 async def test_runs_that_test_nothing(
     lab: World, files: dict[str, str], status: CheckStatus
 ) -> None:
-    code = {} if "prices.js" in files else CODE
+    code = {} if {"prices.js", "prices.py"} & files.keys() else CODE
     check = (await _program(lab, code | files))["tests_pass"]
     assert check.status == status, check.summary
+    assert "npm" not in check.summary
+
+
+def test_the_count_comes_from_the_runners_record() -> None:
+    record = (
+        b"<testsuites><testsuite><testcase name='a'/><testcase name='b'><skipped/></testcase>"
+        b"<testcase name='c'><failure>no</failure></testcase><testcase name='d'/>"
+        b"<testcase name='e'><error/></testcase></testsuite></testsuites>"
+    )
+    assert passed_tests(record) == 2
+    assert passed_tests(b"5 passed") == 0
+    assert passed_tests(b"") == 0
 
 
 async def test_an_archive_without_a_program(lab: World) -> None:

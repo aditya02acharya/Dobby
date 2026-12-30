@@ -11,6 +11,7 @@ from dobby.actions.executors import Executors
 from dobby.actions.ledger import Actions
 from dobby.actions.mail import Mailer
 from dobby.actions.mcp_call import McpExecutor
+from dobby.actions.opening import OpeningExecutor
 from dobby.actions.policy import Policy
 from dobby.actions.web_request import WebRequestExecutor, build_public_transport
 from dobby.budget.ledger import Budget
@@ -35,15 +36,18 @@ from dobby.gateway.payments import Payments
 from dobby.gateway.probe import Probe
 from dobby.gateway.receipts import Receipts
 from dobby.gateway.registry import ModelRegistry
+from dobby.gateway.starter import StarterModels
 from dobby.gateway.transport import Transport
 from dobby.jobs.brief import Briefs
 from dobby.jobs.commands import Commands
 from dobby.jobs.creation import JobCreation
+from dobby.jobs.departure import Departures
 from dobby.jobs.desk import Desks
 from dobby.jobs.detail import JobReader
 from dobby.jobs.models import ModelChoices
 from dobby.jobs.removal import Removal
 from dobby.jobs.service import Jobs
+from dobby.jobs.sharing import Sharing
 from dobby.jobs.terms import Terms
 from dobby.jobs.verdicts import Verdicts
 from dobby.jobs.workspaces import Workspaces
@@ -60,7 +64,7 @@ from dobby.sources.files import Files
 from dobby.sources.library import Sources
 from dobby.sources.pages import Pages
 from dobby.sources.search.search import Search
-from dobby.sources.setup import build_fetcher, build_search
+from dobby.sources.setup import build_connection_transport, build_fetcher, build_search
 from dobby.standing.ending import Endings
 from dobby.standing.hooks import Hooks
 from dobby.standing.notices import Notices
@@ -109,6 +113,7 @@ class Services:
     transport: Transport
     gateways: Gateways
     environment_gateways: EnvironmentGateways
+    starter_models: StarterModels
     models: ModelRegistry
     model_client: ModelClient
     probe: Probe
@@ -158,7 +163,8 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     redactor = Redactor()
     for secret in settings.secrets():
         redactor.learn(secret)
-    secrets = SecretBox(KeyRing(settings.key_file), on_open=redactor.learn)
+    keys = KeyRing(settings.key_file)
+    secrets = SecretBox(keys, on_open=redactor.learn)
     database = Database(settings.database_url.get_secret_value())
     events = EventLog(database, clock)
     blobs = Blobs(settings.blob_dir)
@@ -170,8 +176,16 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     budget = Budget(database, events, clock, preferences, policy)
     transport = Transport()
     models = ModelRegistry(database, events, clock)
+    starter_models = StarterModels(database, preferences, models)
     gateways = Gateways(
-        database, events, clock, secrets, transport, models, settings.demo_gateway_url
+        database,
+        events,
+        clock,
+        secrets,
+        transport,
+        models,
+        settings.demo_gateway_url,
+        starter_models,
     )
     admission = Admission(preferences, policy)
     model_client = ModelClient(
@@ -196,12 +210,15 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     conflicts = Conflicts(database, events, clock)
     evidences = Evidences(database, events, blobs, clock, prompts, model_client, conflicts)
     mailer = Mailer(settings)
-    servers = Servers(database, events, clock, secrets, McpClient())
+    servers = Servers(
+        database, events, clock, secrets, McpClient(partial(build_connection_transport, settings))
+    )
     executors = Executors.of(
         [
             EmailExecutor(mailer, deliverables, blobs, database, clock, settings),
             WebRequestExecutor(partial(build_public_transport, settings), secrets, settings),
-            McpExecutor(servers, settings),
+            McpExecutor(servers, settings, sources, policy),
+            OpeningExecutor(sources, policy, settings),
         ]
     )
     actions = Actions(database, events, clock, policy, executors)
@@ -238,7 +255,8 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         deliverables=deliverables,
         facts=facts,
     )
-    removal = Removal(database, events, clock, preferences, files, budget)
+    commands = Commands(database, events, clock)
+    removal = Removal(database, events, clock, preferences, files, budget, commands)
     notices = Notices(events)
     endings = Endings(events, notices)
     runs = Runs(database, events, clock, creation, files, endings)
@@ -260,7 +278,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         search=search,
         sources=sources,
         pages=pages,
-        people=People(database, events, clock),
+        people=People(database, events, clock, Departures(events, clock, commands, endings)),
         sessions=Sessions(database, clock),
         preferences=preferences,
         prompts=prompts,
@@ -273,7 +291,10 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         budget=budget,
         transport=transport,
         gateways=gateways,
-        environment_gateways=EnvironmentGateways(settings, database, gateways, models, preferences),
+        environment_gateways=EnvironmentGateways(
+            settings, database, gateways, models, preferences, starter_models
+        ),
+        starter_models=starter_models,
         models=models,
         model_client=model_client,
         probe=Probe(model_client, models),
@@ -282,14 +303,14 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         actions=actions,
         connections=Connections(database, events, clock, servers, sources, actions),
         deliverables=deliverables,
-        sites=Sites(originals, clock),
+        sites=Sites(originals, clock, keys),
         facts=facts,
         conflicts=conflicts,
         evidences=evidences,
         checks=checks,
         gate=gate,
-        jobs=Jobs(database, preferences, creation, job_reader, removal),
-        commands=Commands(database, events, clock),
+        jobs=Jobs(database, preferences, creation, job_reader, removal, Sharing(database, events)),
+        commands=commands,
         briefs=Briefs(database, events, clock, checks),
         terms=Terms(database, events, clock, preferences, policy, actions, checks, choices),
         verdicts=Verdicts(database, events, clock),
