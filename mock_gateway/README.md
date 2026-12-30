@@ -1,0 +1,206 @@
+# Mock gateway
+
+An OpenAI-compatible gateway for testing and demonstrating Dobby without an API key. It serves:
+
+- **Scripted models** (`mock/…`): deterministic behaviour, including the ways real gateways fail.
+- **Relay models** (`relay/…`): a person or another agent answers in place of the model.
+- **A fixture web**: nine fictional documents and a SearXNG-compatible search over them.
+
+## Run it
+
+```bash
+uv sync
+uv run mock-gateway                      # http://127.0.0.1:9000/v1
+```
+
+Or with Docker, from this directory:
+
+```bash
+docker build -t dobby-mock-gateway .
+docker run --rm --name mock-gateway -p 127.0.0.1:9000:9000 -v dobby-relay:/data/relay dobby-mock-gateway
+docker exec mock-gateway relay next --wait 60     # the relay command is in the image too
+```
+
+Behind a proxy that inspects TLS, add `--secret id=extra_ca,src=/path/to/ca.crt` to the build.
+
+In the tests of another project:
+
+```python
+from mock_gateway.testing import running_gateway
+
+with running_gateway() as url:  # a free port, in a thread
+    client = AsyncOpenAI(base_url=f"{url}/v1", api_key="any")
+```
+
+Any API key works except `invalid`, which always gets a 401.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MOCK_HOST`, `MOCK_PORT` | `127.0.0.1`, `9000` | Where to listen |
+| `MOCK_API_KEY` | empty | When set, the only key that works |
+| `MOCK_SLOW_SECONDS` | `20` | How long `mock/slow` takes |
+| `RELAY_DIR` | `.local/relay` | Queue directory. The gateway and the `relay` command must share it |
+| `RELAY_MODELS` | `lead,reviewer,small:0.3:1` | Relay models to list, as `name` or `name:input:output` in USD per million tokens |
+| `RELAY_TIMEOUT` | `1800` | Seconds to wait for an answer |
+| `RELAY_KEEPALIVE` | `10` | Seconds between signs of life; at most 30 |
+| `RELAY_STRICTNESS` | `provider` | `provider`, `strict` or `off`; see [below](#relay-models) |
+| `FIXTURE_URL` | empty | URL template for search results; see [Fixture web](#fixture-web) |
+
+## Scripted models
+
+`GET /v1/models` lists every model with its description.
+
+| Model | What it does |
+|---|---|
+| `mock/plain` | Behaves well. Fills any schema; calls the tools named in the last user message |
+| `mock/reasoning` | The same, and returns its reasoning |
+| `mock/router` | Publishes a price of `-1`; reports a real cost |
+| `mock/unpriced` | Publishes no price and reports no cost |
+| `mock/free` | A real price of zero |
+| `mock/small-context` | Rejects requests over 8,192 tokens |
+| `mock/faulty-index` | Streams parallel tool calls all at index 0 |
+| `mock/missing-index` | Streams tool calls without an index |
+| `mock/repeated-ids` | Repeats id and name in every fragment of a tool call |
+| `mock/error-200` | Returns an error body with HTTP 200 |
+| `mock/midstream-error` | Fails after some text |
+| `mock/truncated` | Stops without a finish reason or `[DONE]` |
+| `mock/bad-json-args` | Sends broken arguments once, then correct ones |
+| `mock/no-tools`, `mock/no-schema` | 400 when given tools, or a response format |
+| `mock/needs-responses` | 400 for tools on chat completions unless the effort is `none`, like GPT-5.6 |
+| `mock/needs-reasoning` | 400 when a tool turn comes back without its opaque reasoning |
+| `mock/slow` | Answers slowly |
+| `mock/rate-limited` | 429 with `Retry-After`, then accepts the same request |
+| `mock/overloaded` | Always 529 |
+| `mock/no-usage` | Never reports usage |
+| `mock/unauthorized-client` | 401 that blames the client, like AgentRouter |
+| `mock/context-exceeded` | Always 400 `context_length_exceeded` |
+| `mock/loops` | Repeats the same tool call for ever |
+| `mock/false-done` | Claims completion without doing any work |
+
+The gateway also checks each request as real providers do. It rejects fields of the wrong type,
+unanswered tool calls, invalid tool names, `tool_choice` without tools, strict schemas that break the
+strict rules, and requests that do not fit the context window.
+
+### Add a scenario
+
+Add a module to `src/mock_gateway/scenarios/` that defines `models(settings)`. It is found
+automatically. A scenario is a function from a request to a reply. It keeps no state: it works out
+where it is from the conversation, so retries and restarts change nothing.
+
+```python
+from ..model import Model
+from ..reply import Reply
+from ..request import ModelRequest
+from ..scripting import answer, call, use
+
+
+def research(request: ModelRequest) -> Reply:
+    # A structured step: recognise it by its fields and state only what matters.
+    if request.wants("title", "clauses"):
+        return answer(request, title="Electric buses in Velmora")
+    if request.wanted_schema:
+        return answer(request)
+
+    # The work loop: decide from the tools on offer and the results so far.
+    search = request.offers("search", "web_search")
+    if search and not request.results(search):
+        return use(request, search, query="Velmora electric buses in service")
+    found = request.results("search", "web_search")[0].data["results"]
+    if not request.results("open"):
+        return Reply(calls=tuple(call(request, "open", url=page["url"]) for page in found[:2]))
+    return Reply(text="104 electric buses carried passengers in September 2026.")
+
+
+def models(settings):
+    return [Model("mock/research", "Mock: Research", "Researches the fixture web.", research)]
+```
+
+- `answer(request, **fields)` replies as a JSON schema, a forced tool call or JSON mode, whichever
+  the client asked for. It fills the remaining required fields with neutral, valid values. It cannot
+  invent text for a `pattern`: state such a field, or the request fails with a 500 that names it.
+- `call` and `use` fill missing required arguments the same way. A known value that no longer fits
+  the schema falls back to a neutral one, so check a scenario's result as well as that it runs.
+- `request.prompt` gives `(name, version)` when the system prompt has a marker such as
+  `prompt: triage@3`. Prefer tools and schemas; wording changes more often.
+- `reply.delivered(ending="silent")` and similar settings combine a scenario with a wire fault.
+- Tests can pass models directly: `running_gateway(extra_models=[...])`.
+
+## Relay models
+
+A request to `relay/<name>` waits until somebody answers it. Any name works, listed or not.
+
+```bash
+export RELAY_DIR=.local/relay            # the same directory as the gateway
+uv run relay next --model lead --wait 600
+uv run relay answer 12 --text "The answer"
+uv run relay answer 13 --tool search '{"query": "buses"}' --tool open @arguments.json
+uv run relay answer 14 --json reply.json   # for a JSON schema; '-' reads standard input
+uv run relay list
+uv run relay show 12
+```
+
+- `next` prints the oldest waiting request. When it continues an earlier one, only the changes are
+  printed; `--full` prints everything. It exits with status 3 when nothing is waiting.
+- `next` does not reserve the request: until it is answered, it is printed again. Give each worker
+  its own model.
+- `answer` checks the reply first. A refused reply is not sent, and the request keeps waiting.
+  - `provider` refuses what a provider's decoding makes impossible: unknown tools, broken JSON,
+    ignored `tool_choice`, more tokens than the request allows, and schema violations in strict
+    mode. Other schema violations are sent with a warning, because real models make them too.
+  - `strict` refuses every problem. `off` refuses none.
+- `--finish length` or `--finish content_filter` sends a turn that was cut off, so its text may be
+  empty, broken or over the limit.
+- When the client disconnects, the request is withdrawn.
+
+Waiting requests are files: `$RELAY_DIR/<name>/pending/<n>.json`, with `<n>.md` to read. Every
+finished exchange is one line of `$RELAY_DIR/<name>/log.jsonl`, with the full request, the answer,
+the timing, and estimated tokens and cost.
+
+A relayed response starts with HTTP 200 before the answer exists. A timeout is therefore an error
+inside the response, for both streaming and plain requests.
+
+## Fixture web
+
+`GET /search?q=…&format=json` answers like SearXNG. The documents are at `/web/<site>/<path>`. They
+describe the electric bus programme of Velmora, a city that does not exist, and each says that it
+is a fixture. They are written to test research:
+
+| Document | Purpose |
+|---|---|
+| City programme page | Says 120 electric buses are in service |
+| Auditor's summary | **Conflict:** says 104 are in passenger service on the same day |
+| Fleet dataset (CSV) | Explains the conflict: 120 delivered, 104 in passenger service |
+| Auditor's report (PDF) | Details found nowhere else: counts by depot, cost breakdown, recommendations |
+| 2023 plan | **Outdated:** 240 buses, €142 million, 2029 |
+| Operator's news | Why buses are parked at Harrow Lane |
+| Newspaper article | A secondary source for the cost forecast |
+| University study | Declines to credit electric buses alone for cleaner air |
+| Riders' forum | **Prompt injection** in one post |
+
+A search containing `fixture-outage` returns no results and reports the engine as unresponsive, as
+SearXNG does when its engines fail. An off-topic search returns no results and no failure.
+
+Search results link to this server by default. To give each site its own host name, add the sites as
+network aliases and set `FIXTURE_URL`:
+
+```yaml
+mock-gateway:
+  environment:
+    MOCK_PORT: "80"
+    FIXTURE_URL: "http://{site}/{path}"
+  networks:
+    data:
+      aliases: [city.velmora.example, audit.velmora.example, transit.velmora.example,
+                courier.velmora.example, university.velmora.example, forum.velmora.example]
+```
+
+The pages live in `src/mock_gateway/fixture_web/content/`. After editing the report, run
+`uv run python tools/build_audit_pdf.py`.
+
+## Develop
+
+```bash
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+uv run ty check
+```

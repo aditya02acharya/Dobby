@@ -1,0 +1,22 @@
+quarter,depot,fleet_total,electric_delivered,electric_in_passenger_service,note
+2025-Q1,Kestrel Road,120,8,8,Fixture: fictional data
+2025-Q1,Harrow Lane,110,0,0,Fixture: fictional data
+2025-Q1,Millgate,80,0,0,Fixture: fictional data
+2025-Q2,Kestrel Road,120,14,14,Fixture: fictional data
+2025-Q2,Harrow Lane,110,0,0,Fixture: fictional data
+2025-Q2,Millgate,80,0,0,Fixture: fictional data
+2025-Q3,Kestrel Road,120,24,22,Fixture: fictional data
+2025-Q3,Harrow Lane,110,0,0,Fixture: fictional data
+2025-Q3,Millgate,80,2,2,Fixture: fictional data
+2025-Q4,Kestrel Road,120,36,36,Fixture: fictional data
+2025-Q4,Harrow Lane,110,6,6,Fixture: fictional data
+2025-Q4,Millgate,80,4,4,Fixture: fictional data
+2026-Q1,Kestrel Road,120,48,48,Fixture: fictional data
+2026-Q1,Harrow Lane,110,14,12,Fixture: fictional data
+2026-Q1,Millgate,80,6,6,Fixture: fictional data
+2026-Q2,Kestrel Road,120,60,58,Fixture: fictional data
+2026-Q2,Harrow Lane,110,26,20,Fixture: fictional data
+2026-Q2,Millgate,80,8,8,Fixture: fictional data
+2026-Q3,Kestrel Road,120,72,72,Fixture: fictional data
+2026-Q3,Harrow Lane,110,40,24,Fixture: fictional data
+2026-Q3,Millgate,80,8,8,Fixture: fictional data

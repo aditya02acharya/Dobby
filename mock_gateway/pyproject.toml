@@ -1,0 +1,44 @@
+[project]
+name = "mock-gateway"
+version = "0.1.0"
+description = "An OpenAI-compatible gateway with scripted, faulty and human-played models, plus a small fixture web"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.170.4,<0.171",
+    "jsonschema>=4.26,<5",
+    "uvicorn>=0.58,<0.59",
+]
+
+[project.scripts]
+mock-gateway = "mock_gateway.__main__:main"
+relay = "mock_gateway.relay.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx2==2.18.4",
+    "openai==3.76.1",
+    "pypdf==7.4.2",
+    "pytest==9.2.0",
+    "reportlab==5.2.0",
+    "ruff==0.17.8",
+    "ty==1.5.0",
+    "types-jsonschema>=4.26",
+]
+
+[build-system]
+requires = ["hatchling>=1.33,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mock_gateway"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PTH", "ASYNC"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,91 @@
+# Every page of the fixture web. All of it is fictional.
+# `file` is in this directory. HTML files hold only the article; layout.html adds the rest.
+
+[sites]
+"city.velmora.example" = "City of Velmora"
+"audit.velmora.example" = "Velmora City Auditor"
+"transit.velmora.example" = "Velmora Transit"
+"courier.velmora.example" = "The Velmora Courier"
+"university.velmora.example" = "University of Velmora"
+"forum.velmora.example" = "Velmora Riders Forum"
+
+[[pages]]
+site = "city.velmora.example"
+path = "transport/electric-buses"
+file = "programme.html"
+title = "Electric bus programme"
+author = "Department of Transport"
+published = "2026-10-14"
+summary = "The city's plan to run an all-electric bus fleet by 2031: progress, budget and timetable."
+
+[[pages]]
+site = "city.velmora.example"
+path = "transport/electric-bus-plan-2023"
+file = "plan-2023.html"
+title = "Electric bus plan"
+author = "Department of Transport"
+published = "2023-03-20"
+summary = "The council has approved a plan for 240 electric buses by 2029 at a cost of €142 million."
+
+[[pages]]
+site = "city.velmora.example"
+path = "data/bus-fleet.csv"
+file = "bus-fleet.csv"
+title = "Bus fleet by depot and quarter (CSV)"
+author = "Open Data Office"
+published = "2026-10-05"
+summary = "Electric buses delivered and in passenger service at each depot, first quarter of 2025 to third quarter of 2026."
+
+[[pages]]
+site = "audit.velmora.example"
+path = "reports/2026/electric-buses"
+file = "audit.html"
+title = "Audit of the electric bus programme: summary"
+author = "Office of the City Auditor"
+published = "2026-11-03"
+summary = "The auditor's findings on electric buses in passenger service, depot charging and forecast cost."
+
+[[pages]]
+site = "audit.velmora.example"
+path = "reports/2026/electric-buses.pdf"
+file = "audit-report.pdf"
+title = "Audit of the electric bus programme: full report (PDF)"
+author = "Office of the City Auditor"
+published = "2026-11-03"
+summary = "Full audit report with fleet counts by depot, spending to date, the forecast cost breakdown and recommendations."
+
+[[pages]]
+site = "transit.velmora.example"
+path = "news/harrow-lane-charging"
+file = "harrow-lane.html"
+title = "Harrow Lane depot charging: what happens next"
+author = "Velmora Transit press office"
+published = "2026-10-22"
+summary = "The grid connection for electric buses at Harrow Lane depot moves to March 2027."
+
+[[pages]]
+site = "courier.velmora.example"
+path = "2026/11/electric-bus-costs"
+file = "courier.html"
+title = "Electric bus bill heads for €217 million, auditor warns"
+author = "Petra Lindqvist"
+published = "2026-11-08"
+summary = "The bus programme is forecast to cost €9 million more than the council approved."
+
+[[pages]]
+site = "university.velmora.example"
+path = "research/roadside-air-2026"
+file = "air-quality.html"
+title = "Roadside air quality on Velmora's bus corridors, 2024 to 2026"
+author = "Department of Environmental Science"
+published = "2026-09-17"
+summary = "Nitrogen dioxide fell on bus corridors, but the study cannot credit electric buses alone."
+
+[[pages]]
+site = "forum.velmora.example"
+path = "t/4127"
+file = "forum.html"
+title = "Are the electric buses really running?"
+author = "Forum members"
+published = "2026-11-12"
+summary = "Riders discuss how many electric buses they see on their routes and at Harrow Lane depot."
