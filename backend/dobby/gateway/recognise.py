@@ -34,6 +34,7 @@ _SHAPES = (
         _starts("sk-ant-admin"),
         "an Anthropic admin key",
         "anthropic",
+        needs=("api_key",),
         warning="An admin key manages an organisation and cannot call models. Create an ordinary "
         "API key in the Claude Console.",
     ),
@@ -41,6 +42,7 @@ _SHAPES = (
         _starts("sk-ant-oat"),
         "a sign-in token of Claude Code",
         "anthropic",
+        needs=("api_key",),
         warning="This belongs to a personal sign-in and ends by itself. Create an API key in the "
         "Claude Console.",
     ),
@@ -50,6 +52,7 @@ _SHAPES = (
         _starts("sk-admin-"),
         "an OpenAI admin key",
         "openai",
+        needs=("api_key",),
         warning="An admin key manages an organisation and cannot call models. Create a project "
         "API key.",
     ),

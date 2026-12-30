@@ -235,8 +235,8 @@ async def test_the_day_limit_is_a_wait_of_its_own_that_ends_with_the_day(
     assert job.wake_at == engine.clock.now().replace(hour=0, minute=0) + timedelta(days=1)
     # A larger budget of its own is no help, because that was never the obstacle.
     await engine.services.terms.change_limits(job_id, Limits(budget_usd=Decimal(9)), engine.owner)
-    await asyncio.sleep(1)
-    assert (await engine.job(job_id)).waiting_for == "day_limit"
+    await asyncio.sleep(1)  # it is woken, tries, and waits again
+    assert (await engine.until_status(job_id, JobStatus.WAITING)).waiting_for == "day_limit"
     settings.organisation.max_day_usd = Decimal(50)
     await engine.services.preferences.put(settings, engine.owner.name)
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE

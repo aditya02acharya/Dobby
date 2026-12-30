@@ -7,7 +7,7 @@ One Python package, two processes: the API (`python -m dobby.main`) and the work
 
 ```sh
 uv sync                              # Python 3.14 and every dependency
-uv run pytest                        # starts and removes its own Postgres container
+uv run pytest -n auto --dist loadfile  # each worker starts and removes its own Postgres
 uv run ruff check . && uv run ruff format --check . && uv run ty check
 uv run python -m dobby.main openapi  # the schema that the web app's types come from
 ```

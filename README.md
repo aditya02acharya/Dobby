@@ -546,7 +546,7 @@ better, so no wording has been put in use this way. `promote` was not run in the
 
 | Part | Folder | Check |
 |---|---|---|
-| API and worker (Python 3.14, uv) | `backend/` | `uv run pytest` · `uv run ruff check . && uv run ruff format --check . && uv run ty check` |
+| API and worker (Python 3.14, uv) | `backend/` | `uv run pytest -n auto --dist loadfile` · `uv run ruff check . && uv run ruff format --check . && uv run ty check` |
 | Web app (React, TypeScript) | `frontend/` | `npm run check` · `npm run test:e2e` |
 | Sandbox | `sandbox/` | `uv run pytest && uv run ty check` |
 | Demonstration gateway | `mock_gateway/` | `uv run pytest` |

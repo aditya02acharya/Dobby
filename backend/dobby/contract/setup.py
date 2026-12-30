@@ -143,7 +143,8 @@ class SecretGuess(Contract):
     preset: str | None = None  # None: not sure whose it is
     method: SignInMethod | None = None
     kind: str  # in words, such as "an Anthropic API key"
-    needs: list[str] = []  # fields still missing, by their names in the write contracts
+    needs: list[str] = []  # fields still missing, by their names in the write contracts; one that
+    # was just pasted stands here when it cannot be used
     found: dict[str, str] = {}  # what it says that is no secret, such as project or access_key_id
     message: str
     warning: str = ""

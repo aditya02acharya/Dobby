@@ -56,6 +56,11 @@ def test_what_will_not_work_for_long_is_said(text: str, warning: str) -> None:
     assert warning in recognise(text).warning
 
 
+@pytest.mark.parametrize("text", ["sk-ant-admin01-abc", "sk-ant-oat01-abc", "sk-admin-abc"])
+def test_a_key_that_cannot_call_models_leaves_a_key_to_be_entered(text: str) -> None:
+    assert recognise(text).needs == ["api_key"]
+
+
 def test_a_service_account_says_which_project() -> None:
     content = {
         "type": "service_account",
