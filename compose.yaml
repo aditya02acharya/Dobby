@@ -1,0 +1,154 @@
+# Dobby on your own computer. Start with:  docker compose up --build
+# Settings go in .env (see .env.example). Nothing is reachable from other machines by default.
+name: dobby
+
+x-backend: &backend
+  build: ./backend
+  image: dobby-backend
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=256m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  extra_hosts: ["host.docker.internal:host-gateway"] # reach Ollama or LM Studio on this computer
+  environment: &backend-environment
+    DOBBY_DATABASE_URL: postgresql://dobby:${DOBBY_DB_PASSWORD:-dobby}@db:5432/dobby
+    DOBBY_SEARXNG_URL: http://searxng:8080
+    DOBBY_DEMO_GATEWAY_URL: http://mock-gateway:9000
+    DOBBY_ALLOWED_HOSTS: ${DOBBY_ALLOWED_HOSTS:-}
+    DOBBY_ALLOWED_PRIVATE_HOSTS: ${DOBBY_ALLOWED_PRIVATE_HOSTS:-}
+    DOBBY_LOG_LEVEL: ${DOBBY_LOG_LEVEL:-}
+    # The first gateway. All of this can also be set, and changed later, in the app.
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    DOBBY_GATEWAY_PRESET: ${DOBBY_GATEWAY_PRESET:-}
+    DOBBY_GATEWAY_URL: ${DOBBY_GATEWAY_URL:-}
+    DOBBY_GATEWAY_KEY: ${DOBBY_GATEWAY_KEY:-}
+    DOBBY_MODEL: ${DOBBY_MODEL:-}
+    TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    EXA_API_KEY: ${EXA_API_KEY:-}
+    BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+    DOBBY_SMTP_HOST: ${DOBBY_SMTP_HOST:-}
+    DOBBY_SMTP_PORT: ${DOBBY_SMTP_PORT:-}
+    DOBBY_SMTP_USERNAME: ${DOBBY_SMTP_USERNAME:-}
+    DOBBY_SMTP_PASSWORD: ${DOBBY_SMTP_PASSWORD:-}
+    DOBBY_SMTP_FROM: ${DOBBY_SMTP_FROM:-}
+    DOBBY_SMTP_STARTTLS: ${DOBBY_SMTP_STARTTLS:-}
+
+services:
+  web:
+    build: ./frontend
+    image: dobby-web
+    restart: unless-stopped
+    ports: ["${DOBBY_BIND:-127.0.0.1}:${DOBBY_PORT:-8080}:8080"]
+    networks: [edge]
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=16m", "/config:size=1m", "/data:size=1m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: {condition: service_healthy}
+
+  api:
+    <<: *backend
+    networks: [edge, data, egress]
+    volumes: [blobs:/data/blobs, keys:/data/keys]
+    depends_on:
+      db: {condition: service_healthy}
+
+  # Does the work. It opens no port, because the sandbox shares a network with it.
+  worker:
+    <<: *backend
+    command: ["python", "-m", "dobby.worker"]
+    networks: [data, egress, sandbox]
+    environment:
+      <<: *backend-environment
+      DOBBY_SANDBOX_URL: http://sandbox:8070
+      DOBBY_SANDBOX_TOKEN_FILE: /run/dobby/token
+    volumes: [blobs:/data/blobs, keys:/data/keys, sandbox-token:/run/dobby:ro]
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "python", "-m", "dobby.worker", "health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+    depends_on:
+      db: {condition: service_healthy}
+      sandbox: {condition: service_healthy}
+
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      POSTGRES_USER: dobby
+      POSTGRES_PASSWORD: ${DOBBY_DB_PASSWORD:-dobby} # reachable only from the services above
+      POSTGRES_DB: dobby
+    volumes: [database:/var/lib/postgresql]
+    shm_size: 256m
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dobby", "-d", "dobby", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  # Runs the agent's code and opens its files: no secrets, no internet, no way to the services above.
+  sandbox:
+    build: ./sandbox
+    image: dobby-sandbox
+    restart: unless-stopped
+    networks: [sandbox]
+    environment:
+      DOBBY_SANDBOX_TOKEN_FILE: /run/dobby/token
+    volumes: [workspaces:/workspaces, sandbox-token:/run/dobby]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=64m,mode=1777"]
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: ${DOBBY_SANDBOX_MEMORY:-3g}
+    cpus: ${DOBBY_SANDBOX_CPUS:-2}
+
+  # Web search without a key.
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    networks: [data, egress]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-local-only-instance}
+    volumes: ["./searxng/settings.yml:/etc/searxng/settings.yml:ro"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Scripted models and a small fictional web, to try Dobby without a key:
+  #   docker compose --profile demo up
+  mock-gateway:
+    profiles: [demo]
+    build: ./mock_gateway
+    image: dobby-mock-gateway
+    restart: unless-stopped
+    networks: [data]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  edge:
+  egress:
+  data:
+    internal: true
+  sandbox:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated # not even this computer is reachable
+
+volumes:
+  database:
+  blobs:
+  keys: # encrypts stored credentials: back it up together with the database
+  workspaces:
+  sandbox-token:
