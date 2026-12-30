@@ -32,6 +32,12 @@ async def wait_for_decisions(hold: Hold) -> bool:
     return False
 
 
+async def carry_out_what_was_approved(hold: Hold) -> None:
+    for action_id in await hold.kit.actions.ready(hold.job_id):
+        await hold.say("Carrying out what was approved")
+        await hold.kit.actions.run(action_id)
+
+
 async def has_blocking_question(session: AsyncSession, job_id: str) -> bool:
     unanswered = exists().where(
         QuestionRow.job_id == job_id, QuestionRow.blocking, QuestionRow.answer.is_(None)

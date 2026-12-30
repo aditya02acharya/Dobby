@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 _DATABASE_TROUBLE = (SQLAlchemyError, psycopg.Error, OSError, TimeoutError)
 _LOOK_EVERY = 2.0  # seconds, for jobs that wake by the clock
 _GRACE = 8.0  # seconds that a step may take to end when the worker stops
+_REST = 15.0  # seconds before a job whose work broke off is tried again
 _MAY_FREE_WORK = {"job.created", "job.status", "command.received", *UNBLOCKING, *UNBLOCKING_FOR_ALL}
 
 
@@ -36,6 +37,7 @@ class Supervisor:
         self._look_every = look_every
         self._grace = grace
         self._running: dict[str, _Running] = {}
+        self._resting: dict[str, float] = {}  # until when
         self._look = asyncio.Event()
         self._stopping = False
 
@@ -68,7 +70,7 @@ class Supervisor:
             while not self._stopping:
                 settings = await self._kit.preferences.get()
                 lease = await self._kit.leases.claim(
-                    settings.max_parallel_jobs, except_for=set(self._running)
+                    settings.max_parallel_jobs, except_for={*self._running, *self._at_rest()}
                 )
                 if lease is None:
                     return
@@ -77,6 +79,12 @@ class Supervisor:
                 self._running[lease.job_id] = _Running(run, task)
         except _DATABASE_TROUBLE as error:
             log.warning("Could not look for work: %s", error)
+
+    def _at_rest(self) -> list[str]:
+        """Jobs to leave alone for now, so that one that always breaks off does not keep us busy."""
+        now = asyncio.get_running_loop().time()
+        self._resting = {job_id: until for job_id, until in self._resting.items() if until > now}
+        return list(self._resting)
 
     async def _look_after(self, run: JobRun) -> None:
         lease = run.hold.lease
@@ -106,6 +114,7 @@ class Supervisor:
             log.info("Somebody else has %s now", lease.job_id)
         elif error is not None:
             log.error("The work on %s broke off", lease.job_id, exc_info=error)
+            self._resting[lease.job_id] = asyncio.get_running_loop().time() + _REST
 
     async def _keep(self, lease: Lease) -> None:
         """Renew until the job is no longer ours, or may no longer be."""
@@ -135,6 +144,8 @@ class Supervisor:
                         self._notice(event.job_id, event.type)
             except _DATABASE_TROUBLE as error:
                 log.warning("Lost sight of the event log: %s", error)
+            except Exception:  # without this, every job would still go on, only more slowly
+                log.exception("Following the event log failed")
             await asyncio.sleep(1)
 
     def _notice(self, job_id: str | None, kind: str) -> None:

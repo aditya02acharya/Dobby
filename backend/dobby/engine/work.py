@@ -6,23 +6,22 @@ from sqlalchemy import select
 
 from dobby.contract import JobMode, Phase, SpendPurpose
 from dobby.gateway.types import Finish, ModelTurn
-from dobby.store.tables import DecisionRow, StrandRow, ToolCallState
+from dobby.store.tables import DecisionRow, ToolCallState
 from dobby.tools.finishing import Delegate, Submit
 
 from . import news
 from .agents import lead_strand
 from .calls import run_calls
 from .kit import Hold
-from .log import open_calls, silent_turns, tell
+from .log import open_calls
 from .progress import moving_again, progress_made, react
+from .silence import LEAST_TEXT, MOST_SILENT, remind, silent_turns
 from .team import Team
 from .timekeeping import time_allows
 from .turn import Equipped, ask, equip
-from .waiting import wait_for_decisions
+from .waiting import carry_out_what_was_approved, wait_for_decisions
 
-_LEAST_TEXT = 200  # characters; a shorter text is a remark and not a result
 _TEXT_FILES = (".md", ".txt")
-_MOST_SILENT = 2  # turns without a tool call before the work is taken as handed in
 _MOST_CUT_OFF = 3
 
 
@@ -32,11 +31,10 @@ async def work(hold: Hold) -> None:
     async with hold.kit.database.session() as session:
         unfinished = await open_calls(session, strand.id)
     if not unfinished:
-        await _carry_out_what_was_approved(hold)
-        if await news.pass_on(hold, strand.id):
-            await hold.kit.checks.plan(hold.job_id)
-        if not await time_allows(hold, await hold.read()):
-            return
+        await carry_out_what_was_approved(hold)
+        await news.pass_on(hold, strand.id)
+    if not await time_allows(hold, await hold.read()):
+        return
     async with hold.write() as (session, job):
         if not unfinished:
             job.step += 1
@@ -73,6 +71,7 @@ async def _end_step(hold: Hold, agent: Equipped, before: int, *, submitted: bool
         await hold.kit.events.append(session, job.id, "step.finished", data)
     if submitted:
         await moving_again(hold)
+        await carry_out_what_was_approved(hold)
         if await news.pass_on(hold, agent.strand.id):
             return  # the agent has not seen this yet, so it looks at its work once more
         if not await wait_for_decisions(hold):
@@ -84,36 +83,29 @@ async def _end_step(hold: Hold, agent: Equipped, before: int, *, submitted: bool
         await react(hold, agent.strand)
 
 
-async def _carry_out_what_was_approved(hold: Hold) -> None:
-    for action_id in await hold.kit.actions.ready(hold.job_id):
-        await hold.say("Carrying out what was approved")
-        await hold.kit.actions.run(action_id)
-
-
 async def _only_text(hold: Hold, agent: Equipped, said: ModelTurn) -> bool:
     """The agent called no tool. True when what it said amounts to handing in the work."""
     async with hold.kit.database.session() as session:
         silent = await silent_turns(session, agent.strand.id, agent.job.progress_step)
     if said.finish == Finish.LENGTH and silent <= _MOST_CUT_OFF:
-        await _remind(hold, agent.strand, "cut_off")
+        await _remind(hold, agent, "cut_off")
         return False
     answers = agent.job.mode == JobMode.DIRECT and said.finish == Finish.STOP and said.text.strip()
     if answers and await _keep_text(hold, said.text):
         return True  # a small model often just answers, and that is checked like any other answer
-    if silent < _MOST_SILENT:
-        await _remind(hold, agent.strand, "nudge")
+    if silent < MOST_SILENT:
+        await _remind(hold, agent, "nudge")
         return False
     if said.finish in (Finish.REFUSAL, Finish.CONTENT_FILTER):
         await _note_once(hold, "The model declined to do this work.", said.text[:1_000])
-    elif len(said.text) >= _LEAST_TEXT:
+    elif len(said.text) >= LEAST_TEXT:
         await _keep_text(hold, said.text)
     return True
 
 
-async def _remind(hold: Hold, strand: StrandRow, prompt: str) -> None:
-    text = hold.kit.prompts.render(prompt, model=strand.model).text
+async def _remind(hold: Hold, agent: Equipped, prompt: str) -> None:
     async with hold.write() as (session, job):
-        await tell(session, strand, text, step=job.step, at=hold.kit.clock.now())
+        await remind(hold, session, agent.strand, prompt, step=job.step)
 
 
 async def _keep_text(hold: Hold, text: str) -> bool:

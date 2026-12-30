@@ -44,6 +44,7 @@ from .waiting import has_blocking_question, wait_for_decisions
 log = logging.getLogger(__name__)
 
 _ANSWER_FILE = "answer.md"
+_MOST_QUESTIONS = 2
 _ENFORCED = "The server enforces this limit."
 
 
@@ -85,11 +86,12 @@ async def _request(hold: Hold, job: JobRow) -> str:
 
 async def _ask(hold: Hold, job: JobRow, request: str) -> Triage:
     kit = hold.kit
+    zone = (await kit.preferences.get()).timezone
     values = {
-        "today": wording.moment(kit.clock.now(), (await kit.preferences.get()).timezone),
+        "today": wording.moment(kit.clock.now(), zone),
         "request": request,
         "files": await _files(hold),
-        "limits": wording.limits(await kit.policy.effective(job.id)),
+        "limits": wording.limits(await kit.policy.effective(job.id), zone),
         "preferences": await kit.memory.preferences(job.id),
     }
 
@@ -159,7 +161,8 @@ async def _store(
     await _promise(hold, session, found)
     clauses = await _add_clauses(session, job, found, limits)
     await _add_limits(hold, session, job, request, clauses, limits)
-    for asked in found.questions:
+    # Blocking ones first, if a model asks more than it was told to.
+    for asked in sorted(found.questions, key=lambda each: not each.blocking)[:_MOST_QUESTIONS]:
         question = QuestionRow(
             job_id=job.id,
             text=asked.text,

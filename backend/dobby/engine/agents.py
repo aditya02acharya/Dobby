@@ -1,11 +1,16 @@
 """The agents of a job as records."""
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import StrandRole
-from dobby.store.tables import BriefRow, StrandRow, StrandStatus
+from dobby.store.tables import JobRow, StrandRow, StrandStatus
 
+from .calls import abandon
 from .kit import Hold
+from .news import latest_brief
 
 
 async def lead_strand(hold: Hold) -> StrandRow:
@@ -16,19 +21,13 @@ async def lead_strand(hold: Hold) -> StrandRow:
             select(StrandRow).where(StrandRow.job_id == job.id, StrandRow.role == StrandRole.LEAD)
         )
         if strand is None:
-            known_brief = await session.scalar(
-                select(BriefRow.version)
-                .where(BriefRow.job_id == job.id)
-                .order_by(BriefRow.version.desc())
-                .limit(1)
-            )
             strand = StrandRow(
                 job_id=job.id,
                 role=StrandRole.LEAD,
                 title=job.title,
                 model=job.model,
                 told_seq=head,  # it is shown the state as it is, so nothing before this is news
-                told_brief=known_brief or 0,
+                told_brief=await latest_brief(session, job.id),
                 created_at=hold.kit.clock.now(),
             )
             session.add(strand)
@@ -40,11 +39,26 @@ async def lead_strand(hold: Hold) -> StrandRow:
     return strand
 
 
-async def open_strands(hold: Hold) -> list[StrandRow]:
-    async with hold.kit.database.session() as session:
-        rows = await session.scalars(
-            select(StrandRow).where(
-                StrandRow.job_id == hold.job_id, StrandRow.status == StrandStatus.RUNNING
-            )
+async def end_strands(
+    session: AsyncSession, job_id: str, status: StrandStatus, *, at: datetime, but: str = ""
+) -> None:
+    """Whoever is still at work stops now, except for the role `but`."""
+    await session.execute(
+        update(StrandRow)
+        .where(
+            StrandRow.job_id == job_id,
+            StrandRow.status == StrandStatus.RUNNING,
+            StrandRow.role != but,
         )
-        return list(rows)
+        .values(status=status, finished_at=at, activity="")
+    )
+
+
+async def set_aside(session: AsyncSession, job: JobRow, why: str, *, at: datetime) -> None:
+    """Drop what the last step left unfinished, and tell the lead why."""
+    await end_strands(session, job.id, StrandStatus.STOPPED, at=at, but=StrandRole.LEAD)
+    lead = await session.scalar(
+        select(StrandRow).where(StrandRow.job_id == job.id, StrandRow.role == StrandRole.LEAD)
+    )
+    if lead is not None:
+        await abandon(session, lead, why, step=job.step, at=at)

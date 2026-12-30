@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from dobby.core.tokens import message_tokens, shorten, text_tokens
+from dobby.gateway.conversation import OWN_KEY
 
 CLEAR_AT = 0.60
 SUMMARISE_AT = 0.85
@@ -30,7 +31,9 @@ _FLEXIBLE_SHARE = 0.2  # of the window, for the parts of the state that may be s
 _REQUEST_SHARE = 0.2
 _MARGIN = 0.95  # our token counts are estimates
 _LEFT_TOKENS = 60  # for the last line, which can only be written when the rest is measured
-_SQUEEZE = (3_000, 1_200, 500, 200, 80, 40)
+_POINTER_TOKENS = 45
+_SQUEEZE = (3_000, 1_200, 500, 350, 200, 80, 40)
+_WORTH_SUMMARISING = 0.15  # of the room; less than this and it would be done again at each step
 _OPAQUE = ("reasoning", "reasoning_content", "reasoning_details")
 
 Message = dict[str, Any]
@@ -69,6 +72,7 @@ class StoredMessage:
     model: str = ""  # who wrote it
     recall_id: str = ""  # of a tool result: `tool_calls.id`
     label: str = ""  # of a tool result: what was called, for the pointer
+    is_summary: bool = False  # it stands for everything before it
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,10 @@ def build_context(records: Records, window: Window) -> Context:
     draft = _Draft(_groups(_readable(records.messages, records.model)), room - fixed)
     if fixed + draft.size > CLEAR_AT * room:
         _clear_old_results(draft, int(CLEAR_AT * room) - fixed)
-    summarise = fixed + draft.size > SUMMARISE_AT * room and len(draft.groups) > 1
+    summarise = (
+        fixed + draft.size > SUMMARISE_AT * room
+        and _size_of_older(draft) > _WORTH_SUMMARISING * room
+    )
     if draft.size > draft.budget:
         _squeeze(draft)
 
@@ -143,6 +150,17 @@ def build_context(records: Records, window: Window) -> Context:
     state["left"] = "; ".join(filter(None, left))
     messages = _joined([_user(request), *conversation, _user(records.render_state(state))])
     return Context(messages, tokens, used, draft.cleared, draft.left_out, summarise)
+
+
+def beginning(result: str, tokens: int, recall_id: str) -> str:
+    """A tool result in at most about `tokens`, and where to read the rest of it."""
+    if text_tokens(result) <= tokens:
+        return result
+    kept = shorten(result, tokens - _POINTER_TOKENS)
+    # The end of the mark for somebody else's words may have been cut off with the rest.
+    end = "\n</outside>" if kept.count("<outside from=") > kept.count("</outside>") else ""
+    where = f"id {recall_id}, start {len(kept)}"
+    return f"{kept}{end}\n[Shortened. For the rest call recall with {where}.]"
 
 
 def recent_start(messages: Sequence[StoredMessage]) -> int:
@@ -222,6 +240,16 @@ def _clear_old_results(draft: _Draft, target: int) -> None:
         draft.measure()
 
 
+def _size_of_older(draft: _Draft) -> int:
+    """Tokens that a summary would replace."""
+    return sum(
+        message_tokens(message.raw)
+        for group in draft.groups[:-RECENT_STEPS]
+        for message in group
+        if not message.is_summary
+    )
+
+
 def _cleared(message: StoredMessage) -> StoredMessage:
     if message.raw.get("role") == "tool":
         size = len(_text(message.raw))
@@ -254,7 +282,14 @@ def _with_arguments_cleared(raw: Message) -> Message:
             if short != arguments:
                 call = call | {"function": function | {"arguments": json.dumps(short)}}
         calls.append(call)
-    return raw | {"tool_calls": calls}
+    if calls == raw["tool_calls"]:
+        return raw
+    return _own_words(raw) | {"tool_calls": calls}
+
+
+def _own_words(raw: Message) -> Message:
+    """Without the copy as the Responses API wrote it. The gateway makes a new one from ours."""
+    return {key: value for key, value in raw.items() if key != OWN_KEY}
 
 
 def _squeeze(draft: _Draft) -> None:
@@ -272,13 +307,15 @@ def _squeeze(draft: _Draft) -> None:
 
 
 def _shortened(message: StoredMessage, limit: int) -> StoredMessage:
+    if message.is_summary:
+        limit *= 3  # it stands for many steps
     if message.raw.get("role") != "tool":
         cleared = _with_arguments_cleared(message.raw)
         text = _text(cleared)
         if text_tokens(text) > limit:
-            cleared = cleared | {"content": shorten(text, limit, " [shortened]")}
+            cleared = _own_words(cleared) | {"content": shorten(text, limit, " [shortened]")}
         return replace(message, raw=cleared)
-    text = shorten(_text(message.raw), limit, _rest_at(message.recall_id))
+    text = beginning(_text(message.raw), limit, message.recall_id)
     return replace(message, raw=message.raw | {"content": text})
 
 

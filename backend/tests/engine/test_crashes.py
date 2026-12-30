@@ -5,16 +5,16 @@ from collections.abc import Generator
 import pytest
 from starlette.responses import HTMLResponse
 
-from dobby.contract import ActionDecision, ActionStatus, JobStatus
+from dobby.contract import ActionDecision, ActionStatus, JobStatus, StrandRole
 from dobby.core.clock import SystemClock
 from dobby.core.config import Settings
-from dobby.store.tables import SourceRow, ToolCallRow
+from dobby.store.tables import SourceRow, StrandRow, StrandStatus, ToolCallRow
 from tests.support.smtp import MailServer
 from tests.support.web import Site
 
 from .harness import Engine, python_program
 from .script import Script, is_met, use
-from .test_whole_jobs import GOOD, writes_then_submits
+from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
 @pytest.fixture
@@ -143,3 +143,49 @@ async def test_killed_while_checking(engine: Engine, script: Script, victim: Vic
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
     (deliverable,) = await engine.services.deliverables.of_job(job_id)
     assert deliverable.current_version == 1
+
+
+async def test_killed_while_it_reads_the_request(
+    engine: Engine, script: Script, victim: Victim
+) -> None:
+    script.triage = substantial()
+    script.work = writes_then_submits(filename="Bus report.md")
+    respond = script._respond
+
+    def dies_first(request):
+        victim.die()
+        return respond(request)
+
+    script._respond = dies_first
+    job_id = await engine.add_job()
+    await rescue(engine, victim)
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    assert len(await engine.services.deliverables.of_job(job_id)) == 1
+
+
+async def test_killed_while_an_assistant_works(
+    engine: Engine, script: Script, victim: Victim
+) -> None:
+    """Whoever takes over has one lead and one assistant, and gets one report."""
+
+    def work(request):
+        if not (reports := request.results("delegate")):
+            assignment = {"title": "Depots", "task": "Find the depots."}
+            return use(request, "delegate", assignments=[assignment])
+        assert reports[0].text.count("16 at Harrow Lane") == 1
+        return writes_then_submits()(request)
+
+    def assistant(request):
+        victim.die()
+        return use(request, "submit", report="16 at Harrow Lane")
+
+    script.work, script.assistant = work, assistant
+    job_id = await engine.add_job()
+    await rescue(engine, victim)
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    strands = await engine.rows(StrandRow, job_id)
+    assert sorted((each.role, each.status) for each in strands) == [
+        (StrandRole.ASSISTANT, StrandStatus.DONE),
+        (StrandRole.LEAD, StrandStatus.DONE),
+    ]
+    assert (await engine.services.budget.summary(job_id)).reserved_usd == 0

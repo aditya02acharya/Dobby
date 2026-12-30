@@ -1,12 +1,15 @@
 """`python -m dobby.worker`, the way Compose runs it."""
 
 import asyncio
+import logging
 import signal
 from collections.abc import AsyncGenerator
 from subprocess import Popen
 
 import pytest
+from pydantic import SecretStr
 
+from dobby import worker as program
 from dobby.contract import FINAL_STATUSES
 from dobby.core.clock import SystemClock
 from dobby.core.config import Settings
@@ -56,3 +59,41 @@ async def test_it_works_and_stops_when_told_to(
     assert (job.lease_owner, job.clock) == (None, "waiting")
     assert (await engine.services.budget.summary(second)).reserved_usd == 0
     assert await ended(python_program("dobby.worker", settings, "health"), 30) == 1
+
+
+async def test_it_can_be_stopped_while_it_waits_for_the_database(settings: Settings) -> None:
+    nowhere = SecretStr("postgresql+psycopg://nobody:nothing@127.0.0.1:1/none")
+    changed = settings.model_copy(update={"database_url": nowhere})
+    process = python_program("dobby.worker", changed, capture=True)
+
+    def until_it_waits() -> None:
+        assert process.stderr is not None
+        assert any("Waiting for the database" in line for line in process.stderr)
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(until_it_waits), 30)
+        process.send_signal(signal.SIGTERM)
+        assert await ended(process, 10) == 0
+    finally:
+        process.kill()
+        process.wait()
+
+
+async def test_a_chore_that_keeps_failing_says_so_once(caplog: pytest.LogCaptureFixture) -> None:
+    rounds = 0
+    enough = asyncio.Event()
+
+    async def chore() -> None:
+        nonlocal rounds
+        rounds += 1
+        if rounds > 20:
+            enough.set()
+        elif rounds > 2:
+            raise ConnectionError("The renderer is down")
+
+    with caplog.at_level(logging.INFO, "dobby.worker"):
+        task = asyncio.create_task(program._regularly("rendering", 0, chore))
+        await asyncio.wait_for(enough.wait(), 5)
+        await asyncio.sleep(0)
+        task.cancel()
+    assert [record.levelname for record in caplog.records] == ["ERROR", "INFO"]

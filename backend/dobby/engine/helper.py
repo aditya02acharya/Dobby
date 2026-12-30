@@ -1,4 +1,4 @@
-"""Small tasks, such as reading a request or shortening a conversation, and which model does them."""
+"""Small tasks, such as shortening a conversation, and which model does them."""
 
 import logging
 from collections.abc import Awaitable, Callable

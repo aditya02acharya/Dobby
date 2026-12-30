@@ -1,4 +1,4 @@
-"""The services the engine works with, and the two things every part of it does with them."""
+"""The services the engine works with, and what every part of it does with them."""
 
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -27,11 +27,22 @@ from dobby.tools.base import Tool
 
 from .lease import Lease, Leases
 
+MAX_REPAIRS = 2  # how often checks send work back before the result goes out with its gaps
+UNKNOWN_WINDOW = 32_000  # tokens; what we count on when nobody says how much a model can read
+
 
 class ModelUnfit(DobbyError):
     """The model of the job cannot do it, or is not there any more. A person has to choose."""
 
     code = "model_unfit"
+
+
+class Suspended(Exception):
+    """A tool cannot go on, for a reason that stops the whole job. The call stays open."""
+
+    def __init__(self, cause: DobbyError) -> None:
+        super().__init__(cause.message)
+        self.cause = cause
 
 
 @dataclass(frozen=True)
@@ -62,6 +73,16 @@ class Hold:
         self.kit = kit
         self.lease = lease
         self.job_id = lease.job_id
+        self._prepared = False
+
+    async def prepare(self) -> None:
+        """Before the first step: use the current prompts, and bring to an end what a worker that
+        stopped has left behind."""
+        if not self._prepared:
+            await self.kit.prompts.refresh()
+            await self.kit.budget.recover(self.job_id)
+            await self.kit.actions.reconcile(self.job_id)
+            self._prepared = True
 
     @asynccontextmanager
     async def write(self) -> AsyncGenerator[tuple[AsyncSession, JobRow]]:
@@ -108,6 +129,3 @@ class Hold:
             job.phase = phase
             job.updated_at = self.kit.clock.now()
             await self.kit.events.append(session, job.id, "job.phase", {"phase": phase})
-
-
-UNKNOWN_WINDOW = 32_000  # tokens; what we count on when nobody says how much a model can read

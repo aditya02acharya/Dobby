@@ -8,9 +8,9 @@ from dobby.contract import EffectiveLimits, JobStatus, Phase
 from dobby.jobs.state import elapsed, move
 from dobby.store.tables import DecisionRow, JobRow
 
+from .agents import set_aside
 from .forecast import TimeLeft, time_left, unlikely_to_fit
-from .inbox import MAX_REPAIRS
-from .kit import Hold
+from .kit import MAX_REPAIRS, Hold
 
 _TIME_USED_UP = (
     "The permitted working time is used up. Allow more, or finish with what there is now."
@@ -54,6 +54,7 @@ async def time_allows(hold: Hold, job: JobRow) -> bool:
     if left.deadline is not None and left.deadline <= 0:
         async with hold.write() as (session, row):
             row.repairs = MAX_REPAIRS
+            await set_aside(session, row, _DEADLINE_PASSED, at=now)
             text = _DEADLINE_PASSED
             session.add(DecisionRow(job_id=job.id, text=text, rationale="", by="engine", at=now))
             await hold.kit.events.append(session, job.id, "decision", {"text": text})

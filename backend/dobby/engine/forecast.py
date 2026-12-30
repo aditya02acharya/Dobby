@@ -42,14 +42,12 @@ def unlikely_to_fit(left: TimeLeft, phase: Phase, worked: float, *, has_draft: b
     writing = 0.0 if has_draft or phase == Phase.CHECK else max(_LEAST_CHECKING, worked / 3)
     if left.least >= checking + writing:
         return None
-    until = "the deadline" if left.least == left.deadline else "the permitted working time ends"
+    is_deadline = left.least == left.deadline
+    if left.over and is_deadline:
+        return "The deadline has passed. What exists will be checked and delivered with its gaps."
     if left.over:
-        passed = (
-            "The deadline has passed"
-            if left.least == left.deadline
-            else ("The permitted working time is used up")
-        )
-        return f"{passed}. What exists will be checked and delivered with its gaps."
+        return "The permitted working time is used up."
+    until = "the deadline" if is_deadline else "the permitted working time ends"
     remaining = "there is a draft, but it" if has_draft else "there is no draft yet, and the result"
     return (
         f"{in_words(left.least)} left before {until}: {remaining} still has to be checked. "

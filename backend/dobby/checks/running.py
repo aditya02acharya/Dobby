@@ -2,9 +2,10 @@
 
 import asyncio
 import logging
+from dataclasses import replace
 
 from dobby.contract import CheckStatus
-from dobby.core.errors import DobbyError
+from dobby.core.errors import DobbyError, Unavailable
 
 from .context import CannotCheck, CheckContext
 from .registry import Checker, CheckResult, could_not_run
@@ -23,7 +24,9 @@ async def make(checker: Checker, ctx: CheckContext) -> CheckResult:
             result = await checker.run(ctx)
     except CannotCheck as reason:
         return could_not_run(reason.message, resolution=reason.resolution)
-    except DobbyError as error:  # the sandbox is down, the budget is used up, the model refused, …
+    except Unavailable as error:  # the sandbox or the gateway is down
+        return replace(could_not_run(error.message), may_answer_later=True)
+    except DobbyError as error:  # the budget is used up, the model refused, …
         return could_not_run(error.message)
     except Exception:
         if limit.expired():

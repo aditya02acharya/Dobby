@@ -12,7 +12,7 @@ from dobby.store.tables import JobRow
 
 from .context import ContextTooSmall
 from .forecast import in_words
-from .kit import Hold, ModelUnfit
+from .kit import Hold, ModelUnfit, Suspended
 from .timekeeping import wait_for_person
 
 log = logging.getLogger(__name__)
@@ -24,14 +24,6 @@ _ATTEMPTS = 3
 _NEEDS_ANOTHER_MODEL = (PriceUnknown, ModelError, ModelNotAllowed, ModelUnfit)
 
 
-class Suspended(Exception):
-    """A tool cannot go on, for a reason that stops the whole job. The call stays open."""
-
-    def __init__(self, cause: DobbyError) -> None:
-        super().__init__(cause.message)
-        self.cause = cause
-
-
 def stops_the_job(error: DobbyError) -> bool:
     if isinstance(error, InvalidAnswer):
         return False  # a different question may well be answered
@@ -40,6 +32,8 @@ def stops_the_job(error: DobbyError) -> bool:
 
 async def handle(hold: Hold, error: Exception) -> None:
     """Leave the job in a state from which it goes on by itself or after a person's word."""
+    if isinstance(error, ExceptionGroup):
+        error = error.exceptions[0]
     if isinstance(error, Suspended):
         error = error.cause
     match error:

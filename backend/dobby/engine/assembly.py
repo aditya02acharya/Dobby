@@ -47,7 +47,7 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
 def built_in_tools(services: Services) -> tuple[Tool, ...]:
     """All of them except `delegate`, which belongs to one job at a time."""
     database, events, clock = services.database, services.events, services.clock
-    workspace = Workspace(database, services.blobs, services.sandbox)
+    workspace = Workspace(database, services.blobs, services.sandbox, services.sources)
     return (
         SearchWeb(services.search, services.sources),
         OpenPage(services.sources),

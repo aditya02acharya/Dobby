@@ -11,15 +11,20 @@ from collections.abc import Sequence
 
 from dobby.contract import SpendPurpose, StrandRole
 from dobby.core.errors import DobbyError
+from dobby.gateway.types import Finish, ModelTurn
+from dobby.jobs.state import elapsed
 from dobby.store.tables import StrandRow, StrandStatus, ToolCallState
 from dobby.tools.base import ToolContext
 from dobby.tools.finishing import Assignment, Submit
 
 from .calls import run_calls
-from .kit import Hold
-from .log import open_calls, tell
-from .trouble import Suspended, stops_the_job
-from .turn import ask, equip
+from .forecast import time_left
+from .kit import Hold, Suspended
+from .lease import LeaseLost
+from .log import open_calls
+from .silence import LEAST_TEXT, MOST_SILENT, remind, silent_turns
+from .trouble import stops_the_job
+from .turn import Equipped, ask, equip
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +72,7 @@ class Team:
                 session.add(strand)
                 data = {"strand_id": strand.id, "role": strand.role, "title": strand.title}
                 await self._hold.kit.events.append(session, job.id, "strand.started", data)
+            strand.model = job.model  # a person may have chosen another one since
         return strand
 
     async def _report(self, strand: StrandRow) -> str:
@@ -75,12 +81,15 @@ class Team:
             return strand.result
         try:
             result, status = await self._work(strand), StrandStatus.DONE
-        except DobbyError as error:
-            if stops_the_job(error):
+        except LeaseLost, Suspended:
+            raise
+        except Exception as error:
+            if isinstance(error, DobbyError) and stops_the_job(error):
                 raise Suspended(error) from error
-            log.warning("An assistant stopped early: %s", error.message)
+            log.warning("An assistant stopped early", exc_info=error)
+            why = error.message if isinstance(error, DobbyError) else "Something went wrong."
             result = (
-                f"This assistant stopped before it could report: {error.message} "
+                f"This assistant stopped before it could report: {why} "
                 "What it recorded with cite before that still counts."
             )
             status = StrandStatus.FAILED
@@ -102,16 +111,34 @@ class Team:
                 row = await session.get_one(StrandRow, strand.id)
                 row.steps = number
                 if not calls and number == _MOST_STEPS - _CLOSING_STEPS:
-                    now = self._hold.kit.clock.now()
-                    closing = self._hold.kit.prompts.render("wrap_up", model=strand.model)
-                    await tell(session, strand, closing.text, step=job.step, at=now)
+                    await remind(self._hold, session, strand, "wrap_up", step=job.step)
             if not calls:
+                if self._time_is_up(agent):
+                    return text or "The time was used up before this assistant could report."
                 answered = await ask(self._hold, agent, SpendPurpose.DELEGATED)
                 calls = answered.calls
                 text = answered.said.text
                 if not calls:
-                    return text or "This assistant found nothing to report."
+                    if await self._has_reported(strand, answered.said):
+                        return text or "This assistant found nothing to report."
+                    continue
             for call in await run_calls(self._hold, agent.turn, calls):
                 if call.tool == Submit.name and call.state == ToolCallState.DONE:
                     return str(call.data.get("report") or text or "It reported nothing.")
         return text or "This assistant used all of its steps and did not report."
+
+    def _time_is_up(self, agent: Equipped) -> bool:
+        now = self._hold.kit.clock.now()
+        worked, _ = elapsed(agent.job, now)
+        return time_left(agent.turn.ctx.limits, worked, now).over
+
+    async def _has_reported(self, strand: StrandRow, said: ModelTurn) -> bool:
+        """It called no tool. That may be its report, or only what it is about to do."""
+        cut_off = said.finish == Finish.LENGTH
+        async with self._hold.write() as (session, job):
+            silent = await silent_turns(session, strand.id)
+            if silent >= MOST_SILENT or (len(said.text) >= LEAST_TEXT and not cut_off):
+                return True
+            prompt = "cut_off" if cut_off else "nudge"
+            await remind(self._hold, session, strand, prompt, step=job.step)
+        return False

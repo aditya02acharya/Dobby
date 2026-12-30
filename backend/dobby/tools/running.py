@@ -8,7 +8,7 @@ from pydantic import Field
 from dobby.contract import Verb
 from dobby.sandbox.models import BrowseResult, ExecResult, Step, Visit
 
-from .base import ToolContext, ToolResult
+from .base import ToolContext, ToolResult, in_one_line, outside
 from .builtin import Arguments, BuiltIn
 from .workspace import Workspace
 
@@ -58,7 +58,7 @@ def _report(result: ExecResult, limit: int) -> str:
     lines = [_ending(result, limit)]
     for name, output in (("Output", result.stdout), ("Errors", result.stderr)):
         if output.strip():
-            lines.append(f"{name}:\n{_middle_out(output)}")
+            lines.append(f"{name}:\n{outside('the program', _middle_out(output))}")
     if result.changed_files:
         files = "\n".join(f"- {file.change}: {file.path}" for file in result.changed_files[:50])
         lines.append(f"Files:\n{files}")
@@ -121,7 +121,8 @@ def _visits(result: BrowseResult) -> str:
     parts = []
     for visit in result.visits:
         view = visit.viewport
-        lines = [f"{view.name} ({view.width}x{view.height}), title “{visit.title}”"]
+        title = in_one_line(visit.title)
+        lines = [f"{view.name} ({view.width}x{view.height}), title “{title}”"]
         lines += [
             f"- step {step.index} {step.do}: {'ok' if step.ok else 'FAILED'} "
             f"{step.error or step.text}".rstrip()
@@ -132,7 +133,8 @@ def _visits(result: BrowseResult) -> str:
         ]
         parts.append("\n".join(lines))
     if result.visits:
-        parts.append(f"Text on the page:\n{_middle_out(result.visits[0].text)}")
+        text = _middle_out(result.visits[0].text)
+        parts.append(f"Text on the page:\n{outside('the page', text)}")
     return "\n\n".join(parts)
 
 

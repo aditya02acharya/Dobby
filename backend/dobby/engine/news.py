@@ -7,7 +7,7 @@ same transaction that adds the message.
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import ActionStatus, CheckStatus, ClauseOrigin, CommandKind, TraceEvent
@@ -47,6 +47,18 @@ async def pass_on(hold: Hold, strand_id: str) -> bool:
             text = "\n\n".join(texts)
             await tell(session, strand, text, step=job.step, at=hold.kit.clock.now())
     return news.changes_work
+
+
+async def is_brief_newer(session: AsyncSession, strand: StrandRow) -> bool:
+    """Whether the brief has changed since this agent was told about it."""
+    return await latest_brief(session, strand.job_id) > strand.told_brief
+
+
+async def latest_brief(session: AsyncSession, job_id: str) -> int:
+    version = await session.scalar(
+        select(func.max(BriefRow.version)).where(BriefRow.job_id == job_id)
+    )
+    return version or 0
 
 
 class _News:
@@ -118,13 +130,7 @@ class _News:
     async def _brief(self) -> str:
         """What is different between the version the agent knows and the lines as they are now."""
         known = await self._session.get(BriefRow, (self._job.id, self._strand.told_brief))
-        latest = await self._session.scalar(
-            select(BriefRow.version)
-            .where(BriefRow.job_id == self._job.id)
-            .order_by(BriefRow.version.desc())
-            .limit(1)
-        )
-        self._strand.told_brief = latest or 0
+        self._strand.told_brief = await latest_brief(self._session, self._job.id)
         before = {line["id"]: line for line in known.clauses} if known else {}
         lines = [
             line

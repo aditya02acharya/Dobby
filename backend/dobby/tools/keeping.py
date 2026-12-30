@@ -22,7 +22,7 @@ from dobby.store.tables import (
     ToolCallRow,
 )
 
-from .base import ToolContext, ToolFailed, ToolResult
+from .base import ToolContext, ToolFailed, ToolResult, in_one_line
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
 _MOST_OPEN_QUESTIONS = 5
@@ -217,7 +217,9 @@ class Recall(BuiltIn):
                     .where(SourceRow.job_id == ctx.job_id)
                     .order_by(SourceRow.number)
                 )
-                return "\n".join(f"[source {row.number}] {row.title}" for row in sources)
+                return "\n".join(
+                    f"[source {row.number}] “{in_one_line(row.title)}”" for row in sources
+                )
             call = await session.get(ToolCallRow, key)
         if call is None or call.job_id != ctx.job_id:
             raise ToolFailed(

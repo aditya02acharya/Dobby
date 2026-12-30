@@ -3,32 +3,23 @@
 from pathlib import PurePosixPath
 
 from pydantic import Field
-from sqlalchemy import select
 
 from dobby.contract import Deliverable
 from dobby.deliverables import Deliverables
 from dobby.sandbox.errors import SandboxUnavailable
 from dobby.sources.library import Sources
 from dobby.store.session import Database
-from dobby.store.tables import FileRow, JobFileRow
+from dobby.store.tables import FileRow
 
 from .base import ToolContext, ToolFailed, ToolResult, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 from .reading import describe_source
-from .workspace import SUPPLIED, Workspace
+from .workspace import SUPPLIED, Workspace, supplied_files
 from .writing import find_deliverable
 
 _LENGTH = 12_000
 _LARGEST_TEXT = 2_000_000  # bytes
 _MOST_FILES = 200
-
-
-async def _supplied(database: Database, job_id: str) -> list[FileRow]:
-    async with database.session() as session:
-        rows = await session.scalars(
-            select(FileRow).join(JobFileRow).where(JobFileRow.job_id == job_id).order_by(FileRow.id)
-        )
-        return list(rows)
 
 
 class ListFilesArguments(Arguments):
@@ -46,7 +37,7 @@ class ListFiles(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: ListFilesArguments) -> ToolResult:  # noqa: ARG002
         await ctx.say("Looking at the files")
-        supplied = await _supplied(self._database, ctx.job_id)
+        supplied = await supplied_files(self._database, ctx.job_id)
         lines = ["Supplied by the person:"]
         lines += [
             f"- {file.name} ({file.media_type}, {file.size_bytes:,} bytes)"
@@ -93,7 +84,7 @@ class ReadFile(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: ReadFileArguments) -> ToolResult:
         name = args.name.strip()
-        files = await _supplied(self._database, ctx.job_id)
+        files = await supplied_files(self._database, ctx.job_id)
         wanted = name.removeprefix(f"{SUPPLIED}/").casefold()
         file = next((file for file in files if file.name.casefold() == wanted), None)
         if file is not None:

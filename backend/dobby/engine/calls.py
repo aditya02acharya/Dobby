@@ -11,22 +11,24 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Verb
 from dobby.core.canonical import fingerprint
 from dobby.core.errors import DobbyError
-from dobby.core.tokens import shorten
 from dobby.store.tables import StrandRow, ToolCallRow, ToolCallState
 from dobby.tools.base import Tool, ToolContext, ToolResult, outside, record_id
+from dobby.tools.finishing import Submit
 from dobby.tools.toolbox import Toolbox
 
-from .kit import Hold
+from .context import beginning
+from .kit import Hold, Suspended
 from .lease import LeaseLost
-from .log import OPEN_CALLS, answer_calls
-from .trouble import Suspended
+from .log import OPEN_CALLS, answer_calls, open_calls
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +39,10 @@ _SMALLEST_RESULT = 1_500  # tokens
 INTERRUPTED = (
     "This was interrupted, and nobody saw how it ended. It may have happened in part or in full. "
     "Look at the present state, for example with list_files, before you do it again."
+)
+_NOT_HANDED_IN = (
+    "Not handed in, because another call of this turn failed. Read its result, deal with it, and "
+    "submit again."
 )
 
 
@@ -68,25 +74,29 @@ async def run_calls(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> lis
         except ExceptionGroup as group:  # a tool's own failure never gets here
             raise group.exceptions[0] from group
     else:
-        for call in todo:
-            await _run(hold, turn, call)
+        for call in sorted(todo, key=lambda call: call.tool == Submit.name):
+            if call.tool == Submit.name and any(o.state == ToolCallState.FAILED for o in calls):
+                result = ToolResult(_NOT_HANDED_IN, failed=True)
+                await _finish(hold, call, ToolCallState.FAILED, result)
+            else:
+                await _run(hold, turn, call)
     await _answer(hold, turn, calls)
     return list(calls)
 
 
-async def abandon(hold: Hold, strand: StrandRow, calls: Sequence[ToolCallRow], why: str) -> None:
-    """End calls that will not be run, or not be run to the end, and tell the agent so."""
-    now = hold.kit.clock.now()
-    async with hold.write() as (session, job):
-        for call in calls:
-            if call.state in OPEN_CALLS:
-                unsure = call.state == ToolCallState.RUNNING and call.effect
-                call.state = ToolCallState.UNKNOWN if unsure else ToolCallState.CANCELLED
-                call.result = f"{why} {INTERRUPTED}" if unsure else why
-                call.finished_at = now
-                await session.merge(call)
-        answers = [(call, call.result) for call in calls]
-        await answer_calls(session, strand, answers, step=job.step, at=now)
+async def abandon(
+    session: AsyncSession, strand: StrandRow, why: str, *, step: int, at: datetime
+) -> None:
+    """End the calls that will not be run, or not be run to the end, and tell the agent so."""
+    calls = await open_calls(session, strand.id)
+    for call in calls:
+        if call.state in OPEN_CALLS:
+            unsure = call.state == ToolCallState.RUNNING and call.effect
+            call.state = ToolCallState.UNKNOWN if unsure else ToolCallState.CANCELLED
+            call.result = f"{why} {INTERRUPTED}" if unsure else why
+            call.finished_at = at
+    answers = [(call, call.result) for call in calls]
+    await answer_calls(session, strand, answers, step=step, at=at)
 
 
 def _only_looks(box: Toolbox, call: ToolCallRow) -> bool:
@@ -96,17 +106,10 @@ def _only_looks(box: Toolbox, call: ToolCallRow) -> bool:
 
 async def _answer(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> None:
     limit = max(_SMALLEST_RESULT, int(turn.window * _RESULT_SHARE))
-    answers = [(call, _shown(call, limit)) for call in calls]
+    answers = [(call, beginning(call.result, limit, call.id)) for call in calls]
     async with hold.write() as (session, _):
         now = hold.kit.clock.now()
         await answer_calls(session, turn.strand, answers, step=turn.step, at=now)
-
-
-def _shown(call: ToolCallRow, limit: int) -> str:
-    text = shorten(call.result, limit, f"\n[Shortened. Call recall with id {call.id} for all.]")
-    if text.count("<outside from=") > text.count("</outside>"):
-        text += "\n</outside>"  # the mark was cut off with the end
-    return text
 
 
 async def _run(hold: Hold, turn: Turn, call: ToolCallRow) -> None:

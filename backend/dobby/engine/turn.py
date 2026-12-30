@@ -9,6 +9,7 @@ from dobby.gateway.types import ModelCall, ModelTurn
 from dobby.jobs.state import elapsed
 from dobby.prompts.registry import RenderedPrompt
 from dobby.store.tables import JobRow, StrandRow, ToolCallRow
+from dobby.store.tables.base import storable_json
 from dobby.tools.base import Tool, ToolContext
 from dobby.tools.toolbox import Toolbox, spec_tokens
 
@@ -113,7 +114,8 @@ async def _build(hold: Hold, agent: Equipped, window: Window) -> Context:
         records,
         limits,
         deliverables,
-        today=wording.moment(kit.clock.now(), (await kit.preferences.get()).timezone),
+        now=kit.clock.now(),
+        zone=(await kit.preferences.get()).timezone,
         advice=await kit.memory.advise(job.id),
     )
 
@@ -190,7 +192,7 @@ async def _keep(hold: Hold, agent: Equipped, said: ModelTurn) -> list[ToolCallRo
                 call_id=call.id,
                 step=agent.turn.step,
                 tool=call.name,
-                arguments=call.arguments,
+                arguments=storable_json(call.arguments),  # we go on with what is stored
                 effect=tool.effect if tool else False,
                 error=call.error or "",
             )

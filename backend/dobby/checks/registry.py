@@ -66,6 +66,7 @@ class CheckResult:
     resolution: str = ""  # what would close the gap; empty uses the check's own
     reviewer: str = ""  # the model that judged it
     same_model_review: bool = False
+    may_answer_later: bool = False  # it could not run because something it needs was down
 
 
 def passed(summary: str, *proofs: Proof) -> CheckResult:

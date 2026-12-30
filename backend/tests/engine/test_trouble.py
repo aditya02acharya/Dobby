@@ -5,13 +5,14 @@ from decimal import Decimal
 
 import pytest
 from mock_gateway.errors import GatewayError
+from mock_gateway.request import ToolCall
 
 from dobby.contract import JobStatus, Limits
-from dobby.store.tables import DecisionRow, JobRow, SourceRow
+from dobby.store.tables import DecisionRow, JobRow, NoteKind, NoteRow, SourceRow
 from tests.support.web import Site
 
 from .harness import MODEL, Engine
-from .script import Script, submits, use, writes
+from .script import Reply, Script, submits, use, writes
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
@@ -76,8 +77,7 @@ async def test_a_broken_tool_does_not_end_the_job(
     async def broken(*_, **__):
         raise ZeroDivisionError
 
-    monkeypatch.setattr(engine.services.search, "find", broken, raising=False)
-    monkeypatch.setattr(engine.services.search, "search", broken, raising=False)
+    monkeypatch.setattr(engine.services.search, "search", broken)
 
     def work(request):
         if not request.results("search_web"):
@@ -94,9 +94,6 @@ async def test_a_broken_tool_does_not_end_the_job(
 async def test_wrong_arguments_and_unknown_tools_are_explained(
     engine: Engine, script: Script
 ) -> None:
-    from mock_gateway.reply import Reply
-    from mock_gateway.request import ToolCall
-
     def work(request):
         if not request.results():
             calls = (ToolCall("make_coffee", "{}"), ToolCall("open_page", '{"address": 1}'))
@@ -126,9 +123,8 @@ async def test_the_deadline_delivers_what_there_is(engine: Engine, script: Scrip
     job_id = await engine.add_job(limits={"deadline_at": deadline.isoformat()})
     engine.start()
     await engine.until_done(job_id)
-    assert "still" in str(await engine.events(job_id, "notice")) or await engine.events(
-        job_id, "notice"
-    )
+    notices = [each.data["text"] for each in await engine.events(job_id, "notice")]
+    assert notices[-1].startswith("The deadline has passed.")
     decisions = [each.text for each in await engine.rows(DecisionRow, job_id)]
     assert any("deadline has passed" in text for text in decisions)
     assert await engine.text(job_id, "Bus report.md") == GOOD
@@ -193,6 +189,8 @@ async def test_a_long_job_in_a_small_window(engine: Engine, script: Script, site
         assert "State how many buses are electric" in request.messages[-1].text
     decisions = [each.text for each in await engine.rows(DecisionRow, job_id)]
     assert sum("reads too little at once" in text for text in decisions) == 1
+    summaries = [n for n in await engine.rows(NoteRow, job_id) if n.kind == NoteKind.SUMMARY]
+    assert len(summaries) in (1, 2), "each of them costs money"
 
 
 async def test_no_call_costs_more_than_is_left(engine: Engine, script: Script) -> None:

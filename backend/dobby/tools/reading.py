@@ -7,7 +7,7 @@ from dobby.sources.library import Opened, Slice, Sources
 from dobby.sources.search.results import SearchResult, SearchStatus
 from dobby.sources.search.search import Search
 
-from .base import ToolContext, ToolFailed, ToolResult, outside
+from .base import ToolContext, ToolFailed, ToolResult, in_one_line, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
 _FIRST_READ = 12_000  # characters
@@ -141,9 +141,9 @@ def _slice(part: Slice) -> str:
     source = part.source
     lines = [describe_source(source)]
     if part.section:
-        lines.append(f"This is from: {part.section}.")
+        lines.append(f"This is from: {in_one_line(part.section)}.")
     if part.start == 0 and len(part.sections) > 1:
-        names = "; ".join(part.sections[:_MOST_SECTIONS])
+        names = "; ".join(map(in_one_line, part.sections[:_MOST_SECTIONS]))
         more = len(part.sections) - _MOST_SECTIONS
         lines.append(f"Sections: {names}{f' and {more} more' if more > 0 else ''}.")
     lines.append(outside(f"source {source.number}", part.text))
@@ -158,12 +158,13 @@ def _slice(part: Slice) -> str:
 def describe_source(source: Source) -> str:
     """One line that names a source the way it should be named to a reader."""
     facts = [
-        source.author or source.publisher,
+        in_one_line(source.author or source.publisher),
         f"published {source.published_at:%d %B %Y}" if source.published_at else "no date stated",
-        source.version,
+        in_one_line(source.version),
         source.url or "",
     ]
-    return f"[source {source.number}] {source.title} ({', '.join(filter(None, facts))})"
+    about = ", ".join(filter(None, facts))
+    return f"[source {source.number}] “{in_one_line(source.title)}” ({about})"
 
 
 def _source_data(source: Source) -> dict[str, object]:

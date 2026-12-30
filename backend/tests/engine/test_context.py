@@ -2,7 +2,9 @@
 
 import json
 import random
+import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -16,8 +18,10 @@ from dobby.engine.context import (
     Section,
     StoredMessage,
     Window,
+    beginning,
     build_context,
 )
+from dobby.tools.base import outside
 
 WORDS = [
     "bus",
@@ -192,3 +196,47 @@ def test_reasoning_goes_back_only_to_the_model_that_wrote_it() -> None:
     other = build_context(records([StoredMessage(raw, "gateway/other")]), window)
     assert "reasoning_details" in same.messages[1]
     assert "reasoning_details" not in other.messages[1]
+
+
+def test_a_cleared_call_is_gone_from_every_copy_of_it() -> None:
+    """Messages of the Responses API are stored twice: in our words, and as they were."""
+    text = "The depot at Harrow Lane holds 16 buses. " * 300
+    history = []
+    for number in range(12):
+        turn, *results = tool_turn(number, "Stored.", arguments={"text": text})
+        items = [{"type": "function_call", "arguments": json.dumps({"text": text})}]
+        own = {"author": "gateway/model", "items": items}
+        history += [replace(turn, raw=turn.raw | {"dobby": own}), *results]
+    shown = build_context(records(history), Window(64_000, 4_000))
+    assert "cleared to save room" in str(shown.messages[1])
+    assert "Harrow Lane" not in str(shown.messages[1])
+    assert shown.used < CLEAR_AT + 0.05
+
+
+def test_what_is_cut_says_where_to_go_on_and_stays_marked() -> None:
+    result = outside("source 1", "The depot at Harrow Lane holds 16 buses. " * 300)
+    cut = beginning(result, 500, "tcl_1")
+    assert text_tokens(cut) <= 500
+    (start,) = map(int, re.findall(r"id tcl_1, start (\d+)", cut))
+    assert cut.startswith(result[:start])
+    assert cut.index("</outside>") < cut.index("[Shortened")
+    assert beginning("Short.", 500, "tcl_1") == "Short."
+
+
+def test_a_summary_is_only_asked_for_when_it_saves_something() -> None:
+    """In a small window the last few steps alone can fill it, and a summary leaves those alone."""
+    recent = [each for number in range(4) for each in tool_turn(number, "Harrow Lane. " * 1_500)]
+    earlier = StoredMessage({"role": "user", "content": "Depots. " * 900}, is_summary=True)
+    one_step = tool_turn(9, "Stored.")
+    window = Window(8_192, 1_000)
+    assert not build_context(records([earlier, *one_step, *recent]), window).summarise
+    many = [each for number in range(10, 40) for each in tool_turn(number, "Harrow Lane. " * 40)]
+    assert build_context(records([earlier, *many, *recent]), window).summarise
+
+
+def test_when_room_is_short_the_summary_keeps_more_than_a_single_step() -> None:
+    recent = [each for number in range(4) for each in tool_turn(number, "Harrow Lane. " * 1_500)]
+    summary = StoredMessage({"role": "user", "content": "Depots. " * 900}, is_summary=True)
+    shown = build_context(records([summary, *recent]), Window(8_192, 6_000))
+    first, *_, last = [each["content"] for each in shown.messages if each["content"]][:-1]
+    assert text_tokens(first) > 2 * text_tokens(last)

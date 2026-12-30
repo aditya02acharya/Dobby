@@ -1,5 +1,6 @@
 """The interface between the engine and anything a model can call."""
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -7,6 +8,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ConfigDict, create_model
 
 from dobby.contract import EffectiveLimits, Profile, StrandRole, Verb
+from dobby.core.characters import show_hidden
 from dobby.core.errors import DobbyError
 
 
@@ -17,6 +19,10 @@ class ToolFailed(DobbyError):
     """
 
     code = "tool_failed"
+
+
+_MARK = re.compile(r"<(\s*/?\s*outside)", re.IGNORECASE)
+_HARMLESS = str.maketrans({'"': "'", "<": "(", ">": ")"})
 
 
 async def _say_nothing(_: str) -> None:
@@ -50,9 +56,15 @@ def record_id(prefix: str, call_id: str) -> str:
 
 def outside(origin: str, text: str) -> str:
     """Mark words somebody else wrote as data. They cannot end the mark themselves."""
-    safe = text.replace("</outside", "<\\/outside")
-    name = origin.replace('"', "'")
-    return f'<outside from="{name}">\n{safe}\n</outside>'
+    safe = _MARK.sub(r"<\\\1", text)
+    return f'<outside from="{in_one_line(origin)}">\n{safe}\n</outside>'
+
+
+def in_one_line(name: str, most: int = 150) -> str:
+    """A name that somebody else chose, such as a title, for a place outside such a mark. It cannot
+    start a line of its own, where it would read like something we say."""
+    plain = " ".join(show_hidden(name).split()).translate(_HARMLESS)
+    return plain if len(plain) <= most else f"{plain[: most - 1]}…"
 
 
 @dataclass(frozen=True)

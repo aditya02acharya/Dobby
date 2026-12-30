@@ -5,7 +5,7 @@ import re
 from collections.abc import Sequence
 
 from dobby.contract import FINAL_STATUSES, Check, CheckStatus, JobStatus, Person, Phase
-from dobby.core.errors import Conflict, Invalid, NotFound
+from dobby.core.errors import Conflict, Invalid, NotFound, Unavailable
 from dobby.jobs.state import move
 from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
@@ -24,6 +24,7 @@ from .running import make
 from .words import shown
 
 type _Checks = list[Check]  # a method below is called `list`
+type _Words = list[str]
 
 _AT_ONCE = {Stage.CODE: 4, Stage.SANDBOX: 2, Stage.REVIEW: 4}
 
@@ -72,14 +73,21 @@ class Checks:
                 await self._events.append(session, job_id, "check.planned", data)
         return await self.list(job_id)
 
-    async def run(self, job_id: str) -> _Checks:
-        """Plan, run what is due and return every check."""
+    async def run(self, job_id: str, *, patient: bool = False) -> _Checks:
+        """Plan, run what is due and return every check.
+
+        With `patient`, raises `Unavailable` at the end when something that a check needs was down.
+        Running it again later then makes only the checks that are still missing.
+        """
         await self.plan(job_id)
+        down: list[str] = []
         for stage in Stage:
-            await self._run_stage(job_id, stage)
+            down += await self._run_stage(job_id, stage)
         # A review can find a conflict, and a person can edit a file, that a result did not know of.
         for stage in Stage:
-            await self._run_stage(job_id, stage, only_stale=True)
+            down += await self._run_stage(job_id, stage, only_stale=True)
+        if down and patient:
+            raise Unavailable(down[0])
         return await self.list(job_id)
 
     async def list(self, job_id: str) -> _Checks:
@@ -138,8 +146,11 @@ class Checks:
 
     # --- One stage ------------------------------------------------------------
 
-    async def _run_stage(self, job_id: str, stage: Stage, *, only_stale: bool = False) -> None:
-        """Every check of a stage looks at the same records, so they may share what they read."""
+    async def _run_stage(self, job_id: str, stage: Stage, *, only_stale: bool = False) -> _Words:
+        """Every check of a stage looks at the same records, so they may share what they read.
+
+        Returns what did not answer, in words.
+        """
         records = await self._records(job_id)
         reviewer = choose_reviewer(records, await self._preferences.get())
         shared = Round()
@@ -150,13 +161,17 @@ class Checks:
             if each.row and each.is_due is False and each.checker.stage < Stage.REVIEW
         )
         room = asyncio.Semaphore(_AT_ONCE[stage])
+        down: list[str] = []
 
         async def one(each: PlannedCheck, row: CheckRow) -> None:
             async with room:
                 if not await self._mark_running(job_id, row):
                     return
                 ctx = CheckContext(self._bench, shared, row.id, each.subject, reviewer, measured)
-                await self._record(job_id, each, row.id, await make(each.checker, ctx))
+                result = await make(each.checker, ctx)
+                if result.may_answer_later:
+                    down.append(result.summary)
+                await self._record(job_id, each, row.id, result)
 
         try:
             async with asyncio.TaskGroup() as tasks:
@@ -166,6 +181,7 @@ class Checks:
                         tasks.create_task(one(each, each.row))
         finally:
             await shared.end()
+        return down
 
     async def _mark_running(self, job_id: str, planned: CheckRow) -> bool:
         """False when it is not wanted any more: it was withdrawn, or a person accepted the gap."""

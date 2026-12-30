@@ -2,7 +2,6 @@
 
 from collections.abc import Iterable, Sequence
 from datetime import datetime
-from itertools import takewhile
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -53,37 +52,25 @@ async def tell(
 
 async def open_calls(session: AsyncSession, strand_id: str) -> list[ToolCallRow]:
     """Calls that have no result in the conversation yet, in the order they were made."""
-    answered = select(MessageRow.raw["tool_call_id"].as_string()).where(
-        MessageRow.strand_id == strand_id, MessageRow.role == "tool"
-    )
-    last_turn = (
-        select(MessageRow.id)
+    turn = await session.scalar(
+        select(MessageRow)
         .where(MessageRow.strand_id == strand_id, MessageRow.role == "assistant")
         .order_by(MessageRow.position.desc())
         .limit(1)
-        .scalar_subquery()
+    )
+    if turn is None:
+        return []
+    answered = select(MessageRow.raw["tool_call_id"].as_string()).where(
+        MessageRow.strand_id == strand_id,
+        MessageRow.role == "tool",
+        MessageRow.position > turn.position,  # some gateways use the same ids in every turn
     )
     rows = await session.scalars(
         select(ToolCallRow)
-        .where(ToolCallRow.message_id == last_turn, ToolCallRow.call_id.not_in(answered))
+        .where(ToolCallRow.message_id == turn.id, ToolCallRow.call_id.not_in(answered))
         .order_by(ToolCallRow.id)
     )
     return list(rows)
-
-
-async def silent_turns(session: AsyncSession, strand_id: str, after_step: int) -> int:
-    """How many answers in a row, up to the latest, were text without a tool call."""
-    raws = await session.scalars(
-        select(MessageRow.raw)
-        .where(
-            MessageRow.strand_id == strand_id,
-            MessageRow.role == "assistant",
-            MessageRow.step > after_step,
-        )
-        .order_by(MessageRow.position.desc())
-        .limit(10)
-    )
-    return len(list(takewhile(lambda raw: not raw.get("tool_calls"), raws)))
 
 
 async def answer_calls(

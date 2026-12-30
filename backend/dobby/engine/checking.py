@@ -4,36 +4,45 @@ from collections.abc import Sequence
 
 from dobby.contract import Check, CheckStatus, Deliverable, Phase
 from dobby.core.errors import Conflict
-from dobby.store.tables import JobRow, StrandRow
+from dobby.store.tables import JobRow, StrandRow, StrandStatus
 
 from . import news
-from .agents import lead_strand
+from .agents import end_strands, lead_strand
 from .forecast import time_left
-from .inbox import MAX_REPAIRS, received
-from .kit import Hold
+from .inbox import received
+from .kit import MAX_REPAIRS, Hold
 from .lease import LeaseLost
 from .log import tell
+from .waiting import carry_out_what_was_approved
 
+_OUTAGES = 3  # waited out before the result goes out with a check that could not be made
 _READABLE = ("text", "table", "log")  # kinds of proof that are words
 
 
 async def check(hold: Hold, job: JobRow) -> None:
     """Afterwards the job is either done or back at work with the failures in words."""
+    await carry_out_what_was_approved(hold)
     await hold.say("Checking the result against the brief")
-    checks = await hold.kit.checks.run(hold.job_id)
+    checks = await hold.kit.checks.run(hold.job_id, patient=job.failures < _OUTAGES)
     failed = [each for each in checks if each.status == CheckStatus.FAILED and each.required]
     async with hold.kit.database.session() as session:
         if await received(session, hold.job_id):
             return  # the person said something meanwhile, and that comes first
-    if job.repairs < MAX_REPAIRS and await _time_remains(hold):
-        strand = await lead_strand(hold)
-        if await news.pass_on(hold, strand.id):  # such as a new line in the brief
+    strand = await lead_strand(hold)
+    async with hold.kit.database.session() as session:
+        new_brief = await news.is_brief_newer(session, strand)
+    if (job.repairs < MAX_REPAIRS or new_brief) and await _time_remains(hold):
+        if await news.pass_on(hold, strand.id):
             async with hold.write() as (session, row):
+                if new_brief:
+                    row.repairs = 0  # this is other work, not another attempt at the same
                 await hold.enter(session, row, Phase.WORK)
             return
         if failed:
             await _send_back(hold, strand, failed)
             return
+    async with hold.write() as (session, row):
+        await end_strands(session, row.id, StrandStatus.DONE, at=hold.kit.clock.now())
     try:
         await hold.kit.gate.decide(hold.job_id, epoch=hold.lease.epoch)
     except Conflict as error:

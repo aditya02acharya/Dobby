@@ -21,8 +21,7 @@ from dobby.store.tables import (
 )
 
 from .compaction import start_afresh
-from .inbox import MAX_REPAIRS
-from .kit import Hold
+from .kit import MAX_REPAIRS, Hold
 from .log import tell
 from .stall import PATIENCE, RESPONSES, Level, Position, next_level, obstacle
 from .waiting import wait_for_decisions

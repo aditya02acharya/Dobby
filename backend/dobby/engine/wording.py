@@ -4,6 +4,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from dobby.budget.ledger import CHECKING_SHARE
 from dobby.contract import (
     ClauseOrigin,
     CommandKind,
@@ -23,6 +24,7 @@ from dobby.store.tables import (
     QuestionRow,
     SourceRow,
 )
+from dobby.tools.base import in_one_line
 
 from .forecast import TimeLeft, in_words
 
@@ -49,7 +51,7 @@ def clause_line(clause: ClauseRow) -> str:
     return f"{clause.number}. [{_ORIGINS[clause.origin]}{optional}] {clause.text}{checked}"
 
 
-def limits(limits: EffectiveLimits) -> str:
+def limits(limits: EffectiveLimits, zone: str) -> str:
     lines = []
     if limits.budget_usd is not None:
         kind = "" if limits.budget_firm else ", as a guide"
@@ -57,11 +59,11 @@ def limits(limits: EffectiveLimits) -> str:
     if limits.working_minutes is not None:
         lines.append(f"Working time: {limits.working_minutes} minutes.")
     if limits.deadline_at is not None:
-        lines.append(f"Deadline: {limits.deadline_at:%Y-%m-%d %H:%M %Z}.")
+        lines.append(f"Deadline: {moment(limits.deadline_at, zone)}.")
     if limits.source_mode == SourceMode.SUPPLIED_ONLY:
         lines.append("Sources: only what the person supplied. Leave unsupported points open.")
     if limits.as_of is not None:
-        lines.append(f"Use nothing published after {limits.as_of:%Y-%m-%d %H:%M %Z}.")
+        lines.append(f"Use nothing published after {moment(limits.as_of, zone)}.")
     if limits.freshness_days is not None:
         lines.append(f"Sources must be at most {limits.freshness_days} days old.")
     if limits.allowed_domains:
@@ -80,8 +82,9 @@ def limits(limits: EffectiveLimits) -> str:
 def left(spend: SpendSummary, time: TimeLeft) -> str:
     parts = []
     if spend.limit_usd is not None:
-        remaining = max(spend.limit_usd - spend.spent_usd - spend.reserved_usd, 0)
-        parts.append(f"${remaining:.2f} of ${spend.limit_usd:.2f}")
+        for_checking = spend.limit_usd * CHECKING_SHARE
+        remaining = spend.limit_usd - for_checking - spend.spent_usd - spend.reserved_usd
+        parts.append(f"${max(remaining, 0):.2f} of ${spend.limit_usd:.2f}")
     if time.working is not None:
         parts.append(f"{in_words(time.working).lower()} of working time")
     if time.deadline is not None:
@@ -130,7 +133,7 @@ def questions(rows: Iterable[QuestionRow]) -> str:
 
 def sources(rows: Iterable[SourceRow]) -> str:
     return "\n".join(
-        f"[source {row.number}] {row.title}"
+        f"[source {row.number}] “{in_one_line(row.title)}”"
         f"{f', {row.published_at:%Y-%m-%d}' if row.published_at else ''}"
         f" ({row.url or row.kind.value}, {row.size_chars:,} characters)"
         for row in rows

@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,7 @@ from dobby.store.tables import (
     StrandRow,
     ToolCallRow,
 )
+from dobby.tools.base import in_one_line
 
 from . import wording
 from .context import Section, StoredMessage
@@ -96,7 +98,8 @@ def state_of(
     limits: EffectiveLimits,
     deliverables: Sequence[Deliverable],
     *,
-    today: str,
+    now: datetime,
+    zone: str,
     advice: str,
 ) -> dict[str, Section]:
     """The inputs of the prompt `state`. What was agreed has no `reopen`: it is never shortened."""
@@ -105,13 +108,13 @@ def state_of(
         wording.actions(records.actions),
     ]
     return {
-        "today": Section(today),
+        "today": Section(wording.moment(now, zone)),
         "request": Section(""),  # the first message has it
         "assignment": Section(
             records.strand.assignment if records.strand.role != StrandRole.LEAD else ""
         ),
         "brief": Section(wording.brief(records.brief, records.clauses)),
-        "limits": Section(wording.limits(limits)),
+        "limits": Section(wording.limits(limits, zone)),
         "corrections": Section(wording.corrections(records.commands, records.clauses)),
         "decisions": Section("\n".join(filter(None, decided))),
         "questions": Section(wording.questions(records.questions)),
@@ -126,7 +129,8 @@ def conversation(records: StrandRecords) -> list[StoredMessage]:
     """The messages that still count, after whatever stands in for the older ones."""
     stored = []
     if records.earlier is not None:
-        stored.append(StoredMessage({"role": "user", "content": records.earlier.text}))
+        earlier = {"role": "user", "content": records.earlier.text}
+        stored.append(StoredMessage(earlier, is_summary=True))
     turn = ""
     for message in records.messages:
         if message.role == "assistant":
@@ -145,4 +149,4 @@ def _subject(call: ToolCallRow) -> str:
     about = call.data.get("title") or next(
         (value for value in call.arguments.values() if isinstance(value, str) and value), ""
     )
-    return f" “{str(about)[:80]}”" if about else ""
+    return f" “{in_one_line(str(about), 80)}”" if about else ""

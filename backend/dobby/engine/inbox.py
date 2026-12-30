@@ -6,7 +6,7 @@ instruction takes effect at a step, and the step is recorded with it.
 
 from collections.abc import Sequence
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
@@ -17,31 +17,23 @@ from dobby.contract import (
     Phase,
 )
 from dobby.jobs.state import is_final, move
-from dobby.store.tables import CommandRow, JobRow, StrandRow
-from dobby.store.tables.strands import StrandStatus
+from dobby.store.tables import CommandRow, JobRow, StrandStatus
 
-from .kit import Hold
+from . import news
+from .agents import end_strands, lead_strand, set_aside
+from .kit import MAX_REPAIRS, Hold
 
-MAX_REPAIRS = 2
+_STOPS = (CommandKind.CANCEL, CommandKind.PAUSE)
+_CHANGES_WORK = (CommandKind.STEER, CommandKind.REVISE)
+_NEWER_WORD = "Stopped before it had ended, because the person gave a new instruction."
 _CANCELLED = "The job was cancelled."
 
 
-async def urgent(hold: Hold) -> CommandKind | None:
-    """An instruction that must not wait until the step has ended, if there is one."""
+async def is_urgent(hold: Hold) -> bool:
+    """Whether something has arrived that must not wait until the step has ended."""
     async with hold.kit.database.session() as session:
-        return await session.scalar(
-            select(CommandRow.kind)
-            .where(
-                CommandRow.job_id == hold.job_id,
-                CommandRow.status == CommandStatus.RECEIVED,
-                or_(
-                    CommandRow.kind.in_((CommandKind.CANCEL, CommandKind.PAUSE)),
-                    CommandRow.timing == CommandTiming.NOW,
-                ),
-            )
-            .order_by(CommandRow.at)
-            .limit(1)
-        )
+        waiting = await received(session, hold.job_id)
+    return any(each.kind in _STOPS or each.timing == CommandTiming.NOW for each in waiting)
 
 
 async def apply(hold: Hold) -> bool:
@@ -52,19 +44,21 @@ async def apply(hold: Hold) -> bool:
             return not (is_final(job) or job.status == JobStatus.PAUSED)
         cancel = next((each for each in waiting if each.kind == CommandKind.CANCEL), None)
         if cancel is None:
+            if any(map(_overtakes, waiting)):
+                await set_aside(session, job, _NEWER_WORD, at=hold.kit.clock.now())
             for command in waiting:
                 await _apply_one(hold, session, job, command)
-            changed_work = any(each.kind in _WORK for each in waiting)
+            changed_work = any(each.kind in _CHANGES_WORK for each in waiting)
             goes_on = not (is_final(job) or job.status == JobStatus.PAUSED)
     if cancel is not None:
         await _cancel(hold, cancel)
         return False
+    if any(each.kind == CommandKind.FINISH for each in waiting) and goes_on:
+        # They want what there is, so what was said before must not lead to more work.
+        await news.pass_on(hold, (await lead_strand(hold)).id)
     if changed_work and goes_on:
         await hold.kit.checks.plan(hold.job_id)  # what was checked before may no longer count
     return goes_on
-
-
-_WORK = (CommandKind.STEER, CommandKind.REVISE)
 
 
 async def received(session: AsyncSession, job_id: str) -> Sequence[CommandRow]:
@@ -74,6 +68,16 @@ async def received(session: AsyncSession, job_id: str) -> Sequence[CommandRow]:
         .order_by(CommandRow.at, CommandRow.id)
     )
     return rows.all()
+
+
+def _overtakes(command: CommandRow) -> bool:
+    """Whether calls that a pause, a crash or this very instruction left unfinished are dropped."""
+    match command.kind:
+        case CommandKind.STEER:
+            return command.timing == CommandTiming.NOW
+        case CommandKind.REVISE | CommandKind.FINISH:
+            return True
+    return False
 
 
 async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: CommandRow) -> None:
@@ -86,6 +90,8 @@ async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: Co
         case CommandKind.STEER | CommandKind.REVISE:
             if is_final(job):  # it arrived in the moment in which the job ended
                 job.round += 1
+                job.headline = ""
+                job.unlikely_to_fit = None
                 await move(
                     session, hold.kit.events, job, JobStatus.QUEUED, at=now, actor=command.by
                 )
@@ -122,12 +128,9 @@ async def _cancel(hold: Hold, command: CommandRow) -> None:
     """The instruction stays in the inbox until the job has ended, so that a crash repeats this."""
     async with hold.write() as (session, job):
         final = is_final(job)
-        await session.execute(
-            update(StrandRow)
-            .where(StrandRow.job_id == job.id, StrandRow.status == StrandStatus.RUNNING)
-            .values(status=StrandStatus.STOPPED, finished_at=hold.kit.clock.now())
-        )
+        await end_strands(session, job.id, StrandStatus.STOPPED, at=hold.kit.clock.now())
     if not final:
+        await hold.prepare()
         await hold.kit.actions.void_open(hold.job_id, _CANCELLED)
         await hold.kit.gate.cancel(hold.job_id, by=command.by)
     async with hold.write() as (session, job):

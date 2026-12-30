@@ -7,7 +7,8 @@ from dobby.tools.writing import WriteDeliverable, find_deliverable
 
 from .kit import Hold
 
-_ENOUGH_NEW = 80  # characters, so that a long text is not read again for every word
+_ENOUGH_NEW = 80  # characters
+_SHARE_NEW = 0.02  # of what there is, so that a long text is not read again for every line
 
 
 class Draft:
@@ -24,7 +25,8 @@ class Draft:
         await self._show(text)
 
     async def on_call(self, tool: str, arguments: str) -> None:
-        if tool != WriteDeliverable.name or 0 <= len(arguments) - self._seen < _ENOUGH_NEW:
+        enough = max(_ENOUGH_NEW, self._seen * _SHARE_NEW)
+        if tool != WriteDeliverable.name or 0 <= len(arguments) - self._seen < enough:
             return
         self._seen = len(arguments)
         try:
