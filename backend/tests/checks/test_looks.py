@@ -287,6 +287,20 @@ async def test_a_file_that_refers_to_a_missing_part_does_not_open(world: World) 
     assert "refers to a part that is not in it" in result.summary
 
 
+async def test_a_file_is_opened_again_when_its_look_was_replaced(world: World) -> None:
+    """It is made anew from the look, so the bytes that somebody downloads are other ones."""
+    given = await start(world, looks.deck())
+    made = await deliver(world, given, TALK)
+    await world.run()
+    row = (world.job_id, given)
+    await give(world, "B", "newer.pptx", looks.deck() + b" ", **CHOSEN)
+    assert (await world.now())["file_opens"].status == PASSED
+    await world.change(JobFileRow, row, replaced_by="B")
+    now = await world.now()
+    assert {now[key].status for key in ("file_opens", "slides_legible")} == {CheckStatus.STALE}
+    assert made
+
+
 @pytest.mark.parametrize(("own_box", "status"), [(False, PASSED), (True, FAILED)])
 async def test_faint_text_is_told_where_the_brand_wants_it_and_fails_where_it_is_ours(
     world: World, monkeypatch: pytest.MonkeyPatch, own_box: bool, status: CheckStatus

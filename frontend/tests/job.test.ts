@@ -9,7 +9,7 @@ import { differs, readTable } from "@/views/job/why/ProofTable";
 import { placeIn } from "@/views/job/why/SourceReader";
 import { closesWhen } from "@/views/job/GapList";
 import { shapesOf, slidesOfClaims } from "@/views/job/sheet/shape";
-import { check, limits, passage } from "../fixtures/build.ts";
+import { check, limits, ME, passage } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { lease, slides } from "../fixtures/jobs/finished.ts";
 import { handbook } from "../fixtures/jobs/working.ts";
@@ -136,8 +136,9 @@ describe("words", () => {
     const unmade = { checks: [check("a", 1, "It is right", "not_run")] };
     expect(checkMark(line!, { ...unmade, status: "paused" })).toBeNull();
     expect(checkMark(line!, { ...unmade, status: "partial" })?.words).toBe("Not checked");
-    expect(originMark({ ...line!, origin: "written" })).toBeNull();
-    expect(originMark({ ...line!, origin: "read", command_id: "cmd_1" })?.words).toBe("Read from your words");
+    expect(originMark({ ...line!, origin: "written" }, ME)).toBeNull();
+    expect(originMark({ ...line!, origin: "read", command_id: "cmd_1" }, ME)?.words).toBe("Read from your words");
+    expect(originMark({ ...line!, origin: "kept", kept_by: ME }, ME)?.words).toBe("From your preferences");
   });
 
   it("copy an answer with the source it rests on", () => {

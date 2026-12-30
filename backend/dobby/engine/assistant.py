@@ -26,7 +26,7 @@ from .kit import DatabaseGone, Hold, Suspended, stops_the_job
 from .lease import LeaseLost
 from .log import open_calls
 from .silence import LEAST_TEXT, MOST_SILENT, remind, silent_turns
-from .turn import Equipped, ask, equip
+from .turn import Equipped, ask, equip, room_for_steps
 from .words import note_read, read_words, unread
 
 log = logging.getLogger(__name__)
@@ -73,6 +73,7 @@ async def run(hold: Hold, room: Room, strand: StrandRow) -> bool:
 
 
 async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
+    room_left: int | None = None  # tokens, known once it was asked
     while not room.resting:
         async with hold.write() as (session, job):
             row = await session.get_one(StrandRow, strand.id)
@@ -89,7 +90,7 @@ async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
             return await _end(hold, row.id, StrandStatus.DONE, why="It had used all of its steps.")
         agent = await equip(hold, job, row, "assistant")
         if calls:
-            if await _carry_out(hold, agent, calls):
+            if await _carry_out(hold, agent, calls, room_left):
                 return True
             continue
         if _time_is_up(hold, agent):
@@ -99,6 +100,7 @@ async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
             answered = await room.ask(row.id, ask(hold, agent, SpendPurpose.DELEGATED))
         except CutOff:
             continue
+        room_left = answered.room
         async with hold.write() as (session, _):
             row = await session.get_one(StrandRow, strand.id)
             row.steps += 1
@@ -111,9 +113,13 @@ async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
     return False
 
 
-async def _carry_out(hold: Hold, agent: Equipped, calls: list[ToolCallRow]) -> bool:
+async def _carry_out(
+    hold: Hold, agent: Equipped, calls: list[ToolCallRow], room_left: int | None
+) -> bool:
     """True when it has reported with one of them, and there is nothing left for it to read."""
-    for call in await run_calls(hold, agent.turn, calls):
+    if room_left is None:
+        room_left = await room_for_steps(hold, agent)
+    for call in await run_calls(hold, agent.turn, calls, room_left):
         if call.tool == Submit.name and call.state == ToolCallState.DONE:
             report = str(call.data.get("report") or "")
             done = StrandStatus.DONE

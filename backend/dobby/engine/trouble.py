@@ -7,7 +7,9 @@ from zoneinfo import ZoneInfo
 from dobby.budget.errors import BudgetExceeded
 from dobby.contract import JobStatus
 from dobby.core.errors import DobbyError, Unavailable
+from dobby.gateway.errors import ModelInterrupted, ModelUnavailable
 from dobby.jobs.state import move
+from dobby.sandbox.errors import SandboxUnavailable
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 
@@ -47,8 +49,7 @@ async def handle(hold: Hold, error: Exception) -> None:
         case DobbyError() if isinstance(error, NEEDS_ANOTHER_MODEL):
             await wait_for_person(hold, "model", error.message)
         case Unavailable():
-            stated = getattr(error, "retry_after", None)
-            await _try_later(hold, error.message, stated)
+            await _try_later(hold, error)
         case _:
             log.error("Job %s hit an unexpected error", hold.job_id, exc_info=error)
             await _unexpected(hold, error)
@@ -60,13 +61,27 @@ async def _tomorrow(hold: Hold) -> datetime:
     return next_day(hold.kit.clock.now(), zone)
 
 
-async def _try_later(hold: Hold, why: str, stated: float | None) -> None:
+def _source(error: Unavailable) -> str:
+    match error:
+        case ModelUnavailable() | ModelInterrupted():
+            return "model"
+        case SandboxUnavailable():
+            return "sandbox"
+    return ""
+
+
+async def _try_later(hold: Hold, error: Unavailable) -> None:
+    stated: float | None = getattr(error, "retry_after", None)
     async with hold.write() as (session, job):
         now = hold.kit.clock.now()
-        job.trouble_since = job.trouble_since or now
+        source = _source(error)
+        if not job.outages:
+            job.trouble_since, job.trouble_with = now, source
+        elif job.trouble_with != source:  # neither of them was away for the whole time
+            job.trouble_with = ""
         job.outages += 1  # counted apart, because an outage may last and is nobody's mistake
         wait = max(stated or 0.0, _backoff(job.outages))
-        job.activity = f"{why} Trying again {_after(wait)}."
+        job.activity = f"{error.message} Trying again {_after(wait)}."
         await move(session, hold.kit.events, job, JobStatus.QUEUED, at=now)
         job.wake_at = now + timedelta(seconds=wait)
 

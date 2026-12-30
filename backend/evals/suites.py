@@ -17,9 +17,10 @@ from dobby.prompts.files import PromptFile, shipped
 from dobby.prompts.registry import render
 
 from . import next_tool
-from .answers import CorrectedText, NextStep
+from .answers import CorrectedText, NextStep, WorkedOut
 from .cases import Case, Split, load
-from .graders import amend, memory, questions, reviews, rules, steps, triage
+from .drawing import data_url
+from .graders import amend, figures, memory, pages, questions, reviews, rules, steps, texts, triage
 from .grading import Grade
 
 
@@ -31,6 +32,7 @@ class NotMeasured(DobbyError):
 class Question:
     system: str
     user: str
+    pictures: tuple[str, ...] = ()  # as data addresses
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,35 @@ def _solving(prompt: PromptFile, case: Case) -> Question:
     values = {name: case.text(name) for name in ("audience", "page", "passages")}
     rendered = render(prompt, values | {"questions": asked(questions.question(case))})
     return Question(rendered.text, rendered.user)
+
+
+def _looking(prompt: PromptFile, case: Case) -> Question:
+    asked = _directly(prompt, case)
+    return Question(asked.system, asked.user, (data_url(case.input["picture"]),))
+
+
+def _recomputing(prompt: PromptFile, case: Case) -> Question:
+    """Nobody runs what a model wrote on this machine, so it says what its program would print."""
+    asked = _directly(prompt, case)
+    return Question(
+        asked.system,
+        f"{asked.user}\n\nHere nobody runs a program. Work the figures out by hand, step by step "
+        "as yours would, and answer with the values that it would print.",
+    )
+
+
+def _page(prompt: PromptFile, case: Case) -> Question:
+    """The guide as the lead gets it, except that the page is the whole answer."""
+    parts = [
+        f"<request>\n{case.text('request')}\n</request>",
+        f"Brief:\n{case.text('brief')}",
+        case.text("sources"),
+        "Here you have no tools and no libraries. Answer with the whole HTML file only.",
+    ]
+    return Question(
+        f"{shipped()['lead'].system}\n\n{render(prompt, {}).text}",
+        "\n\n".join(filter(None, parts)),
+    )
 
 
 def _repair(prompt: PromptFile, case: Case) -> Question:
@@ -140,5 +171,10 @@ SUITES: dict[str, _Entry] = {
         _solving,
         questions.grade_solved,
     ),
-    "learn": ("learn", schemas.Lessons, _directly, memory.grade_lessons),
+    "look": ("look", None, _looking, texts.grade_text),
+    "work_sample": ("work_sample", None, _directly, texts.grade_text),
+    "recompute": ("recompute", WorkedOut, _recomputing, figures.grade_figures),
+    "interactive_page": ("interactive_page", None, _page, pages.grade_page),
+    "interactions": ("interactions", schemas.Interactions, _directly, pages.grade_plan),
+    "learn": ("learn", schemas.Suggestions, _directly, memory.grade_suggestions),
 }

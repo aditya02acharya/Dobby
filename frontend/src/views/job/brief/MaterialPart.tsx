@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Material } from "@/api/contract";
 import { fileUrl } from "@/api/files";
+import { useNotHere } from "@/api/learning";
 import { useChangeMaterial } from "@/api/materials";
 import { TextButton } from "@/components/Button";
 import { Tick } from "@/components/Field";
@@ -138,17 +139,27 @@ function Row({ item }: { item: Material }) {
   );
 }
 
-export function Lessons() {
-  const { lessons_used: lessons } = useProof().job;
-  if (lessons.length === 0) return null;
+/** The ways of working that this job was told. What a result should be like stands among the lines. */
+export function WaysOfWorking() {
+  const { job, mayAct, ended } = useProof();
+  const drop = useNotHere(job.id);
+  if (job.kept_used.length === 0) return null;
   return (
-    <section className={styles.part} aria-label="Learned from earlier jobs">
-      <h3>Learned from earlier jobs</h3>
-      <ul className={styles.lessons}>
-        {lessons.map((lesson) => (
-          <li key={lesson}>{lesson}</li>
+    <section className={styles.part} aria-label="Ways of working">
+      <h3>Ways of working</h3>
+      <ul className={styles.ways}>
+        {job.kept_used.map(({ id, text }) => (
+          <li key={id}>
+            {text}{" "}
+            {mayAct && !ended && (
+              <TextButton disabled={drop.isPending} aria-label={`Not here: ${text}`} onClick={() => drop.mutate(id)}>
+                Not here
+              </TextButton>
+            )}
+          </li>
         ))}
       </ul>
+      {drop.error && <Problem error={drop.error} />}
     </section>
   );
 }

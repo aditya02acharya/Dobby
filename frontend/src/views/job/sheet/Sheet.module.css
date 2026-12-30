@@ -20,6 +20,8 @@
 .changesTitle { font-family: var(--sans); font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s4); }
 .changesNotes { font-family: var(--sans); font-size: var(--t-small); line-height: 1.4; color: var(--text-2); margin: 0 0 var(--s4); }
 .changesText { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 66ch; }
+.passages { display: grid; gap: var(--s5); }
+.passages h3 { font-family: var(--sans); font-size: var(--t-small); font-weight: 700; margin-bottom: var(--s1); }
 .changesText sup { font-family: var(--sans); font-size: 0.72em; font-weight: 700; color: var(--text-2); }
 .folded { display: block; font-family: var(--sans); font-size: var(--t-small); color: var(--text-2); margin-block: var(--s3); padding: 6px 0; }
 

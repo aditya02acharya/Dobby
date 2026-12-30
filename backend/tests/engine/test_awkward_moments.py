@@ -432,7 +432,7 @@ async def test_an_outage_while_checking_is_waited_out(engine: Engine, script: Sc
 
     await engine.until(waits)
     job = await engine.job(job_id)
-    assert (job.phase, job.outages) == (Phase.CHECK, 1)
+    assert (job.phase, job.outages, job.trouble_with) == (Phase.CHECK, 1, "model")
     assert "Trying again" in job.activity
     script.review = is_met
     engine.clock.advance(60)

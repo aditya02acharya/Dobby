@@ -21,7 +21,7 @@ async def waive(
 
     A finished job is decided again at once.
     """
-    return await services.checks.waive(job_id, check_id, waiver.reason, person)
+    return await services.checks.waive(job_id, check_id, waiver.reason, person, also=waiver.also)
 
 
 @router.post("/rerun")

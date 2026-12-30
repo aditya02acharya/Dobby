@@ -3,6 +3,7 @@ import type { Claim, Deliverable, JobDetail } from "@/api/contract";
 import { OutcomeOrNotice } from "../Outcome";
 import { JobNeeds } from "../JobNeeds";
 import { useProof } from "../proof";
+import { Suggested } from "../Suggested";
 import { LiveDraft } from "../sheet/ManuscriptSheet";
 import { TextButton } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
@@ -45,6 +46,7 @@ export function NothingWritten({ bar, deliverable }: { bar?: ReactNode; delivera
           <Sources />
         </section>
       )}
+      <Suggested />
     </Frame>
   );
 }

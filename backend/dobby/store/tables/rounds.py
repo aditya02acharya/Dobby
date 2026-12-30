@@ -5,9 +5,10 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dobby.contract import RoundStatus
+from dobby.contract import JobMode, RoundStatus
 
 from .base import Base, JsonDict, Usd, job_column, owned_by
+from .jobs import RULES_VERSION
 
 
 class RoundRow(Base):
@@ -25,6 +26,8 @@ class RoundRow(Base):
     closed_at: Mapped[datetime | None] = mapped_column(default=None)
     model: Mapped[str]
     review_model: Mapped[str | None] = mapped_column(default=None)
+    mode: Mapped[JobMode] = mapped_column(default=JobMode.SUBSTANTIAL)  # as when it closed
+    rules_version: Mapped[int] = mapped_column(default=RULES_VERSION)
     limits: Mapped[JsonDict] = mapped_column(default_factory=dict)  # as in force when it closed
     first_step: Mapped[int] = mapped_column(default=0)
     versions_before: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {deliverable: number}
@@ -33,6 +36,8 @@ class RoundRow(Base):
     clauses: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     answers: Mapped[JsonDict] = mapped_column(default_factory=dict)
     locks: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
+    facts: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {id: value}
+    materials: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {letter: what it was for}
     checks: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     spent_usd: Mapped[Usd] = mapped_column(default=Decimal(0))
     working_seconds: Mapped[float] = mapped_column(default=0.0)

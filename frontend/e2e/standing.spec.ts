@@ -79,7 +79,24 @@ test("an answer that holds for later runs can be taken out", async ({ page }) =>
   await expect(answers.getByRole("listitem")).toHaveCount(2);
   const sent = page.waitForRequest((request) => request.method() === "DELETE");
   await answers.getByRole("button", { name: /^Take out the answer to “Which week/ }).click();
-  expect(new URL((await sent).url()).pathname).toBe("/api/standing/sw_ridership/answers/2");
+  const address = new URL((await sent).url());
+  expect(address.pathname).toBe("/api/standing/sw_ridership/answers");
+  expect(address.searchParams.get("question")).toMatch(/^Which week/);
   await expect(answers.getByRole("listitem")).toHaveCount(1);
   await expect(answers).toContainText("Do journeys made with a staff pass count?");
+});
+
+test("run now says whether it started or comes after the run that waits", async ({ page }) => {
+  await open(page, "/standing?work=sw_ridership");
+  await page.getByRole("button", { name: "Run it now" }).click();
+  await expect(page.getByText("It has started.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open this run" })).toBeVisible();
+  // The server names the run that was there before: that one is told to finish first.
+  await page.route("**/api/standing/sw_ridership/run", async (route) => {
+    const all = await page.request.get("/api/standing");
+    await route.fulfill({ json: ((await all.json()) as { id: string }[]).find((each) => each.id === "sw_ridership") });
+  });
+  await page.getByRole("button", { name: "Run it now" }).click();
+  await expect(page.getByText("It now finishes with what it has, and then the new one starts.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open this run" })).toBeHidden();
 });

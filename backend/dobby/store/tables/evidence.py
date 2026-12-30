@@ -26,9 +26,12 @@ class SourceRow(Base):
     published_at: Mapped[datetime | None] = mapped_column(default=None)
     version: Mapped[str] = mapped_column(default="")
     url: Mapped[str | None] = mapped_column(default=None)
+    # Of a tool's answer: a digest of what the tool was asked. The same again is a newer answer.
+    asked: Mapped[str] = mapped_column(default="")
     file_id: Mapped[str | None] = mapped_column(refers_to("files.id"), index=True, default=None)
     member: Mapped[str] = mapped_column(default="")  # path inside a project
     retrieved_at: Mapped[datetime]
+    read_again_at: Mapped[datetime | None] = mapped_column(default=None)  # and it said the same
     sha256: Mapped[BlobRef]  # original bytes, which are not always kept
     text_sha256: Mapped[BlobRef]  # extracted text, UTF-8
     size_chars: Mapped[int] = mapped_column(default=0)

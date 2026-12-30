@@ -40,36 +40,33 @@ function OnTheDesk({ desk, me }: { desk: Desk; me: Person | null }) {
   const spent = daySpend(desk);
   const sheet = mayStart && <JobSheet me={me} layout={alone ? "page" : "docket"} size={calm ? "large" : "usual"} typical={desk.typical} />;
   const isPhone = useIsPhone();
-  const head = (
-    <>
-      <PageHead title={headline(desk)}>{spent && <p>{spent}</p>}</PageHead>
-      <Needs items={desk.attention} jobs={desk.running} />
-    </>
-  );
-  const rows = <UnderWay jobs={underWay} stoppedSince={desk.stopped_since} />;
+  const wide = !isPhone && !alone;
+  const beside = wide && !calm;
   const ended = <Finished desk={desk} />;
+  const rows = (
+    <div key="rows">
+      <UnderWay jobs={underWay} stoppedSince={desk.stopped_since} />
+    </div>
+  );
   // One column has the sheet between the decisions and the lists. Two columns are read one after the other.
-  if (isPhone || alone) {
-    return (
-      <div className={styles.desk}>
-        {head}
-        {sheet}
-        {rows}
-        {ended}
-      </div>
-    );
-  }
+  // The sheet keeps its key in each of them: somebody may be writing on it while they turn a tablet.
   return (
-    <div className={styles.desk} data-columns>
-      <div className={styles.column}>
-        {head}
-        {calm && sheet}
-        {rows}
+    <div className={styles.desk} data-columns={wide ? (calm ? "calm" : "beside") : undefined}>
+      <div key="head">
+        <PageHead title={headline(desk)}>{spent && <p>{spent}</p>}</PageHead>
+        <Needs items={desk.attention} jobs={desk.running} />
       </div>
-      <div className={styles.column}>
-        {!calm && sheet}
-        {ended}
+      {beside && rows}
+      <div key="sheet" className={styles.sheet}>
+        {sheet}
+        {beside && ended}
       </div>
+      {!beside && rows}
+      {!beside && (
+        <div key="ended" className={styles.ended}>
+          {ended}
+        </div>
+      )}
     </div>
   );
 }

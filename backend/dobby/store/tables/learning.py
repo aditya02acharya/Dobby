@@ -1,4 +1,4 @@
-"""Memories, comparisons that test them, and prompt versions."""
+"""What is kept for later jobs, comparisons that test it, and prompt versions."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -6,56 +6,76 @@ from decimal import Decimal
 from sqlalchemy import Index, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dobby.contract import MemoryKind, MemoryStatus
+from dobby.contract import KeptAbout
 
 from .base import Base, JsonDict, Usd, id_column, owned_by, refers_to
 
 
-class MemoryRow(Base):
-    __tablename__ = "memories"
-    __table_args__ = (Index("ix_memories_status_kind", "status", "kind"),)
+class KeptRow(Base):
+    """A sentence that later jobs go by. What stands here is in use."""
 
-    id: Mapped[str] = id_column("mem")
-    kind: Mapped[MemoryKind]
-    status: Mapped[MemoryStatus]
+    __tablename__ = "kept"
+
+    id: Mapped[str] = id_column("kpt")
+    # Whose jobs it is for, who alone sees it. None: everybody's.
+    person_id: Mapped[str | None] = mapped_column(owned_by("people.id"), index=True)
+    by: Mapped[str]
     text: Mapped[str]
-    applies_to: Mapped[str] = mapped_column(default="")
-    origin: Mapped[str]  # "person" | "job"
-    # Personal details belong to one person. A lesson has no owner and holds no personal details.
-    person_id: Mapped[str | None] = mapped_column(owned_by("people.id"), index=True, default=None)
-    # Lessons have their own retention period, so they outlive the job that taught them.
+    about: Mapped[KeptAbout]
+    kinds: Mapped[list[str]] = mapped_column(default_factory=list)
+    offered: Mapped[bool] = mapped_column(default=False)
+    suggested_by: Mapped[str] = mapped_column(default="")  # "learn@1", if Dobby worded it
+    # It outlives the job that led to it, and has a retention period of its own.
     job_id: Mapped[str | None] = mapped_column(refers_to("jobs.id"), index=True, default=None)
-    proposed_by: Mapped[str] = mapped_column(default="")  # "learn@1": the prompt that proposed it
     evidence: Mapped[str] = mapped_column(default="")
     version: Mapped[int] = mapped_column(default=1)
-    expires_at: Mapped[datetime | None] = mapped_column(default=None)
+    last_used_at: Mapped[datetime | None] = mapped_column(default=None)
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
 
 
-class MemoryVersionRow(Base):
-    """How a memory read at each version, so that any change can be undone."""
+class KeptVersionRow(Base):
+    """How a sentence read at each version, so that any change can be undone."""
 
-    __tablename__ = "memory_versions"
+    __tablename__ = "kept_versions"
 
-    memory_id: Mapped[str] = mapped_column(owned_by("memories.id"), primary_key=True)
+    kept_id: Mapped[str] = mapped_column(owned_by("kept.id"), primary_key=True)
     version: Mapped[int] = mapped_column(primary_key=True)
-    status: Mapped[MemoryStatus]
     text: Mapped[str]
-    applies_to: Mapped[str] = mapped_column(default="")
+    about: Mapped[KeptAbout]
+    kinds: Mapped[list[str]] = mapped_column(default_factory=list)
     author: Mapped[str]
     created_at: Mapped[datetime]
 
 
-class MemoryUseRow(Base):
-    """A memory a job was given. `helped` is set from the job's independently checked result."""
+class KeptUseRow(Base):
+    """A sentence that a job goes by beside its brief, as it read then. Forgotten with it."""
 
-    __tablename__ = "memory_uses"
+    __tablename__ = "kept_uses"
 
-    memory_id: Mapped[str] = mapped_column(owned_by("memories.id"), primary_key=True)
+    kept_id: Mapped[str] = mapped_column(owned_by("kept.id"), primary_key=True)
     job_id: Mapped[str] = mapped_column(owned_by("jobs.id"), primary_key=True, index=True)
-    version: Mapped[int]
-    helped: Mapped[bool | None] = mapped_column(default=None)
+    text: Mapped[str]
+    by: Mapped[str] = mapped_column(default="")  # as in contract.KeptUsed
+    at: Mapped[datetime]
+
+
+class SuggestionRow(Base):
+    """What Dobby would keep from a job, until its person has said yes. A no is remembered, so that
+    nobody is asked the same again; it outlives the job."""
+
+    __tablename__ = "suggestions"
+
+    id: Mapped[str] = id_column("sug")
+    person_id: Mapped[str] = mapped_column(owned_by("people.id"), index=True)
+    job_id: Mapped[str | None] = mapped_column(refers_to("jobs.id"), unique=True)
+    text: Mapped[str]
+    about: Mapped[KeptAbout]
+    kinds: Mapped[list[str]] = mapped_column(default_factory=list)
+    words: Mapped[str]
+    earlier_job_id: Mapped[str | None] = mapped_column(refers_to("jobs.id"), default=None)
+    made_by: Mapped[str]  # "learn@1": the prompt that proposed it
+    refused: Mapped[bool] = mapped_column(default=False)
     at: Mapped[datetime]
 
 
@@ -63,9 +83,10 @@ class TrialRow(Base):
     __tablename__ = "trials"
 
     id: Mapped[str] = id_column("tri")
-    # A memory id, "prompt:<name>@<version>" or "improver:<version>:<problem>".
+    # Id of a kept sentence, "prompt:<name>@<version>" or "improver:<version>:<problem>".
     subject: Mapped[str] = mapped_column(index=True)
     candidate: Mapped[str] = mapped_column(default="")  # the words that were tried
+    kinds: Mapped[list[str]] = mapped_column(default_factory=list)  # of work they were tried for
     status: Mapped[str] = mapped_column(default="running")
     model: Mapped[str] = mapped_column(default="")
     planned: Mapped[int] = mapped_column(default=0)  # cases in the whole trial

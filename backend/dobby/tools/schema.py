@@ -9,7 +9,12 @@ from typing import Any
 type Schema = dict[str, Any]
 
 _LEFT_OUT = frozenset({"title", "$defs", "minLength", "maxLength", "$schema"})
-_NO_DEFAULT: tuple[Any, ...] = (None, "", [], {})
+# What anybody assumes of an argument that is left out, or of a number that counts something.
+_AS_USUAL: dict[str, tuple[Any, ...]] = {
+    "default": (None, "", [], {}, 0, False),
+    "minimum": (0, 1),
+    "additionalProperties": (False,),
+}
 _LISTS_OF_SCHEMAS = ("anyOf", "oneOf", "allOf")
 _DEFINITION = "#/$defs/"
 
@@ -19,7 +24,7 @@ class _Recursive(Exception):
 
 
 def short_schema(schema: Schema) -> Schema:
-    """The same arguments, without titles, empty defaults and references to other places."""
+    """The same arguments, without titles, usual values and references to other places."""
     try:
         short = _short(schema, schema.get("$defs", {}), ())
     except _Recursive:
@@ -39,7 +44,7 @@ def _short(node: Any, definitions: Schema, inside: tuple[str, ...]) -> Any:
         inside = (*inside, name)
     short: Schema = {}
     for key, value in node.items():
-        if key in _LEFT_OUT or (key == "default" and value in _NO_DEFAULT):
+        if key in _LEFT_OUT or value in _AS_USUAL.get(key, ()):
             continue
         if key == "properties":
             short[key] = {name: _short(child, definitions, inside) for name, child in value.items()}

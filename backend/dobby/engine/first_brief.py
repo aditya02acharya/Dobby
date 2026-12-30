@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import ClauseOrigin, Effect, JobMode
+from dobby.contract import ClauseOrigin, Effect, JobMode, KeptUsed
 from dobby.evidence.carried import carried_by
 from dobby.jobs.asking import AT_START, Point, asked, guess_in
 from dobby.jobs.stated_limits import ReadLimits
@@ -97,14 +97,14 @@ def add_clauses(
     lines: Lines,
     found: Triage,
     limits: ReadLimits,
-    kept: Sequence[str],
+    kept: Sequence[KeptUsed],
     points: Sequence[OpenPoint],
 ) -> None:
-    """What the request says, what the person keeps for all jobs, and what is assumed."""
+    """What the request says, what is kept for all jobs, and what is assumed."""
     for wanted in [each for each in found.clauses if each.text] or [whole(lines.request)]:
         lines.read(wanted)
-    for text in kept:
-        lines.add(text, ClauseOrigin.KEPT, required=False)
+    for each in kept:
+        lines.add(each.text, ClauseOrigin.KEPT, required=False, kept_by=each.by)
     for limit, _, _ in limits.kept:
         if line_with(limit.words, lines.rows) is None:
             # Nothing in the result could show that it was kept, so no check asks for it.

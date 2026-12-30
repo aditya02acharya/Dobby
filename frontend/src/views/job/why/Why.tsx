@@ -48,8 +48,16 @@ export function chosenIn(job: JobDetail, { why, check: checkId, claim: number, c
 /** Nothing selected. */
 const nothing: JobSearch = { why: undefined, check: undefined, claim: undefined, clause: undefined };
 
+export interface WhyProps {
+  spoken: SpeakingProps;
+  /** Statements of which the column beside this says already what is wrong with them. */
+  saidBeside?: (claim: Claim) => boolean;
+  narrow: boolean;
+  beside?: ReactNode;
+}
+
 /** The right margin: why the thing that is selected is as it is, and what somebody has to know without asking. */
-export function Why({ spoken, narrow, beside }: { spoken: SpeakingProps; narrow: boolean; beside?: ReactNode }) {
+export function Why({ spoken, saidBeside, narrow, beside }: WhyProps) {
   const { job, search, go, open } = useProof();
   const [listing, setListing] = useState(false);
   const chosen = chosenIn(job, search);
@@ -82,7 +90,7 @@ export function Why({ spoken, narrow, beside }: { spoken: SpeakingProps; narrow:
       className={styles.why}
     >
       <div className={styles.margin}>
-        {chosen && <Answer key={chosen.ref} chosen={chosen} />}
+        {chosen && <Answer key={chosen.ref} chosen={chosen} said={chosen.claim !== undefined && saidBeside?.(chosen.claim)} />}
         {spokenCount(others) > 0 && <Speaking {...others} />}
         {!chosen && !found && <p className="quiet small">Select a statement, a line or a figure to see why it is so.</p>}
         {!chosen && beside}
@@ -119,11 +127,11 @@ function useFound(selected: boolean): boolean {
   return found;
 }
 
-/** Four rows, from the records of the job and never from a model. */
-export function Answer({ chosen }: { chosen: Chosen }) {
+/** Four rows, from the records of the job and never from a model. `said`: what is wrong with it stands in the text already. */
+export function Answer({ chosen, said = false }: { chosen: Chosen; said?: boolean | undefined }) {
   const { job } = useProof();
   const why = useWhy(job.id, chosen.ref);
-  const trouble = chosen.claim && speaks(chosen.claim);
+  const trouble = chosen.claim && !said && speaks(chosen.claim);
   return (
     <section className={styles.answer} aria-label="Why it is so">
       {(chosen.title || why.data) && <h3>{chosen.title || why.data?.title}</h3>}

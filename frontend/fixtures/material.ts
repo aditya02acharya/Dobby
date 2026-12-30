@@ -78,14 +78,15 @@ export const boardLook: Look = {
   notes: [],
 };
 
-const letterAfter = (materials: readonly Material[]) => String.fromCharCode(65 + materials.length);
+/** The one after the highest: on the start sheet somebody may have removed what had an earlier one. */
+const letterAfter = (materials: readonly Material[]) => String.fromCharCode(Math.max(64, ...materials.map(({ letter }) => letter.charCodeAt(0))) + 1);
 
 /** Adds items to a job and returns their letters. */
 export function addTo(detail: JobDetail, wanted: readonly MaterialIn[], now: string, command: string | null): string[] {
   return wanted.map((each) => {
     const info = infoOf(each.file_id, detail);
     if (!info) throw new Refusal(422, "invalid", "An attached file is no longer there, or someone else uploaded it. Attach it again.");
-    const letter = letterAfter(detail.materials);
+    const letter = each.letter ?? letterAfter(detail.materials);
     const old = detail.materials.find((one) => one.letter === each.replaces);
     const use = each.use ?? each.guess ?? old?.use ?? "facts";
     detail.materials.push(
@@ -94,6 +95,7 @@ export function addTo(detail: JobDetail, wanted: readonly MaterialIn[], now: str
         use,
         use_origin: each.use ? "chosen" : each.guess ? "guessed" : (old?.use_origin ?? "default"),
         quotable: each.quotable ?? (use !== "look" && use !== "background"),
+        show_secrets: each.show_secrets ?? false,
         added_at: now,
         command_id: command,
       }),

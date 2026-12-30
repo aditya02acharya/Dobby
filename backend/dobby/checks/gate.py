@@ -16,6 +16,7 @@ from dobby.contract import (
     ActionStatus,
     CheckStatus,
     CommandKind,
+    CommandStatus,
     EndedBy,
     JobStatus,
     Outcome,
@@ -36,6 +37,7 @@ from dobby.store.session import Database
 from dobby.store.tables import CommandRow, JobRow, OutcomeRow
 
 from .disclosures import Looked, disclosures, looked, went_back
+from .grouping import together
 from .matters import open_matters
 from .plan import PlannedCheck, planned_checks
 from .proved import not_tried, shown
@@ -85,8 +87,9 @@ class Gate:
             records = await load(session, settings, job_id, lock=True)
             if epoch is not None and records.job.epoch != epoch:
                 raise Conflict("Another worker has taken over this job.")
-            if _is_being_set_aside(records):  # somebody said so while the last checks were made
-                records, outcome = await self._back(session, records)
+            # Somebody may have said so while the last checks were made.
+            if stop := await _keeps_the_earlier(session, job_id):
+                records, outcome = await self._back(session, records, stop)
             else:
                 outcome = await self._judge(session, records, ended_by)
             await self._write(session, records, outcome)
@@ -98,26 +101,27 @@ class Gate:
         settings = await self._preferences.get()
         async with self._database.session() as session:
             records = await load(session, settings, job_id, lock=True)
-            if _is_being_set_aside(records):
-                records, outcome = await self._back(session, records)
+            if stop := await _keeps_the_earlier(session, job_id):
+                records, outcome = await self._back(session, records, stop)
             else:
                 outcome = await self._judge(session, records, EndedBy.CANCELLED)
             await self._write(session, records, outcome, by)
         return outcome
 
-    async def _back(self, session: AsyncSession, records: JobRecords) -> tuple[JobRecords, Outcome]:
+    async def _back(
+        self, session: AsyncSession, records: JobRecords, stop: CommandRow
+    ) -> tuple[JobRecords, Outcome]:
         """Everything as the round before ended, with its outcome. Nothing is judged anew: it is
         the same work, and it was judged then."""
-        job, present, before = records.job, records.round, records.went_back_to
-        command = await _stop(session, job.id)
+        job, present = records.job, records.round
         earlier = await _outcome_of(session, job, job.round - 1)
-        if present is None or before is None or command is None or earlier is None:
+        if present is None or earlier is None:
             raise Conflict("There is no earlier result to keep.")
         now = self._clock.now()
         present.versions_after = await restore(
-            session, self._events, self._blobs, job, before.number, command, now
+            session, self._events, self._blobs, job, job.round - 1, stop, now
         )
-        present.closed_at = now
+        present.status, present.closed_at = RoundStatus.SET_ASIDE, now
         await session.flush()
         records = await load(session, await self._preferences.get(), job.id)
         outcome = Outcome.model_validate(earlier).model_copy(
@@ -230,24 +234,22 @@ class Gate:
         )
 
 
-def _is_being_set_aside(records: JobRecords) -> bool:
-    row = records.round
-    return row is not None and row.status == RoundStatus.SET_ASIDE and row.closed_at is None
-
-
 async def _outcome_of(session: AsyncSession, job: JobRow, number: int) -> OutcomeRow | None:
     return await session.scalar(
         select(OutcomeRow).where(OutcomeRow.job_id == job.id, OutcomeRow.round == number)
     )
 
 
-async def _stop(session: AsyncSession, job_id: str) -> CommandRow | None:
-    """The instruction that stops the job. It is applied once the job has ended."""
+async def _keeps_the_earlier(session: AsyncSession, job_id: str) -> CommandRow | None:
+    """The instruction to stop this round and keep the result before it. It counts as received
+    until the job has ended."""
     return await session.scalar(
-        select(CommandRow)
-        .where(CommandRow.job_id == job_id, CommandRow.kind == CommandKind.CANCEL)
-        .order_by(CommandRow.number.desc())
-        .limit(1)
+        select(CommandRow).where(
+            CommandRow.job_id == job_id,
+            CommandRow.kind == CommandKind.CANCEL,
+            CommandRow.keep == "earlier",
+            CommandRow.status == CommandStatus.RECEIVED,
+        )
     )
 
 
@@ -285,13 +287,13 @@ def judge(
     guesses = open_guesses(
         records.clauses, records.questions, records.claims, records.evidence, records.material
     )
-    waived = sum(each.status == CheckStatus.WAIVED for each in planned)
+    waived = len(together(each for each in planned if each.status == CheckStatus.WAIVED))
     return Outcome(
         status=status,
         headline=headline(status, open_checks, len(matters), waived, headline_said),
         ended_by=ended_by,
         summary=summary(records, planned, proved),
-        gaps=[*matters, *(gap(each) for each in open_checks)],
+        gaps=[*matters, *(gap(each) for each in together(open_checks))],
         guesses=guesses,
         sent=_sent(records),
         disclosures=disclosures(records, planned, seen, guesses),

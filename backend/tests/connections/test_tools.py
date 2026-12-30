@@ -5,6 +5,7 @@ import time
 import pytest
 from mcp import MCPError
 from mcp.types import CallToolResult, InputRequiredResult, TextContent
+from sqlalchemy import select
 
 from dobby.actions.executors import Executors
 from dobby.actions.ledger import Actions
@@ -30,7 +31,7 @@ from dobby.contract import (
 )
 from dobby.core.errors import Invalid
 from dobby.sources.library import NewSource
-from dobby.store.tables import JobRow
+from dobby.store.tables import JobRow, SourceRow
 from dobby.tools.base import RemoteArguments, ToolContext
 from tests.actions.conftest import permit
 
@@ -74,6 +75,31 @@ async def test_a_reading_tool_answers_with_a_source(services, accept, job):
         row = await session.get_one(JobRow, job)
         assert (row.read_private, row.read_untrusted) == (True, True)
     assert await services.actions.of_job(job) == []
+
+
+async def test_the_same_words_to_another_question_are_another_source(
+    services, accept, job, clock, monkeypatch
+):
+    """And to the same one they are the same source, read again just now."""
+    await accept("find_issues")
+    tool, ctx = await the_tool(services, job, "tracker_find_issues"), await context(services, job)
+    answer = CallToolResult(content=[TextContent(type="text", text="12")])
+
+    async def twelve(*_, **__):
+        return answer
+
+    monkeypatch.setattr(Servers, "call", twelve)
+
+    async def ask(text):
+        return (await tool(ctx, RemoteArguments(text=text))).data["source"]
+
+    assert [await ask("bolts"), await ask("nuts")] == [1, 2]
+    clock.advance(60)
+    assert await ask("bolts") == 1
+    async with services.database.session() as session:
+        rows = {row.number: row for row in await session.scalars(select(SourceRow))}
+    assert (rows[1].read_again_at, rows[2].read_again_at) == (clock.now(), None)
+    assert rows[1].asked != rows[2].asked
 
 
 PAYROLL = NewSource(kind=SourceKind.FILE, title="Payroll", text="Ann earns 51,300.", private=True)

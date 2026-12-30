@@ -143,6 +143,7 @@ const detail = job({
       }),
       clause(6, "Costs are in 2026 prices, before VAT, not discounted.", { origin: "assumed" }),
       clause(7, "Four pages at most, in the board’s format.", { deliverable_ids: ["del_paper"] }),
+      clause(8, "Write money as £2.79m, not £2,790,000.", { origin: "kept", required: false, kept_by: ME }),
     ],
   },
   limits: limits(
@@ -367,11 +368,11 @@ const detail = job({
     headline: "The comparison and dates are ready; the recommendation is not written.",
     summary: "",
     gaps: [
-      { text: "Changing the price does not change option C.", clause_id: "cl_2", check_id: "ck_inputs", resolution: "Closes when cell D7 is a formula and the check passes." },
-      { text: "Two of seven claims are not judged yet, and one was sent back.", clause_id: "cl_1", check_id: "ck_options", resolution: "Closes when the reviewer has judged them." },
-      { text: "One date is still to be judged against its passage.", clause_id: "cl_3", check_id: "ck_dates_support", resolution: "Closes when the reviewer has judged it." },
-      { text: "There is no recommendation.", clause_id: "cl_4", check_id: "ck_same_view", resolution: "Closes when section 4 is written and reviewed." },
-      { text: "The finished pages have not been looked at.", clause_id: "cl_7", check_id: "ck_looked", resolution: "Closes when the paper is complete." },
+      { text: "Changing the price does not change option C.", clause_id: "cl_2", check_id: "ck_inputs", also: [], resolution: "Closes when cell D7 is a formula and the check passes." },
+      { text: "Two of seven claims are not judged yet, and one was sent back.", clause_id: "cl_1", check_id: "ck_options", also: [], resolution: "Closes when the reviewer has judged them." },
+      { text: "One date is still to be judged against its passage.", clause_id: "cl_3", check_id: "ck_dates_support", also: [], resolution: "Closes when the reviewer has judged it." },
+      { text: "There is no recommendation.", clause_id: "cl_4", check_id: "ck_same_view", also: [], resolution: "Closes when section 4 is written and reviewed." },
+      { text: "The finished pages have not been looked at.", clause_id: "cl_7", check_id: "ck_looked", also: [], resolution: "Closes when the paper is complete." },
     ],
     disclosures: ["One model call has no reported cost."],
     shown: [],
@@ -381,7 +382,7 @@ const detail = job({
     sent: [],
     decided_at: at("10:38"),
   },
-  lessons_used: ["Board papers here put the decision first."],
+  kept_used: [{ id: "ke_copy", text: "Change every input of a workbook in a copy before calling it done.", by: "" }],
 });
 
 export const depot: JobFixture = {

@@ -57,6 +57,38 @@ def test_every_case_can_be_asked(name):
         assert question.user
 
 
+def test_every_prompt_is_measured():
+    assert set(shipped()) == set(measured())
+
+
+@of("notices")
+def test_a_notice_comes_to_those_who_get_it(case: Case):
+    """The product tells only assistants to wrap up, and only the lead writes."""
+    notice, role = case.text("notice"), case.text("role")
+    assert notice in next_tool.NOTICES
+    assert role == {"wrap_up": "assistant", "write_down": "lead"}.get(notice, role)
+    assert shipped()[notice].system in suite_for(notice).ask(shipped()[notice], case).user
+
+
+@of("look")
+def test_what_a_picture_shows_is_not_told_in_words(case: Case):
+    question = suite_for("look").ask(shipped()["look"], case)
+    assert question.pictures[0].startswith("data:image/png;base64,")
+    assert not any(line[0] in question.user for line in case.input["picture"]["text"])
+
+
+@of("recompute")
+def test_every_figure_has_a_value(case: Case):
+    numbers = {line.partition(".")[0] for line in case.text("figures").splitlines()}
+    assert set(case.expect["values"]) == numbers
+    assert set(case.expect.get("not", {})) <= numbers
+
+
+@of("interactions")
+def test_the_elements_to_use_are_on_the_page(case: Case):
+    assert all(f'id="{own}"' in case.text("page") for own in case.expect["uses"])
+
+
 @of("support_review")
 def test_support_labels(case: Case):
     known = {"supported", "partial", "overstated", "insufficient", "contradicted"}

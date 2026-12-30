@@ -11,7 +11,14 @@ from .files import FileRow, JobFileRow, LookRow, MaterialPartRow, ReproductionRo
 from .gateways import EnvironmentGatewayRow, GatewayRow, ModelFactRow, ModelRow
 from .installation import InstallationRow
 from .jobs import BriefRow, ClauseRow, CommandRow, JobGrantRow, JobRow, QuestionRow
-from .learning import MemoryRow, MemoryUseRow, MemoryVersionRow, PromptVersionRow, TrialRow
+from .learning import (
+    KeptRow,
+    KeptUseRow,
+    KeptVersionRow,
+    PromptVersionRow,
+    SuggestionRow,
+    TrialRow,
+)
 from .people import PersonRow, SessionRow, SettingsRow
 from .progress import DecisionRow, MilestoneRow, OutcomeRow, VerdictRow
 from .rounds import CutRow, RoundRow
@@ -55,13 +62,13 @@ __all__ = [
     "JobFileRow",
     "JobGrantRow",
     "JobRow",
+    "KeptRow",
+    "KeptUseRow",
+    "KeptVersionRow",
     "KnownAddressRow",
     "LockedPassageRow",
     "LookRow",
     "MaterialPartRow",
-    "MemoryRow",
-    "MemoryUseRow",
-    "MemoryVersionRow",
     "MessageKind",
     "MessageRow",
     "MilestoneRow",
@@ -82,6 +89,7 @@ __all__ = [
     "StandingWorkRow",
     "StrandRow",
     "StrandStatus",
+    "SuggestionRow",
     "ToolCallRow",
     "ToolCallState",
     "TrialRow",

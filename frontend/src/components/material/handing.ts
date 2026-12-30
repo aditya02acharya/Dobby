@@ -35,6 +35,8 @@ export interface Item {
   /** Null as long as nobody has chosen. */
   use: MaterialUse | null;
   quotable: boolean | null;
+  /** The person lets the models see what looks like a secret in it. */
+  showSecrets: boolean;
   /** Names what arrived together. */
   group: string;
   /** The letter of what it takes the place of, in a job. */
@@ -131,8 +133,9 @@ export function handTo(place: string) {
   const change = (key: number, more: Partial<Item>) => changeAll([key], more);
   const append = (wanted: Pick<Item, "name" | "size" | "how"> & Partial<Item>): number => {
     const items = itemsAt(place);
-    const key = (items.at(-1)?.key ?? -1) + 1;
-    store(place, [...items, { file: null, sent: 0, problem: null, use: null, quotable: null, group: "", replaces: null, ...wanted, key }]);
+    const key = wanted.key ?? (items.at(-1)?.key ?? -1) + 1;
+    const item: Item = { file: null, sent: 0, problem: null, use: null, quotable: null, showSecrets: false, group: "", replaces: null, ...wanted, key };
+    store(place, [...items, item].toSorted((one, other) => one.key - other.key));
     return key;
   };
 
@@ -205,7 +208,8 @@ export function handTo(place: string) {
     rewrite: (key: number, name: string, text: string) => {
       const file = new Blob([text], { type: "text/plain" });
       const old = itemsAt(place).find((item) => item.key === key)?.file;
-      change(key, { name, size: file.size, file: null });
+      // Other words may hold other secrets.
+      change(key, { name, size: file.size, file: null, showSecrets: false });
       void send(key, file);
       if (old) forgetFile(old.id);
     },
@@ -251,6 +255,9 @@ export function letterOf(key: number): string {
   return key < 26 ? last : letterOf(Math.floor(key / 26) - 1) + last;
 }
 
+/** The other way round. */
+export const keyOf = (letter: string): number => letter.split("").reduce((sum, each) => sum * 26 + each.charCodeAt(0) - 64, 0) - 1;
+
 /** A zip that somebody packed themselves, once Dobby has looked into it. */
 export const isProgram = ({ receipt }: Pick<FileInfo, "receipt">): boolean => receipt.unit === "file";
 
@@ -267,16 +274,19 @@ export function purposeOf(item: Item, words: string, alone: boolean): { use: Mat
   return guess ? { use: guess, origin: "guessed" } : { use: "facts", origin: "default" };
 }
 
-export function asMaterials(items: readonly Item[], words: string): MaterialIn[] {
+/** `lettered` on a new job only: its words name things by the letters on the sheet, so the job must too. */
+export function asMaterials(items: readonly Item[], words: string, lettered = false): MaterialIn[] {
   return items.flatMap((item) => {
     if (!item.file) return [];
     const { use, origin } = purposeOf(item, words, items.length === 1);
     return [
       {
         file_id: item.file.id,
+        ...(lettered && { letter: letterOf(item.key) }),
         ...(origin === "chosen" && { use }),
         ...(origin === "guessed" && { guess: use }),
         ...(item.quotable !== null && { quotable: item.quotable }),
+        ...(item.showSecrets && { show_secrets: true }),
         ...(item.group && { group: item.group.slice(0, 200) }),
         ...(item.replaces && { replaces: item.replaces }),
       },

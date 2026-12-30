@@ -29,7 +29,8 @@ async def line(sheet: Sheet, number: int) -> Why | None:
         case ClauseOrigin.WRITTEN | ClauseOrigin.CONFIRMED if changed:
             by, at, seq = changed.actor, changed.at, changed.seq
         case ClauseOrigin.KEPT:
-            by = "A sentence that is kept for all jobs"
+            by = f"{row.kept_by}'s preferences" if row.kept_by else "Kept for everybody's jobs"
+            at = None  # when the job began says nothing about it
         case ClauseOrigin.ASSUMED:
             by = await sheet.dobby()
     checks = [
@@ -61,7 +62,9 @@ def _words(sheet: Sheet, row: ClauseRow, said: CommandRow | None) -> Iterator[Wh
         yield WhyRest(text=row.why or _PENCIL, guess=not row.changed_by)
     elif row.words:
         yield WhyRest(text=quoted(row.words, most=400))
-    elif row.origin in (ClauseOrigin.WRITTEN, ClauseOrigin.KEPT):
+    elif row.origin == ClauseOrigin.KEPT:
+        pass  # it is its own words, which stand above
+    elif row.origin == ClauseOrigin.WRITTEN:
         yield WhyRest(text=quoted(row.text, most=400))
     elif row.origin == ClauseOrigin.CONFIRMED:
         yield WhyRest(text=row.why or "A yes to what Dobby assumed.")

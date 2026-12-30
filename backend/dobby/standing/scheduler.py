@@ -20,7 +20,7 @@ from dobby.store.tables import StandingWorkRow, TriggerDeliveryRow
 
 from .ending import Endings
 from .reports import RunReports
-from .runs import Occasion, Runs
+from .runs import ORDERED_BY_HAND, Occasion, Runs
 from .schedule import next_run
 from .watching import PageWatch
 
@@ -112,14 +112,15 @@ class Scheduler:
             return list(await session.scalars(query))
 
     async def _delivered(self) -> list[tuple[StandingWorkRow, TriggerDeliveryRow]]:
-        """The oldest webhook delivery that waits, for each piece of work. They run in turn."""
+        """What waits to run next, for each piece of work: what a person asked for, also when it is
+        paused, and then the oldest webhook delivery. They run in turn."""
         delivery = TriggerDeliveryRow
         query = (
             select(StandingWorkRow, delivery)
             .join(delivery, delivery.standing_id == StandingWorkRow.id)
-            .where(StandingWorkRow.active, delivery.started_at.is_(None))
+            .where(or_(StandingWorkRow.active, ORDERED_BY_HAND), delivery.started_at.is_(None))
             .ext(distinct_on(delivery.standing_id))
-            .order_by(delivery.standing_id, delivery.at, delivery.id)
+            .order_by(delivery.standing_id, ORDERED_BY_HAND.desc(), delivery.at, delivery.id)
         )
         async with self._database.session() as session:
             return [(row, waiting) for row, waiting in await session.execute(query)]
@@ -165,7 +166,10 @@ class Scheduler:
         except DobbyError as error:
             async with self._database.session() as session:
                 current = await session.get(StandingWorkRow, row.id, with_for_update=True)
-                if current is not None and current.active:
+                if occasion.by_hand:  # it is told once, and not tried again
+                    used = TriggerDeliveryRow.delivery_key == occasion.key
+                    await session.execute(delete(TriggerDeliveryRow).where(used))
+                if current is not None and (current.active or occasion.by_hand):
                     await self._endings.pause(session, current, error.message, self._clock.now())
             return 0
 

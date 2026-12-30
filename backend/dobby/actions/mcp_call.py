@@ -110,13 +110,14 @@ class McpExecutor:
                 f"case a part of it was done. It said: {text}"
             )
         if tool.verb == Verb.INSPECT:
-            return await self._keep(order.job_id, tool, result_text(result))
+            return await self._keep(order, tool, result_text(result))
         return f"{tool.connection} answered: {text}"
 
-    async def _keep(self, job_id: str, tool: AcceptedTool, text: str) -> str:
+    async def _keep(self, order: Order, tool: AcceptedTool, text: str) -> str:
         """What a reading tool answered is evidence, so it becomes a source like any other."""
-        limits = await self._policy.effective(job_id)
-        source = await self._sources.add(job_id, as_source(tool, text), limits=limits)
+        limits = await self._policy.effective(order.job_id)
+        answer = as_source(tool, order.payload["arguments"], text)
+        source = await self._sources.add(order.job_id, answer, limits=limits)
         return (
             f"{tool.connection} answered. The answer is source {source.number}. Read it with "
             f"read_source, source {source.number}."

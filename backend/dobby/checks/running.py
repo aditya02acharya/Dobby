@@ -36,13 +36,12 @@ async def make(checker: Checker, ctx: CheckContext) -> CheckResult:
     except CannotCheck as reason:
         return could_not_run(reason.message, resolution=reason.resolution)
     except DATABASE_AWAY:
-        reason = "The database could not be reached."
-        return replace(could_not_run(reason), may_answer_later=True)
-    except Unavailable as error:  # the sandbox or the gateway is down
-        return replace(could_not_run(error.message), may_answer_later=True)
+        gone = Unavailable("The database could not be reached.")
+        return replace(could_not_run(gone.message), needs=gone)
     except _ONLY_THIS_QUESTION as error:
         return could_not_run(error.message)
-    except (LimitReached, ModelError, ModelNotAllowed) as error:  # a person can settle these
+    # The sandbox or the gateway is down, or a person can settle it.
+    except (Unavailable, LimitReached, ModelError, ModelNotAllowed) as error:
         return replace(could_not_run(error.message), needs=error)
     except DobbyError as error:
         return could_not_run(error.message)

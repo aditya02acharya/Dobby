@@ -1,4 +1,4 @@
-"""The same tasks done twice under equal conditions, with and without a piece of advice."""
+"""The same tasks done twice under equal conditions, with and without a kept sentence."""
 
 import asyncio
 from collections.abc import AsyncIterator, Coroutine, Sequence
@@ -75,13 +75,13 @@ class Comparison:
         self._models = models
 
     async def run(
-        self, model: str, advice: str, tasks: Sequence[Task], run_id: str
+        self, model: str, sentence: str, tasks: Sequence[Task], run_id: str
     ) -> AsyncIterator[Pair]:
         """One pair at a time, so that a caller can store each and carry on after a crash."""
         for task in tasks:
             baseline, candidate = await _both(
                 self._do(model, task, "", f"{run_id}:baseline"),
-                self._do(model, task, advice, f"{run_id}:candidate"),
+                self._do(model, task, sentence, f"{run_id}:candidate"),
             )
             yield Pair(task.id, baseline[0], candidate[0], baseline[1], candidate[1])
 
@@ -91,10 +91,9 @@ class Comparison:
         candidate, unknown_too = await self._cost_of(f"{run_id}:candidate")
         return baseline, candidate, unknown + unknown_too
 
-    async def _do(self, model: str, task: Task, lessons: str, run_id: str) -> tuple[float, str]:
-        advice = self._prompts.render("advice", lessons=lessons).text if lessons else ""
+    async def _do(self, model: str, task: Task, sentence: str, run_id: str) -> tuple[float, str]:
         prompt = self._prompts.render(
-            "work_sample", model=model, request=task.request, material=task.material, advice=advice
+            "work_sample", model=model, request=task.request, material=task.material, kept=sentence
         )
         call = ModelCall(
             model_ref=model,

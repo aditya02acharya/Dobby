@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import Field, SecretStr
 
 from .base import Amount, Contract, Money, Timestamp
-from .enums import MemoryKind, MemoryStatus, Permission, Profile, Provenance, Role, Verb
+from .enums import DeliverableKind, KeptAbout, Permission, Profile, Provenance, Role, Verb
 from .jobs import ActionChange, Limits
 
 
@@ -222,7 +222,7 @@ class Session(Contract):
 
 
 class OrganisationPolicy(Contract):
-    """The outer bound. No person, job, document or lesson can widen it."""
+    """The outer bound. No person, job, document or kept sentence can widen it."""
 
     max_job_usd: Amount | None
     max_day_usd: Amount | None
@@ -306,7 +306,9 @@ class SystemStatus(Contract):
     version: str
     parts: list[SystemPart]
     isolation: str  # "container" | "container+landlock" | "unknown"
-    isolation_detail: str
+    # What is weaker than it could be, or not known yet, for a person. Empty when nothing is wrong,
+    # and when the sandbox does not answer, which its part says.
+    isolation_problem: str = ""
     search: list[SearchProvider]
     email_ready: bool = False
 
@@ -314,43 +316,50 @@ class SystemStatus(Contract):
 # --- Learning ---------------------------------------------------------------------------
 
 
-class Memory(Contract):
+LONGEST_KEPT = 200  # characters: one sentence
+
+
+class Kept(Contract):
+    """A sentence that Dobby goes by in later jobs. Advice: it changes no limit, permission or
+    check, and what is said in a job counts more."""
+
     id: str
-    kind: MemoryKind
-    status: MemoryStatus
     text: str
-    applies_to: str = ""  # when to use it
-    origin: str  # "person" | "job"
+    about: KeptAbout
+    kinds: list[DeliverableKind] = []  # only for this kind of work. Empty: for any
+    yours: bool = False  # the reader's own. Neither this nor `everybody`: offered by somebody else
+    everybody: bool = False
+    offered: bool = False  # for everybody's jobs. An owner decides, after a trial
+    by: str  # who wrote it or said yes to it
+    version: int = 1
+    suggested: bool = False  # Dobby worded it from what happened in the job
     job_id: str | None = None
-    uses: int = 0
-    helped: int = 0
-    evidence: str = ""  # what happened that taught this
-    trial: "Trial | None" = None
-    expires_at: Timestamp | None = None
+    job_title: str = ""
+    evidence: str = ""  # the words of that job which led to it
+    trial: "Trial | None" = None  # of these words
+    last_used_at: Timestamp | None = None
     created_at: Timestamp
-    updated_at: Timestamp
 
 
-class MemoryWrite(Contract):
-    kind: MemoryKind = MemoryKind.PREFERENCE
-    text: str = Field(min_length=1, max_length=4_000)
-    applies_to: str = ""
-    status: MemoryStatus | None = None
-    expires_at: Timestamp | None = None
+class KeptWrite(Contract):
+    text: str = Field(max_length=LONGEST_KEPT)
+    about: KeptAbout = KeptAbout.RESULT
+    kinds: list[DeliverableKind] = []
+    job_id: str | None = None  # the job beside which it was written
 
 
-class MemoryVersion(Contract):
-    """How a memory read before, so that a change can be undone."""
+class KeptVersion(Contract):
+    """How a sentence read before, so that a change can be undone."""
 
     version: int
-    status: MemoryStatus
     text: str
-    applies_to: str = ""
+    about: KeptAbout
+    kinds: list[DeliverableKind] = []
     author: str
     created_at: Timestamp
 
 
-class MemoryRevert(Contract):
+class KeptRevert(Contract):
     version: int
 
 
@@ -358,7 +367,7 @@ class Trial(Contract):
     """A paired comparison on unfamiliar tasks at equal budgets."""
 
     id: str
-    subject: str  # memory id or "prompt:<name>@<version>"
+    subject: str  # id of a kept sentence or "prompt:<name>@<version>"
     status: str  # "running" | "done" | "failed"
     planned: int = 0  # cases in the whole trial; 0 when nobody recorded it
     cases: int = 0
@@ -400,7 +409,7 @@ class Rate(Contract):
     label: str
     model: str = ""
     deliverable_kind: str = ""  # with a model: its work of this kind only
-    version: str = ""  # of the prompt that proposed the lessons
+    version: str = ""  # of the prompt that suggested them
     on: str = ""  # with a version: what it was tried on
     successes: int
     total: int

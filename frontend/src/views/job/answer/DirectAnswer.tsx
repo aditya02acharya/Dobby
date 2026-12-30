@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import type { Claim } from "@/api/contract";
+import type { Claim, KeptUsed } from "@/api/contract";
 import { useDeliverableContent } from "@/api/deliverables";
+import { useSession } from "@/api/session";
 import { Button, TextButton } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { Manuscript } from "@/components/Manuscript";
@@ -12,11 +13,14 @@ import { claimsOf } from "@/lib/clauses";
 import { copyText } from "@/lib/clipboard";
 import { speaks } from "@/lib/speaks";
 import { useIsPhone } from "@/lib/useMediaQuery";
+import { list } from "@/lib/words";
 import { Instruct } from "../brief/Instruct";
+import { keptWords } from "../brief/standing";
 import { GapList } from "../GapList";
 import { DeleteJob } from "../limits/DeleteJob";
 import { Verbs } from "../limits/Verbs";
 import { useProof } from "../proof";
+import { Suggested } from "../Suggested";
 import { Speaking, spokenCount, spokenOf } from "../why/Speaking";
 import { Answer, chosenIn } from "../why/Why";
 import { withSources } from "./copy";
@@ -29,6 +33,7 @@ const LONG = 260;
 export function DirectAnswer({ asked }: { asked: number }) {
   const { job, search, go, open, mayAct } = useProof();
   const isPhone = useIsPhone();
+  const me = useSession().data?.person?.name;
   const answer = job.deliverables.find((each) => each.current_version > 0)!;
   const content = useDeliverableContent(job.id, answer.id, answer.current_version);
   const claims = useMemo(() => claimsOf(answer, content.data, job.claims), [answer, content.data, job.claims]);
@@ -36,7 +41,9 @@ export function DirectAnswer({ asked }: { asked: number }) {
   const first = claims[0];
   const chosen = chosenIn(job, search) ?? (first && { ref: `c${first.number}`, title: first.text, claim: first });
   const current = chosen?.claim;
-  const spoken = { ...spokenOf(job, claims.filter((claim) => claim !== current)), spelled: true };
+  // What is wrong with a statement stands under its words in the answer, and is not said again beside it.
+  const inText = (claim: Claim) => content.data?.marks.some((mark) => mark.claim_number === claim.number) ?? false;
+  const spoken = { ...spokenOf(job, claims.filter((claim) => claim !== current && !inText(claim))), spelled: true };
   const { outcome } = job;
   return (
     <div className={styles.answer}>
@@ -53,7 +60,7 @@ export function DirectAnswer({ asked }: { asked: number }) {
       {chosen && (
         <div className={styles.why}>
           <h2>Why</h2>
-          <Answer key={chosen.ref} chosen={chosen} />
+          <Answer key={chosen.ref} chosen={chosen} said={current !== undefined && inText(current)} />
           {spokenCount(spoken) > 0 && <Speaking {...spoken} />}
         </div>
       )}
@@ -69,10 +76,12 @@ export function DirectAnswer({ asked }: { asked: number }) {
             {each}
           </p>
         ))}
+        {job.kept_used.length > 0 && <p className="quiet small">{writtenWith(job.kept_used, me)}</p>}
         <div className={styles.acts}>
           {content.data && <Copy text={content.data.text ?? ""} claims={claims} />}
           <Verbs />
         </div>
+        <Suggested />
         {mayAct && isPhone && <Button onClick={() => open("instruct")}>Go on with this job</Button>}
         {mayAct && <Instruct asked={asked} />}
         <Popover trigger={<TextButton className="small">More</TextButton>} title="This answer">
@@ -92,6 +101,10 @@ export function DirectAnswer({ asked }: { asked: number }) {
     </div>
   );
 }
+
+/** A short answer has no brief in which the sentences would stand. */
+const writtenWith = (used: readonly KeptUsed[], me: string | undefined): string =>
+  `Dobby went by ${list([...new Set(used.map(({ by }) => keptWords(by, me)))])}: ${used.map(({ text }) => `“${text}”`).join(" ")}`;
 
 function Copy({ text, claims }: { text: string; claims: readonly Claim[] }) {
   const { job } = useProof();

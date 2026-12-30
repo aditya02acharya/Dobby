@@ -49,12 +49,12 @@ class SystemReader:
         parts = [database, worker, gateways, _sandbox(report)]
         if strangers:  # otherwise there is nothing to say about it
             parts.append(SystemPart(name="Clean-up", ok=False, detail=strangers))
-        isolation, isolation_detail = _isolation(report)
+        isolation, problem = _isolation(report)
         return SystemStatus(
             version=__version__,
             parts=parts,
             isolation=isolation,
-            isolation_detail=isolation_detail,
+            isolation_problem=problem,
             search=report.search if report else [],
             email_ready=bool(self._settings.smtp_host and self._settings.smtp_from),
         )
@@ -95,15 +95,15 @@ def _sandbox(report: WorkerReport | None) -> SystemPart:
 def _isolation(report: WorkerReport | None) -> tuple[str, str]:
     """Which walls stand around the programs that jobs run, and what a missing one means."""
     if report is None or not report.sandbox.ok:
-        return "unknown", "Not known while the sandbox does not answer."
-    level, detail = report.sandbox.isolation, report.sandbox.isolation_detail
+        return "unknown", ""  # the line of the sandbox says why
+    level, problem = report.sandbox.isolation, report.sandbox.isolation_problem
     if level == "container":
         reduced = (
             "Reduced: programs are held by the container alone. This computer's kernel does not "
             "offer Landlock, which would also keep each job away from the files of the others."
         )
-        return level, f"{reduced} {detail}".strip()
-    return level, detail
+        return level, f"{reduced} {problem}".strip()
+    return level, problem
 
 
 def _gateways(rows: list[GatewayRow]) -> SystemPart:

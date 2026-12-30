@@ -258,16 +258,9 @@ class NotifyWhen(StrEnum):
     ON_PROBLEM = "on_problem"
 
 
-class MemoryKind(StrEnum):
-    PREFERENCE = "preference"
-    PERSONAL = "personal"  # kept apart from working methods
-    METHOD = "method"  # a reusable lesson; learned ones start as candidates
-
-
-class MemoryStatus(StrEnum):
-    CANDIDATE = "candidate"
-    ACTIVE = "active"
-    RETIRED = "retired"
+class KeptAbout(StrEnum):
+    RESULT = "result"  # what a result should be like: becomes a line of the brief
+    METHOD = "method"  # a way of working: told to whoever leads the work
 
 
 class Role(StrEnum):

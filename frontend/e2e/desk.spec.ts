@@ -1,12 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import type { Desk, JobDetail } from "../src/api/contract.ts";
 import { accessible, fits, isPhone } from "./checks.ts";
 import { open } from "./scene.ts";
 
 for (const theme of ["light", "dark"] as const) {
   test(`every kind of decision is accessible and fits, ${theme}`, async ({ page }) => {
     await open(page, "/", { scenario: "decisions", theme });
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Ten things need you/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Nine things need you/);
     await accessible(page);
     await fits(page);
   });
@@ -169,4 +170,65 @@ test("a job does not claim to be at work while Dobby has stopped", async ({ page
   await open(page, "/jobs/job_stocktake", { scenario: "broken" });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByText(/Stands still/)).toHaveCount(0);
+});
+
+test("turning a tablet leaves the sheet and the caret where they are", async ({ page }) => {
+  for (const calm of [false, true]) {
+    if (calm) {
+      await page.route("**/api/desk", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), attention: [] } });
+      });
+    }
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await open(page, "/");
+    const field = page.getByLabel("Line 1 of the brief");
+    await field.fill("Compare the depots");
+    await field.evaluate((area: HTMLTextAreaElement) => {
+      area.setSelectionRange(7, 7);
+      Object.assign(globalThis, { field: area });
+    });
+    for (const width of [820, 1180]) {
+      await page.setViewportSize({ width, height: 2000 - width });
+      await expect(page.locator("[data-columns]")).toHaveCount(width > 960 ? 1 : 0);
+      await expect(field).toBeFocused();
+      expect(await field.evaluate((area: HTMLTextAreaElement) => [area === (globalThis as { field?: unknown }).field, area.selectionStart])).toEqual([true, 7]);
+      await fits(page);
+    }
+  }
+});
+
+for (const kind of ["outage", "model"]) {
+  test(`while the work is checked, another model takes over the checks and not the work, ${kind}`, async ({ page }) => {
+    await page.route("**/api/desk", async (route) => {
+      const desk = (await (await route.fetch()).json()) as Desk;
+      const text = "The model that checks the work has not answered.";
+      desk.attention = desk.attention.filter((item) => item.kind === "model").map((item) => ({ ...item, kind, text }));
+      await route.fulfill({ json: desk });
+    });
+    await page.route("**/api/jobs/job_poster", async (route) => {
+      const job = (await (await route.fetch()).json()) as JobDetail;
+      await route.fulfill({ json: { ...job, phase: "check" } });
+    });
+    await open(page, "/", { scenario: "decisions" });
+    await expect(page.getByRole("heading", { name: /^The model that checks the work/ })).toBeVisible();
+    const change = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith("/model"));
+    await page.getByRole("button", { name: /^Try .+ again$/ }).click();
+    const { model, review_model: reviewer } = (await change).postDataJSON() as { model?: string; review_model?: string };
+    expect(model).toBeUndefined();
+    expect(reviewer).toBeTruthy();
+  });
+}
+
+test("what is down and no model leads to where it says what is wrong", async ({ page }) => {
+  await page.route("**/api/desk", async (route) => {
+    const desk = (await (await route.fetch()).json()) as Desk;
+    const text = "The sandbox has not answered since 10:02. Dobby goes on trying.";
+    desk.attention = desk.attention.filter((item) => item.kind === "model").map((item) => ({ ...item, kind: "away", text }));
+    await route.fulfill({ json: desk });
+  });
+  await open(page, "/", { scenario: "decisions" });
+  await expect(page.getByRole("heading", { name: /^The sandbox has not answered/ })).toBeVisible();
+  await page.getByRole("link", { name: "See what is wrong" }).click();
+  await expect(page).toHaveURL(/setup\?part=system/);
 });

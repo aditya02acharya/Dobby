@@ -147,6 +147,7 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 | `job_lesson` | An interactive page with questions, to point at |
 | `job_board` | Slides after the look of an example, with a file read in part |
 | `job_shelters` | Complete, with everything a finished job may have to say |
+| `job_permits` | Partial: a changed Word file, and one missing package that leaves three checks open |
 | `job_blocked`, `job_cancelled` | The other ways to end |
 
 To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on

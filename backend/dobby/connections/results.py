@@ -5,7 +5,7 @@ from typing import Any
 from mcp.types import CallToolResult, EmbeddedResource, ResourceLink, TextContent
 
 from dobby.contract import SourceKind
-from dobby.core.canonical import canonical_json
+from dobby.core.canonical import canonical_json, fingerprint
 from dobby.sources.opened import NewSource
 
 from .servers import AcceptedTool
@@ -38,12 +38,13 @@ def _block_text(block: Any) -> str:
     return f"[{getattr(block, 'type', 'content')} not shown]"
 
 
-def as_source(tool: AcceptedTool, text: str) -> NewSource:
+def as_source(tool: AcceptedTool, arguments: dict[str, Any], text: str) -> NewSource:
     """The answer as something claims can cite. It names the system, which already knows it."""
     return NewSource(
         kind=SourceKind.TOOL,
         title=f"{tool.definition.name} in {tool.connection}",
         text=text,
+        asked=fingerprint([tool.connection_id, tool.definition.name, arguments]),
         publisher=tool.connection,
         # Private, because it comes from a system that only this organisation's token opens.
         private=True,

@@ -35,11 +35,35 @@ async def test_an_outage_is_waited_out(engine: Engine, script: Script) -> None:
 
     job = await engine.until(waits_for_better_times)
     assert "Trying again in" in job.activity
-    assert (job.outages, job.failures) == (1, 0)
+    assert (job.outages, job.failures, job.trouble_with) == (1, 0, "model")
     script.work = writes_then_submits()
     engine.clock.advance(60)
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
     assert (await engine.job(job_id)).outages == 0
+
+
+async def test_what_is_down_now_is_not_blamed_for_what_was_down_before(
+    engine: Engine, script: Script
+) -> None:
+    """The desk says since when it has not answered."""
+
+    def down(_):
+        raise GatewayError(529, "Overloaded")
+
+    script.work = down
+    job_id = await engine.add_job()
+    engine.start()
+
+    async def tried(times: int) -> JobRow | None:
+        job = await engine.job(job_id)
+        return job if job.outages == times and job.wake_at else None
+
+    before = (await engine.until(lambda: tried(1))).trouble_since
+    async with engine.services.database.session() as session:
+        (await session.get_one(JobRow, job_id)).trouble_with = "sandbox"
+    engine.clock.advance(60)
+    job = await engine.until(lambda: tried(2))
+    assert (job.trouble_with, job.trouble_since) == ("", before)
 
 
 async def test_a_model_without_tool_calling_works_through_its_text(engine: Engine) -> None:
@@ -72,7 +96,7 @@ async def test_a_mistake_in_our_code_pauses_the_job_after_three_attempts(
     async def broken(job_id: str) -> str:
         raise ZeroDivisionError
 
-    monkeypatch.setattr(engine.services.recall, "advise", broken)
+    monkeypatch.setattr(engine.services.kept_in_jobs, "beside", broken)
     engine.start()
     job_id = await engine.add_job()
 

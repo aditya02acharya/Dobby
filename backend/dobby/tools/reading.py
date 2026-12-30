@@ -24,8 +24,7 @@ _LONGEST_SITE, _LONGEST_LAST_PART = 24, 14
 
 
 class SearchWebArguments(Arguments):
-    query: str = Field(min_length=2, max_length=400, description="The words.")
-    count: int = Field(default=8, ge=1, le=20, description="How many results.")
+    query: str = Field(min_length=2, max_length=400)
 
 
 class SearchWeb(BuiltIn):
@@ -40,7 +39,7 @@ class SearchWeb(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: SearchWebArguments) -> ToolResult:
         await ctx.say(f"Searching for “{args.query}”")
-        result = await self._search.search(args.query, limits=ctx.limits, count=args.count)
+        result = await self._search.search(args.query, limits=ctx.limits)
         if result.hits:  # titles and snippets are written by strangers, like the pages themselves
             await self._sources.mark_read(
                 ctx.job_id,
@@ -71,7 +70,7 @@ class SearchWeb(BuiltIn):
 
 
 class OpenPageArguments(Arguments):
-    url: str = Field(description="Full address, from a search result, a page or the person.")
+    url: str = Field(description="In full, from a result, a page or the person.")
 
 
 class OpenPage(BuiltIn):
@@ -98,8 +97,8 @@ class OpenPage(BuiltIn):
 
 
 class ReadSourceArguments(Arguments):
-    source: int = Field(ge=1, description="Number of the source: 7 for [source 7].")
-    find: str = Field(default="", description="Words to look for. Returns the passages.")
+    source: int = Field(ge=1, description="7 for [source 7].")
+    find: str = Field(default="", description="Words; returns the passages.")
     section: str = Field(default="", description="A section, page or sheet.")
     start: int = Field(default=0, ge=0, description="First character.")
 

@@ -33,8 +33,8 @@ from .working import working_warnings
 # A comment and not a docstring, because models would be sent that with every call.
 # A passage the agent says supports its claim.
 class QuoteIn(BaseModel):
-    source: int = Field(description="Its number: 7 for [source 7].")
-    quote: str = Field(description="The words of the source, copied exactly.", min_length=1)
+    source: int = Field(description="7 for [source 7].")
+    quote: str = Field(description="Its words, copied exactly.", min_length=1)
 
 
 @dataclass(frozen=True)

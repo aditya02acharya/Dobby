@@ -67,7 +67,7 @@ function Choice({ job, reached, suggested, onSettled }: ChoiceProps) {
         )}
         {reached === "day" && (
           <>
-            Everything allowed for today is spent, so it can go on tomorrow. An owner can{" "}
+            It can go on tomorrow. An owner can{" "}
             <Link to="/setup" search={{ part: "limits" }}>
               allow more for each day
             </Link>

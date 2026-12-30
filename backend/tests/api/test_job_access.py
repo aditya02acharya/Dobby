@@ -71,7 +71,7 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("POST", "/standing", WORK, STARTS),
     ("PUT", "/standing/{standing_id}", WORK, CHANGES),
     ("POST", "/standing/{standing_id}/run", None, CHANGES),
-    ("DELETE", "/standing/{standing_id}/answers/{number}", None, CHANGES),
+    ("DELETE", "/standing/{standing_id}/answers?question=Which+class%3F", None, CHANGES),
     ("DELETE", "/standing/{standing_id}", None, CHANGES),
     ("GET", "/system", None, ANYONE),
 ]
@@ -177,7 +177,8 @@ async def test_a_job_that_does_not_repeat_keeps_no_answer_for_later(services, cl
 
 
 def test_no_route_is_missing_here():
-    tried = {(method, path.replace("{ended_id}", "{job_id}")) for method, path, *_ in ROUTES}
+    paths = [(method, path.partition("?")[0]) for method, path, *_ in ROUTES]
+    tried = {(method, path.replace("{ended_id}", "{job_id}")) for method, path in paths}
     offered = {
         (method, route.path)
         for module in (jobs, materials, rounds, desk, standing, hooks, system, why)

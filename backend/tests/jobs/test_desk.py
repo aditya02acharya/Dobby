@@ -17,8 +17,6 @@ from dobby.contract import (
     DeliverableKind,
     JobMode,
     JobStatus,
-    MemoryKind,
-    MemoryStatus,
     Phase,
     StandingWrite,
     Trigger,
@@ -37,12 +35,10 @@ from dobby.store.tables import (
     JobBudgetRow,
     JobGrantRow,
     JobRow,
-    MemoryRow,
     OutcomeRow,
     QuestionRow,
     RoundRow,
     StandingWorkRow,
-    TrialRow,
     TriggerDeliveryRow,
     WorkerRow,
 )
@@ -209,30 +205,6 @@ async def test_an_action_nobody_knows_about_stays_even_after_the_job(services, p
     assert "may or may not" in item.text
 
 
-async def test_a_lesson_is_offered_once_it_proved_itself(services, people, model):
-    now = services.clock.now()
-    proven, unproven = (
-        MemoryRow(
-            kind=MemoryKind.METHOD,
-            status=MemoryStatus.CANDIDATE,
-            text=text,
-            origin="job",
-            created_at=now,
-            updated_at=now,
-        )
-        for text in ("Check the date first", "Guess")
-    )
-    await put(services, proven, unproven)
-    await put(
-        services,
-        TrialRow(subject=proven.id, status="done", conclusion="better", at=now, finished_at=now),
-        TrialRow(subject=unproven.id, status="done", conclusion="worse", at=now, finished_at=now),
-    )
-    [item] = (await services.desks.read(people["Olga"])).attention
-    assert (item.kind, item.text) == ("lesson", "Check the date first")
-    assert (await services.desks.read(people["Ann"])).attention == []
-
-
 async def end(services, job: JobRow, status: JobStatus, headline: str) -> None:
     now = services.clock.now()
     async with services.database.session() as session:
@@ -316,6 +288,7 @@ async def test_a_model_that_does_not_answer_is_said_after_half_an_hour(services,
     why = "Dobby cannot reach Gateway A. Trying again in 8 minutes."
     wake_at = began + timedelta(days=1)
     more = {"trouble_since": began, "outages": 5, "wake_at": wake_at, "activity": why}
+    more["trouble_with"] = "model"
     job = await add_job(services, ann, **more)
     services.clock.advance(29 * 60)
     assert (await services.desks.read(ann)).attention == []
@@ -335,16 +308,33 @@ async def test_a_model_that_does_not_answer_is_said_after_half_an_hour(services,
     assert (await services.desks.read(ann)).attention == []
 
 
-async def test_a_model_is_not_blamed_when_the_checks_miss_something(services, people, model):
-    """It may be the sandbox, and only the reason says so."""
+@pytest.mark.parametrize(
+    ("missed", "phase", "kind", "who"),
+    [
+        ("sandbox", Phase.CHECK, "away", "The sandbox"),
+        ("sandbox", Phase.WORK, "away", "The sandbox"),
+        ("model", Phase.CHECK, "outage", "The model that checks the work"),
+        ("", Phase.CHECK, "away", "Something that Dobby needs"),
+    ],
+)
+async def test_the_heading_names_what_is_down(services, people, model, missed, phase, kind, who):
     ann, began = people["Ann"], services.clock.now()
     why = "The sandbox took too long to answer. Trying again in 8 minutes."
-    more = {"trouble_since": began, "outages": 2, "activity": why, "phase": Phase.CHECK}
+    more = {"trouble_since": began, "outages": 2, "activity": why, "phase": phase}
+    more["trouble_with"] = missed
     await add_job(services, ann, review_model=OTHER_MODEL, **more)
     services.clock.advance(HOUR)
-    text = f"Something that the checks need has not answered since {began:%H:%M}."
-    [(_, found, detail)] = said(await services.desks.read(ann))
-    assert (found, detail) == (f"{text} Dobby goes on trying.", why)
+    text = f"{who} has not answered since {began:%H:%M}. Dobby goes on trying."
+    assert said(await services.desks.read(ann)) == [(kind, text, why)]
+
+
+async def test_another_model_does_not_bring_the_sandbox_back(services, people, model):
+    ann = people["Ann"]
+    more = {"trouble_since": services.clock.now(), "trouble_with": "sandbox", "outages": 2}
+    job = await add_job(services, ann, **more)
+    services.clock.advance(HOUR)
+    await services.terms.change_model(job.id, OTHER_MODEL, None, ann)
+    assert [item.kind for item in (await services.desks.read(ann)).attention] == ["away"]
 
 
 async def test_it_says_since_when_no_worker_moves_anything(services, people, model):

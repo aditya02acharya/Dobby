@@ -10,7 +10,7 @@ const byTopic: Record<string, readonly QueryKey[]> = {
   standing: [keys.standing],
   notice: [],
   job: [keys.jobs],
-  memory: [keys.memory, keys.learning],
+  kept: [keys.kept, keys.learning],
   prompt: [keys.prompts, keys.learning],
   gateway: [keys.gateways, keys.models, keys.settings],
   model: [keys.models],
@@ -26,7 +26,7 @@ function keysFor(event: TraceEvent): readonly QueryKey[] {
     return [keys.desk, ...about, ...(typeof deleted === "string" ? [keys.job(deleted)] : [])];
   }
   const listed = topic === "job" || topic === "outcome" ? [keys.jobs] : [];
-  return [keys.job(event.job_id), keys.desk, ...listed, ...(topic === "standing" ? about : [])];
+  return [keys.job(event.job_id), keys.desk, ...listed, ...(topic === "standing" || topic === "kept" ? about : [])];
 }
 
 /** Turns events into refetches of whatever is on the page. */

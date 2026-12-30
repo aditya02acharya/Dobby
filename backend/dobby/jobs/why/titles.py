@@ -45,6 +45,11 @@ _CHECKED: dict[str, str] = {
 }
 
 
+def _shown(at: Moment) -> str:
+    letters = listed(at.data.get("secrets_shown", []))
+    return f" The models may see the values in {letters} that look like secrets." if letters else ""
+
+
 def title_of(at: Moment) -> str:
     say = _TITLES.get(at.event.type)
     if say is None:  # a type that is newer than this list is still told
@@ -185,7 +190,7 @@ _TITLES: dict[str, Callable[[Moment], str]] = {
         if at.data.get("ok") is False
         else f"Dobby finished: {_tool(at)}."
     ),
-    "material.added": lambda at: f"{at.who} added {at.materials or 'a file'}.",
+    "material.added": lambda at: f"{at.who} added {at.materials or 'a file'}.{_shown(at)}",
     "material.changed": lambda at: f"{at.who} changed what {at.materials or 'a file'} is for.",
     "material.told": lambda at: f"Dobby looked at {at.materials or 'what was added'}.",
     "source.added": lambda at: f"Dobby read {quoted(at.text('title') or 'a source')}.",
@@ -245,7 +250,12 @@ _TITLES: dict[str, Callable[[Moment], str]] = {
         f"{at.who} said that this was {'right' if at.data.get('correct') else 'wrong'}."
     ),
     "standing.changed": lambda at: f"{at.who} changed the standing work this belongs to.",
-    "memory.changed": lambda at: f"{at.who} changed what Dobby keeps in mind.",
+    "kept.changed": lambda at: f"{at.who} changed what is kept for later jobs.",
+    "kept.suggested": lambda _: "Dobby suggested keeping something for later jobs.",
+    "kept.answered": lambda at: (
+        f"{at.who} {'kept' if at.data.get('keep') else 'did not keep'} what Dobby suggested."
+    ),
+    "kept.dropped": lambda at: f"{at.who} left a kept sentence out of this job.",
     "prompt.changed": lambda at: f"{at.who} changed how Dobby is instructed.",
     "gateway.changed": lambda at: f"{at.who} changed the setup.",
     "settings.changed": lambda at: f"{at.who} changed the setup.",

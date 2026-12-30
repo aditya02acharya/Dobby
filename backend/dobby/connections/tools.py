@@ -105,7 +105,10 @@ class ReadingTool(_RemoteTool):
             told = outside(self._tool.connection, text[:_FIRST_READ])
             return ToolResult(f"{self._title} did not work.\n{told}", failed=True)
         source = await self._sources.add(
-            ctx.job_id, as_source(self._tool, text), limits=ctx.limits, epoch=ctx.epoch
+            ctx.job_id,
+            as_source(self._tool, args.values(), text),
+            limits=ctx.limits,
+            epoch=ctx.epoch,
         )
         label = f"source {source.number}"
         more = (

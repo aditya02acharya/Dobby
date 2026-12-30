@@ -1,7 +1,7 @@
 """Small self-contained tasks for trials, with facts that a right answer must and must not hold.
 
-They ship with Dobby and are never shown to the model that proposes lessons, so a lesson cannot
-have been fitted to them. Everything in them is fictional.
+They ship with Dobby and are never shown to the model that suggests what to keep, so no
+sentence can have been fitted to them. Everything in them is fictional.
 """
 
 import tomllib

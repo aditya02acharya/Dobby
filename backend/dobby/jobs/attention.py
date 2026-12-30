@@ -5,8 +5,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.records import view
@@ -17,8 +16,6 @@ from dobby.contract import (
     ActionStatus,
     Attention,
     JobStatus,
-    MemoryKind,
-    MemoryStatus,
     Person,
     Phase,
     Question,
@@ -31,20 +28,20 @@ from dobby.store.tables import (
     ActionRow,
     EventRow,
     JobRow,
-    MemoryRow,
     ModelRow,
     QuestionRow,
     StandingWorkRow,
-    TrialRow,
+    TriggerDeliveryRow,
 )
 
-_DECIDE_LESSONS = frozenset({Role.OWNER, Role.APPROVER})
 _DOBBY = "engine"  # who changed the status of a job, when it was no person
 _PATIENCE = timedelta(minutes=30)  # with a model that does not answer
 _NUMBERS = {3: "three", 4: "four", 5: "five", 6: "six"}
 _WAITS = {
     "limit": "Give it more, or let it finish?",
-    "day_limit": "It waits for tomorrow, or until an owner raises the limit of the day.",
+    "day_limit": (
+        "Today's limit does not cover its next step. Allow more, or let it wait for tomorrow?"
+    ),
     "model": "Which model should go on with it?",
 }
 
@@ -64,7 +61,6 @@ async def attention(
             *await _actions(session, person, at),
             *await _standing_still(session, person, at, typical, budgets, zone),
             *await _paused_work(session, person),
-            *await _lessons(session, person),
             *(await changed_tools(session) if person.role == Role.OWNER else []),
         ]
     )
@@ -151,7 +147,9 @@ def needs_somebody(job: JobRow, now: datetime, moved_by: str = _DOBBY) -> str:
         case JobStatus.PAUSED:
             return "fault" if moved_by == _DOBBY else ""
         case JobStatus.QUEUED | JobStatus.RUNNING if job.outages and job.trouble_since:
-            return "outage" if job.trouble_since <= now - _PATIENCE else ""
+            if job.trouble_since > now - _PATIENCE:
+                return ""
+            return "outage" if job.trouble_with == "model" else "away"
     return ""
 
 
@@ -186,7 +184,7 @@ async def _standing_still(
     found = []
     for job, actor, model in await session.execute(query):
         kind = needs_somebody(job, now, actor or _DOBBY)
-        if kind not in _WAITS and kind not in ("fault", "outage"):
+        if kind not in _WAITS and kind not in ("fault", "outage", "away"):
             continue
         item = Attention(
             id=f"{job.id}:{kind}",
@@ -202,7 +200,7 @@ async def _standing_still(
         elif kind == "fault":
             count = _NUMBERS.get(job.failures, str(job.failures))
             item.text = f"Dobby stopped this job after {count} faults."
-        elif kind == "outage" and job.trouble_since:
+        elif kind in ("outage", "away") and job.trouble_since:
             item.since = job.trouble_since
             since = _moment(job.trouble_since.astimezone(zone), now.astimezone(zone))
             item.text = f"{_who(job, model)} has not answered since {since}. Dobby goes on trying."
@@ -213,11 +211,15 @@ async def _standing_still(
 
 
 def _who(job: JobRow, model: str | None) -> str:
-    """Whichever model the job asks at this point. A check may as well miss the sandbox, and only
-    the reason beside it says which of them it was."""
-    if job.phase == Phase.CHECK:
-        return "Something that the checks need"
-    return model or job.model
+    """What was down when the job last tried, or whichever model it asks at this point."""
+    match job.trouble_with:
+        case "sandbox":
+            return "The sandbox"
+        case "model" if job.phase == Phase.CHECK:
+            return "The model that checks the work"
+        case "model":
+            return model or job.model
+    return "Something that Dobby needs"
 
 
 def _moment(at: datetime, now: datetime) -> str:
@@ -226,7 +228,13 @@ def _moment(at: datetime, now: datetime) -> str:
 
 async def _paused_work(session: AsyncSession, person: Person) -> list[Attention]:
     """Standing work that Dobby stopped, until somebody has looked at it."""
-    query = select(StandingWorkRow).where(
+    delivery = TriggerDeliveryRow
+    waiting = (
+        select(func.count())
+        .where(delivery.standing_id == StandingWorkRow.id, delivery.started_at.is_(None))
+        .scalar_subquery()
+    )
+    query = select(StandingWorkRow, waiting).where(
         StandingWorkRow.paused_at.is_not(None), visible_to(person)
     )
     return [
@@ -236,12 +244,19 @@ async def _paused_work(session: AsyncSession, person: Person) -> list[Attention]
             job_id=None,
             job_title=row.title,
             text=f"{row.title} was paused.",
-            detail=row.end_reason.removeprefix("Paused: "),
+            detail=row.end_reason.removeprefix("Paused: ") + _backlog(count),
             may_answer=may_change(row, person),
             since=row.paused_at or row.created_at,
         )
-        for row in await session.scalars(query)
+        for row, count in await session.execute(query)
     ]
+
+
+def _backlog(count: int) -> str:
+    """What turning the work on sets off, and costs."""
+    if not count:
+        return ""
+    return f" {count} run{' waits' if count == 1 else 's wait'} for it to be turned on."
 
 
 def _enough(typical: TypicalCost | None, limit: Decimal | None) -> Decimal | None:
@@ -249,38 +264,3 @@ def _enough(typical: TypicalCost | None, limit: Decimal | None) -> Decimal | Non
     if typical is None or limit is None or typical.high_usd <= limit:
         return None
     return typical.high_usd
-
-
-async def _lessons(session: AsyncSession, person: Person) -> list[Attention]:
-    """Lessons that proved better on unfamiliar tasks and wait for someone to put them in use."""
-    if person.role not in _DECIDE_LESSONS:
-        return []
-    latest = (
-        select(TrialRow.subject, TrialRow.conclusion, TrialRow.finished_at)
-        .where(TrialRow.status == "done")
-        .ext(distinct_on(TrialRow.subject))
-        .order_by(TrialRow.subject, TrialRow.at.desc())
-        .subquery()
-    )
-    query = (
-        select(MemoryRow, JobRow.title, latest.c.finished_at)
-        .join(latest, latest.c.subject == MemoryRow.id)
-        .outerjoin(JobRow, JobRow.id == MemoryRow.job_id)
-        .where(
-            MemoryRow.kind == MemoryKind.METHOD,
-            MemoryRow.status == MemoryStatus.CANDIDATE,
-            latest.c.conclusion == "better",
-        )
-    )
-    return [
-        Attention(
-            id=memory.id,
-            kind="lesson",
-            job_id=memory.job_id,
-            job_title=title or "",
-            text=memory.text,
-            detail="It did better on unfamiliar tasks. Use it from now on?",
-            since=finished_at or memory.updated_at,
-        )
-        for memory, title, finished_at in await session.execute(query)
-    ]

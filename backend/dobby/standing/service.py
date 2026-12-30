@@ -2,15 +2,14 @@
 
 import secrets
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Limits, Person, StandingWork, StandingWrite, Trigger, TriggerKind
 from dobby.core.canonical import sha256
 from dobby.core.clock import Clock
 from dobby.core.crypto import SecretBox
-from dobby.core.errors import Conflict, Invalid
-from dobby.core.ids import new_id
+from dobby.core.errors import Invalid
 from dobby.jobs.limits import as_stated, require_allowed
 from dobby.jobs.models import ModelChoices
 from dobby.organisation.preferences import Preferences
@@ -20,7 +19,7 @@ from dobby.store.tables import PersonRow, StandingWorkRow, TriggerDeliveryRow
 
 from .answers import forget
 from .records import StandingReader, hook_context, require_standing
-from .runs import Occasion, Runs
+from .runs import ORDERED_BY_HAND, Runs
 from .schedule import next_run, require_possible
 
 
@@ -83,6 +82,8 @@ class StandingWorks:
                 row.created_by_id = person.id  # who set it up has gone, and it needs somebody
             if other_trigger:
                 await _forget_deliveries(session, row.id)
+            elif row.active and not write.active:  # nor what somebody had asked for before
+                await _forget_deliveries(session, row.id, ORDERED_BY_HAND)
             if other_trigger or write.active != row.active:
                 self._set_out(row, write)
             if row.active and row.max_runs is not None and row.runs >= row.max_runs:
@@ -99,20 +100,19 @@ class StandingWorks:
             data = {"standing_id": standing_id}
             await self._events.append(session, None, "standing.changed", data, person.name)
 
-    async def forget_answer(self, standing_id: str, number: int, person: Person) -> StandingWork:
+    async def forget_answer(self, standing_id: str, question: str, person: Person) -> StandingWork:
         """Later runs are asked again. One that is under way keeps what it was told."""
         async with self._database.session() as session:
             row = await require_standing(session, person, standing_id, change=True)
-            forget(row, number)
+            forget(row, question)
             return await self._changed(session, row, person)
 
     async def run_now(self, standing_id: str, person: Person) -> StandingWork:
-        """One run outside the schedule, which stays as it is. Also works when it is paused."""
+        """One run outside the schedule, which stays as it is. Also works when it is paused. A run
+        that waits for somebody is told to finish, and the new one starts when it has."""
         async with self._database.session() as session:
             row = await require_standing(session, person, standing_id, change=True)
-        job = await self._runs.start(row, Occasion(f"now:{new_id('run')}"), by_hand=True)
-        if job is None:
-            raise Conflict("A run is still under way. The next one can start when it has ended.")
+        await self._runs.start_by_hand(row, person)
         async with self._database.session() as session:
             row = await require_standing(session, person, standing_id)
             return (await self._reader.views(session, [row], person))[0]
@@ -188,11 +188,14 @@ def _stored(trigger: Trigger) -> dict[str, object]:
     return trigger.model_dump(mode="json", exclude={"hook_path"})
 
 
-async def _forget_deliveries(session: AsyncSession, standing_id: str) -> None:
-    """Those that wait for their run were sent to a trigger that is no more."""
+async def _forget_deliveries(
+    session: AsyncSession, standing_id: str, *which: ColumnElement[bool]
+) -> None:
+    """Those that wait for their run, because they were meant for work that is no more."""
     delivery = TriggerDeliveryRow
+    waits = delivery.started_at.is_(None)
     await session.execute(
-        delete(delivery).where(delivery.standing_id == standing_id, delivery.started_at.is_(None))
+        delete(delivery).where(delivery.standing_id == standing_id, waits, *which)
     )
 
 

@@ -166,7 +166,8 @@ async def _load(session: AsyncSession, job: JobRow) -> _Records:
     for command in await rows(CommandRow, CommandRow.number):
         if command.kind in _INSTRUCTIONS and command.status != CommandStatus.SUPERSEDED:
             commands[command.round].append(command)
-    states = (RoundRow.clauses, RoundRow.answers, RoundRow.locks, RoundRow.checks)
+    row = RoundRow
+    states = (row.clauses, row.answers, row.locks, row.facts, row.materials, row.checks)
     of_job = select(RoundRow).where(RoundRow.job_id == job.id).order_by(RoundRow.number)
     # The page reads this every few seconds. How everything stood is for whoever opens a round.
     rounds = (await session.scalars(of_job.options(*map(defer, states)))).all()

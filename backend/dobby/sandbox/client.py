@@ -41,7 +41,7 @@ class SandboxStatus:
     ok: bool
     detail: str
     isolation: str = "unknown"  # "container" | "container+landlock" | "unknown"
-    isolation_detail: str = ""
+    isolation_problem: str = ""  # empty when nothing is wrong with it, or nothing is known
 
 
 class Sandbox:
@@ -203,15 +203,11 @@ class Sandbox:
             return SandboxStatus(ok=False, detail=error.message)
         detail = f"{health.running} running, {health.waiting} waiting"
         if health.isolation is None:
-            return SandboxStatus(True, detail, isolation_detail="Isolation is still being checked.")
+            still = "How well the sandbox holds programs is still being checked."
+            return SandboxStatus(True, detail, isolation_problem=still)
         level = "container+landlock" if health.isolation.landlock_enforced else "container"
         problems = " ".join(health.isolation.problems)
-        return SandboxStatus(
-            ok=True,
-            detail=detail,
-            isolation=level,
-            isolation_detail=problems or "Every attempt to get out of the sandbox was refused.",
-        )
+        return SandboxStatus(True, detail, isolation=level, isolation_problem=problems)
 
 
 def _url(job_id: str, what: str, path: str) -> str:

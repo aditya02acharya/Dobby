@@ -12,7 +12,7 @@ import { ModelNeed } from "./ModelNeed";
 import styles from "./Needs.module.css";
 import { QuestionNeed } from "./QuestionNeed";
 import { StandingNeed } from "./StandingNeed";
-import { LessonNeed, UnknownNeed } from "./YesOrNo";
+import { UnknownNeed } from "./YesOrNo";
 
 export interface NeedProps {
   item: Attention;
@@ -69,7 +69,7 @@ function Need({ item, here, askedAt, onSettled }: NeedProps & { here: boolean; a
   return (
     <li className={styles.need} data-here={here || undefined}>
       {!here && <Holding item={item} askedAt={askedAt} />}
-      <h3>{headingOf(item)}</h3>
+      <h3>{item.text}</h3>
       {item.may_answer ? <Decision item={item} onSettled={onSettled} /> : <Waits item={item} />}
     </li>
   );
@@ -83,7 +83,6 @@ function Holding({ item, askedAt }: { item: Attention; askedAt: string | undefin
       {item.job_title}
     </Link>
   );
-  if (item.kind === "lesson") return <p className={styles.about}>Learnt from {job}</p>;
   return (
     <p className={styles.about}>
       {job}
@@ -94,21 +93,6 @@ function Holding({ item, askedAt }: { item: Attention; askedAt: string | undefin
       )}
     </p>
   );
-}
-
-function headingOf(item: Attention): string {
-  switch (item.kind) {
-    case "limit":
-      return "Give it more, or let it finish?";
-    case "day_limit":
-      return "Today’s money is spent. Allow more, or let it wait for tomorrow?";
-    case "model":
-      return "Which model should go on with it?";
-    case "lesson":
-      return `“${item.text}”`;
-    default:
-      return item.text;
-  }
 }
 
 /** For somebody who may read the job and not decide in it. */
@@ -133,8 +117,6 @@ function Decision({ item, onSettled }: NeedProps) {
     case "model":
     case "outage":
       return <ModelNeed item={item} onSettled={onSettled} />;
-    case "lesson":
-      return <LessonNeed item={item} onSettled={onSettled} />;
     default:
       return <Elsewhere item={item} />;
   }
@@ -153,6 +135,10 @@ function Elsewhere({ item }: { item: Attention }) {
         ) : item.kind === "tool_change" ? (
           <ButtonLink to="/setup" search={{ part: "connections" }}>
             Compare the two
+          </ButtonLink>
+        ) : item.kind === "away" ? (
+          <ButtonLink to="/setup" search={{ part: "system" }}>
+            See what is wrong
           </ButtonLink>
         ) : (
           item.job_id !== null && (
@@ -173,7 +159,7 @@ function Answered({ settled: { item, words } }: { settled: Settled }) {
   useEffect(() => line.current?.focus({ preventScroll: true }), []);
   return (
     <li ref={line} className={styles.answered} tabIndex={-1}>
-      <span className="quiet">{headingOf(item)}</span>
+      <span className="quiet">{item.text}</span>
       <strong className="ink">{words}</strong>
     </li>
   );

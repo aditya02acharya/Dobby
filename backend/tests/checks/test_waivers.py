@@ -71,6 +71,15 @@ async def test_a_passed_check_has_nothing_to_waive(world: World, failing: Check)
         await world.checks.waive(world.job_id, passed.id, "To be safe", world.owner)
 
 
+async def test_checks_are_accepted_together_or_not_at_all(world: World, failing: Check) -> None:
+    passed = (await world.now())["file_opens"]
+    with pytest.raises(Conflict):
+        await world.checks.waive(
+            world.job_id, failing.id, "By phone.", world.owner, also=[passed.id]
+        )
+    assert (await world.now())["requirement_met"].status == CheckStatus.FAILED
+
+
 async def test_rerun_sends_a_finished_job_back_to_checking(
     world: World, reviewer: ScriptedReviewer, failing: Check
 ) -> None:

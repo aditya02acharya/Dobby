@@ -1,6 +1,6 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import type { Person } from "@/api/contract";
+import type { Material, Person } from "@/api/contract";
 import { useDesk } from "@/api/desk";
 import { useJob } from "@/api/jobs";
 import { useSession } from "@/api/session";
@@ -8,7 +8,7 @@ import { useTitle } from "@/app/title";
 import { Button } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { Page, PageHead } from "@/components/Page";
-import { handTo } from "@/components/material/handing";
+import { handTo, keyOf } from "@/components/material/handing";
 import { linesOf } from "@/lib/brief";
 import { firstPlan } from "@/lib/standing";
 import { changeDraft, claimDraft, clearDraft, currentDraft, isBlank, NEW_JOB, useDraft } from "./draft";
@@ -62,6 +62,12 @@ function Writing({ me }: { me: Person | null }) {
   );
 }
 
+/** What took the place of A is A to the request, which was written before. */
+function firstLetter(materials: readonly Material[], letter: string): string {
+  const before = materials.find((each) => each.replaced_by === letter);
+  return before ? firstLetter(materials, before.letter) : letter;
+}
+
 /** Starts from an earlier job's request. What is already on the sheet is only replaced when the person says so. */
 function Earlier({ id }: { id: string }) {
   const navigate = useNavigate();
@@ -72,7 +78,7 @@ function Earlier({ id }: { id: string }) {
       clearDraft();
       changeDraft({ lines: linesOf(job.request) });
       for (const file of job.materials.filter(({ replaced_by: other }) => other === null)) {
-        handTo(NEW_JOB).receive(file, { ...(file.use_origin === "chosen" && { use: file.use, quotable: file.quotable }), group: file.group });
+        handTo(NEW_JOB).receive(file, { key: keyOf(firstLetter(job.materials, file.letter)), ...(file.use_origin === "chosen" && { use: file.use, quotable: file.quotable }), group: file.group });
       }
     }
     done();

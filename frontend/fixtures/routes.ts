@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
+  Kept,
+  KeptRevert,
+  KeptVersion,
+  KeptWrite,
+  SuggestionAnswer,
   Action,
   ActionDecision,
   CheckWaiver,
@@ -15,10 +20,6 @@ import type {
   LimitsInput,
   MaterialChange,
   MaterialIn,
-  Memory,
-  MemoryRevert,
-  MemoryVersion,
-  MemoryWrite,
   JobPeople,
   ModelChange,
   ModelEdit,
@@ -378,8 +379,11 @@ export const routes: Record<string, Answer> = {
   },
   "POST /jobs/:job/checks/:check/waive": (request) => {
     const { detail } = jobIn(request);
+    const { reason, also = [] } = request.body as CheckWaiver;
     const check = byId(detail.checks, request.params["check"], "check");
-    Object.assign(check, { status: "waived", waived_by: ME, waived_reason: (request.body as CheckWaiver).reason });
+    for (const each of [check, ...also.map((id) => byId(detail.checks, id, "check"))]) {
+      Object.assign(each, { status: "waived", waived_by: ME, waived_reason: reason });
+    }
     request.tell("check.finished", detail.id);
     return check;
   },
@@ -516,9 +520,11 @@ export const routes: Record<string, Answer> = {
     return work;
   },
   "DELETE /standing/:id": ({ world, params }) => removeById(world.standing, params["id"], "standing work"),
-  "DELETE /standing/:id/answers/:number": ({ world, params, tell }) => {
+  "DELETE /standing/:id/answers": ({ world, params, query, tell }) => {
     const work = byId(world.standing, params["id"], "standing work");
-    if (work.answers.splice(Number(params["number"]) - 1, 1).length === 0) throw new Refusal(404, "not_found", "This answer is no longer here.");
+    const place = work.answers.findIndex((each) => each.question === query.get("question"));
+    if (place < 0) throw new Refusal(404, "not_found", "This answer is no longer here.");
+    work.answers.splice(place, 1);
     tell("standing.changed", null);
     return work;
   },
@@ -600,56 +606,48 @@ export const routes: Record<string, Answer> = {
     return connection;
   },
 
-  "GET /memory": ({ world }) => world.memories,
-  "POST /memory": ({ world, body, now }) => {
-    const write = body as MemoryWrite;
-    refuseOverreach(write);
-    const memory: Memory = {
-      kind: write.kind ?? "preference",
-      status: write.status ?? "active",
-      text: write.text,
-      applies_to: write.applies_to ?? "",
-      origin: "person",
-      job_id: null,
-      uses: 0,
-      helped: 0,
-      evidence: "",
-      trial: null,
-      expires_at: write.expires_at ?? null,
-      id: newId("me"),
-      created_at: now,
-      updated_at: now,
-    };
-    world.memories.unshift(memory);
-    return memory;
+  "GET /kept": ({ world }) => world.kept,
+  "POST /kept": ({ world, body, now }) => {
+    const { text, about = "result", kinds = [], job_id = null } = body as KeptWrite;
+    refuseKey(text);
+    const from = world.jobs.find(({ detail }) => detail.id === job_id)?.detail;
+    return keep(world, { text, about, kinds, job_id: from?.id ?? null, job_title: from?.title ?? "" }, now);
   },
-  "PUT /memory/:id": ({ world, params, body, now }) => {
-    const write = body as MemoryWrite;
-    refuseOverreach(write);
-    const memory = byId(world.memories, params["id"], "memory");
-    if (write.text !== memory.text) memory.trial = null;
-    keepVersion(world, memory);
-    Object.assign(memory, given(write), { expires_at: write.expires_at ?? null, updated_at: now });
-    keepVersion(world, memory);
-    return memory;
+  "PUT /kept/:id": ({ world, params, body, now }) => {
+    const { text, about = "result", kinds = [] } = body as KeptWrite;
+    refuseKey(text);
+    return reword(world, byId(world.kept, params["id"], "sentence"), { text, about, kinds }, now);
   },
-  "DELETE /memory/:id": ({ world, params }) => removeById(world.memories, params["id"], "memory"),
-  "GET /memory/:id/versions": ({ world, params }) => {
-    const memory = byId(world.memories, params["id"], "memory");
-    return world.memoryVersions[memory.id] ?? [asVersion(memory, 1)];
+  "DELETE /kept/:id": ({ world, params }) => removeById(world.kept, params["id"], "sentence"),
+  "GET /kept/:id/versions": ({ world, params }) => {
+    const sentence = byId(world.kept, params["id"], "sentence");
+    return world.keptVersions[sentence.id] ?? [asVersion(sentence, sentence.created_at)];
   },
-  "POST /memory/:id/revert": ({ world, params, body, now }) => {
-    const memory = byId(world.memories, params["id"], "memory");
-    const wanted = found(world.memoryVersions[memory.id]?.find((each) => each.version === (body as MemoryRevert).version), "version");
-    Object.assign(memory, { text: wanted.text, applies_to: wanted.applies_to, status: wanted.status, trial: null, updated_at: now });
-    keepVersion(world, memory);
-    return memory;
+  "POST /kept/:id/revert": ({ world, params, body, now }) => {
+    const sentence = byId(world.kept, params["id"], "sentence");
+    const { text, about, kinds } = found(world.keptVersions[sentence.id]?.find((each) => each.version === (body as KeptRevert).version), "version");
+    return reword(world, sentence, { text, about, kinds }, now);
   },
-  "POST /memory/:id/trial": ({ world, params, now }) => {
-    const memory = byId(world.memories, params["id"], "memory");
-    if (memory.trial?.status === "running") throw new Refusal(409, "conflict", "This is being tried already.");
-    memory.trial = newTrial(memory.id, now);
-    return memory;
+  "POST /kept/:id/offer": ({ world, params, now }) => {
+    const sentence = byId(world.kept, params["id"], "sentence");
+    return Object.assign(sentence, { offered: true, trial: sentence.trial?.status === "done" ? sentence.trial : newTrial(sentence.id, now) });
+  },
+  "DELETE /kept/:id/offer": ({ world, params }) => {
+    const sentence = byId(world.kept, params["id"], "sentence");
+    if (sentence.yours) sentence.offered = false;
+    else removeById(world.kept, sentence.id, "sentence"); // it goes on being its person's, whose list this is not
+  },
+  "POST /kept/:id/share": ({ world, params }) => Object.assign(byId(world.kept, params["id"], "sentence"), { offered: false, everybody: true, yours: false }),
+  "DELETE /kept/:id/share": ({ world, params }) => Object.assign(byId(world.kept, params["id"], "sentence"), { everybody: false, yours: true }),
+  "POST /jobs/:id/suggestion": ({ world, params, body, now }) => {
+    const { detail } = found(world.jobs.find((each) => each.detail.id === params["id"]), "job");
+    const { text, words } = found(detail.suggestion ?? undefined, "suggestion");
+    if ((body as SuggestionAnswer).keep) keep(world, { text, suggested: true, evidence: words, job_id: detail.id, job_title: detail.title }, now);
+    detail.suggestion = null;
+  },
+  "DELETE /jobs/:id/kept/:kept": ({ world, params }) => {
+    const { detail } = found(world.jobs.find((each) => each.detail.id === params["id"]), "job");
+    detail.kept_used = detail.kept_used.filter((each) => each.id !== params["kept"]);
   },
 
   "GET /learning": ({ world }) => world.report,
@@ -669,25 +667,48 @@ export const routes: Record<string, Answer> = {
   "GET /system": ({ world }) => world.system,
 };
 
-const asVersion = (memory: Memory, number: number): MemoryVersion => ({
-  version: number,
-  status: memory.status,
-  text: memory.text,
-  applies_to: memory.applies_to,
-  author: memory.origin === "job" ? "Dobby" : ME,
-  created_at: memory.updated_at,
+const asVersion = (sentence: Kept, when: string): KeptVersion => ({
+  version: sentence.version,
+  text: sentence.text,
+  about: sentence.about,
+  kinds: sentence.kinds,
+  author: ME,
+  created_at: when,
 });
 
-function keepVersion(world: World, memory: Memory): void {
-  const versions = (world.memoryVersions[memory.id] ??= []);
-  const last = versions[0];
-  if (last?.text === memory.text && last.applies_to === memory.applies_to && last.status === memory.status) return;
-  versions.unshift(asVersion(memory, (last?.version ?? 0) + 1));
+function keep(world: World, more: Pick<Kept, "text"> & Partial<Kept>, now: string): Kept {
+  const sentence: Kept = {
+    id: newId("ke"),
+    about: "result",
+    kinds: [],
+    yours: true,
+    everybody: false,
+    offered: false,
+    by: ME,
+    version: 1,
+    suggested: false,
+    job_id: null,
+    job_title: "",
+    evidence: "",
+    trial: null,
+    last_used_at: null,
+    created_at: now,
+    ...more,
+  };
+  world.kept.unshift(sentence);
+  return sentence;
 }
 
-function refuseOverreach({ text }: MemoryWrite): void {
-  if (/without asking|approv/i.test(text)) {
-    throw new Refusal(422, "invalid", "Dobby does not take advice about permissions. Permissions are set under Setup, and approvals are given one by one.");
+function reword(world: World, sentence: Kept, next: Pick<Kept, "text" | "about" | "kinds">, now: string): Kept {
+  const versions = (world.keptVersions[sentence.id] ??= [asVersion(sentence, sentence.created_at)]);
+  Object.assign(sentence, next, { version: sentence.version + 1, trial: sentence.offered ? newTrial(sentence.id, now) : null });
+  versions.unshift(asVersion(sentence, now));
+  return sentence;
+}
+
+function refuseKey(text: string): void {
+  if (/sk-\w{8,}/.test(text)) {
+    throw new Refusal(422, "invalid", "This has a password or a key in it, and models would read it. Leave it out.");
   }
 }
 

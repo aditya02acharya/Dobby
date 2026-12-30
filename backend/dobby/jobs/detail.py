@@ -17,7 +17,6 @@ from dobby.contract import (
     EffectiveLimits,
     JobCard,
     JobDetail,
-    MemoryKind,
     Milestone,
     Outcome,
     Person,
@@ -26,6 +25,7 @@ from dobby.contract import (
     Stall,
     Strand,
     StrandRole,
+    Suggestion,
     TimeSummary,
     Verdict,
 )
@@ -33,6 +33,7 @@ from dobby.core.clock import Clock
 from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables, Facts
 from dobby.evidence import Conflicts, Evidences
+from dobby.learning.using import used_in
 from dobby.organisation.access import may_change, names_of_changers
 from dobby.organisation.preferences import Preferences
 from dobby.sources.materials import Materials
@@ -42,9 +43,6 @@ from dobby.store.tables import (
     DecisionRow,
     JobGrantRow,
     JobRow,
-    MemoryRow,
-    MemoryUseRow,
-    MemoryVersionRow,
     MilestoneRow,
     OutcomeRow,
     PersonRow,
@@ -52,6 +50,7 @@ from dobby.store.tables import (
     SourceRow,
     SpendEntryRow,
     StrandRow,
+    SuggestionRow,
     VerdictRow,
 )
 
@@ -130,7 +129,8 @@ class JobReader:
                 "commands": await commands_of(session, job_id),
                 "outcome": Outcome.model_validate(outcome) if outcome else None,
                 "verdict": await _verdict(session, outcome) if outcome else None,
-                "lessons_used": await _lessons(session, job_id),
+                "kept_used": await used_in(session, job_id),
+                "suggestion": await _suggestion(session, job_id, reader) if reader else None,
                 "stall": Stall.model_validate(job.stall) if job.stall and not final else None,
             }
             if reader is not None and not may_change(reader, job):
@@ -257,20 +257,26 @@ async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:
     ]
 
 
-async def _lessons(session: AsyncSession, job_id: str) -> list[str]:
-    """Methods this job was given, as they read then. Personal details are not shown here."""
-    query = (
-        select(MemoryVersionRow.text)
-        .join(
-            MemoryUseRow,
-            (MemoryUseRow.memory_id == MemoryVersionRow.memory_id)
-            & (MemoryUseRow.version == MemoryVersionRow.version),
+async def _suggestion(session: AsyncSession, job_id: str, reader: Person) -> Suggestion | None:
+    """Only for the person who is to say yes or no, and only until they have."""
+    found = await session.execute(
+        select(SuggestionRow, JobRow.title)
+        .outerjoin(JobRow, JobRow.id == SuggestionRow.earlier_job_id)
+        .where(
+            SuggestionRow.job_id == job_id,
+            SuggestionRow.person_id == reader.id,
+            SuggestionRow.refused.is_(False),
         )
-        .join(MemoryRow, MemoryRow.id == MemoryUseRow.memory_id)
-        .where(MemoryUseRow.job_id == job_id, MemoryRow.kind == MemoryKind.METHOD)
-        .order_by(MemoryUseRow.at, MemoryUseRow.memory_id)
     )
-    return list(await session.scalars(query))
+    if (first := found.first()) is None:
+        return None
+    row, title = first
+    return Suggestion(
+        text=row.text,
+        words=row.words,
+        earlier_job_id=row.earlier_job_id,
+        earlier_title=title or "",
+    )
 
 
 async def _grants(session: AsyncSession, job_id: str) -> tuple[list[str], list[str]]:

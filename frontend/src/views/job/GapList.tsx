@@ -45,7 +45,7 @@ export function GapList({ gaps, acts = true, onGo }: GapListProps) {
               )}
             </p>
             {/* While it works, Dobby sees to it. */}
-            {acts && ended && check && <CheckActs check={check} />}
+            {acts && ended && check && <CheckActs check={check} also={gap.also} />}
           </li>
         );
       })}

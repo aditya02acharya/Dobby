@@ -128,30 +128,26 @@ export interface StandingSearch {
 
 export const standingSearch = (raw: Raw): StandingSearch => present({ work: text(raw["work"]) });
 
-const SETUP_PARTS = ["gateways", "models", "limits", "people", "connections", "system"] as const;
+const SETUP_PARTS = ["gateways", "models", "record", "prompts", "limits", "kept", "people", "connections", "system"] as const;
 export type SetupPart = (typeof SETUP_PARTS)[number];
 
 export interface SetupSearch {
   part?: SetupPart;
   /** Reference of the model that is open, "gateway_id/model_id". */
   model?: string;
+  /** Name of the prompt that is open. */
+  prompt?: string;
   q?: string;
 }
 
 export const setupSearch = (raw: Raw): SetupSearch =>
-  present({ part: oneOf(SETUP_PARTS, raw["part"]), model: text(raw["model"]), q: text(raw["q"]) });
+  present({ part: oneOf(SETUP_PARTS, raw["part"]), model: text(raw["model"]), prompt: text(raw["prompt"]), q: text(raw["q"]) });
 
-const LEARNING_PARTS = ["memory", "lessons", "prompts", "record"] as const;
-export type LearningPart = (typeof LEARNING_PARTS)[number];
-
-export interface LearningSearch {
-  part?: LearningPart;
-  /** Name of the prompt that is open. */
-  prompt?: string;
+/** What stood under `/learning` is part of the setup, and old links still open it. */
+export function learningMoved(raw: Raw): SetupSearch {
+  const part = oneOf(["record", "prompts"] as const, raw["part"]);
+  return part ? setupSearch({ ...raw, part }) : { part: "kept" };
 }
-
-export const learningSearch = (raw: Raw): LearningSearch =>
-  present({ part: oneOf(LEARNING_PARTS, raw["part"]), prompt: text(raw["prompt"]) });
 
 export interface SignInSearch {
   /** Where to go afterwards. Only a path of our own, so that a link cannot lead to another site. */

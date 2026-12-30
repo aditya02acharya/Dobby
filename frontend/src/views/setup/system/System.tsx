@@ -18,7 +18,6 @@ export function System() {
         const trouble = status.parts.filter((part) => !part.ok);
         const searching = status.search.filter(hasTrouble);
         const unset = status.search.filter((each) => !each.configured);
-        const reduced = reducedWords(status);
         return (
           <>
             {/* Looking again changes nothing else on the page, so the answer is read out. */}
@@ -45,7 +44,7 @@ export function System() {
                     ))}
                   </dl>
                 )}
-                {reduced && <p className={setup.note}>{reduced}</p>}
+                {status.isolation_problem && <p className={setup.note}>{status.isolation_problem}</p>}
                 {!status.email_ready && (
                   <p className={setup.note}>
                     Dobby cannot send email. Whoever runs it sets DOBBY_SMTP_HOST and the settings beside it in the file .env, and starts it again.
@@ -93,16 +92,6 @@ function Line({ name, word, children }: { name: string; word: string; children: 
       </dd>
     </div>
   );
-}
-
-/** What the server says when nothing is missing. Any other words are shown, whatever the level. */
-const HELD = "Every attempt to get out of the sandbox was refused.";
-
-/** How the programs that Dobby writes are held, where that is weaker than it could be. */
-function reducedWords({ isolation, isolation_detail: detail, parts }: SystemStatus): string {
-  // While the sandbox does not answer, its own line says so.
-  if (isolation === "unknown" && parts.some((part) => part.name === "Sandbox" && !part.ok)) return "";
-  return detail.replace(HELD, "").trim();
 }
 
 const names: Record<string, string> = { searxng: "SearXNG", tavily: "Tavily", exa: "Exa", brave: "Brave Search" };

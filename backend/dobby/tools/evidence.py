@@ -31,20 +31,19 @@ def _as_text(values: object) -> object:
 
 
 class CiteArguments(Arguments):
-    statement: str = Field(min_length=3, description="The statement as you will write it.")
+    statement: str = Field(min_length=3, description="As you will write it.")
     kind: ClaimKind = Field(
         default=ClaimKind.FINDING,
-        description="finding, estimate: a source says or estimates it. calculation, "
-        "interpretation: you derived it. unknown: it stays open.",
+        description="calculation, interpretation: you derived it. unknown: it stays open.",
     )
     quotes: list[QuoteIn] = Field(
-        default=[], max_length=8, description="Needed for a finding or an estimate."
+        default=[], max_length=8, description="For a finding or an estimate."
     )
     # Models write 12 as well as "c12". One type in the schema is easier for small ones.
     follows_from: Annotated[list[str], BeforeValidator(_as_text)] = Field(
         default=[], description="What it rests on: claims as c12, guesses as line 5 or p2."
     )
-    working: str = Field(default="", description="For a calculation: how it follows, with figures.")
+    working: str = Field(default="", description="How a calculation follows, with figures.")
 
 
 class Cite(BuiltIn):

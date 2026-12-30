@@ -41,7 +41,7 @@
 .letter { font-weight: 700; color: var(--ink); }
 .partly { display: block; font-weight: 600; }
 .rules { display: grid; gap: var(--s1); padding-inline-start: 1.2em; list-style: decimal; }
-.lessons { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.ways { display: grid; gap: 6px; overflow-wrap: anywhere; }
 
 @media (max-width: 960px) {
   .brief { padding-inline: 0; }

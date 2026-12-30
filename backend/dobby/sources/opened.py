@@ -27,6 +27,7 @@ class NewSource:
     published_at: datetime | None = None
     version: str = ""
     url: str | None = None
+    asked: str = ""  # of a tool's answer: a digest of the question
     file_id: str | None = None
     member: str = ""  # path inside a project
     sha256: str = ""

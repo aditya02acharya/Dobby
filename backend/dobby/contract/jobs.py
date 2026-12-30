@@ -97,6 +97,7 @@ class Clause(Contract):
     # Of an assumed line: what a wrong guess would change, and what the guess rests on.
     changes: Effect | None = None
     why: str = ""
+    kept_by: str = ""  # of a kept sentence: whose it is. Empty for one that is everybody's
 
 
 class Brief(Contract):
@@ -356,6 +357,7 @@ class Gap(Contract):
     text: str
     clause_id: str | None = None
     check_id: str | None = None
+    also: list[str] = []  # other checks that the same missing package left open
     resolution: str = ""  # what would close it
 
 
@@ -611,7 +613,8 @@ class JobDetail(JobCard):
     outcome: Outcome | None = None
     if_stopped_now: Outcome | None = None  # what the gate would decide at this moment
     verdict: "Verdict | None" = None
-    lessons_used: list[str] = []
+    kept_used: list["KeptUsed"] = []
+    suggestion: "Suggestion | None" = None  # only for whoever asked for the job
     review_model: str = ""  # judges the evidence and the result; the same as `model` if no other
     prompt_versions: dict[str, str] = {}
     viewers: list[str] = []
@@ -619,6 +622,28 @@ class JobDetail(JobCard):
     round: int = 1
     rounds: list["Round"] = []
     said_share: float = 0  # what binds the agents, as a share of what the model can read
+
+
+class KeptUsed(Contract):
+    """A kept sentence that the work goes by without being a line of the brief: a way of working,
+    or anything that goes for a short answer."""
+
+    id: str
+    text: str  # as it read then
+    by: str = ""  # whose it is. Empty for one that is everybody's
+
+
+class Suggestion(Contract):
+    """What Dobby would keep from this job for later ones. It is used only after a yes."""
+
+    text: str
+    words: str  # what happened here that led to it, word for word
+    earlier_job_id: str | None = None  # where the same had happened before
+    earlier_title: str = ""
+
+
+class SuggestionAnswer(Contract):
+    keep: bool
 
 
 class Verdict(Contract):
@@ -731,6 +756,7 @@ class ActionDecision(Contract):
 
 class CheckWaiver(Contract):
     reason: str = Field(min_length=3, max_length=2_000)
+    also: list[str] = Field(default=[], max_length=50)  # `Gap.also`: accepted with it, or none is
 
 
 class PassageLock(Contract):

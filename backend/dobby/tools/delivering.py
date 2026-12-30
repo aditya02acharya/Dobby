@@ -13,7 +13,7 @@ from dobby.deliverables.versions import AGENT
 
 from .base import ToolResult
 
-NOTE = Field(default="", max_length=500, description="What this version changes, in a few words.")
+NOTE = Field(default="", max_length=500, description="What changed, in a few words.")
 
 
 async def find_deliverable(

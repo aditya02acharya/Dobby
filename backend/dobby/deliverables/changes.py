@@ -18,7 +18,7 @@ from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError, Invalid, NotFound
 from dobby.sandbox.client import Sandbox
 from dobby.sandbox.errors import SandboxUnavailable
-from dobby.sandbox.patches import AFTER, BEFORE, Difference, difference
+from dobby.sandbox.patches import AFTER, BEFORE, difference
 from dobby.sources.extraction.extractor import Extractor
 from dobby.sources.projects import cleaned, open_project, read_member
 from dobby.store.blobs import Blobs
@@ -26,7 +26,7 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import DeliverableRow, DeliverableVersionRow, FileRow, JobFileRow
 
-from .comparing import changed_files
+from .comparing import LONGEST_PARAGRAPH, changed_files
 from .formats import WORKBOOKS, ending
 from .pages import NotReady
 from .records import load_record
@@ -153,7 +153,10 @@ class Changes:
             found = await difference(self._sandbox, workspace)
         finally:
             await self._clear(workspace)
-        changes = await asyncio.to_thread(_as_contract, original, found)
+        files, shortened = await asyncio.to_thread(
+            changed_files, found.files, found.drawn, *([LONGEST_PARAGRAPH] if by_words else [])
+        )
+        changes = CodeChanges(against=original.name, files=files, shortened=shortened)
         return _Made(None if by_words else found.patch, changes)
 
     async def _put(self, workspace: str, side: str, original: Original, sha: str) -> None:
@@ -267,11 +270,6 @@ class Changes:
         async with self._database.session() as session:
             record = await load_record(session, deliverable_id, job_id=job_id)
         return record.row.filename, record.version(number)
-
-
-def _as_contract(original: Original, found: Difference) -> CodeChanges:
-    files, shortened = changed_files(found.files, found.drawn)
-    return CodeChanges(against=original.name, files=files, shortened=shortened)
 
 
 def _text(data: bytes) -> str | None:

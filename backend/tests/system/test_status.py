@@ -17,7 +17,7 @@ class Surroundings:
     """What the worker sees around it."""
 
     sandbox: SandboxStatus = field(
-        default_factory=lambda: SandboxStatus(True, "0 running", "container+landlock", "Refused.")
+        default_factory=lambda: SandboxStatus(True, "0 running", "container+landlock")
     )
     looks: int = 0
 
@@ -59,7 +59,7 @@ async def test_a_working_worker_reports_what_it_sees(services, heartbeat):
     status = await services.system.read()
     found = await parts(services)
     assert (found["Worker"][0], found["Sandbox"]) == (True, (True, "0 running"))
-    assert status.isolation == "container+landlock"
+    assert (status.isolation, status.isolation_problem) == ("container+landlock", "")
     assert [provider.key for provider in status.search] == ["searxng"]
 
 
@@ -68,15 +68,16 @@ async def test_reduced_isolation_is_said_plainly(services, heartbeat, around):
     await heartbeat.beat()
     status = await services.system.read()
     assert status.isolation == "container"
-    assert status.isolation_detail.startswith("Reduced: programs are held by the container alone.")
-    assert status.isolation_detail.endswith("Landlock is not enforced.")
+    assert status.isolation_problem.startswith("Reduced: programs are held by the container alone.")
+    assert status.isolation_problem.endswith("Landlock is not enforced.")
 
 
 async def test_a_sandbox_that_does_not_answer_is_not_called_safe(services, heartbeat, around):
     around.sandbox = SandboxStatus(False, "The sandbox does not answer.")
     await heartbeat.beat()
     assert (await parts(services))["Sandbox"] == (False, "The sandbox does not answer.")
-    assert (await services.system.read()).isolation == "unknown"
+    status = await services.system.read()
+    assert (status.isolation, status.isolation_problem) == ("unknown", "")
 
 
 async def test_a_sandbox_that_hangs_does_not_silence_the_worker(services, heartbeat, monkeypatch):

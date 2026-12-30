@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from sqlalchemy import select
 
 from dobby.checks.kinds.across import MaterialCovered
 from dobby.checks.kinds.citations import CitationsLocated
@@ -20,6 +21,7 @@ from dobby.contract import (
     MaterialIn,
     MaterialUse,
     Outcome,
+    SourceKind,
     StrandRole,
 )
 from dobby.engine.shown import note_shown
@@ -28,6 +30,7 @@ from dobby.store.tables import (
     ClauseRow,
     CommandRow,
     DeliverableRow,
+    FileRow,
     JobFileRow,
     MaterialPartRow,
     MessageKind,
@@ -38,11 +41,12 @@ from dobby.store.tables import (
     ToolCallRow,
     ToolCallState,
 )
+from dobby.tools.base import outside
 from tests.support import documents
 from tests.support.rows import MOMENT
 
 from .harness import Engine, with_few_checks
-from .script import Reply, Script, answer, submits, use, writes
+from .script import Reply, Script, answer, call, submits, use, writes
 from .test_whole_jobs import point, substantial
 
 BACKGROUND, FOLLOW, CHANGE = MaterialUse.BACKGROUND, MaterialUse.FOLLOW, MaterialUse.CHANGE
@@ -135,6 +139,15 @@ def reads_once(request) -> Reply:
     return submits(request)
 
 
+def shows_what_was_read(request, lines: int) -> None:
+    """What the state calls read is what the model has in front of it."""
+    [result] = request.results("read_file")
+    last = max(int(number) for number in re.findall(r"^(\d+)\. Route", result.text, re.MULTILINE))
+    told = re.search(rf"Read: about (\d+) of {lines} lines", request.last_user)
+    assert told, request.last_user
+    assert 10 < int(told[1]) <= last < lines
+
+
 async def test_a_summary_of_a_long_report_that_was_read_in_part_is_partial(
     engine: Engine, script: Script
 ) -> None:
@@ -160,6 +173,41 @@ async def test_a_summary_of_a_long_report_that_was_read_in_part_is_partial(
 
 
 # --- code -----------------------------------------------------------------------------------------
+
+
+async def test_a_small_model_is_told_how_much_of_a_file_it_was_really_shown(
+    engine: Engine, script: Script
+) -> None:
+    lines = "\n".join(f"{n}. Route {n} has {n} stops and runs until ten." for n in range(1, 151))
+    script.triage = substantial()
+    script.work = reads_once
+    file = await handed(engine, "routes.txt", lines)
+    job_id = await add_job(engine, "Summarise A.", file, model=f"{engine.gateway_id}/mock/8k")
+    engine.start()
+    await engine.until_done(job_id)
+    shows_what_was_read(script.work_requests[1], 150)
+
+
+async def test_what_was_opened_while_handing_in_was_not_read(
+    engine: Engine, script: Script
+) -> None:
+    """Both in one answer: nobody has seen the file when the work is handed in."""
+    script.triage = substantial(
+        deliverables=[{"kind": "document", "title": "Summary", "covers": ["A"]}]
+    )
+
+    def work(request) -> Reply:
+        if not request.results("write_deliverable"):
+            return writes(request, "The offer is about the buses of the town.", "summary.md")
+        return Reply(calls=(call(request, "read_file", name="A"), call(request, "submit")))
+
+    script.work = work
+    file = await handed(engine, "offer.txt", "The offer holds until the end of May.\n" * 20)
+    job_id = await add_job(engine, "Summarise A.", file)
+    engine.start()
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.PARTIAL, await about(engine, job_id, outcome)
+    assert not await engine.rows(MaterialPartRow, job_id)
 
 
 async def test_a_pasted_dump_is_one_line_wherever_the_job_is_described(
@@ -247,26 +295,7 @@ async def test_a_page_to_learn_from_is_one_promised_file_with_what_is_assumed(
     assert (question.clause_id, question.asked) == (guess.id, False)
 
 
-# --- open points and kept sentences ---------------------------------------------------------------
-
-
-async def test_what_a_person_keeps_for_all_jobs_is_copied_by_number(
-    engine: Engine, script: Script, monkeypatch
-) -> None:
-    async def preferences(_: str) -> str:
-        return "- Letters are informal.\n- Prices are in euros,\n  with two decimals."
-
-    monkeypatch.setattr(engine.services.recall, "preferences", preferences)
-    script.triage = substantial(kept=[2, 2, 7])
-    job_id = await engine.add_job()
-    engine.start()
-    await engine.until_done(job_id)
-    asked = next(each for each in script.seen if each.wants("mode", "deliverables"))
-    assert "1. Letters are informal.\n2. Prices are in euros, with two decimals." in asked.last_user
-    kept = [c for c in await engine.rows(ClauseRow, job_id) if c.origin == ClauseOrigin.KEPT]
-    assert [(c.text, c.required) for c in kept] == [
-        ("Prices are in euros, with two decimals.", False)
-    ]
+# --- open points ----------------------------------------------------------------------------------
 
 
 async def test_words_added_before_anybody_read_the_request_are_read_with_it(
@@ -379,6 +408,50 @@ async def test_what_was_answered_for_an_earlier_run_is_not_open_again(
     points = {each.number: each.text for each in await engine.questions(job_id)}
     assert points == {1: "Which year?", 2: "In which language?"}
     assert "2025" not in {line.text for line in await engine.rows(ClauseRow, job_id)}
+
+
+async def test_what_two_recalls_in_a_row_bring_back_counts_as_read(engine: Engine) -> None:
+    """In a small window what `recall` brings back is cut off too, and read on with another."""
+    job_id, text = await engine.add_job(), "Every word of the offer. " * 40
+    file = await engine.services.files.intake("offer.txt", text.encode(), engine.owner.id)
+    async with engine.services.database.session() as session:
+        sha256 = (await session.get_one(FileRow, file.id)).sha256
+        strand = StrandRow(
+            job_id=job_id, role=StrandRole.LEAD, title="Lead", model="m", created_at=MOMENT
+        )
+        session.add(strand)
+        await session.flush()
+        source = SourceRow(
+            job_id=job_id, number=1, kind=SourceKind.FILE, title="offer.txt", file_id=file.id,
+            retrieved_at=MOMENT, sha256=sha256, text_sha256=sha256,
+        )  # fmt: skip
+        said = MessageRow(
+            job_id=job_id, strand_id=strand.id, position=1, role="assistant",
+            kind=MessageKind.SAID, raw={}, created_at=MOMENT,
+        )  # fmt: skip
+        session.add_all([source, said])
+        await session.flush()
+
+        async def call(number: int, tool: str, result: str, data: dict, **given) -> ToolCallRow:
+            row = ToolCallRow(
+                job_id=job_id, number=number, strand_id=strand.id, message_id=said.id, step=number,
+                call_id=str(number), tool=tool, arguments=given, effect=False,
+                state=ToolCallState.DONE, result=result, data=data,
+            )  # fmt: skip
+            session.add(row)
+            await session.flush()
+            return row
+
+        piece = {"source_id": source.id, "range": [0, 1_000], "place": [0, 1_000]}
+        read = await call(1, "read_file", text, {"shown": [piece]})
+        again = await call(2, "recall", outside("it", text[400:]), {"start": 400}, id=read.id)
+        mark = again.result.index("\n") + 1
+        last = await call(
+            3, "recall", again.result[mark + 300 :], {"start": mark + 300}, id=again.id
+        )
+        await note_shown(session, strand, [(last, last.result)], at=MOMENT)
+        [part] = await session.scalars(select(MaterialPartRow))
+        assert (part.start, part.end) == (701, 1_000)
 
 
 async def test_a_recall_that_failed_showed_nothing(engine: Engine) -> None:

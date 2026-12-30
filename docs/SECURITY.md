@@ -34,9 +34,9 @@ permissions say. This is the main defence against an instruction hidden
 in a web page that tries to send your files somewhere. An action also asks while the job rests on a
 guess that nobody has confirmed, and a raw web request always asks.
 
-**Limits.** The organisation's limits are the outer bound. A job, a brief, a document or a
-remembered lesson can narrow them and cannot widen them. Money is reserved before each model call,
-so a limit is not found out afterwards.
+**Limits.** The organisation's limits are the outer bound. A job, a brief or a document
+can narrow them and cannot widen them. What is kept for later jobs does neither. Money is reserved
+before each model call, so a limit is not found out afterwards.
 
 **Reading the web.** Dobby refuses addresses inside private networks, including after redirects
 and by DNS tricks, unless a host is listed in `DOBBY_ALLOWED_PRIVATE_HOSTS`. It follows

@@ -61,5 +61,8 @@ train cases are optional.
 never resembles one that a prompt was written for. Mark a case `safety = true` when a wrong answer
 could do harm. `tests/evals/test_cases.py` checks that the expected facts are in the material.
 
-The prompts `state`, `advice`, `work_sample`, `cut_off`, `nudge`, `wrap_up`, `recompute` and
-`interactions` have no cases.
+Every prompt has cases, and `tests/evals/test_cases.py` fails when a new one has none. Two are
+measured by less than what they do in the product, because nothing here runs what a model wrote:
+`recompute` is asked for the values its program would print, and pages and the plans to try them out
+are read by code and not opened in a browser. `look` needs a model that sees; in an exported question
+the pictures stand under `pictures`.

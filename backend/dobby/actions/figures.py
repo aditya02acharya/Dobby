@@ -4,18 +4,16 @@ Only what can change counts. A file that somebody handed over says the same howe
 read.
 """
 
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import EffectiveLimits, SourceKind
 from dobby.evidence.records import claims_behind, load_claims
-from dobby.store.tables import ActionRow, EventRow, SourceRow
+from dobby.store.tables import ActionRow, SourceRow
 
 _CAN_CHANGE = (SourceKind.WEB, SourceKind.TOOL)
-_LOOKS_AT_THE_COPY = "read_source"  # which is no new reading
 OPENS_A_PAGE = "open_page"  # the action that only reads, and may be how the figures get newer
 
 
@@ -39,14 +37,12 @@ async def read_at(session: AsyncSession, row: ActionRow) -> datetime | None:
     sources = found.all()
     cited = [each for each in sources if each.id in source_ids]
     if not attached:
-        # What an earlier version of a page said stays in the record for good. Nothing says that
-        # the action still rests on it, so there the latest reading of the page counts.
-        by_age = sorted(sources, key=lambda source: source.retrieved_at)
+        # What a page or a tool said earlier stays in the record for good. Nothing says that the
+        # action still rests on it, so there the latest reading of the same counts.
+        by_age = sorted(sources, key=_last_read)
         latest = {_place(each): each for each in by_age}
         cited = [latest[_place(each)] for each in cited]
-    first = {each.id: each.retrieved_at for each in cited}
-    again = await _read_again(session, row.job_id, list(first))
-    return min((max(at, again.get(each, at)) for each, at in first.items()), default=None)
+    return min(map(_last_read, cited), default=None)
 
 
 async def too_old(
@@ -63,10 +59,13 @@ async def too_old(
     )
 
 
+def _last_read(source: SourceRow) -> datetime:
+    return source.read_again_at or source.retrieved_at
+
+
 def _place(source: SourceRow) -> str:
-    """What is the same when it is read again and says something else. Nobody noted what a tool was
-    asked, so an answer of one never replaces another."""
-    return source.url or source.id
+    """What is the same when it is read again and says something else: a page, or a question."""
+    return source.url or source.asked or source.id
 
 
 def _attached(row: ActionRow) -> set[str]:
@@ -75,24 +74,3 @@ def _attached(row: ActionRow) -> set[str]:
     if not row.attachments or not isinstance(notes, list):
         return set()
     return {str(note.get("deliverable_id")) for note in notes if isinstance(note, dict)}
-
-
-async def _read_again(
-    session: AsyncSession, job_id: str, source_ids: Sequence[str]
-) -> dict[str, datetime]:
-    """A page that still says the same stays the same source, and only the event of the call shows
-    that somebody has looked."""
-    if not source_ids:
-        return {}
-    source_id = EventRow.data["result"]["source_id"].astext
-    rows = await session.execute(
-        select(source_id, func.max(EventRow.at))
-        .where(
-            EventRow.job_id == job_id,
-            EventRow.type == "tool.finished",
-            EventRow.data["tool"].astext != _LOOKS_AT_THE_COPY,
-            source_id.in_(source_ids),
-        )
-        .group_by(source_id)
-    )
-    return dict(rows.all())

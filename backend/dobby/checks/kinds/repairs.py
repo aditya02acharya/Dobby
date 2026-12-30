@@ -319,7 +319,7 @@ def _verdict(tried: Sequence[_Tried], item: Item) -> CheckResult:
             resolution="it passes with your own tests, or you agree that those were wrong",
         )
     if needs := next((each.needs for each in tried if each.needs), ""):
-        return _not_run(needs, [each.row for each in tried], "")
+        return _not_run([needs], [each.row for each in tried], "")
     if not all(each.showed for each in tried):
         return could_not_run(
             "What showed the fault on your version did not show it when it was run once more.",
@@ -336,18 +336,19 @@ def _verdict(tried: Sequence[_Tried], item: Item) -> CheckResult:
     return replace(passed(said, *proofs), shows=said)
 
 
-def _needed(rows: Sequence[ReproductionRow], item: Item) -> str:
+def _needed(rows: Sequence[ReproductionRow], item: Item) -> list[str]:
     """What is not here, from the attempts, or from the project itself when nobody tried."""
     for row in reversed(rows):
         added = [str(file["path"]) for file in row.files]
         target = Target(paths=[], added=added, not_here=item.receipt.not_runnable)
         run = ExecResult(run_id="", exit_code=1, stdout=row.output, stderr="")
         if (found := failure_of(run, target, [])) and found.needs:
-            return found.needs
-    return "" if rows else listed(item.receipt.not_runnable, most=3)
+            return [found.needs]
+    return [] if rows else item.receipt.not_runnable
 
 
-def _not_run(needs: str, rows: Sequence[ReproductionRow], usual: str) -> CheckResult:
+def _not_run(lacks: Sequence[str], rows: Sequence[ReproductionRow], usual: str) -> CheckResult:
+    needs = listed(lacks, most=3)
     command = rows[-1].command if rows else usual
     added = [str(file["path"]) for file in rows[-1].files] if rows else []
     lines = ["git apply changes.patch", command]
@@ -357,13 +358,14 @@ def _not_run(needs: str, rows: Sequence[ReproductionRow], usual: str) -> CheckRe
         Proof(label=str(file["path"]), kind="text", content=str(file["text"])[:_LONGEST_LOG])
         for file in (rows[-1].files if rows else [])
     ]
-    are = "are" if " and " in needs or "," in needs else "is"
+    are = "is" if len(lacks) == 1 else "are"
     return replace(
         could_not_run(
             f"It needs {needs}, which {are} not here, so the repair was not run.",
             Proof(label="To run it yourself", kind="log", content="\n".join(lines)),
             *tests,
             resolution=f"somebody has run “{command}” where {needs} {are} installed",
+            lacks=lacks,
         ),
         shows=f"{NOT_RUN} It needs {needs}, which {are} not here.",
     )

@@ -18,10 +18,14 @@ export function ModelNeed({ item, onSettled }: NeedProps) {
   const gateways = useGateways().data;
   const change = useChangeModel(id);
   const [chosen, setChosen] = useState<string | null>(null);
+  // While the work is checked, the model that cannot go on is the one that checks.
+  const checks = job?.phase === "check";
+  const present = checks ? (job.review_model ?? settings?.review_model ?? job.model) : job?.model;
+  const goOnWith = (model: string) => change.mutateAsync(checks ? { review_model: model } : { model });
   return (
     <>
       {item.detail && <p>{item.detail}</p>}
-      {job && settings && models && gateways && (
+      {job && present && settings && models && gateways && (
         <>
           <p>
             Go on with{" "}
@@ -29,27 +33,27 @@ export function ModelNeed({ item, onSettled }: NeedProps) {
               label="Model to go on with"
               value={chosen}
               usual={null}
-              models={models.filter((each) => each.ref !== job.model)}
+              models={models.filter((each) => each.ref !== present)}
               gateways={gateways}
               organisation={settings.organisation}
               limits={job.limits}
               onChange={setChosen}
             />
-            , or stay with {modelName(job.model, models)} and try it again.
+            , or stay with {modelName(present, models)} and try it again.
           </p>
           <div className={styles.acts}>
             <Button
               busy={change.isPending}
               disabled={chosen === null}
-              onClick={() => chosen && afterwards(change.mutateAsync({ model: chosen }), () => onSettled(`${modelName(chosen, models)} goes on with it.`))}
+              onClick={() => chosen && afterwards(goOnWith(chosen), () => onSettled(`${modelName(chosen, models)} goes on with it.`))}
             >
               {chosen === null ? "Choose a model first" : `Go on with ${modelName(chosen, models)}`}
             </Button>
             <Button
               busy={change.isPending}
-              onClick={() => afterwards(change.mutateAsync({ model: job.model }), () => onSettled(`${modelName(job.model, models)} is tried again.`))}
+              onClick={() => afterwards(goOnWith(present), () => onSettled(`${modelName(present, models)} is tried again.`))}
             >
-              {`Try ${modelName(job.model, models)} again`}
+              {`Try ${modelName(present, models)} again`}
             </Button>
           </div>
         </>

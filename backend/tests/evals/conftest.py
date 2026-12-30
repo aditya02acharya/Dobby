@@ -44,15 +44,16 @@ def useless_writer(request: ModelRequest) -> Reply:
 
 
 def learner(request: ModelRequest) -> Reply:
-    """Always proposes the same lesson, which only one of the records bears out."""
-    lesson = {
-        "kind": "method",
+    """Always suggests the same, which only one of the records bears out."""
+    found = {
+        "about": "method",
         "text": "Before comparing prices, bring them to the same basis: all with or without VAT.",
-        "applies_to": "comparison, prices",
+        "kinds": [],
         "evidence": "Offer A is quoted without VAT and offer B with VAT",
+        "earlier": "one of them has no VAT in it",
     }
     if request.wanted_schema:
-        return answer(request, lessons=[lesson])
+        return answer(request, suggestions=[found])
     return Reply(text="37,800 and 38,700")
 
 
@@ -65,7 +66,7 @@ def eval_gateway() -> Generator[str]:
     models = [
         Model("test/judge", "Judge", "As good as its instructions.", judge),
         Model("test/useless-writer", "Useless writer", "Cannot write.", useless_writer),
-        Model("test/learner", "Learner", "Proposes lessons.", learner),
+        Model("test/learner", "Learner", "Suggests what to keep.", learner),
         Model("test/broken", "Broken", "Answers nothing.", broken),
     ]
     with running_gateway(extra_models=models) as url:

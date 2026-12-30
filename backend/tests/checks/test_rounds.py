@@ -20,6 +20,7 @@ from dobby.contract import (
     JobMode,
     JobStatus,
     Limits,
+    MaterialUse,
     Phase,
     RoundStatus,
     Standing,
@@ -30,6 +31,7 @@ from dobby.store.tables import (
     CheckRow,
     ClauseRow,
     CommandRow,
+    JobFileRow,
     JobRow,
     LockedPassageRow,
     QuestionRow,
@@ -37,8 +39,10 @@ from dobby.store.tables import (
 )
 from tests.support.clock import FakeClock
 from tests.support.points import point
+from tests.support.rows import MOMENT
 
 from .reviewer import WORKER, reject
+from .test_material import give
 from .world import World
 
 LETTER = "# Offer\n\nWe recommend the first supplier.\n\nIts price is lower than the other one.\n"
@@ -275,7 +279,9 @@ async def test_the_result_before_a_stopped_round_stands_again(world, reviewer, c
     assert after.commands[0].standing == Standing.WITHDRAWN
     assert after.outcome.sent == [sent.id]
     assert "This was done after round 1 and stays done: “Offer”" in after.outcome.disclosures[0]
-    assert {each.status for each in after.checks} == {CheckStatus.PASSED}
+    assert {
+        each.name: each.status for each in after.checks if each.status != CheckStatus.PASSED
+    } == {}
     assert [each.status for each in after.rounds] == [RoundStatus.DONE, RoundStatus.SET_ASIDE]
     # What only the stopped round had is stored, and belongs to nothing.
     assert await services.deliverables.text(world.job_id, extra)
@@ -390,6 +396,62 @@ async def test_going_back_gives_a_shared_figure_its_value_of_then(world, reviewe
     assert (fact.value, letter) == ("400", letter)
 
 
+async def test_going_back_gives_the_material_its_use_of_then(world, reviewer, clock) -> None:
+    """What was taken away since is there again, what was put to another use has its use of then,
+    and what came later is gone. A secret that was hidden since stays hidden."""
+    await finished(world, clock)
+    kept = {}
+    for letter, more in {
+        "A": {"use": MaterialUse.FOLLOW, "rules": [{"text": "Short"}], "rules_read_at": MOMENT},
+        "B": {"show_secrets": True},
+        "C": {"replaced_by": "B"},
+    }.items():
+        kept[letter] = await give(world, letter, f"{letter}.txt", letter, **more)
+    await world.gate.reconsider(world.job_id)
+    clock.advance(60)
+    await revise(world, clock, "In French.")
+    now = clock.now()
+    for letter, more in {
+        "A": {"use": MaterialUse.LOOK, "quotable": False, "rules": [], "rules_read_at": None},
+        "B": {"show_secrets": False, "removed_at": now},
+        "C": {"replaced_by": None},
+    }.items():
+        await world.change(JobFileRow, (world.job_id, kept[letter]), **more)
+    await give(world, "D", "D.txt", "D", added_at=now)
+    await world.decide()
+    clock.advance(60)
+    await say(world, CommandKind.REVISE, from_round=1)
+    async with world.services.database.session() as session:
+        rows = {row.letter: row for row in await session.scalars(select(JobFileRow))}
+    first = rows["A"]
+    assert (first.use, first.quotable, first.rules) == (
+        MaterialUse.FOLLOW,
+        True,
+        [{"text": "Short"}],
+    )
+    assert first.rules_read_at == MOMENT
+    assert (rows["B"].removed_at, rows["B"].show_secrets) == (None, False)
+    assert rows["C"].replaced_by == "B"
+    assert rows["D"].removed_at is not None
+
+
+async def test_going_back_judges_by_the_mode_and_rules_of_then(world, reviewer, clock) -> None:
+    await finished(world, clock)
+    clock.advance(60)
+    await revise(world, clock, "In French.")
+    await world.change(JobRow, world.job_id, mode=JobMode.DIRECT, rules_version=99)
+    await world.decide()
+    async with world.services.database.session() as session:
+        first, second = await session.scalars(select(RoundRow).order_by(RoundRow.number))
+    assert (second.mode, second.rules_version) == (JobMode.DIRECT, 99)
+    clock.advance(60)
+    await say(world, CommandKind.REVISE, from_round=1)
+    async with world.services.database.session() as session:
+        job = await session.get_one(JobRow, world.job_id)
+    assert (job.mode, job.rules_version) == (first.mode, first.rules_version)
+    assert first.rules_version != 99
+
+
 async def test_a_short_answer_is_one_again(world, reviewer, clock) -> None:
     await world.job("Which supplier?", mode=JobMode.DIRECT)
     await world.deliver("The first supplier is cheaper.", kind="answer", filename="answer.md")
@@ -418,7 +480,7 @@ async def test_a_round_of_before_can_be_opened_and_not_gone_back_to(world, revie
     assert [each.number for each in (await detail(world)).rounds] == [1, 3]
     assert (await world.services.round_history.detail(world.job_id, 1)).versions == {}
     with pytest.raises(Conflict, match="was not kept"):
-        await say(world, CommandKind.REVISE, from_round=1)
+        await say(world, CommandKind.REVISE, from_round=2)
 
 
 # --- Taking an instruction back ------------------------------------------------------------------

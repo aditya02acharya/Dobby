@@ -1,4 +1,5 @@
-"""Which tool comes next: measures the agents' prompts, the stall notice and every tool text.
+"""Which tool comes next: measures the agents' prompts, the state, the notices and every
+tool text.
 
 The real agent is offered its tools through the gateway. Here they are listed in the message, so
 that the same question can also be given to a person or an agent without that machinery.
@@ -35,7 +36,11 @@ _MODULES: tuple[ModuleType, ...] = (
     assistants, browsing, effects, evidence, files, finishing, keeping, looking, reading,
     registering, repairing, running, writing,
 )  # fmt: skip
-CASES = ("next_tool", "repair_first_step", "looks_first_step", "assistant")
+CASES = (
+    "next_tool", "repair_first_step", "looks_first_step", "assistant", "state", "kept", "notices",
+)  # fmt: skip
+STATES = ("state", "kept")  # what they expect hangs on a fact that only the state has
+NOTICES = ("cut_off", "nudge", "wrap_up", "write_down")  # one is named by `notice` in a case
 _ROLES = {
     "lead": StrandRole.LEAD,
     "direct_answer": StrandRole.LEAD,
@@ -66,8 +71,12 @@ def cases_for(prompt: str) -> tuple[Case, ...]:
     cases = tuple(case for file in CASES for case in load(file))
     if role := _AGENTS.get(prompt):
         return tuple(case for case in cases if case.input["role"] == role)
+    if prompt == "state":
+        return tuple(case for file in STATES for case in load(file))
     if prompt == "stall":
         return tuple(case for case in cases if "stall" in case.input)
+    if prompt in NOTICES:
+        return tuple(case for case in cases if case.text("notice") == prompt)
     tool = prompt.removeprefix("tool.")
     if tool != prompt and tool in toolset():
         return tuple(case for case in cases if tool in offered(case))
@@ -101,6 +110,8 @@ def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[s
     ]
     if stall := case.input.get("stall"):
         parts.append(render(prompts["stall"], stall).text)
+    if notice := case.text("notice"):
+        parts.append(render(prompts[notice], {}).text)
     parts.append("Which one tool do you call next, and with what as its main argument?")
     system = prompts[agent].system
     if "(interactive" in case.text("deliverables"):

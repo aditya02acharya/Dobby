@@ -13,7 +13,7 @@ export function Answers({ work, mayChange }: { work: StandingWork; mayChange: bo
     <section className={styles.term} aria-labelledby="answers-title">
       <h3 id="answers-title">Answers that hold for every run</h3>
       <ol className={styles.answers}>
-        {work.answers.map(({ question, answer, by, at }, index) => (
+        {work.answers.map(({ question, answer, by, at }) => (
           <li key={`${question} ${at}`}>
             <p>
               {question} <strong className="ink">{answer}</strong>
@@ -21,7 +21,7 @@ export function Answers({ work, mayChange }: { work: StandingWork; mayChange: bo
             <p className="quiet small">
               {by}, <When at={at} as="day" />{" "}
               {mayChange && (
-                <TextButton aria-label={`Take out the answer to “${question}”`} onClick={() => !forget.isPending && forget.mutate({ id: work.id, number: index + 1 })}>
+                <TextButton aria-label={`Take out the answer to “${question}”`} onClick={() => !forget.isPending && forget.mutate({ id: work.id, question })}>
                   Take out
                 </TextButton>
               )}

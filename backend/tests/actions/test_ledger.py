@@ -451,15 +451,11 @@ async def test_it_says_when_the_oldest_figure_was_read(services, actions, job, c
     action = await actions.propose(job, "parcel", ASK)
     day = now - timedelta(days=7)
     assert f"The figures in it were read on {day:%-d %B}." in action.exposure
-    # The page still says the same, so it is the same source. Looking at the stored copy is not
-    # reading it again.
-    looked = {"tool": "read_source", "result": {"source_id": old.id}}
-    again = {"tool": "open_page", "result": {"source_id": old.id, "new": False}}
-    for data, is_old in ((looked, True), (again, False)):
-        async with services.database.session() as session:
-            await services.events.append(session, job, "tool.finished", data)
-        [action] = await actions.of_job(job)
-        assert any("were read on" in line for line in action.exposure) == is_old
+    # Read again, the page still says the same, so it is the same source.
+    async with services.database.session() as session:
+        (await session.get_one(SourceRow, old.id)).read_again_at = now
+    [action] = await actions.of_job(job)
+    assert not any("were read on" in line for line in action.exposure)
 
 
 async def allow_figures_of(services, days):
@@ -496,6 +492,19 @@ async def test_a_page_that_says_something_else_by_now_is_not_old_for_ever(
     action = await actions.propose(job, "parcel", ASK)
     assert action.status == ActionStatus.PROPOSED
     assert not any("were read on" in line for line in action.exposure)
+
+
+async def test_a_newer_answer_to_the_same_question_counts(services, actions, job, clock):
+    """And one to another question does not, though it is the same tool."""
+    await allow_figures_of(services, 30)
+    now, tool = clock.now(), {"kind": SourceKind.TOOL, "title": "stock in Warehouse"}
+    async with services.database.session() as session:
+        await a_figure(session, job, 1, now - timedelta(days=31), asked="bolts", **tool)
+        await a_figure(session, job, 2, now, asked="nuts", **tool)
+    assert (await actions.propose(job, "parcel", ASK)).status == ActionStatus.VOIDED
+    async with services.database.session() as session:
+        await a_figure(session, job, 3, now, asked="bolts", **tool)
+    assert (await actions.propose(job, "parcel", ASK)).status == ActionStatus.PROPOSED
 
 
 async def test_an_action_that_may_repeat_an_unknown_one_asks_and_says_so(

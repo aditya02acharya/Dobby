@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Verb
 from dobby.core.canonical import fingerprint
 from dobby.core.errors import DobbyError
+from dobby.core.tokens import text_tokens
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import StrandRow, ToolCallRow, ToolCallState
 from dobby.tools.base import Tool, ToolContext, ToolResult, outside, record_id
@@ -40,6 +41,8 @@ _IN_THE_WORKSPACE = (Verb.INSPECT, Verb.DRAFT)  # every other verb goes through 
 _SIDE_BY_SIDE = 6
 _RESULT_SHARE = 0.25  # of the context window, for one result; the rest is behind `recall`
 _SMALLEST_RESULT = 1_500  # tokens
+_ROOM_SHARE = 0.75  # of the room for all steps, for the results of one turn. The state grows too.
+_LEAST_SHOWN = 100  # tokens
 
 INTERRUPTED = (
     "This was interrupted, and nobody saw how it ended. It may have happened in part or in full. "
@@ -62,14 +65,17 @@ class Turn:
     window: int  # tokens
 
 
-async def run_calls(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> list[ToolCallRow]:
-    """Bring every call to an end and add the results to the conversation."""
+async def run_calls(
+    hold: Hold, turn: Turn, calls: Sequence[ToolCallRow], room: int
+) -> list[ToolCallRow]:
+    """Bring every call to an end and add the results to the conversation. `room` is what all steps
+    together may take of the next question, in tokens."""
     todo = [call for call in calls if call.state in OPEN_CALLS]
     if all(_only_looks(turn.box, call) for call in todo):
-        room = asyncio.Semaphore(_SIDE_BY_SIDE)
+        places = asyncio.Semaphore(_SIDE_BY_SIDE)
 
         async def one(call: ToolCallRow) -> None:
-            async with room:
+            async with places:
                 await _run(hold, turn, call)
 
         try:
@@ -85,7 +91,7 @@ async def run_calls(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> lis
                 await _finish(hold, call, ToolCallState.FAILED, result)
             else:
                 await _run(hold, turn, call)
-    await _answer(hold, turn, calls)
+    await _answer(hold, turn, calls, room)
     return list(calls)
 
 
@@ -109,13 +115,32 @@ def _only_looks(box: Toolbox, call: ToolCallRow) -> bool:
     return tool is None or (not tool.effect and tool.verb == Verb.INSPECT)
 
 
-async def _answer(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> None:
-    limit = max(_SMALLEST_RESULT, int(turn.window * _RESULT_SHARE))
-    answers = [(call, beginning(call.result, limit, call.id)) for call in calls]
+def limits_of(sizes: Sequence[int], most: int, room: int) -> list[int]:
+    """Tokens for each result, so that what goes into the conversation is also shown: what was cut
+    off can be recalled, and does not count as read. What short ones spare, long ones get."""
+    limits = [most] * len(sizes)
+    left = int(room * _ROOM_SHARE)
+    by_size = sorted(range(len(sizes)), key=lambda at: sizes[at])
+    for position, at in enumerate(by_size):
+        share = max(_LEAST_SHOWN, left // (len(by_size) - position))
+        limits[at] = min(most, share)
+        left -= min(sizes[at], limits[at])
+    return limits
+
+
+async def _answer(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow], room: int) -> None:
+    most = max(_SMALLEST_RESULT, int(turn.window * _RESULT_SHARE))
+    limits = limits_of([text_tokens(call.result) for call in calls], most, room)
+    answers = [
+        (call, beginning(call.result, limit, call.id))
+        for call, limit in zip(calls, limits, strict=True)
+    ]
     async with hold.write() as (session, _):
         now = hold.kit.clock.now()
         await answer_calls(session, turn.strand, answers, step=turn.step, at=now)
-        letters = await note_shown(session, turn.strand, answers, at=now)
+        # Whoever hands in in the same breath has not seen what it opened with it.
+        ended = any(c.tool == Submit.name and c.state == ToolCallState.DONE for c in calls)
+        letters = [] if ended else await note_shown(session, turn.strand, answers, at=now)
     if letters:
         await hold.kit.events.live(hold.job_id, "material.covered", {"letters": letters})
 

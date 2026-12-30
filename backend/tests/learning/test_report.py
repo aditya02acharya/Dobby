@@ -6,8 +6,7 @@ import pytest
 from dobby.contract import (
     ActionStatus,
     JobStatus,
-    MemoryKind,
-    MemoryStatus,
+    KeptAbout,
     StrandRole,
     Verb,
 )
@@ -15,7 +14,7 @@ from dobby.learning.statistics import sign_test, wilson
 from dobby.store.tables import (
     ActionRow,
     JobBudgetRow,
-    MemoryRow,
+    KeptRow,
     OutcomeRow,
     StrandRow,
     TrialRow,
@@ -104,8 +103,11 @@ async def test_interruptions_are_questions_and_decisions(services, people):
         (ActionStatus.DENIED, people["Pat"].id),
         (ActionStatus.CONFIRMED, None),  # allowed by policy, so nobody was asked
     )
+    noted = point(
+        job.id, now, 2, asked=False
+    )  # it stands on the job's page, and nobody had to stop for it
     async with services.database.session() as session:
-        session.add(point(job.id, now))
+        session.add_all([point(job.id, now), noted])
         for number, (status, by) in enumerate(decided):
             session.add(
                 ActionRow(
@@ -137,32 +139,39 @@ async def test_only_what_belongs_to_the_finished_result_counts(services, people)
     assert report.interruptions_per_job == 0, "the other job is not finished"
 
 
-async def test_the_improver_is_judged_by_what_its_lessons_proved(services):
+async def test_the_improver_is_judged_by_what_its_sentences_proved(services):
     now = services.clock.now()
     async with services.database.session() as session:
-        lesson = MemoryRow(
-            kind=MemoryKind.METHOD, status=MemoryStatus.CANDIDATE, text="x", origin="job",
-            proposed_by="learn@1", created_at=now, updated_at=now,
+        kept = KeptRow(
+            person_id=None, by="Olga", text="x", about=KeptAbout.METHOD, suggested_by="learn@1",
+            created_at=now, updated_at=now,
         )  # fmt: skip
-        session.add(lesson)
+        session.add(kept)
         await session.flush()
         for subject, conclusion, status in (
-            (lesson.id, "better", "done"),
-            (lesson.id, "", "running"),
+            (kept.id, "better", "done"),
+            (kept.id, "", "running"),
             ("improver:learn@2:vat", "insufficient evidence", "done"),
             ("improver:learn@2:date", "better", "done"),
             ("prompt:lead@2", "better", "done"),
         ):
             session.add(
-                TrialRow(subject=subject, model="m", at=now, status=status, conclusion=conclusion)
+                TrialRow(
+                    subject=subject,
+                    model="m",
+                    at=now,
+                    status=status,
+                    conclusion=conclusion,
+                    cases=0 if status == "running" else 12,
+                )
             )
     report = await services.learning_reports.current()
     assert [(rate.label, rate.successes, rate.total) for rate in report.improver] == [
-        ("learn@1, lessons from real jobs", 1, 1),
+        ("learn@1, suggestions from real jobs", 1, 1),
         ("learn@2, same problems for every version", 1, 2),
     ]
     assert [(rate.version, rate.on) for rate in report.improver] == [
-        ("learn@1", "lessons from real jobs"),
+        ("learn@1", "suggestions from real jobs"),
         ("learn@2", "same problems for every version"),
     ]
 

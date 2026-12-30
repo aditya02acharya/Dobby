@@ -16,3 +16,13 @@ class NextStep(Answer):
 
 class CorrectedText(Answer):
     text: str = Field(description="The complete corrected text.")
+
+
+class WorkedFigure(Answer):
+    figure: int = Field(description="Number of the figure.")
+    value: float | None = Field(description="Null when the data cannot give it.")
+
+
+class WorkedOut(Answer):
+    working: str = Field(description="How each figure is defined and worked out, in short.")
+    values: list[WorkedFigure] = Field(description="One for each figure, in their order.")

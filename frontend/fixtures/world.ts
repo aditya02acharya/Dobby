@@ -1,4 +1,4 @@
-import type { Desk, Gateway, Memory, ModelInfo, Session } from "../src/api/contract.ts";
+import type { Desk, Gateway, Kept, ModelInfo, Session } from "../src/api/contract.ts";
 import type { JobFixture } from "./build.ts";
 import { card } from "./build.ts";
 import { at } from "./clock.ts";
@@ -6,7 +6,7 @@ import { deskOf, emptyDesk } from "./desk.ts";
 import { decisionJobs } from "./jobs/decisions.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { jobs } from "./jobs/index.ts";
-import { emptyReport, memories, memoryVersions, prompts, promptTrials, report } from "./learning.ts";
+import { emptyReport, kept, keptVersions, prompts, promptTrials, report } from "./learning.ts";
 import { brokenSystem, companyGateways, connections, demoGateway, demoModel, gateways, models, people, session, settings, signedOut, system } from "./setup.ts";
 import { standing } from "./standing.ts";
 
@@ -26,15 +26,15 @@ export const SCENARIOS = {
 
 export type Scenario = keyof typeof SCENARIOS;
 
-const usual = { jobs, memories, memoryVersions, prompts, promptTrials, report, connections, gateways, models, people, session, settings, standing, system };
+const usual = { jobs, kept, keptVersions, prompts, promptTrials, report, connections, gateways, models, people, session, settings, standing, system };
 
 /** Everything the fixture server knows. Requests that change something change this copy only. */
-export type World = Omit<typeof usual, "jobs" | "session" | "gateways" | "memories" | "models"> & {
+export type World = Omit<typeof usual, "jobs" | "session" | "gateways" | "kept" | "models"> & {
   scenario: Scenario;
   jobs: JobFixture[];
   session: Session;
   gateways: Gateway[];
-  memories: Memory[];
+  kept: Kept[];
   models: ModelInfo[];
   seen: boolean;
 };
@@ -42,7 +42,7 @@ export type World = Omit<typeof usual, "jobs" | "session" | "gateways" | "memori
 export function newWorld(scenario: Scenario): World {
   const world: World = { ...structuredClone({ ...usual, jobs: [...jobs] }), scenario, seen: false };
   const alone = { people: people.slice(0, 1).map((person) => ({ ...person, has_passcode: false })) };
-  const empty = { jobs: [], standing: [], memories: [], report: emptyReport, connections: [], ...alone, session: { person: alone.people[0]!, needs_sign_in: false } };
+  const empty = { jobs: [], standing: [], kept: [], report: emptyReport, connections: [], ...alone, session: { person: alone.people[0]!, needs_sign_in: false } };
   switch (scenario) {
     case "quiet":
       return { ...world, ...empty };

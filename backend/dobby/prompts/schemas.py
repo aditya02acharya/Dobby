@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dobby.contract import DeliverableKind, Effect, JobMode, MaterialUse
+from dobby.contract import DeliverableKind, Effect, JobMode, KeptAbout, MaterialUse
 
 
 class Answer(BaseModel):
@@ -277,19 +277,23 @@ class Handoff(Answer):
 # --- learning ---------------------------------------------------------------------------------
 
 
-class Lesson(Answer):
-    kind: Literal["method", "preference"] = Field(
-        description="method: a way of working. preference: how this person wants results."
+class Suggestion(Answer):
+    about: KeptAbout = Field(
+        description="result: how this person wants results. method: a way of working."
     )
-    text: str = Field(description="One instruction of at most 40 words, usable on other tasks.")
-    applies_to: str = Field(
-        description="When to use it: kinds of deliverable or subject words, separated by commas."
+    text: str = Field(description="One sentence of at most 25 words that is clear in another job.")
+    kinds: list[DeliverableKind] = Field(
+        description="The kinds of work it is for. Empty when it is for any."
     )
-    evidence: str = Field(description="The words of the record that taught this, copied exactly.")
+    evidence: str = Field(description="The words of the record that show it, copied exactly.")
+    earlier: str = Field(
+        description="The words of an earlier job that show the same, copied exactly. Empty when "
+        "the person said that it holds for later work."
+    )
 
 
-class Lessons(Answer):
-    lessons: list[Lesson] = Field(description="At most two. Empty when nothing was learned.")
+class Suggestions(Answer):
+    suggestions: list[Suggestion] = Field(description="At most one. Empty for most jobs.")
 
 
 # --- rules of a file that has to be followed --------------------------------------------------

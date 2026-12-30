@@ -16,9 +16,8 @@ from dobby.contract import (
     CommandTiming,
     DeliverableKind,
     JobStatus,
+    KeptAbout,
     Located,
-    MemoryKind,
-    MemoryStatus,
     Phase,
     Role,
     SourceKind,
@@ -95,8 +94,8 @@ async def test_deleting_a_job_removes_all_of_its_data(database):
     async with database.session() as session:
         for name in owned | kept_when_empty:
             assert await _count(session, name) == 0, name
-        lesson = (await session.scalars(select(t.MemoryRow))).one()
-        assert lesson.job_id is None
+        kept = (await session.scalars(select(t.KeptRow))).one()
+        assert kept.job_id is None
         assert await _count(session, "day_budgets") == 1
         assert await _count(session, "files") == 1
 
@@ -218,9 +217,9 @@ def _everything_a_job_can_have() -> list[t.Base]:
             t.ConflictRow(job_id=job, summary="x", created_at=at),
             t.JobBudgetRow(job_id=job),
             t.EventRow(job_id=job, type="x", actor="x", at=at, data={}),
-            t.MemoryRow(
-                id="mem_x", kind=MemoryKind.METHOD, status=MemoryStatus.ACTIVE, text="x",
-                origin="job", job_id=job, created_at=at, updated_at=at,
+            t.KeptRow(
+                id="kpt_x", person_id=None, by="Ann", text="x", about=KeptAbout.METHOD,
+                job_id=job, created_at=at, updated_at=at,
             ),
             t.VerdictRow(job_id=job, outcome_id="out_x", correct=True, by="Ann", at=at),
             t.DeliverableVersionRow(
@@ -262,7 +261,7 @@ def _everything_a_job_can_have() -> list[t.Base]:
                 job_id=job, strand_id="str_x", day=at.date(), purpose=SpendPurpose.WORK, model="x",
                 reserved_usd=Decimal(1), at=at,
             ),
-            t.MemoryUseRow(memory_id="mem_x", job_id=job, version=1, at=at),
+            t.KeptUseRow(kept_id="kpt_x", job_id=job, text="x", at=at),
             t.FactRow(job_id=job, key="x", value="x", claim_id="clm_x", changed_at=at),
             t.EvidenceRow(
                 claim_id="clm_x", source_id="src_x", quote="x", located=Located.EXACT

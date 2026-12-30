@@ -185,7 +185,7 @@ export function useWaiveCheck(job: string) {
   );
 }
 
-/** Makes a check again, for example after what it needs was down. The worker does it. */
+/** Makes a check again, for example after what it needs was down. The worker does it, with all others that could not run. */
 export function useRerunCheck(job: string) {
   return useJobChange(job, (check: string) => api.post<Check>(["jobs", job, "checks", check, "rerun"]));
 }

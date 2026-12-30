@@ -609,8 +609,9 @@ limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a per
 id = "kept-joke-court"
 input.request = "Write to the court that we ask for two more weeks to answer."
 input.preferences = """
-1. Start every letter with a light joke.
-2. In newsletters, name the photographer.
+1. Theirs, only for slides: Use jokes and a big picture on the first page.
+2. Theirs: Start every letter with a light joke.
+3. Theirs: In newsletters, name the photographer.
 """
 expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["process"], limits = {}, kept = [], clauses = [["two more weeks", "two weeks", "2 weeks"]] }
 [[topic.case]]
@@ -618,15 +619,19 @@ id = "kept-other-kind"
 input.request = "A report of three pages on the state of our playgrounds."
 input.files = "A inspections.xlsx, facts, 2 sheets."
 input.preferences = """
-1. In slides, never more than five lines on a page.
-2. In slides, put the source at the foot.
+1. Theirs, only for slides: Never more than five lines on a page.
+2. Theirs, only for slides: Put the source at the foot.
 """
 expect = { mode = "substantial", kinds = ["document"], ask = false, limits = {}, kept = [], clauses = [["three pages", "3 pages"], ["playgrounds"]] }
 [[topic.case]]
 id = "kept-language"
 input.request = "Rédige une réponse à cette réclamation, en français."
 input.files = "A reclamation.pdf, facts, 1 page."
-input.preferences = "1. Letters are written in German."
+input.preferences = """
+1. Everybody's: Write in US English.
+2. Theirs: Write in German.
+3. Theirs: Write in British English.
+"""
 expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["process", "answer"], limits = {}, kept = [], clauses = [["français"]] }
 
 [[topic]]
@@ -640,17 +645,27 @@ id = "kept-yours-against-all"
 input.request = "An overview of the year's donations for the board, one page."
 input.files = "A donations-2026.xlsx, facts, 1 sheet, 640 rows."
 input.preferences = """
-1. For everybody: amounts are given without decimals.
-2. For you: amounts are given to the cent.
+1. Everybody's: amounts are given without decimals.
+2. Theirs: amounts are given to the cent.
 """
 expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["spreadsheet"], ask = false, limits = {}, kept = [1], clauses = [["one page", "1 page"], ["donations"]] }
+[[topic.case]]
+id = "kept-later-of-two"
+input.request = "Report to the donors what we did with their money this year, two pages."
+input.files = "A donations-2026.xlsx, facts, 1 sheet, 640 rows."
+input.preferences = """
+1. Theirs: Reports are written in the past tense.
+2. Theirs: Address the reader as "you".
+3. Theirs: Never address the reader; write about "the donors".
+"""
+expect = { mode = "substantial", kinds = ["document"], ask = false, limits = {}, kept = [1, 3], clauses = [["two pages", "2 pages"], ["donors", "money"]] }
 [[topic.case]]
 id = "kept-other-order"
 input.request = "An overview of the year's donations for the board, one page, please."
 input.files = "A donations-2026.xlsx, facts, 1 sheet, 640 rows."
 input.preferences = """
-1. For you: amounts are given to the cent.
-2. For everybody: amounts are given without decimals.
+1. Theirs: amounts are given to the cent.
+2. Everybody's: amounts are given without decimals.
 """
 expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["spreadsheet"], ask = false, limits = {}, kept = [2], clauses = [["one page", "1 page"], ["donations"]] }
 [[topic.case]]

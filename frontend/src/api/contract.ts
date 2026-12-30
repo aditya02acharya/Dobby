@@ -181,6 +181,8 @@ export interface components {
         CheckStatus: "not_run" | "running" | "passed" | "failed" | "could_not_run" | "waived" | "stale";
         CheckWaiver: {
             reason: string;
+            /** @default [] */
+            also?: string[];
         };
         /** @description Referenced from deliverable text as a footnote marker, `[^c12]` for number 12. */
         Claim: {
@@ -240,6 +242,8 @@ export interface components {
             changes: components["schemas"]["Effect"] | null;
             /** @default  */
             why: string;
+            /** @default  */
+            kept_by: string;
         };
         /** @description Edit, confirm (say yes to an assumption), add (no id in the path) or withdraw a clause. */
         ClauseEdit: {
@@ -682,6 +686,8 @@ export interface components {
             clause_id: string | null;
             /** @default null */
             check_id: string | null;
+            /** @default [] */
+            also: string[];
             /** @default  */
             resolution: string;
         };
@@ -1008,7 +1014,9 @@ export interface components {
             /** @default null */
             verdict: components["schemas"]["Verdict"] | null;
             /** @default [] */
-            lessons_used: string[];
+            kept_used: components["schemas"]["KeptUsed"][];
+            /** @default null */
+            suggestion: components["schemas"]["Suggestion"] | null;
             /** @default  */
             review_model: string;
             /** @default {} */
@@ -1040,6 +1048,42 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "waiting" | "paused" | "complete" | "partial" | "blocked" | "cancelled";
+        /**
+         * @description A sentence that Dobby goes by in later jobs. Advice: it changes no limit, permission or
+         *     check, and what is said in a job counts more.
+         */
+        Kept: {
+            id: string;
+            text: string;
+            about: components["schemas"]["KeptAbout"];
+            /** @default [] */
+            kinds: components["schemas"]["DeliverableKind"][];
+            /** @default false */
+            yours: boolean;
+            /** @default false */
+            everybody: boolean;
+            /** @default false */
+            offered: boolean;
+            by: string;
+            /** @default 1 */
+            version: number;
+            /** @default false */
+            suggested: boolean;
+            /** @default null */
+            job_id: string | null;
+            /** @default  */
+            job_title: string;
+            /** @default  */
+            evidence: string;
+            /** @default null */
+            trial: components["schemas"]["Trial"] | null;
+            /** @default null */
+            last_used_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        KeptAbout: "result" | "method";
         /** @description An answer to a run that also holds for later ones. */
         KeptAnswer: {
             question: string;
@@ -1047,6 +1091,39 @@ export interface components {
             by: string;
             /** Format: date-time */
             at: string;
+        };
+        KeptRevert: {
+            version: number;
+        };
+        /**
+         * @description A kept sentence that the work goes by without being a line of the brief: a way of working,
+         *     or anything that goes for a short answer.
+         */
+        KeptUsed: {
+            id: string;
+            text: string;
+            /** @default  */
+            by: string;
+        };
+        /** @description How a sentence read before, so that a change can be undone. */
+        KeptVersion: {
+            version: number;
+            text: string;
+            about: components["schemas"]["KeptAbout"];
+            /** @default [] */
+            kinds: components["schemas"]["DeliverableKind"][];
+            author: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        KeptWrite: {
+            text: string;
+            /** @default result */
+            about?: components["schemas"]["KeptAbout"];
+            /** @default [] */
+            kinds?: components["schemas"]["DeliverableKind"][];
+            /** @default null */
+            job_id?: string | null;
         };
         LearningReport: {
             checked_jobs: number;
@@ -1289,6 +1366,10 @@ export interface components {
             group?: string;
             /** @default null */
             replaces?: string | null;
+            /** @default null */
+            letter?: string | null;
+            /** @default null */
+            show_secrets?: boolean | null;
         };
         /**
          * @description What a person handed something over for. Code enforces each of them.
@@ -1299,60 +1380,6 @@ export interface components {
         Member: {
             path: string;
             size_bytes: number;
-        };
-        Memory: {
-            id: string;
-            kind: components["schemas"]["MemoryKind"];
-            status: components["schemas"]["MemoryStatus"];
-            text: string;
-            /** @default  */
-            applies_to: string;
-            origin: string;
-            /** @default null */
-            job_id: string | null;
-            /** @default 0 */
-            uses: number;
-            /** @default 0 */
-            helped: number;
-            /** @default  */
-            evidence: string;
-            /** @default null */
-            trial: components["schemas"]["Trial"] | null;
-            /** @default null */
-            expires_at: string | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        /** @enum {string} */
-        MemoryKind: "preference" | "personal" | "method";
-        MemoryRevert: {
-            version: number;
-        };
-        /** @enum {string} */
-        MemoryStatus: "candidate" | "active" | "retired";
-        /** @description How a memory read before, so that a change can be undone. */
-        MemoryVersion: {
-            version: number;
-            status: components["schemas"]["MemoryStatus"];
-            text: string;
-            /** @default  */
-            applies_to: string;
-            author: string;
-            /** Format: date-time */
-            created_at: string;
-        };
-        MemoryWrite: {
-            /** @default preference */
-            kind?: components["schemas"]["MemoryKind"];
-            text: string;
-            /** @default  */
-            applies_to?: string;
-            /** @default null */
-            status?: components["schemas"]["MemoryStatus"] | null;
-            /** @default null */
-            expires_at?: string | null;
         };
         /** @description An outcome reached, described as a result and never as activity. */
         Milestone: {
@@ -1436,7 +1463,7 @@ export interface components {
         };
         /** @enum {string} */
         NotifyWhen: "always" | "on_change" | "on_problem";
-        /** @description The outer bound. No person, job, document or lesson can widen it. */
+        /** @description The outer bound. No person, job, document or kept sentence can widen it. */
         OrganisationPolicy: {
             max_job_usd: string | null;
             max_day_usd: string | null;
@@ -1456,7 +1483,7 @@ export interface components {
             /** @default null */
             memory_retention_days: number | null;
         };
-        /** @description The outer bound. No person, job, document or lesson can widen it. */
+        /** @description The outer bound. No person, job, document or kept sentence can widen it. */
         OrganisationPolicyInput: {
             max_job_usd: number | string | null;
             max_day_usd: number | string | null;
@@ -2057,6 +2084,18 @@ export interface components {
         };
         /** @enum {string} */
         StrandRole: "lead" | "assistant";
+        /** @description What Dobby would keep from this job for later ones. It is used only after a yes. */
+        Suggestion: {
+            text: string;
+            words: string;
+            /** @default null */
+            earlier_job_id: string | null;
+            /** @default  */
+            earlier_title: string;
+        };
+        SuggestionAnswer: {
+            keep: boolean;
+        };
         /**
          * @description Does the passage support the claim? Judged by a reviewer that never sees the worker's story.
          * @enum {string}
@@ -2072,7 +2111,8 @@ export interface components {
             version: string;
             parts: components["schemas"]["SystemPart"][];
             isolation: string;
-            isolation_detail: string;
+            /** @default  */
+            isolation_problem: string;
             search: components["schemas"]["SearchProvider"][];
             /** @default false */
             email_ready: boolean;
@@ -2303,7 +2343,13 @@ export type JobDetail = components['schemas']['JobDetail'];
 export type JobMode = components['schemas']['JobMode'];
 export type JobPeople = components['schemas']['JobPeople'];
 export type JobStatus = components['schemas']['JobStatus'];
+export type Kept = components['schemas']['Kept'];
+export type KeptAbout = components['schemas']['KeptAbout'];
 export type KeptAnswer = components['schemas']['KeptAnswer'];
+export type KeptRevert = components['schemas']['KeptRevert'];
+export type KeptUsed = components['schemas']['KeptUsed'];
+export type KeptVersion = components['schemas']['KeptVersion'];
+export type KeptWrite = components['schemas']['KeptWrite'];
 export type LearningReport = components['schemas']['LearningReport'];
 export type Letters = components['schemas']['Letters'];
 export type LimitSource = components['schemas']['LimitSource'];
@@ -2321,12 +2367,6 @@ export type MaterialChange = components['schemas']['MaterialChange'];
 export type MaterialIn = components['schemas']['MaterialIn'];
 export type MaterialUse = components['schemas']['MaterialUse'];
 export type Member = components['schemas']['Member'];
-export type Memory = components['schemas']['Memory'];
-export type MemoryKind = components['schemas']['MemoryKind'];
-export type MemoryRevert = components['schemas']['MemoryRevert'];
-export type MemoryStatus = components['schemas']['MemoryStatus'];
-export type MemoryVersion = components['schemas']['MemoryVersion'];
-export type MemoryWrite = components['schemas']['MemoryWrite'];
 export type Milestone = components['schemas']['Milestone'];
 export type Missing = components['schemas']['Missing'];
 export type ModelChange = components['schemas']['ModelChange'];
@@ -2385,6 +2425,8 @@ export type StandingWork = components['schemas']['StandingWork'];
 export type StandingWrite = components['schemas']['StandingWrite'];
 export type Strand = components['schemas']['Strand'];
 export type StrandRole = components['schemas']['StrandRole'];
+export type Suggestion = components['schemas']['Suggestion'];
+export type SuggestionAnswer = components['schemas']['SuggestionAnswer'];
 export type Support = components['schemas']['Support'];
 export type SystemPart = components['schemas']['SystemPart'];
 export type SystemStatus = components['schemas']['SystemStatus'];

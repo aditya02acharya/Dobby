@@ -32,6 +32,8 @@ class CheckRow(Base):
     shows: Mapped[str] = mapped_column(default="")  # what it proved, in one sentence
     not_tried: Mapped[list[str]] = mapped_column(default_factory=list)
     resolution: Mapped[str] = mapped_column(default="")  # completes "Closes when …"
+    # Packages for want of which it could not run. Those that lack the same leave one gap.
+    lacks: Mapped[list[str]] = mapped_column(default_factory=list)
     basis: Mapped[str] = mapped_column(default="")  # hash of everything the result rests on
     reviewer: Mapped[str] = mapped_column(default="")  # model that judged it
     same_model_review: Mapped[bool] = mapped_column(default=False)

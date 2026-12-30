@@ -142,16 +142,16 @@ Tests: `an_uncited_fact`, `defects_of_a_document`, `a_sound_deck`, `text_beside_
 
 | Requirement | State | Where | Tests |
 |---|---|---|---|
-| Memory within agreed limits | Met | `learning/memories.py`: an expired memory is out of use before it is deleted | `an_expired_memory_is_out_of_use_before_it_is_deleted`, `the_organisation_decides_how_long_memories_are_kept` |
-| Review, correct and remove | Met | `learning/memories.py` | `a_correction_can_be_taken_back`, `what_is_forgotten_is_gone_with_its_history` |
-| Deleting a job deletes what it holds | Met | `jobs/removal.py`, `store/garbage.py`; a lesson in use stays and says that its evidence is gone | `deleting_a_job_removes_all_of_its_data`, `accepted_lessons_outlive_the_job_without_quoting_it` |
-| Personal details stay apart from methods | Met | `learning/guard.py` | `a_shared_method_holds_nothing_private`, `a_preference_does_not_become_a_shared_method` |
-| Improvements are tried on unfamiliar tasks at the same cost | Met | `learning/trials.py` | `both_sides_get_the_same_room_to_answer`, `a_lesson_never_meets_the_same_task_twice`, `a_trial_waits_minutes_and_not_an_hour_for_a_dead_worker` |
-| Changes can be taken back | Met | `learning/memories.py`, `prompts/registry.py` | `a_correction_can_be_taken_back` |
-| Learning widens no permission and weakens no check | Met | `learning/guard.py`; policy and checks never read a memory | `advice_about_what_code_enforces_is_refused` |
-| Lessons come from what went wrong | Met | `learning/record.py`: each check that failed, with what was wrong then | `the_record_holds_failed_checks_and_what_a_person_changed` |
+| Memory within agreed limits | Met | `learning/kept.py`: what no job has used for the agreed time is out of use before it is deleted | `what_no_job_uses_expires_and_what_is_used_stays`, `a_no_is_forgotten_after_the_same_time` |
+| Review, correct and remove | Met | `learning/kept.py`; the page is Setup, *Kept for later jobs* | `any_wording_can_be_gone_back_to`, `forgetting_leaves_nothing_behind`, `a_method_is_told_to_the_lead_until_it_is_forgotten` |
+| Deleting a job deletes what it holds | Met | `jobs/removal.py`, `store/garbage.py`; a kept sentence stays without the words of the job | `deleting_a_job_removes_all_of_its_data`, `what_is_kept_outlives_the_job_without_quoting_it` |
+| Personal details stay apart from methods | Met | A sentence is its person's alone until they offer it, and what it said before stays theirs. `learning/private.py`: a suggested way of working names nobody from the job | `a_sentence_belongs_to_one_person`, `a_method_holds_nothing_private`, `triage_reads_everybodys_and_the_askers_own_and_no_others` |
+| Improvements are tried on unfamiliar tasks at the same cost | Met | `learning/trials.py`, before a sentence goes to everybody. Where no task fits the kind of work, it says so | `both_sides_get_the_same_room_to_answer`, `nothing_is_shared_before_it_was_tried`, `other_words_are_tried_again_and_on_other_tasks`, `when_no_task_fits_it_says_so_and_an_owner_may_decide` |
+| Changes can be taken back | Met | `learning/kept.py`, `prompts/registry.py` | `any_wording_can_be_gone_back_to`, `an_owner_decides_about_what_is_offered` |
+| Learning widens no permission and weakens no check | Met | Policy and checks never read what is kept, and a kept line is never a required one | `no_sentence_allows_what_a_person_has_to_allow` |
+| Lessons come from what went wrong | Met | `learning/record.py` and `suggesting.py`: from corrections, edits, verdicts and failed checks, said for later work or seen in two jobs, never from quoted words | `the_record_holds_failed_checks_and_what_a_person_changed`, `why_a_suggestion_is_not_shown`, `words_of_somebody_else_are_nobodys_wish` |
 | Measure completion, cost, time and interruptions | Met | `learning/report.py` | `interruptions_are_questions_and_decisions`, `without_verdicts_nothing_is_claimed` |
 | Confident errors and needless refusals | Met | `learning/report.py`, from people's verdicts | `only_what_belongs_to_the_finished_result_counts` |
 | Stated confidence against checked results, by model and kind of work | Partly | Verified completion is given by model and by kind. How often "complete" was right is one number for all work | `enough_verdicts_give_an_interval` |
 | Say when there is too little evidence | Met | `learning/statistics.py` | `a_few_verdicts_are_counts_and_not_a_rate` |
-| The ability to improve is assessed separately | Partly | The report has a place for each version of the improver on the same problems. No run with a real model has filled it | `the_improver_is_judged_by_what_its_lessons_proved` |
+| The ability to improve is assessed separately | Partly | `GET /learning` has a place for each version of the improver on the same problems, and no page shows it. No run with a real model has filled it | `the_improver_is_judged_by_what_its_sentences_proved` |

@@ -116,7 +116,20 @@ async def _recalled(
     end = int(noted[-1]) if noted else len(earlier.result)
     if sent != call.result:
         end = min(end, start + _length(call, sent) - _MARK)
+    while earlier.tool == Recall.name:  # what one brought back was cut off, and is read on here
+        start, end = _before_it(earlier, start), _before_it(earlier, end)
+        earlier = await session.get(ToolCallRow, str(earlier.arguments.get("id", "")).strip())
+        if earlier is None:
+            return []
     return _within(earlier.data, start, end)
+
+
+def _before_it(recall: ToolCallRow, place: int) -> int:
+    """A place in what `recall` brought back, as a place in the result that it was taken from."""
+    mark = recall.result.find("\n") + 1 if recall.result.startswith("<outside from=") else 0
+    noted = _UNTIL.findall(recall.result)
+    place = int(recall.data["start"]) + max(0, place - mark)
+    return min(place, int(noted[-1])) if noted else place
 
 
 def _length(call: ToolCallRow, sent: str) -> int:

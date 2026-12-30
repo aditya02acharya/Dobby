@@ -7,7 +7,6 @@ the request's is recorded as replaced. `jobs.terms` does the same once the brief
 """
 
 import logging
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
@@ -30,6 +29,7 @@ from dobby.gateway.errors import InvalidAnswer
 from dobby.gateway.types import ModelCall
 from dobby.jobs.stated_limits import ReadLimits, read_limits
 from dobby.jobs.terms import AMOUNTS
+from dobby.learning.using import Choice
 from dobby.prompts.schemas import Triage, WantedDeliverable
 from dobby.sources.material_rows import Item, items_of
 from dobby.sources.materials import infer_use
@@ -68,19 +68,19 @@ _ANSWER_FILE = "answer.md"
 class _Reading:
     found: Triage
     limits: ReadLimits
-    kept: list[str]  # sentences that people keep for all jobs and that fit this one
+    kept: list[Choice]  # the sentences kept for later jobs that it named
 
 
 async def triage(hold: Hold, job: JobRow) -> None:
     await hold.say("Reading the request")
     said = await _read(hold, job)
-    kept = _sentences(await hold.kit.memory.preferences(job.id))
+    kept = await hold.kit.kept.choices(job.id)
     found = await _ask(hold, job, said.text, kept)
     zone = ZoneInfo((await hold.kit.preferences.get()).timezone)
     limits = read_limits(found.limits, said.text, zone, now=hold.kit.clock.now())
     limits, replaced = await _without_replaced(hold, limits)
     async with hold.write() as (session, row):
-        await _store(hold, session, row, said, _Reading(found, limits, _fitting(found, kept)))
+        await _store(hold, session, row, said, _Reading(found, limits, _named(found, kept)))
         for words, who in replaced:
             text = f"The request's limit “{words}” does not apply."
             why = f"{who} set this limit for the job afterwards, and the later word holds."
@@ -142,7 +142,7 @@ async def _without_replaced(
     return ReadLimits(kept, limits.refused), replaced
 
 
-async def _ask(hold: Hold, job: JobRow, request: str, kept: Sequence[str]) -> Triage:
+async def _ask(hold: Hold, job: JobRow, request: str, kept: Sequence[Choice]) -> Triage:
     kit = hold.kit
     zone = (await kit.preferences.get()).timezone
     values = {
@@ -150,7 +150,7 @@ async def _ask(hold: Hold, job: JobRow, request: str, kept: Sequence[str]) -> Tr
         "request": request,
         "files": await _files(hold),
         "limits": wording.limits(await kit.policy.effective(job.id), zone),
-        "preferences": "\n".join(f"{n}. {text}" for n, text in enumerate(kept, start=1)),
+        "preferences": "\n".join(f"{n}. {each.line}" for n, each in enumerate(kept, start=1)),
     }
 
     await hold.model(job.model)  # one that is gone or switched off is a matter for a person
@@ -180,14 +180,8 @@ async def _files(hold: Hold) -> str:
         return "\n".join(map(file_line, await items_of(session, hold.job_id)))
 
 
-def _sentences(preferences: str) -> list[str]:
-    """What people keep for later jobs, one by one, so that a model can name them by number."""
-    parts = re.split(r"(?m)^- ", preferences)
-    return [text for each in parts if (text := " ".join(each.split()))]
-
-
-def _fitting(found: Triage, kept: Sequence[str]) -> list[str]:
-    """Copied by code, in their own words. Numbers that do not exist are ignored."""
+def _named(found: Triage, kept: Sequence[Choice]) -> list[Choice]:
+    """Numbers that do not exist are ignored."""
     return [kept[n - 1] for n in dict.fromkeys(found.kept) if 0 < n <= len(kept)]
 
 
@@ -209,8 +203,15 @@ async def _store(
     lines = await Lines.of(session, job, said)
     known = await _questions(session, job)
     points = open_points(found, known)
-    if job.mode == JobMode.SUBSTANTIAL:
-        add_clauses(lines, found, read.limits, read.kept, points)
+    has_brief = job.mode == JobMode.SUBSTANTIAL
+    # Whatever the model named: what is kept for one kind of work goes for no other.
+    kinds = (
+        {each.kind for each in promises(found, items)} if has_brief else {DeliverableKind.ANSWER}
+    )
+    fitting = [each for each in read.kept if each.fits(kinds)]
+    kept = await hold.kit.kept.use(session, job, fitting, has_brief=has_brief)
+    if has_brief:
+        add_clauses(lines, found, read.limits, kept, points)
     await _add_limits(hold, session, job, said.text, lines.rows, read.limits)
     await add_points(
         hold, session, job, points, lines.rows, first=max((q.number for q in known), default=0) + 1

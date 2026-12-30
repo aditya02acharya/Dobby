@@ -67,6 +67,7 @@ def _of_tests(run: TestRun, before: TestRun | None, note: str = "") -> CheckResu
             f"The tests need {run.needs}, which is not installed where they run.",
             *run.logs,
             resolution=f"the tests have run somewhere that has {run.needs}",
+            lacks=[run.needs],
         )
     said = f"{count(len(run.passed), 'test')} passed{note}"
     said += f", and {run.skipped} skipped or expected to fail" if run.skipped else ""
@@ -104,6 +105,7 @@ def _other_runner(project: Project) -> CheckResult | None:
     return could_not_run(
         f"Its tests are written for {runner}, which is not installed where they run.",
         resolution=f"its tests have run somewhere that has {runner}",
+        lacks=[runner],
     )
 
 
@@ -214,6 +216,7 @@ class StartsUp(_OfPrograms):
                 f"It needs {start.needs}, which is not installed where it was tried.",
                 *start.logs,
                 resolution=f"it has been started somewhere that has {start.needs}",
+                lacks=[start.needs],
             )
         if not start.ends:
             return passed(f"{compiled}, and it starts.", *start.logs)

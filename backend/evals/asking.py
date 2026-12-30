@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -87,10 +88,18 @@ class Answerer:
         return ModelCall(
             model_ref=self.model,
             system=question.system,
-            messages=[{"role": "user", "content": question.user}],
+            messages=[{"role": "user", "content": _content(question)}],
             purpose=SpendPurpose.LEARNING,
             run_id=f"{self.run_id}:{side}",
         )
+
+
+def _content(question: Question) -> str | list[dict[str, Any]]:
+    """Pictures go beside the words, as the product sends them."""
+    if not question.pictures:
+        return question.user
+    shown = [{"type": "image_url", "image_url": {"url": url}} for url in question.pictures]
+    return [{"type": "text", "text": question.user}, *shown]
 
 
 async def find_model(services: Services, wanted: str) -> ModelInfo:

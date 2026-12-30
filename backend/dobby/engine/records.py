@@ -131,7 +131,7 @@ def state_of(
     *,
     now: datetime,
     zone: str,
-    advice: str,
+    kept: Sequence[str],
 ) -> dict[str, Section]:
     """The inputs of the prompt `state`. What was agreed has no `reopen`: it is never shortened."""
     decided = [
@@ -153,7 +153,7 @@ def state_of(
             wording.material(records.material, records.read, records.looks), reopen="files"
         ),
         "rules": Section(wording.rules(records.material)),
-        "advice": Section(advice, reopen="advice"),
+        "kept": Section("\n".join(f"- {each}" for each in kept)),
         "deliverables": Section(wording.deliverables(deliverables)),
         "sources": Section(wording.sources(records.sources), reopen="sources"),
         "notes": Section("\n".join(f"- {note.text}" for note in records.notes), reopen="notes"),

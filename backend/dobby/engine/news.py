@@ -118,8 +118,9 @@ class _News:
                 number = data["number"]
                 return event.type, (
                     f"{event.actor} went back to what round {number} ended with. The brief, the "
-                    "fixed wording and the files are as they were then, and what was said or "
-                    "taken back since no longer counts. Read a file again before you change it."
+                    "material, the fixed wording and the files are as they were then, and what "
+                    "was said or taken back since no longer counts. Read a file again before you "
+                    "change it."
                 )
             case "strand.returned":
                 return f"returned {data}", await self._returned(data)

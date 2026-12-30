@@ -23,6 +23,7 @@ from dobby.contract import (
 )
 from dobby.core.errors import NotFound
 from dobby.deliverables.locks import released_locks
+from dobby.deliverables.looks.service import in_its_place
 from dobby.deliverables.present import present
 from dobby.evidence.records import ClaimRecord, claims_behind
 from dobby.jobs.state import is_final
@@ -79,6 +80,7 @@ class JobRecords:
     conflicts: Sequence[ConflictRow]
     every_action: Sequence[ActionRow]
     material: Sequence[Item]  # what people handed over and did not take away or replace
+    looks: Mapping[str, str]  # what a promised look is now, by the id of the file it was given in
     parts: Sequence[history.Part]  # of it, that an agent or a program had
     read: Mapping[str, Reading]  # how much of each item that makes, by its letter
     reproductions: Sequence[ReproductionRow]
@@ -315,6 +317,7 @@ async def load(
         conflicts=await all_of(ConflictRow, ConflictRow.created_at, ConflictRow.id),
         every_action=await all_of(ActionRow, ActionRow.proposed_at, ActionRow.id),
         material=material,
+        looks=await _looks(session, job_id, deliverables),
         parts=parts,
         read=await readings(session, job_id, material),
         reproductions=await all_of(ReproductionRow, ReproductionRow.created_at, ReproductionRow.id),
@@ -329,3 +332,14 @@ async def load(
         ended_at=ended_at,
         worked_by=await history.worked_by(session, job),
     )
+
+
+async def _looks(
+    session: AsyncSession, job_id: str, deliverables: Sequence[DeliverableRow]
+) -> dict[str, str]:
+    promised = {each.look_file_id for each in deliverables if each.look_file_id}
+    if not promised:
+        return {}
+    items = await items_of(session, job_id, also_replaced=True)
+    now = {file_id: in_its_place(items, file_id) for file_id in promised}
+    return {file_id: item.file.sha256 for file_id, item in now.items() if item}

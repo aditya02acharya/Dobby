@@ -28,7 +28,7 @@ from dobby.store.tables import (
     DeliverableRow,
     JobBudgetRow,
     JobRow,
-    MemoryRow,
+    KeptRow,
     QuestionRow,
     StrandRow,
     TrialRow,
@@ -175,10 +175,11 @@ async def _kinds(session: AsyncSession) -> dict[str, list[str]]:
 
 
 async def _questions(session: AsyncSession) -> int:
+    """Those put to a person. What was only noted interrupted nobody."""
     query = (
         select(func.count()).select_from(QuestionRow).join(JobRow, JobRow.id == QuestionRow.job_id)
     )
-    return await session.scalar(query.where(_FINISHED)) or 0
+    return await session.scalar(query.where(_FINISHED, QuestionRow.asked)) or 0
 
 
 async def _decisions(session: AsyncSession) -> tuple[int, int]:
@@ -198,16 +199,19 @@ async def _improver(session: AsyncSession) -> list[Rate]:
     """How often each version of the improver proposed something that proved better."""
     tried: Counter[tuple[str, str]] = Counter()
     better: Counter[tuple[str, str]] = Counter()
-    done = select(TrialRow.subject, TrialRow.conclusion, MemoryRow.proposed_by).outerjoin(
-        MemoryRow, MemoryRow.id == TrialRow.subject
+    done = select(TrialRow.subject, TrialRow.conclusion, KeptRow.suggested_by).outerjoin(
+        KeptRow, KeptRow.id == TrialRow.subject
     )
-    for subject, conclusion, proposed_by in await session.execute(
-        done.where(TrialRow.status == "done")
+    # A sentence for which there was no task says nothing about whoever suggested it. A version that
+    # found nothing to suggest in a record of the comparison does.
+    was_measured = (TrialRow.cases > 0) | TrialRow.subject.startswith("improver:")
+    for subject, conclusion, suggested_by in await session.execute(
+        done.where(TrialRow.status == "done", was_measured)
     ):
         if subject.startswith("improver:"):
             group = subject.split(":")[1], "same problems for every version"
-        elif proposed_by:
-            group = proposed_by, "lessons from real jobs"
+        elif suggested_by:
+            group = suggested_by, "suggestions from real jobs"
         else:
             continue
         tried[group] += 1

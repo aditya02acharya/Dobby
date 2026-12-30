@@ -1,28 +1,27 @@
-import type { LearningReport, Memory, MemoryVersion, PromptVersion, Rate, Trial } from "../src/api/contract.ts";
+import type { Kept, KeptVersion, LearningReport, PromptVersion, Rate, Trial } from "../src/api/contract.ts";
 import { WRITER } from "./build.ts";
 import { at } from "./clock.ts";
 
-function memory(id: string, text: string, more: Partial<Memory>): Memory {
-  return {
-    id,
-    kind: "preference",
-    status: "active",
-    text,
-    applies_to: "",
-    origin: "person",
-    job_id: null,
-    uses: 0,
-    helped: 0,
-    evidence: "",
-    trial: null,
-    expires_at: null,
-    created_at: at("2026-11-10 10:00"),
-    updated_at: at("2026-11-10 10:00"),
-    ...more,
-  };
-}
-
-const method = (id: string, text: string, more: Partial<Memory>): Memory => memory(id, text, { kind: "method", origin: "job", ...more });
+/** Mara reads this list, and she is an owner. */
+const sentence = (id: string, text: string, more: Partial<Kept> = {}): Kept => ({
+  id,
+  text,
+  about: "result",
+  kinds: [],
+  yours: true,
+  everybody: false,
+  offered: false,
+  by: "Mara Lindqvist",
+  version: 1,
+  suggested: false,
+  job_id: null,
+  job_title: "",
+  evidence: "",
+  trial: null,
+  last_used_at: at("2026-12-22 10:00"),
+  created_at: at("2026-11-10 10:00"),
+  ...more,
+});
 
 /** As the server words a trial that has ended. */
 function tried(subject: string, better: number, worse: number, more: Partial<Trial>): Trial {
@@ -50,119 +49,55 @@ function tried(subject: string, better: number, worse: number, more: Partial<Tri
 export const newTrial = (subject: string, now: string): Trial =>
   tried(subject, 0, 0, { status: "running", cases: 0, same: 0, baseline_cost_usd: "0", candidate_cost_usd: "0", conclusion: "", explanation: "", at: now });
 
-export const memories: Memory[] = [
-  memory("me_board", "Board papers put the decision first.", { applies_to: "board paper, slides", uses: 6, helped: 5 }),
-  memory("me_money", "Write money as £2.79m, not £2,790,000.", { uses: 9, helped: 8 }),
-  memory("me_winter", "Give times of services in the winter timetable.", { applies_to: "timetable, rota", uses: 1, helped: 1, expires_at: at("2027-03-28 00:00") }),
-  memory("me_pence", "Round every sum to whole pounds.", { status: "retired", uses: 2, helped: 0 }),
-  memory("me_title", "I am Head of Fleet at Calder Valley Transport.", { kind: "personal", uses: 4, helped: 3 }),
-  memory("me_leave", "I do not work on Fridays.", { kind: "personal", applies_to: "meeting, deadline" }),
-  method("me_offer", "When two letters from one sender disagree, look for the one that says it replaces the other.", {
-    status: "candidate",
-    job_id: "job_depot",
-    applies_to: "document, letter, quote",
-    evidence: "This offer replaces our letter of 2 November.",
-    trial: tried("me_offer", 7, 0, { conclusion: "better", at: at("2026-12-29 03:10") }),
-    created_at: at("2026-12-28 18:00"),
-    updated_at: at("2026-12-28 18:00"),
-  }),
-  method("me_dates", "Write out the year in every date of a table that spans a new year.", {
-    status: "candidate",
-    job_id: "job_timetable",
-    applies_to: "document, spreadsheet, timetable",
-    evidence: "The person changed “4 Jan” to “4 January 2027” in eleven rows.",
-    trial: tried("me_dates", 2, 0, { status: "running", cases: 5, same: 3, baseline_cost_usd: "0", candidate_cost_usd: "0", conclusion: "", explanation: "", at: at("10:31") }),
+export const kept: Kept[] = [
+  sentence("ke_dates", "Write out the year in every date of a table that spans a new year.", {
+    yours: false,
+    by: "Tom Braddock",
+    offered: true,
+    kinds: ["document", "spreadsheet"],
+    trial: tried("ke_dates", 2, 0, { status: "running", cases: 5, same: 3, baseline_cost_usd: "0", candidate_cost_usd: "0", conclusion: "", explanation: "", at: at("10:31") }),
     created_at: at("2026-12-29 16:20"),
-    updated_at: at("2026-12-29 16:20"),
   }),
-  method("me_totals", "Recalculate every total from its rows before writing the summary.", {
-    status: "candidate",
-    job_id: "job_lease",
-    applies_to: "spreadsheet, analysis",
-    evidence: "The total in the summary was £1,200 lower than the rows it names.",
-    created_at: at("2026-12-27 18:00"),
-    updated_at: at("2026-12-27 18:00"),
+  sentence("ke_offer", "When two letters from one sender disagree, look for the one that says it replaces the other.", {
+    yours: false,
+    by: "Tom Braddock",
+    offered: true,
+    about: "method",
+    trial: tried("ke_offer", 1, 0, { explanation: "Of 12 tasks, 1 went better and 0 went worse. That could easily be chance.", at: at("2026-12-29 03:10") }),
+    created_at: at("2026-12-28 18:00"),
   }),
-  method("me_bullets", "Put the findings of a report in bullet points.", {
-    status: "candidate",
-    job_id: "job_website",
-    applies_to: "document",
-    evidence: "Asked for the findings as a list.",
-    trial: tried("me_bullets", 1, 2, {
-      explanation: "Of 12 tasks, 1 went better and 2 went worse. That could easily be chance. What went wrong with it: The reasons between the findings were lost.",
-      at: at("2026-12-26 03:10"),
-    }),
-    created_at: at("2026-12-25 11:00"),
-    updated_at: at("2026-12-25 11:00"),
+  sentence("ke_board", "Board papers put the decision first.", { kinds: ["document", "slides"], version: 2 }),
+  sentence("ke_money", "Write money as £2.79m, not £2,790,000.", {
+    suggested: true,
+    job_id: "job_depot",
+    job_title: "Depot charging options",
+    evidence: "Please always write millions with an m.",
   }),
-  method("me_early", "Finish the summary first and fit the evidence to it.", {
-    status: "candidate",
-    origin: "person",
-    applies_to: "document",
-    trial: tried("me_early", 0, 6, {
-      conclusion: "worse",
-      explanation: "Of 12 tasks, 0 went better and 6 went worse. What went wrong with it: Two figures in the summary were not in the material.",
-      at: at("2026-12-24 03:10"),
-    }),
-    created_at: at("2026-12-23 11:00"),
-    updated_at: at("2026-12-23 11:00"),
-  }),
-  method("me_scans", "Read the scan itself when the text taken from it has gaps.", {
-    status: "candidate",
-    job_id: "job_slides",
-    applies_to: "scan",
-    evidence: "Page 3 was read as empty, and the scan shows a table.",
-    trial: tried("me_scans", 1, 0, {
-      status: "failed",
-      cases: 4,
-      same: 3,
-      conclusion: "",
-      explanation: "It could not be finished. House gateway stopped answering.",
-      at: at("2026-12-22 03:10"),
-    }),
-    created_at: at("2026-12-21 11:00"),
-    updated_at: at("2026-12-21 11:00"),
-  }),
-  method("me_copy", "Change every input of a workbook in a copy before calling it done.", {
-    job_id: "job_slides",
-    applies_to: "spreadsheet",
-    uses: 7,
-    helped: 6,
-    evidence: "The saving did not change when the grid tariff did.",
-    trial: tried("me_copy", 6, 0, { conclusion: "better" }),
-    updated_at: at("2026-12-15 08:30"),
-  }),
-  method("me_units", "State the unit in the head of a column, not in its cells.", { origin: "person", applies_to: "spreadsheet, analysis", uses: 3, helped: 3 }),
-  method("me_short", "Answer in one sentence.", {
-    status: "retired",
-    job_id: "job_website",
-    applies_to: "answer",
-    uses: 5,
-    helped: 1,
-    evidence: "Asked for a shorter answer.",
-  }),
+  sentence("ke_winter", "Give times of services in the winter timetable.", { last_used_at: null, created_at: at("2026-06-02 10:00") }),
+  sentence("ke_copy", "Change every input of a workbook in a copy before calling it done.", { yours: false, everybody: true, about: "method", kinds: ["spreadsheet"], version: 3, trial: tried("ke_copy", 7, 0, { conclusion: "better" }) }),
+  sentence("ke_units", "State the unit in the head of a column, not in its cells.", { yours: false, everybody: true, by: "Tom Braddock" }),
 ];
 
-const version = (number: number, text: string, more: Partial<MemoryVersion> = {}): MemoryVersion => ({
+const version = (number: number, text: string, more: Partial<KeptVersion> = {}): KeptVersion => ({
   version: number,
-  status: "active",
   text,
-  applies_to: "",
+  about: "result",
+  kinds: [],
   author: "Mara Lindqvist",
   created_at: at("2026-11-10 10:00"),
   ...more,
 });
 
-/** Newest first. A memory that is not here has never been changed. */
-export const memoryVersions: Record<string, MemoryVersion[]> = {
-  me_board: [
-    version(2, "Board papers put the decision first.", { applies_to: "board paper, slides" }),
+/** Newest first. A sentence that is not here has never been changed. */
+export const keptVersions: Record<string, KeptVersion[]> = {
+  ke_board: [
+    version(2, "Board papers put the decision first.", { kinds: ["document", "slides"] }),
     version(1, "Put the decision first.", { created_at: at("2026-11-02 10:00") }),
   ],
-  me_copy: [
-    version(3, "Change every input of a workbook in a copy before calling it done.", { applies_to: "spreadsheet", created_at: at("2026-12-15 08:30") }),
-    version(2, "Change every input of a workbook in a copy before calling it done.", { applies_to: "spreadsheet", status: "candidate", created_at: at("2026-12-13 17:00"), author: "Tom Braddock" }),
-    version(1, "Change the inputs of a workbook before calling it done.", { applies_to: "workbook", status: "candidate", created_at: at("2026-12-12 15:00"), author: "Dobby" }),
+  ke_copy: [
+    version(3, "Change every input of a workbook in a copy before calling it done.", { about: "method", kinds: ["spreadsheet"], created_at: at("2026-12-15 08:30") }),
+    version(2, "Change the inputs of a workbook in a copy before calling it done.", { about: "method", kinds: ["spreadsheet"], created_at: at("2026-12-13 17:00") }),
+    version(1, "Change the inputs of a workbook before calling it done.", { about: "method", created_at: at("2026-12-12 15:00") }),
   ],
 };
 
@@ -203,7 +138,7 @@ export const report: LearningReport = {
   interruptions_per_job: 1.2,
   approval_rate: 0.86,
   improver: [
-    rate("learn@1, lessons from real jobs", 2, 9),
+    rate("learn@1, suggestions from real jobs", 2, 9),
     rate("learn@1, same problems for every version", 6, 24, [0.12, 0.449]),
     rate("learn@2, same problems for every version", 13, 24, [0.351, 0.721]),
   ],
@@ -287,7 +222,7 @@ export const prompts: PromptVersion[] = [
   }),
   shipped("support_review", "Judge whether one cited passage supports one claim.", "Decide whether a passage supports a claim. Use only what you are shown."),
   shipped("sceptic", "Look in one inspected source for anything that speaks against the claims.", "You look for reasons why claims in a report could be wrong or incomplete."),
-  shipped("learn", "Propose reusable lessons from a finished job. A person or a trial decides on them.", "Read the record of a finished job and propose at most two lessons.\n\nMost jobs hold none."),
+  shipped("learn", "Suggest one sentence to keep for later jobs, from what happened in a finished one.", "You read what went wrong or was corrected in a finished job, and say whether one sentence is worth keeping for later jobs."),
   shipped("tool.cite", "Describes the tool that records a claim.", "Record one statement and what it rests on."),
   shipped("tool.search_web", "Describes the tool that searches the web.", "Search the web. Results show what to open, and are not evidence."),
 ];

@@ -44,6 +44,7 @@ _MOST_FILES = 40
 _MOST_LAYOUTS = 12
 RECENT_DECISIONS = 12
 RECENT_ACTIONS = 8
+FEWER_TOOLS = "reads too little at once for all tools, so it works without some."
 OPEN_ACTIONS = (
     ActionStatus.PROPOSED,
     ActionStatus.APPROVED,
@@ -143,8 +144,10 @@ def instruction(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
 
 
 def _place(place: Place) -> str:
-    """The page or the program words these, so they are quoted and kept to a line."""
-    where = [f"“{in_one_line(place.words)}”"] if place.words else []
+    """The page or the program words these, so they are quoted and kept to a line. What only a
+    page can know, such as its own steps, is told as the page's account and not as the person's."""
+    called = "what the page calls " if place.kind == "element" else ""
+    where = [f"{called}“{in_one_line(place.words)}”"] if place.words else []
     if place.cells:
         where.append(f"cells {in_one_line(place.cells)}")
     if place.start is not None:
@@ -156,12 +159,14 @@ def _place(place: Place) -> str:
     if place.selector:
         where.append(f"element {in_one_line(place.selector)}")
     if place.steps:
-        where.append(f"after: {'; '.join(map(in_one_line, place.steps))}")
+        steps = "; ".join(f"“{in_one_line(each)}”" for each in place.steps)
+        where.append(f"after these steps, as the page tells them: {steps}")
     return "about " + (", ".join(where) or f"a {in_one_line(place.kind)}")
 
 
 def decisions(rows: Sequence[DecisionRow]) -> str:
     """The newest in full. A long job makes hundreds, and the state is shown at every step."""
+    rows = [row for row in rows if not row.text.endswith(FEWER_TOOLS)]  # it is for the person
     earlier = len(rows) - RECENT_DECISIONS
     lines = [_earlier(earlier, "decision", "decisions")] if earlier > 0 else []
     lines += [f"- {decision_line(row)}" for row in rows[-RECENT_DECISIONS:]]
@@ -256,6 +261,8 @@ def deliverables(items: Iterable[Deliverable]) -> str:
     lines = []
     for item in items:
         lines.append(f"- {item.filename} ({item.kind}, “{item.title}”): {_state(item)}")
+        if promised := _promised(item):
+            lines.append(f"  It is {promised}.")
         if item.stale_reason:
             lines.append(f"  Needs correcting: {item.stale_reason}")
         lines += [
@@ -265,12 +272,27 @@ def deliverables(items: Iterable[Deliverable]) -> str:
     return "\n".join(lines)
 
 
+def _promised(item: Deliverable) -> str:
+    """What the checks will hold it to, by the letters of the material."""
+    said = []
+    if item.base:
+        fault = ", in which the fault is gone" if item.repairs else ""
+        said.append(f"a changed copy of {item.base}{fault}")
+    if item.look:
+        said.append(f"in the look of {item.look}")
+    if item.covers:
+        said.append(f"to deal with all of {' and '.join(item.covers)}, read to the end")
+    return "; ".join(said)
+
+
 def _state(item: Deliverable) -> str:
     if item.current_version:
         return f"version {item.current_version}"
     ending = PurePosixPath(item.filename).suffix
     if ending in _WRITTEN_AS_TEXT:
         return "not written yet"
+    if ending == ".html":  # short ones are written, and others built by a program
+        return "not made yet; write_deliverable or register_file with this name fills it"
     if ending == ".zip":  # which we make of the folder that was handed over
         return "not made yet; register_file with the folder that holds it fills it"
     return "not made yet; register_file with a file of this name fills it"

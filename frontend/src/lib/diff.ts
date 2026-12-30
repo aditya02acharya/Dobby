@@ -10,8 +10,8 @@ export interface Stretch {
 /** Above this many comparisons the texts are treated as different altogether. */
 const MOST_WORK = 4_000_000;
 
-/** An address, a date with dashes or a number with commas stays one word, so that it is replaced as a whole. */
-const WORDS = /\s+|[\p{L}\p{N}](?:[^\s“”"()<>]*[\p{L}\p{N}])?|./gsu;
+/** An address, a date with dashes, a number with commas or an amount stays one word, so that it is replaced as a whole. */
+const WORDS = /\s+|[\p{L}\p{N}\p{Sc}](?:[^\s“”"()<>]*[\p{L}\p{N}%])?|./gsu;
 
 const words = (text: string) => text.match(WORDS) ?? [];
 const lines = (text: string) => text.match(/[^\n]*\n|[^\n]+/g) ?? [];

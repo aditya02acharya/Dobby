@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Clause, CommandKind, CommandStatus, JobMode, StrandRole
+from dobby.contract import Clause, CommandKind, CommandStatus, StrandRole
 from dobby.core.errors import Conflict
 from dobby.deliverables.facts import link_claims, link_new_version
 from dobby.evidence.marks import markers
@@ -26,7 +26,6 @@ from dobby.store.tables import (
     CommandRow,
     DeliverableRow,
     DeliverableVersionRow,
-    EventRow,
     FactRow,
     JobFileRow,
     JobRow,
@@ -36,7 +35,7 @@ from dobby.store.tables import (
     StrandRow,
 )
 
-from .snapshots import closing_event, read_back
+from .snapshots import read_back
 
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
 _COPIED = (
@@ -64,7 +63,7 @@ class _Back:
     events: EventLog
     job: JobRow
     to: RoundRow
-    ended: EventRow
+    ended_at: datetime
     by: str
     command_id: str  # the instruction that says so
     at: datetime
@@ -81,20 +80,19 @@ async def restore(
 ) -> dict[str, int]:
     """Everything as round `number` ended. Returns the version of each file that belongs to it."""
     to = await session.get(RoundRow, (job.id, number))
-    ended = await closing_event(session, job.id, number)
-    if to is None or ended is None:
+    if to is None or to.closed_at is None:
         raise Conflict(f"What round {number} ended with was not kept, so nobody can go back to it.")
-    back = _Back(session, events, job, to, ended, command.by, command.id, at)
+    back = _Back(session, events, job, to, to.closed_at, command.by, command.id, at)
     await _withdraw_later_words(back)
     await _put_back_earlier_words(back)
     await _put_back_lines(back)
     await _put_back_answers(back)
-    await _take_away_later_material(back)
+    await _put_back_material(back)
     await _put_back_facts(back)
     await _put_back_locks(back)
     versions = await _put_back_files(back, blobs)
     await _put_back_checks(back)
-    job.mode, job.rules_version = JobMode(ended.data["mode"]), ended.data["rules_version"]
+    job.mode, job.rules_version = to.mode, to.rules_version
     await events.append(session, job.id, "round.restored", {"number": number}, command.by)
     await session.flush()
     return versions
@@ -125,7 +123,7 @@ async def _put_back_earlier_words(back: _Back) -> None:
             CommandRow.round <= back.to.number,
             CommandRow.kind.in_(_INSTRUCTIONS),
             CommandRow.applied_at.is_not(None),
-            CommandRow.withdrawn_at > back.ended.at,
+            CommandRow.withdrawn_at > back.ended_at,
         )
     )
     for command in earlier:
@@ -150,7 +148,7 @@ async def _put_back_lines(back: _Back) -> None:
     if not briefs:
         return  # a short answer never had one
     version = briefs[-1].version + 1
-    then = next((row for row in reversed(briefs) if row.created_at <= back.ended.at), briefs[0])
+    then = next((row for row in reversed(briefs) if row.created_at <= back.ended_at), briefs[0])
     back.session.add(
         BriefRow(
             job_id=back.job.id,
@@ -179,41 +177,32 @@ async def _put_back_answers(back: _Back) -> None:
             question.replaced_by = back.command_id
 
 
-async def _take_away_later_material(back: _Back) -> None:
-    rows = await back.session.scalars(
-        select(JobFileRow).where(JobFileRow.job_id == back.job.id, JobFileRow.removed_at.is_(None))
-    )
-    items = rows.all()
-    later = {row.letter for row in items if row.added_at > back.ended.at}
-    for row in items:
-        if row.letter in later:
+async def _put_back_material(back: _Back) -> None:
+    """What was there then, for what it was there then. An item that came later is taken away. A
+    secret that is hidden now stays hidden: going back shows a model nothing that it may not see."""
+    rows = await back.session.scalars(select(JobFileRow).where(JobFileRow.job_id == back.job.id))
+    for row in rows:
+        shows_secrets = row.show_secrets
+        if (before := back.to.materials.get(row.letter)) is not None:
+            _set(row, read_back(JobFileRow, before))
+            row.show_secrets = row.show_secrets and shows_secrets
+        elif row.removed_at is None:
             row.removed_at = back.at
-        elif row.replaced_by in later:
-            row.replaced_by = None
         # What programs changed in the copy of it since. `tools/workcopy.py` starts it again from
         # the version that stands now.
         row.work_patch_sha256 = None
 
 
 async def _put_back_facts(back: _Back) -> None:
-    """Shared values, from the record of their changes."""
-    changes = await back.session.scalars(
-        select(EventRow)
-        .where(
-            EventRow.job_id == back.job.id,
-            EventRow.type == "fact.changed",
-            EventRow.seq > back.ended.seq,
-        )
-        .order_by(EventRow.seq)
-    )
-    then: dict[str, str] = {}
-    for change in changes:
-        then.setdefault(change.data["fact_id"], change.data["from"])
-    for fact in await back.session.scalars(select(FactRow).where(FactRow.id.in_(then))):
-        later, fact.value = fact.value, then[fact.id]
-        others = [each for each in fact.previous_values if each not in (later, fact.value)]
-        fact.previous_values = [*others, later]
-        fact.changed_at = back.at
+    """Shared values. One that only came up later stays, as sources and claims do."""
+    facts = await back.session.scalars(select(FactRow).where(FactRow.job_id == back.job.id))
+    for fact in facts:
+        then = back.to.facts.get(fact.id, fact.value)
+        if then == fact.value:
+            continue
+        others = [each for each in fact.previous_values if each not in (then, fact.value)]
+        fact.previous_values = [*others, fact.value]
+        fact.value, fact.changed_at = then, back.at
 
 
 async def _put_back_locks(back: _Back) -> None:

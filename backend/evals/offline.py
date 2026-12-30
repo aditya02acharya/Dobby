@@ -35,6 +35,7 @@ def export(suite: Suite, prompt: PromptFile, cases: Sequence[Case]) -> Iterable[
             "id": public_id(suite, case),
             "system": question.system,
             "user": question.user,
+            **({"pictures": question.pictures} if question.pictures else {}),
             "answer": "plain text" if schema is None else {"json_schema": schema},
         }
         yield json.dumps(line, ensure_ascii=False)

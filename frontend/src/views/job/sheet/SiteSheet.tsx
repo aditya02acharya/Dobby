@@ -11,6 +11,8 @@ import styles from "./Pages.module.css";
 export interface SiteSheetProps {
   deliverable: Deliverable;
   version: number;
+  /** There is a newer version. It would begin the page anew, so somebody has to ask for it. */
+  onNew?: (() => void) | undefined;
 }
 
 const none: readonly never[] = [];
@@ -19,7 +21,7 @@ const none: readonly never[] = [];
  * A page, running. The frame has no access to Dobby, to the network or to this page. A person can
  * point at a part of it, and the instruction they write is then about that part.
  */
-export function SiteSheet({ deliverable, version }: SiteSheetProps) {
+export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
   const { job, mayAct, about, instruct } = useProof();
   const isPhone = useIsPhone();
   const [narrow, setNarrow] = useState(false);
@@ -91,6 +93,7 @@ export function SiteSheet({ deliverable, version }: SiteSheetProps) {
       {isPhone && !full ? (
         <Button
           onClick={() => {
+            if (!opened) onNew?.();
             setOpened(true);
             setFull(true);
           }}
@@ -107,6 +110,7 @@ export function SiteSheet({ deliverable, version }: SiteSheetProps) {
               </TextButton>
             </>
           )}
+          {onNew && <TextButton onClick={onNew}>Show the new version</TextButton>}
           <TextButton onClick={() => setFull(!full)}>{full ? "Back to the job" : "Full window"}</TextButton>
           {mayAct && (
             <span className={styles.pointing}>

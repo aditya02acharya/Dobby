@@ -16,11 +16,15 @@ export function WorkActions({ work }: { work: StandingWork }) {
   const save = useSaveStanding();
   const remove = useDeleteStanding();
   const [removing, setRemoving] = useState(false);
-  const started = run.data?.last_job_id;
+  const [before, setBefore] = useState<string | null>(null);
+  const latest = run.data?.last_job_id;
   return (
     <div>
       <div className={styles.acts}>
-        <Button busy={run.isPending} onClick={() => run.mutate(work.id)}>
+        <Button busy={run.isPending} onClick={() => {
+            setBefore(work.last_job_id);
+            run.mutate(work.id);
+          }}>
           Run it now
         </Button>
         <Button busy={save.isPending} onClick={() => save.mutate({ id: work.id, work: { ...writeOf(work), active: !work.active } })}>
@@ -30,11 +34,15 @@ export function WorkActions({ work }: { work: StandingWork }) {
       </div>
       {run.isSuccess && (
         <Said>
-          It has started.{" "}
-          {started && (
-            <Link to="/jobs/$id" params={{ id: started }}>
-              Open this run
-            </Link>
+          {latest && latest !== before ? (
+            <>
+              It has started.{" "}
+              <Link to="/jobs/$id" params={{ id: latest }}>
+                Open this run
+              </Link>
+            </>
+          ) : (
+            "The last run was still waiting. It now finishes with what it has, and then the new one starts."
           )}
         </Said>
       )}

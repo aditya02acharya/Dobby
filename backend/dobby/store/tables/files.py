@@ -11,7 +11,6 @@ from dobby.contract import MaterialUse, UseOrigin
 from .base import (
     Base,
     BlobRef,
-    BlobRefs,
     JsonDict,
     id_column,
     job_column,
@@ -110,7 +109,6 @@ class LookRow(Base):
     look: Mapped[JsonDict]  # contract.Look
     base_sha256: Mapped[BlobRef | None] = mapped_column(default=None)  # what new files start from
     base_name: Mapped[str] = mapped_column(default="")
-    pictures: Mapped[BlobRefs] = mapped_column(default_factory=list)  # its logos
     problem: Mapped[str] = mapped_column(default="")  # why it has no look, in words
     created_at: Mapped[datetime]
 

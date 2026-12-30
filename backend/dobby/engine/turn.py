@@ -39,6 +39,12 @@ from .previous import previous_result
 from .records import StrandRecords, conversation, load_strand, state_of
 from .shown import note_looked
 
+_BUILT = frozenset(  # by a program, unlike a text
+    {
+        DeliverableKind.SPREADSHEET, DeliverableKind.ANALYSIS, DeliverableKind.SOFTWARE,
+        DeliverableKind.DESIGN,
+    }
+)  # fmt: skip
 _MAKING = ("lead", "lead.guided", "direct_answer")  # prompts of whoever writes deliverables
 _OUTPUT = 16_000  # tokens; enough for a long chapter in one call
 _OUTPUT_SHARE = 0.25  # of the window at most
@@ -61,6 +67,7 @@ class Equipped:
 class Answered:
     said: ModelTurn
     calls: list[ToolCallRow]
+    room: int  # tokens that all steps together may take in the next question
 
 
 async def equip(
@@ -72,6 +79,7 @@ async def equip(
     limits = await kit.policy.effective(job.id)
     material, kinds = await _at_hand(hold, job.id)
     to_see, sees = worth_seeing((item.name for item in material), kinds), _may(model.vision)
+    to_change = any(item.use == MaterialUse.CHANGE for item in material)
     ctx = ToolContext(
         job_id=job.id,
         strand_id=strand.id,
@@ -80,7 +88,8 @@ async def equip(
         profile=model.profile,
         step=job.step,
         epoch=hold.lease.epoch,
-        to_change=any(item.use == MaterialUse.CHANGE for item in material),
+        to_change=to_change,
+        to_build=to_change or bool(_BUILT & kinds),
         has_look=any(item.use == MaterialUse.LOOK for item in material),
         sees=sees,
         eyes=await _eyes(hold, job, limits) if to_see and not sees else "",
@@ -147,7 +156,13 @@ async def ask(hold: Hold, agent: Equipped, purpose: SpendPurpose) -> Answered:
             attempt += 1
             continue
         await _note_looked(hold, agent, context.seen)
-        return Answered(said, await _keep(hold, agent, said))
+        return Answered(said, await _keep(hold, agent, said), context.for_steps)
+
+
+async def room_for_steps(hold: Hold, agent: Equipped) -> int:
+    """The same as `Answered.room`, when a restart came between the question and its calls."""
+    context = await _build(hold, agent, _window(agent.model), agent.turn.ctx.sees)
+    return context.for_steps
 
 
 def _window(model: ModelInfo) -> Window:
@@ -174,7 +189,7 @@ async def _build(hold: Hold, agent: Equipped, window: Window, sees: bool) -> Con
         deliverables,
         now=kit.clock.now(),
         zone=(await kit.preferences.get()).timezone,
-        advice=await kit.memory.advise(job.id),
+        kept=await kit.kept.beside(job.id) if agent.strand.role == StrandRole.LEAD else [],
     )
 
     def render(values: Mapping[str, str]) -> str:

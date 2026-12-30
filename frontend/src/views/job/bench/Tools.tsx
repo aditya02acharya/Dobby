@@ -23,6 +23,7 @@ export interface ToolsProps {
   shapes: readonly Shape[];
   canEdit: boolean;
   onEdit: () => void;
+  onNewest: () => void;
 }
 
 const shapeWords: Record<Shape, string> = {
@@ -65,11 +66,12 @@ export function Tools(props: ToolsProps) {
   );
 }
 
-function Version({ deliverable, version, shape, shapes, canEdit, onEdit, onDone }: ToolsProps & { onDone: () => void }) {
+function Version({ deliverable, version, shape, shapes, canEdit, onEdit, onNewest, onDone }: ToolsProps & { onDone: () => void }) {
   const { search, go } = useProof();
   const now = useNow();
   const { versions, locked } = deliverable;
   // A program is compared with what the person handed over, and a text with the version before.
+  // For any other file they handed over, the way to what changed in it stands above it.
   const base = shapes.includes("code") ? deliverable.base : null;
   const before = versions.findLast((each) => each.number < version.number);
   const comparing = search.compare !== undefined;
@@ -82,7 +84,13 @@ function Version({ deliverable, version, shape, shapes, canEdit, onEdit, onDone 
       <ol className={styles.versions}>
         {versions.toReversed().map((each) => (
           <li key={each.number} aria-current={each.number === version.number || undefined}>
-            <TextButton onClick={show({ version: each.number === deliverable.current_version ? undefined : each.number, compare: undefined })}>
+            <TextButton
+              onClick={() => {
+                const isNewest = each.number === deliverable.current_version;
+                if (isNewest) onNewest();
+                show({ version: isNewest ? undefined : each.number, compare: undefined })();
+              }}
+            >
               {`Version ${each.number}`}
             </TextButton>
             <span className="quiet small">

@@ -1,6 +1,6 @@
 """The parts of a finished job that could teach something, and no others.
 
-Only four things count: checks that failed, what the person said to change, what they edited, and
+Only four things count: checks that failed, what people said to change, what they edited, and
 their verdict. Without any of these there is nothing to learn from, and no model is asked.
 """
 
@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import CheckStatus, CommandKind
 from dobby.deliverables.passages import compare
 from dobby.store.blobs import Blobs
+from dobby.store.session import Database
 from dobby.store.tables import (
     CommandRow,
     DeliverableRow,
@@ -23,6 +24,7 @@ from dobby.store.tables import (
 )
 
 from .judged import result_of
+from .own_words import own_words
 
 _LONGEST = 12_000  # characters of record shown to the model
 _LONGEST_PART = 600
@@ -33,19 +35,22 @@ _AGENT = "agent"
 
 
 @dataclass(frozen=True)
+class Happening:
+    """One line of the record."""
+
+    text: str
+    is_theirs: bool = False  # by whoever asked for the job
+    said: str = ""  # what they typed, without what they quoted
+
+
+@dataclass(frozen=True)
 class JobRecord:
     outcome: str
-    events: list[str]  # one line each, in the words that were used
-    by_others: set[str] = field(default_factory=set)  # those by somebody else than the requester
-
-    def add(self, by: str, requester: str, event: str) -> None:
-        self.events.append(event)
-        if by != requester:
-            self.by_others.add(event)
+    happenings: list[Happening] = field(default_factory=list)
 
     @property
     def text(self) -> str:
-        return "\n".join(self.events)[:_LONGEST]
+        return "\n".join(each.text for each in self.happenings)[:_LONGEST]
 
 
 @dataclass(frozen=True)
@@ -58,35 +63,44 @@ class _Edit:
     after: str
 
 
-async def read_record(session: AsyncSession, job: JobRow) -> tuple[JobRecord, list[_Edit]]:
-    outcome, verdict = await result_of(session, job.id)
-    ended = f"{outcome.status}: {outcome.headline}" if outcome else str(job.status)
-    record = JobRecord(ended, [])
-    # What people said comes first, because a long record is cut off at the end.
-    if verdict is not None and (verdict.note or not verdict.correct):
-        judged = "right" if verdict.correct else "wrong"
-        by = "the person" if verdict.by == job.requested_by else verdict.by
-        said = f"Verdict by {by}: the result was {judged}. {_short(verdict.note)}"
-        record.add(verdict.by, job.requested_by, said)
-    for command in await _instructions(session, job.id):
-        record.add(command.by, job.requested_by, f"{command.by} said: {_short(command.text)}")
-    record.events.extend(await _checks(session, job.id))
-    return record, await _edits(session, job.id)
-
-
-async def add_edits(record: JobRecord, requester: str, blobs: Blobs, edits: list[_Edit]) -> None:
+async def read_record(database: Database, blobs: Blobs, job: JobRow) -> JobRecord:
+    async with database.session() as session:
+        outcome, verdict = await result_of(session, job.id)
+        ended = f"{outcome.status}: {outcome.headline}" if outcome else str(job.status)
+        found = list[Happening]()
+        # What people said comes first, because a long record is cut off at the end.
+        if verdict is not None and (verdict.note or not verdict.correct):
+            judged = "right" if verdict.correct else "wrong"
+            found.append(_said(job, verdict.by, f"judged the result {judged}", verdict.note))
+        for command in await _instructions(session, job.id):
+            found.append(_said(job, command.by, "said", command.text))
+        found += [Happening(each) for each in await _checks(session, job.id)]
+        edits = await _edits(session, job.id)
     for edit in edits:
-        try:
-            before = (await blobs.get(edit.before)).decode()
-            after = (await blobs.get(edit.after)).decode()
-        except UnicodeDecodeError:
-            continue  # not a text: nothing can be said about what changed
-        if max(len(before), len(after)) > _LONGEST_TEXT:
-            continue
-        # In a thread, because even that can take seconds, and the worker has jobs to do meanwhile.
-        changes = await asyncio.to_thread(_changes, before, after)
-        for change in changes:
-            record.add(edit.by, requester, f"{edit.by} edited {edit.filename}: {change}")
+        changes = await _changes_of(blobs, edit)
+        found += [
+            Happening(f"{edit.by} edited {edit.filename}: {change}", edit.by == job.requested_by)
+            for change in changes
+        ]
+    return JobRecord(ended, found)
+
+
+def _said(job: JobRow, by: str, did: str, words: str) -> Happening:
+    own = _short(own_words(words))
+    is_theirs = by == job.requested_by
+    return Happening(f"{by} {did}: {own}", is_theirs, own if is_theirs else "")
+
+
+async def _changes_of(blobs: Blobs, edit: _Edit) -> list[str]:
+    try:
+        before = (await blobs.get(edit.before)).decode()
+        after = (await blobs.get(edit.after)).decode()
+    except UnicodeDecodeError:
+        return []  # not a text: nothing can be said about what changed
+    if max(len(before), len(after)) > _LONGEST_TEXT:
+        return []
+    # In a thread, because even that can take seconds, and the worker has jobs to do meanwhile.
+    return await asyncio.to_thread(_changes, before, after)
 
 
 async def _checks(session: AsyncSession, job_id: str) -> list[str]:

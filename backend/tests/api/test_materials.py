@@ -1,8 +1,10 @@
 """Material over the API: with a new job, a command and an answer, and while a job runs."""
 
 import pytest
+from sqlalchemy import select
 
 from dobby.contract import JobStatus
+from dobby.store.tables import EventRow
 from tests.support.company import add_job, model, owner, people, read_job
 from tests.support.points import point
 
@@ -32,6 +34,52 @@ async def test_two_files_of_one_name_are_two_items(client, model, upload):
     assert third["letter"] == "C"
     job = (await client.get(f"/jobs/{job['id']}")).json()
     assert [each["letter"] for each in job["materials"]] == ["B", "C"]
+
+
+async def test_the_letters_of_the_start_sheet_are_those_of_the_job(client, model, upload):
+    """A was removed before the start. "Change B" must not change what was C there."""
+    names = ("scan.pdf", "ledger.py", "offer.eml")
+    _, ledger, offer = [await upload(name, name.encode()) for name in names]
+    wanted = {
+        "request": "Change B and keep C as background",
+        "materials": [{"file_id": ledger, "letter": "B"}, {"file_id": offer, "letter": "C"}],
+    }
+    job = (await client.post("/jobs", json=wanted)).json()
+    listed = [(each["letter"], each["path"]) for each in job["materials"]]
+    assert listed == [("B", "ledger.py"), ("C", "offer.eml")]
+    path = f"/jobs/{job['id']}/materials"
+    [later] = (await client.post(path, json=[{"file_id": await upload("d.txt", b"d")}])).json()
+    assert later["letter"] == "D"
+
+
+@pytest.mark.parametrize("letters", [("B", "B"), ("b", None), ("B2", None), ("ABCD", None)])
+async def test_a_letter_that_cannot_be_kept_starts_no_job(client, model, upload, letters):
+    files = [await upload(f"{number}.txt", b"%d" % number) for number in (1, 2)]
+    pairs = zip(files, letters, strict=True)
+    materials = [{"file_id": file, "letter": letter} for file, letter in pairs]
+    wanted = {"request": "Change B", "materials": materials}
+    assert (await client.post("/jobs", json=wanted)).status_code == 422
+    assert (await client.get("/jobs")).json() == []
+
+
+async def test_a_file_without_a_letter_does_not_take_one_that_is_spoken_for(client, model, upload):
+    files = [await upload(f"{number}.txt", b"%d" % number) for number in (1, 2)]
+    materials = [{"file_id": files[0]}, {"file_id": files[1], "letter": "A"}]
+    job = (await client.post("/jobs", json={"request": "Read A", "materials": materials})).json()
+    listed = {each["letter"]: each["path"] for each in job["materials"]}
+    assert listed == {"A": "2.txt", "B": "1.txt"}
+
+
+async def test_a_person_may_show_a_hidden_value_as_they_start(services, client, model, upload):
+    files = [
+        await upload(name, b"password = 'correct-horse-9f2c'\n") for name in ("a.env", "b.env")
+    ]
+    materials = [{"file_id": files[0], "show_secrets": True}, {"file_id": files[1]}]
+    job = (await client.post("/jobs", json={"request": "Read.", "materials": materials})).json()
+    assert [each["show_secrets"] for each in job["materials"]] == [True, False]
+    async with services.database.session() as session:
+        added = await session.scalar(select(EventRow).where(EventRow.type == "material.added"))
+    assert added.data["secrets_shown"] == ["A"]  # who let the models see them is on record
 
 
 async def test_files_are_named_in_one_way_only(client, model, upload):

@@ -535,7 +535,8 @@ A wording is never changed because it reads better. It is changed when it measur
 - **For one model.** A wording that passes is stored for the model it was measured with. Other
   models keep the shipped wording.
 - **Rollback.** `rollback` goes back to the shipped wording or to any earlier version. The same
-  can be done in the app under Setup, Learning.
+  can be done in the app under Setup, Models, *What the models
+  are told*.
 
 To run this against your own model, connect its gateway first. A model is written as the name of
 the gateway in Dobby, a slash, and the model's own name:

@@ -61,15 +61,17 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 ## Anatomy
 
-**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "From your preferences", "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, and *That is right* where Dobby assumed. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
+**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "From your preferences" with whose they are, "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
 
-**Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do, and then the few other things that speak. The name of a source opens it at the passage. Up to 1240px the column comes only when something is selected; until then the trouble with a statement stands under its paragraph.
+**Kept for later jobs.** Under Setup, one list: what is offered for everybody, yours, everybody's. A sentence says which work it is for, where it came from and that no job uses it only where that is unusual. The result of a trial stands beside the decision of an owner as counts, and never as a promise. Its earlier wording stands in *Change*. What Dobby suggests is shown once on the finished job, below the work, with *Keep it* and *No*, and never on the desk. How well jobs went and what the models are told are reached from *Models*.
+
+**Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do, and then the few other things that speak. The name of a source opens it at the passage. Up to 1240px the column comes only when something is selected; the trouble with a statement stands under its paragraph, and is not said again in the column.
 
 **Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin, your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
 
-**Code.** Numbered lines on the sheet, with a field to find something. *What changed* folds what is the same. A project has its files beside the code, those that run by themselves are named.
+**Code.** Numbered lines on the sheet, with a field to find something. *What changed* folds what is the same. In a document or a deck somebody handed over, it shows only the passages that changed, each under its heading or slide. A project has its files beside the code, those that run by themselves are named.
 
-**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become numbered corrections. On a phone a page opens in the full window.
+**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become numbered corrections. A new version waits until somebody asks for it with *Show the new version*, because it begins the page anew. On a phone a page opens in the full window.
 
 **How it went.** What the job turned on, in order, from its record. A tick adds everything else. Whatever is selected has the four rows of *Why*, and leads to the version as it was.
 
@@ -79,7 +81,7 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **New job.** A ruled, numbered sheet that starts with one line. Each line is one requirement, Enter makes the next, pasting a list makes several, and `N` focuses it. The lines join with newlines into `JobCreate.request`; the blanks map to `Limits`. Assumptions appear only after triage, so the sheet does not pretend to know them yet.
 
-**Material.** One row for each thing that is handed over: letter, name, what it is for, *Remove*. A second line only for what somebody has to know, in bold: what was not read, what is hidden. The name opens what Dobby found in it. A long text, code or a table that is pasted becomes such a row in every field for words, byte for byte, and the sentences beside it stay words.
+**Material.** One row for each thing that is handed over: letter, name, what it is for, *Remove*. A second line only for what somebody has to know, in bold: what was not read, what is hidden. The name opens what Dobby found in it, and lets a person show hidden values to the models. A long text, code or a table that is pasted becomes such a row in every field for words, byte for byte, and the sentences beside it stay words.
 
 **Instruction.** Select words in the paper and choose *Change this*, or use *Tell Dobby* for the whole job. *After this step* or *Now, and drop what it is doing*. Then "Taken into account, 09:53". A short ledger, not a thread, and never an answer.
 

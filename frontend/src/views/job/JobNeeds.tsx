@@ -8,7 +8,7 @@ import { useProof } from "./proof";
 export function JobNeeds() {
   const { job } = useProof();
   const [all, setAll] = useState(false);
-  const items = (useDesk().data?.attention ?? []).filter((item) => item.job_id === job.id && item.kind !== "lesson");
+  const items = (useDesk().data?.attention ?? []).filter((item) => item.job_id === job.id);
   const rest = items.length - 1;
   return (
     <>

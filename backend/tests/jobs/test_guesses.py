@@ -14,10 +14,18 @@ from dobby.contract import (
     Support,
 )
 from dobby.jobs.guesses import guesses_of, open_guesses, told
-from dobby.store.tables import CheckRow, ClaimRow, ClauseRow, EvidenceRow, QuestionRow, SourceRow
+from dobby.store.tables import (
+    CheckRow,
+    ClaimRow,
+    ClauseRow,
+    EvidenceRow,
+    JobFileRow,
+    QuestionRow,
+    SourceRow,
+)
 from tests.support.company import add_job
 from tests.support.points import point
-from tests.support.rows import MOMENT
+from tests.support.rows import MOMENT, job_file
 
 ASSUMED = ClauseOrigin.ASSUMED
 CHARGE = "Buses can charge for 9 hours."
@@ -140,3 +148,30 @@ async def test_a_passed_check_ends_nothing(services, people, model):
     async with services.database.session() as session:
         assert [each.ref for each in await guesses_of(session, job.id)] == ["line 5"]
     assert [each.ref for each in (await services.jobs.detail(job.id)).guesses] == ["line 5"]
+
+
+async def test_a_source_that_was_taken_away_ends_no_guess(services, people, model):
+    """The guess it had ended is open again."""
+    job = await add_job(services, people["Ann"])
+    file = await services.files.intake("rota.txt", CHARGE.encode())
+    async with services.database.session() as session:
+        source = SourceRow(
+            id="src_1", job_id=job.id, number=1, kind=SourceKind.FILE, title="Rota",
+            file_id=file.id, retrieved_at=MOMENT, sha256="", text_sha256="",
+        )  # fmt: skip
+        claim = ClaimRow(
+            id="clm_1", job_id=job.id, number=1, text=CHARGE, kind=ClaimKind.FINDING,
+            created_at=MOMENT,
+        )  # fmt: skip
+        session.add_all([line(job_id=job.id), job_file(job.id, file.id), source, claim])
+        await session.flush()
+        passage = EvidenceRow(
+            claim_id="clm_1", source_id="src_1", quote=CHARGE,
+            located=Located.EXACT, support=Support.SUPPORTED,
+        )  # fmt: skip
+        session.add(passage)
+    async with services.database.session() as session:
+        assert await guesses_of(session, job.id) == []
+        (await session.get_one(JobFileRow, (job.id, file.id))).removed_at = MOMENT
+    async with services.database.session() as session:
+        assert [each.ref for each in await guesses_of(session, job.id)] == ["line 5"]

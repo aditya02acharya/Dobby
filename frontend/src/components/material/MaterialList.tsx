@@ -71,7 +71,9 @@ function Row({ item, beside, words, hand, lettered, fresh, onPutBack, onUseAsLin
   const called = lettered ? `${letterOf(key)}, ${name}` : name;
   // Once it is open, all of this stands under what is in it.
   const isFresh = fresh === key && !open;
-  const troubles = file ? troublesOf(file) : [];
+  const secrets = file?.receipt.secrets ?? [];
+  // What the person allowed is no trouble any more.
+  const troubles = file ? troublesOf(item.showSecrets ? { ...file, receipt: { ...file.receipt, secrets: [] } } : file) : [];
   // A trace alone shows what broke. Nothing can be repaired from it.
   const lacksCode = what !== undefined && SHOWS_TROUBLE.has(what) && /\b(?:fix|repair)/i.test(words) && !beside.some((each) => purposeOf(each, words, false).use === "change");
 
@@ -132,6 +134,9 @@ function Row({ item, beside, words, hand, lettered, fresh, onPutBack, onUseAsLin
           {!isFresh && asLines}
           {use === "look" && (
             <Tick label="Its facts may be used too" checked={item.quotable ?? false} onChange={(event) => hand.change([key], { quotable: event.target.checked })} />
+          )}
+          {secrets.length > 0 && (
+            <Tick label="Show these values to the models" checked={item.showSecrets} onChange={(event) => hand.change([key], { showSecrets: event.target.checked })} />
           )}
           {remove("phone-only")}
         </Opened>

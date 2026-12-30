@@ -96,6 +96,14 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
           </aside>
         )}
       </div>
+      <p className={setup.elsewhere}>
+        <Link to="/setup" search={{ part: "record" }}>
+          How well the jobs went
+        </Link>
+        <Link to="/setup" search={{ part: "prompts" }}>
+          What the models are told
+        </Link>
+      </p>
       {phone && (
         <Dialog open={open !== undefined} onClose={() => show(undefined)} title={open?.name ?? ""}>
           {open && <ModelEvidence key={open.ref} model={open} settings={settings} />}

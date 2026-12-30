@@ -1,30 +1,25 @@
-"""Finding out whether a lesson helps, before anybody relies on it.
+"""Finding out whether a sentence helps, before everybody's jobs go by it.
 
-The worker does the same unfamiliar tasks with and without the lesson. Both sides get the same
-model, material and room to answer, and code grades them. A few tasks can only show a large effect,
-so "insufficient evidence" is the usual and honest result. A trial never changes the lesson: a
-person decides.
+The worker does the same unfamiliar tasks with and without it. Both sides get the same model,
+material and room to answer, and code grades them. A few tasks can only show a large effect, so
+"insufficient evidence" is the usual and honest result. A trial decides nothing: an owner does.
 """
 
 import asyncio
 import logging
-from collections.abc import Sequence
-from datetime import timedelta
+from collections.abc import Collection, Sequence
+from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Memory, MemoryKind, Person
 from dobby.core.clock import Clock
-from dobby.core.errors import Conflict, DobbyError, Invalid, NotFound
-from dobby.organisation.preferences import Preferences
+from dobby.core.errors import Conflict, DobbyError, Invalid
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import MemoryRow, TrialRow
+from dobby.store.tables import KeptRow, TrialRow
 
 from .comparison import Comparison, Pair, Tally
-from .memories import Memories
-from .recall import match
 from .tasks import Task, unfamiliar
 
 logger = logging.getLogger(__name__)
@@ -34,6 +29,54 @@ TASKS = 12
 # when this has passed, and not an hour later.
 _LEASE = timedelta(minutes=2)
 _RENEW_EVERY = 30.0  # seconds
+_CHANGED = "It was changed, forgotten or taken back while it was being tried."
+
+
+async def begin_trial(session: AsyncSession, row: KeptRow, model: str | None, at: datetime) -> None:
+    """Queue a trial of these words, unless one is under way or done. The worker runs it.
+
+    When no task fits, that is the result, and nothing is spent on finding it out."""
+    earlier = await _trials_of(session, row.id)
+    if any(_is_of(trial, row) and trial.status in ("running", "done") for trial in earlier):
+        return
+    fitting = pick(row.kinds, unfamiliar(()))
+    tasks = pick(row.kinds, unfamiliar(_met_by_other_words(earlier, row)))[:TASKS]
+    if tasks and model is None:
+        raise Invalid("Choose the usual model under Setup, Models first: the trial needs one.")
+    trial = TrialRow(
+        subject=row.id,
+        candidate=row.text,
+        kinds=row.kinds,
+        model=(model or "") if tasks else "",
+        planned=len(tasks),
+        at=at,
+    )
+    if not tasks:
+        trial.status, trial.finished_at = "done", at
+        trial.conclusion = Tally(0, 0, 0).conclusion
+        trial.explanation = (
+            "Dobby has no tasks for this kind of work, so it was not tried."
+            if not fitting
+            else "Earlier wordings have met every task for this kind of work, so none is left "
+            "that could show something new."
+        )
+    session.add(trial)
+
+
+async def was_tried(session: AsyncSession, row: KeptRow) -> bool:
+    trials = await _trials_of(session, row.id)
+    return any(_is_of(trial, row) and trial.status == "done" for trial in trials)
+
+
+async def latest_trials(session: AsyncSession, rows: Collection[KeptRow]) -> dict[str, TrialRow]:
+    """Of each, by its id. A trial says nothing about words that were changed after it."""
+    by_id = {row.id: row for row in rows}
+    query = select(TrialRow).where(TrialRow.subject.in_(by_id)).order_by(TrialRow.at, TrialRow.id)
+    return {
+        trial.subject: trial
+        for trial in await session.scalars(query)
+        if _is_of(trial, by_id[trial.subject])
+    }
 
 
 class Trials:
@@ -42,8 +85,6 @@ class Trials:
         database: Database,
         events: EventLog,
         clock: Clock,
-        preferences: Preferences,
-        memories: Memories,
         comparison: Comparison,
         *,
         renew_every: float = _RENEW_EVERY,
@@ -51,43 +92,8 @@ class Trials:
         self._database = database
         self._events = events
         self._clock = clock
-        self._preferences = preferences
-        self._memories = memories
         self._comparison = comparison
         self._renew_every = renew_every
-
-    async def start(self, memory_id: str, person: Person) -> Memory:
-        """Queue a trial. The worker runs it and the memory shows how it goes."""
-        memory = await self._memories.get(memory_id, person)
-        if memory.kind == MemoryKind.PERSONAL:
-            raise Invalid("A personal fact cannot be tried. Correct it if it is wrong.")
-        model = (await self._preferences.get()).default_model
-        if model is None:
-            raise Invalid("Choose a default model under Setup first: a trial needs one.")
-        async with self._database.session() as session:
-            row = await session.get(MemoryRow, memory_id, with_for_update=True)
-            if row is None:
-                raise NotFound("There is no such memory.")
-            trials = await self._trials_of(session, memory_id)
-            if any(trial.status == "running" for trial in trials):
-                raise Conflict("This is being tried already.")
-            if len(unfamiliar(_tasks_seen(trials))) < TASKS:
-                raise Conflict(
-                    "It has met every task by now, and a task that is not new to it proves nothing."
-                )
-            session.add(
-                TrialRow(
-                    subject=memory_id,
-                    candidate=row.text,
-                    model=model,
-                    planned=TASKS,
-                    at=self._clock.now(),
-                )
-            )
-            await self._events.append(
-                session, None, "memory.changed", {"id": memory_id, "trial": "running"}, person.name
-            )
-        return await self._memories.get(memory_id, person)
 
     async def run_due(self) -> bool:
         """Run one waiting trial, or carry on with one whose worker died. For the worker."""
@@ -124,15 +130,12 @@ class Trials:
             trial = await session.get(TrialRow, trial_id)
             if trial is None:
                 return
-            memory = await session.get(MemoryRow, trial.subject)
-            before = await self._trials_of(session, trial.subject)
-        if memory is None or memory.text != trial.candidate:
-            await self._finish(trial_id, failed="The lesson was changed while it was being tried.")
-            return
-        done = _tasks_seen([trial])
-        seen = _tasks_seen([other for other in before if other.id != trial_id])
-        tasks = [task for task in pick(memory, unfamiliar(seen)) if task.id not in done]
-        async for pair in self._comparison.run(trial.model, f"- {memory.text}", tasks, trial_id):
+            await _require_wanted(session, trial)
+            met = _met_by_other_words(await _trials_of(session, trial.subject), trial)
+        done = _tasks_of([trial])
+        tasks = pick(trial.kinds, unfamiliar(met))[: trial.planned]
+        left = [task for task in tasks if task.id not in done]
+        async for pair in self._comparison.run(trial.model, trial.candidate, left, trial_id):
             await self._keep(trial_id, pair)
         await self._finish(trial_id)
 
@@ -166,8 +169,9 @@ class Trials:
         async with self._database.session() as session:
             trial = await session.get(TrialRow, trial_id, with_for_update=True)
             if trial is None:
-                raise Conflict("The lesson was deleted while it was being tried.")
-            if trial.status != "running" or pair.task in _tasks_seen([trial]):
+                raise Conflict(_CHANGED)
+            await _require_wanted(session, trial)
+            if trial.status != "running" or pair.task in _tasks_of([trial]):
                 return  # another worker was faster
             trial.results = [*trial.results, pair.as_json()]
             tally = Tally.of([Pair(**result) for result in trial.results])
@@ -188,16 +192,13 @@ class Trials:
             trial.explanation = failed or explain(pairs, unknown)
             trial.finished_at = self._clock.now()
             await self._events.append(
-                session, None, "memory.changed", {"id": trial.subject, "trial": trial.status}
+                session, None, "kept.changed", {"id": trial.subject, "trial": trial.status}
             )
 
-    async def _trials_of(self, session: AsyncSession, subject: str) -> Sequence[TrialRow]:
-        return (await session.scalars(select(TrialRow).where(TrialRow.subject == subject))).all()
 
-
-def pick(memory: MemoryRow, tasks: Sequence[Task]) -> list[Task]:
-    """Tasks the lesson claims to apply to come first. The rest show whether it does harm."""
-    return sorted(tasks, key=lambda task: match(memory, task.request, [task.kind]) is None)[:TASKS]
+def pick(kinds: Collection[str], tasks: Sequence[Task]) -> list[Task]:
+    """Those of the kind of work it is for. For any kind, all."""
+    return [task for task in tasks if not kinds or task.kind in kinds]
 
 
 def explain(pairs: Sequence[Pair], unknown_costs: int) -> str:
@@ -219,5 +220,26 @@ def explain(pairs: Sequence[Pair], unknown_costs: int) -> str:
     return " ".join(parts)
 
 
-def _tasks_seen(trials: Sequence[TrialRow]) -> set[str]:
+async def _require_wanted(session: AsyncSession, trial: TrialRow) -> None:
+    """Money is spent only for as long as the answer is of use to somebody."""
+    row = await session.get(KeptRow, trial.subject)
+    if row is None or not row.offered or not _is_of(trial, row):
+        raise Conflict(_CHANGED)
+
+
+async def _trials_of(session: AsyncSession, subject: str) -> Sequence[TrialRow]:
+    return (await session.scalars(select(TrialRow).where(TrialRow.subject == subject))).all()
+
+
+def _is_of(trial: TrialRow, row: KeptRow) -> bool:
+    return trial.candidate == row.text and set(trial.kinds) == set(row.kinds)
+
+
+def _met_by_other_words(trials: Sequence[TrialRow], now: KeptRow | TrialRow) -> set[str]:
+    """Whoever words it anew may have seen how these tasks went, so they prove nothing about it."""
+    text = now.text if isinstance(now, KeptRow) else now.candidate
+    return _tasks_of([trial for trial in trials if trial.candidate != text])
+
+
+def _tasks_of(trials: Sequence[TrialRow]) -> set[str]:
     return {result["task"] for trial in trials for result in trial.results}

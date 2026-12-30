@@ -15,3 +15,7 @@
 .unmade { display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); }
 .idle { margin-top: var(--s4); }
 :is(.unmade, .idle) summary { cursor: pointer; width: fit-content; border-bottom: 1px solid var(--text-2); }
+
+.suggested { display: grid; gap: var(--s2); margin-top: var(--s6); justify-items: start; line-height: 1.4; max-width: 62ch; }
+p.suggested { display: block; }
+.answers { display: flex; flex-wrap: wrap; gap: var(--s2); }

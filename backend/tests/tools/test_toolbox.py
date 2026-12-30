@@ -58,12 +58,30 @@ def test_an_assistant_reads_and_reports_only(offered) -> None:
 def test_a_small_window_gets_the_tools_it_needs_most(services, context, has_look) -> None:
     ctx = replace(context(), has_look=has_look)
     box = Toolbox.for_agent(built_in_tools(services), ctx, services.prompts, "m", 8_192)
-    assert sum(map(spec_tokens, box.specs)) <= 0.35 * 8_192
-    assert {
+    room = 0.35 * 8_192
+    assert sum(map(spec_tokens, box.specs)) <= room
+    needed = {
         "submit", "recall", "write_deliverable", "read_file", "list_files", "search_web",
         "open_page", "cite", "read_source", "open_point",
-    } <= set(box.by_name)  # fmt: skip
+    }  # fmt: skip
+    assert needed | {"edit_deliverable"} <= set(box.by_name), "the closing steps correct with it"
     assert "browse_local" in box.left_out
+    # So that a sentence more in one of them does not take away a tool without anybody noticing.
+    spare = room - sum(spec_tokens(spec) for spec in box.specs if spec.name in needed)
+    assert spare >= 400
+
+
+def test_a_small_window_can_build_what_only_a_program_can_make(services, context) -> None:
+    tools = built_in_tools(services)
+
+    def offered(**facts: bool) -> set[str]:
+        ctx = replace(context(), to_build=True, **facts)
+        return set(Toolbox.for_agent(tools, ctx, services.prompts, "m", 8_192).by_name)
+
+    hands_over = {"read_file", "run_code", "register_file", "submit", "recall"}
+    evidence = {"search_web", "open_page", "cite", "write_deliverable"}
+    assert hands_over | evidence <= offered()
+    assert hands_over | {"reproduce", "write_deliverable", "cite"} <= offered(to_change=True)
 
 
 def test_every_description_says_something(services, context) -> None:

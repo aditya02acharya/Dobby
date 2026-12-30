@@ -173,10 +173,10 @@ class MaterialCovered(Checker):
     since = 2
 
     def applies(self, subject: Subject) -> bool:
-        return bool(subject.records.material)
+        return bool(_to_be_read(subject.records))
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        records = ctx.records
+        records, material = ctx.records, _to_be_read(ctx.records)
         promised = {file_id for each in records.deliverables for file_id in each.covers_file_ids}
         covered = [item for item in records.material if item.file.id in promised]
         half_read = [item for item in covered if not records.read[item.letter].is_complete]
@@ -187,24 +187,20 @@ class MaterialCovered(Checker):
         ]
         rest = tuple(
             f"Not read: {_lowered(records.read[item.letter].unread)}."
-            for item in records.material
-            if item.use != MaterialUse.LOOK
-            and item not in unopened
-            and not records.read[item.letter].is_complete
+            for item in material
+            if item not in unopened and not records.read[item.letter].is_complete
         )
         rest += tuple(  # what Dobby could not read itself is complete once a model looked at it
             f"{item.letter} was only looked at. {item.file.note}"
-            for item in records.material
-            if item.use != MaterialUse.LOOK
-            and item.file.note
-            and records.read[item.letter].is_complete
+            for item in material
+            if item.file.note and records.read[item.letter].is_complete
         )
-        proof = text_proof("What was read", [_how_much(records, item) for item in records.material])
+        proof = text_proof("What was read", [_how_much(records, item) for item in material])
         if half_read or unopened:
             result = failed(_what_is_missing(records, half_read, unopened), proof)
         else:
-            opened = sum(item.file.id in records.opened for item in records.material)
-            result = passed(f"{opened} of {count(len(records.material), 'file')} opened.", proof)
+            opened = sum(item.file.id in records.opened for item in material)
+            result = passed(f"{opened} of {count(len(material), 'file')} opened.", proof)
         shows = " ".join(
             f"{records.read[item.letter].coverage.words} of {item.letter} {_was(records, item)} "
             "read."
@@ -212,6 +208,11 @@ class MaterialCovered(Checker):
             if item not in half_read and records.read[item.letter].coverage.words
         )
         return replace(result, shows=shows, not_tried=rest)
+
+
+def _to_be_read(records: JobRecords) -> list[Item]:
+    """Without what is there for its look: nobody reads that, so it is not missing either."""
+    return [item for item in records.material if item.use != MaterialUse.LOOK]
 
 
 def _what_is_missing(

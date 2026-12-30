@@ -383,6 +383,7 @@ class Sources:
                 )
             )
             if known is not None:
+                known.read_again_at = self._clock.now()
                 return Source.model_validate(known), False
             highest = await session.scalar(
                 select(func.max(SourceRow.number)).where(SourceRow.job_id == job_id)
@@ -397,6 +398,7 @@ class Sources:
                 published_at=new.published_at,
                 version=new.version,
                 url=new.url,
+                asked=new.asked,
                 file_id=new.file_id,
                 member=new.member,
                 retrieved_at=self._clock.now(),
@@ -455,11 +457,12 @@ def _same_origin(new: NewSource) -> ColumnElement[bool]:
     """Equal words from different places are different sources: "Access denied" says nothing.
 
     The same page under two addresses has one title, though. Of the material each item is a source
-    of its own, because one may be quoted and another with the same words may not.
+    of its own, because one may be quoted and another with the same words may not. And "12" from a
+    tool says nothing without what the tool was asked.
     """
     if new.file_id:
         return and_(SourceRow.file_id == new.file_id, SourceRow.member == new.member)
-    return SourceRow.title == new.title
+    return and_(SourceRow.title == new.title, SourceRow.asked == new.asked)
 
 
 async def _item(session: AsyncSession, job_id: str, file_id: str) -> JobFileRow | None:

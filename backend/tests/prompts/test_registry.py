@@ -13,7 +13,7 @@ from tests.support.rows import MOMENT, job_row
 NAME = "tool.cite"
 
 
-def version(name: str = "2", text: str = "Record one claim.", model: str = "") -> PromptVersion:
+def version(name: str = "12", text: str = "Record one claim.", model: str = "") -> PromptVersion:
     return PromptVersion(
         name=NAME, version=name, active=False, origin="person", text=text, model=model,
         created_at=MOMENT,
@@ -26,25 +26,25 @@ async def test_a_version_is_used_once_it_is_activated_and_can_be_taken_back(serv
     await prompts.refresh()
     assert prompts.current(NAME) == original, "saving alone changes nothing"
 
-    await prompts.activate(NAME, "2", by="Ann")
+    await prompts.activate(NAME, "12", by="Ann")
     assert prompts.render(NAME).text == "Record one claim."
-    await prompts.save(version("3", "Record a claim."))
-    await prompts.activate(NAME, "3", by="Ann")
+    await prompts.save(version("13", "Record a claim."))
+    await prompts.activate(NAME, "13", by="Ann")
     shown = {each.version: each.active for each in await prompts.versions() if each.name == NAME}
-    assert shown == {original.version: False, "2": False, "3": True}
+    assert shown == {original.version: False, "12": False, "13": True}
 
     await prompts.activate(NAME, original.version, by="Ann")
     assert prompts.current(NAME) == original
     shown = {each.version: each.active for each in await prompts.versions() if each.name == NAME}
-    assert shown == {original.version: True, "2": False, "3": False}
+    assert shown == {original.version: True, "12": False, "13": False}
 
 
 async def test_a_version_for_one_model_leaves_the_others_alone(services):
     prompts = services.prompts
-    await prompts.save(version("2", "For everyone."))
-    await prompts.save(version("2", "For the small one.", model="g/small"))
-    await prompts.activate(NAME, "2", by="Ann")
-    await prompts.activate(NAME, "2", model="g/small", by="Ann")
+    await prompts.save(version("12", "For everyone."))
+    await prompts.save(version("12", "For the small one.", model="g/small"))
+    await prompts.activate(NAME, "12", by="Ann")
+    await prompts.activate(NAME, "12", model="g/small", by="Ann")
     assert prompts.render(NAME, model="g/small").text == "For the small one."
     assert prompts.render(NAME, model="g/large").text == "For everyone."
 
@@ -69,7 +69,7 @@ async def test_what_cannot_be_used_is_not_stored(services):
 
 async def test_an_old_version_that_no_longer_fits_does_not_stop_the_work(services, caplog):
     await services.prompts.save(version())
-    await services.prompts.activate(NAME, "2", by="Ann")
+    await services.prompts.activate(NAME, "12", by="Ann")
     async with services.database.session() as session:
         await session.execute(update(PromptVersionRow).values(text="It needs {{a_former_input}}."))
     await services.prompts.refresh()
@@ -77,11 +77,11 @@ async def test_an_old_version_that_no_longer_fits_does_not_stop_the_work(service
     assert "Using the shipped tool.cite" in caplog.text
     shown = {each.version: each.active for each in await services.prompts.versions()
              if each.name == NAME}  # fmt: skip
-    assert shown == {shipped()[NAME].version: True, "2": False}, "the list says what is in use"
+    assert shown == {shipped()[NAME].version: True, "12": False}, "the list says what is in use"
 
 
 async def test_two_people_who_activate_at_once_do_not_get_in_each_others_way(services):
-    names = [str(number) for number in range(2, 8)]
+    names = [str(number) for number in range(12, 18)]
     for name in names:
         await services.prompts.save(version(name))
     await asyncio.gather(*(services.prompts.activate(NAME, name, by="Ann") for name in names))

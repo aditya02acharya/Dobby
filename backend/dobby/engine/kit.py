@@ -21,7 +21,7 @@ from dobby.gateway.client import ModelClient
 from dobby.gateway.errors import InvalidAnswer, ModelError, ModelNotAllowed
 from dobby.gateway.registry import ModelRegistry
 from dobby.jobs.rounds import Rounds
-from dobby.learning.recall import Recall
+from dobby.learning.using import KeptInJobs
 from dobby.organisation.preferences import Preferences
 from dobby.prompts.registry import Prompts
 from dobby.sources.library import Sources
@@ -90,7 +90,7 @@ class Kit:
     checks: Checks
     gate: Gate
     rounds: Rounds
-    memory: Recall
+    kept: KeptInJobs
     sources: Sources
     tools: tuple[Tool, ...]  # every built-in tool; who may use which is decided for each step
 

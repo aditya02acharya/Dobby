@@ -23,11 +23,12 @@ async def keep(
     row.answers = [*others, said.model_dump(mode="json")]
 
 
-def forget(row: StandingWorkRow, number: int) -> None:
-    """`number` counts from 1, in the order in which they are shown."""
-    if not 1 <= number <= len(row.answers):
+def forget(row: StandingWorkRow, question: str) -> None:
+    """By the question it answers, because an old page may show them in another order."""
+    left = [each for each in row.answers if _plain(each["question"]) != _plain(question)]
+    if len(left) == len(row.answers):
         raise NotFound("That answer is not kept any more. Reload the page.")
-    row.answers = [each for place, each in enumerate(row.answers, start=1) if place != number]
+    row.answers = left
 
 
 def give(session: AsyncSession, row: StandingWorkRow, job: JobRow) -> None:

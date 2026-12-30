@@ -114,7 +114,7 @@ export function isBlank({ lines }: Draft): boolean {
 export function jobFrom({ lines, model, reviewModel, limits, viewers, approvers }: Draft, items: readonly Item[]): JobCreate {
   return {
     request: requestOf(lines),
-    materials: asMaterials(items, requestOf(lines)),
+    materials: asMaterials(items, requestOf(lines), true),
     model,
     review_model: reviewModel,
     limits: Object.keys(limits).length > 0 ? limits : null,

@@ -45,8 +45,13 @@ async def test_cancelling_in_the_middle_of_a_model_call(engine: Engine, script: 
     await engine.until_status(job_id, JobStatus.CANCELLED)
     assert time.monotonic() - began < SLOW / 3
     await nothing_reserved(engine, job_id)
-    (command,) = await engine.rows(CommandRow, job_id)
-    assert command.status == CommandStatus.APPLIED
+
+    async def applied() -> CommandRow | None:
+        (command,) = await engine.rows(CommandRow, job_id)
+        return command if command.status == CommandStatus.APPLIED else None
+
+    # The instruction is ticked off just after the job has ended, so that a crash repeats it.
+    command = await engine.until(applied, "the instruction to be ticked off")
     assert command.applied_at_step == 1
 
 

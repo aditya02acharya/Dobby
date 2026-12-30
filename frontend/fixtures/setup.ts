@@ -358,7 +358,7 @@ export const system: SystemStatus = {
     { name: "Sandbox", ok: true, detail: "LibreOffice and Chromium are ready." },
   ],
   isolation: "container",
-  isolation_detail:
+  isolation_problem:
     "Reduced: programs are held by the container alone. This computer's kernel does not offer Landlock, so a program could read other files inside the container. It still has no internet access, no keys and none of your files.",
   search: [
     { key: "searxng", configured: true, healthy: false, detail: "Two of three search engines refuse requests today." },
@@ -379,7 +379,7 @@ export const brokenSystem: SystemStatus = {
     { name: "Sandbox", ok: false, detail: "It does not answer. Jobs that run code or make files wait." },
   ],
   isolation: "unknown",
-  isolation_detail: "Not known while the sandbox does not answer.",
+  isolation_problem: "",
   search: system.search.map((each) => (each.configured ? { ...each, healthy: false, detail: each.detail || "The key was not accepted." } : each)),
   email_ready: false,
 };

@@ -100,8 +100,16 @@ async def test_a_file_given_for_its_facts_has_to_be_opened(world: World) -> None
         "run_code", {"code": "print(open('supplied/first.txt').read())"}, {"exit_code": 0}
     )
     check = (await world.run())["material_covered"]
-    assert (check.status, check.summary) == (PASSED, "1 of 3 files opened.")
+    assert (check.status, check.summary) == (PASSED, "1 of 2 files opened.")
     assert "A program opened it" in check.proofs[0].content
+    assert "deck.txt" not in check.proofs[0].content, "nobody missed reading a look"
+
+
+async def test_a_look_alone_leaves_nothing_to_read(world: World) -> None:
+    await world.job(clauses=["Eight slides"])
+    await world.deliver("Nothing much to say about the offers.\n")
+    await give(world, "A", "deck.txt", "Ours", use=MaterialUse.LOOK, quotable=False)
+    assert "material_covered" not in await world.run()
 
 
 async def test_a_table_that_a_program_used_was_dealt_with(world: World) -> None:

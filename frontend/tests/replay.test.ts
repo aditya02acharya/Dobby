@@ -19,7 +19,7 @@ const TYPES = [
   "action.decided action.finished action.proposed action.started action.voided brief.changed brief.read changes.ready check.finished check.planned check.started",
   "claim.added claim.reviewed closing.started command.applied command.covered command.received command.routed command.withdrawn conflict.found decision",
   "deliverable.added deliverable.passages deliverable.promised deliverable.rendered deliverable.stale deliverable.version fact.changed gateway.changed job.created",
-  "job.deleted job.phase job.status job.title limits.changed material.added material.changed material.told memory.changed milestone model.called model.changed",
+  "job.deleted job.phase job.status job.title limits.changed material.added material.changed material.told kept.answered kept.changed kept.dropped kept.suggested milestone model.called model.changed",
   "model.degraded notice outcome prompt.changed question.answered question.asked reproduced round.closed round.opened round.restored settings.changed source.added spend",
   "stall.entered stall.left standing.changed step.finished step.started strand.finished strand.read strand.returned strand.started strand.told tool.finished tool.started verdict",
 ]

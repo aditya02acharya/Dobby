@@ -145,15 +145,15 @@ function Organisation({ settings, models, onChange }: PartProps & { models: read
         .
       </p>
       <p>
-        Finished jobs and their files are kept for {days("Days to keep finished jobs", "job_retention_days")}, and what was
-        learned from them for {days("Days to keep what was learned", "memory_retention_days")}. Dobby{" "}
+        Finished jobs and their files are kept for {days("Days to keep finished jobs", "job_retention_days")}, and a
+        sentence for later jobs for {days("Days to keep a sentence that no job uses", "memory_retention_days")} after a job last used it. Dobby{" "}
         <BlankChoice
-          label="Learning from jobs"
+          label="Suggestions from finished jobs"
           set
           value={settings.learn_from_jobs ? "yes" : "no"}
           options={[
-            { value: "yes", label: "suggests lessons from finished jobs" },
-            { value: "no", label: "learns nothing from finished jobs" },
+            { value: "yes", label: "may suggest what to keep" },
+            { value: "no", label: "suggests nothing to keep" },
           ]}
           onChange={(choice) => onChange({ ...settings, learn_from_jobs: choice === "yes" })}
         />

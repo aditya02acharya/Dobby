@@ -130,3 +130,21 @@ test("the work begins on the first screen of a phone, whatever there is to say",
   const at = (await work.boundingBox())!;
   expect(at.y + at.height).toBeLessThan(bar.y);
 });
+
+test("what is wrong with a statement is said once beside a text, also with Why open", async ({ page }) => {
+  test.skip(isPhone(page), "On a phone Why covers the text.");
+  await page.setViewportSize({ width: 1100, height: 900 });
+  const words = page.getByText("Nobody has judged this yet.").filter({ visible: true });
+  await open(page, DEPOT);
+  await expect(words).toHaveCount(1);
+  await page.getByRole("button", { name: "Why", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Sources" })).toBeVisible();
+  await expect(words).toHaveCount(1);
+  const claim = await page.evaluate(async () => {
+    const job = (await (await fetch("/api/jobs/job_depot")).json()) as { claims: { number: number; evidence: { support: string }[] }[] };
+    return job.claims.find(({ evidence }) => evidence.some(({ support }) => support === "not_judged"))!.number;
+  });
+  await page.locator(`sup[data-claim="${claim}"]`).getByRole("button").first().click();
+  await expect(page.getByRole("region", { name: "Why it is so" })).toBeVisible();
+  await expect(words).toHaveCount(1);
+});

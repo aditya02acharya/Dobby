@@ -1,11 +1,11 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { NotFound, RouteProblem } from "./RouteProblem";
 import { SignedIn } from "./SignedIn";
 import {
   approvalSearch,
   archiveSearch,
   jobSearch,
-  learningSearch,
+  learningMoved,
   newJobSearch,
   replaySearch,
   setupSearch,
@@ -94,8 +94,9 @@ const setup = createRoute({
 const learning = createRoute({
   getParentRoute: () => shell,
   path: "/learning",
-  validateSearch: learningSearch,
-  component: lazyRouteComponent(() => import("@/views/learning/LearningView"), "LearningView"),
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/setup", search: learningMoved(search), replace: true });
+  },
 });
 
 // Under the shell, so that a wrong address still has the way to everything else.

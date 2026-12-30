@@ -5,7 +5,7 @@ import { Popover } from "@/components/Popover";
 import { useProof } from "../proof";
 import styles from "./Brief.module.css";
 import { ClauseItem, TakenOut } from "./ClauseItem";
-import { Lessons, MaterialPart, NotRead } from "./MaterialPart";
+import { MaterialPart, NotRead, WaysOfWorking } from "./MaterialPart";
 
 /** The left margin: what was agreed, and what was handed over. */
 export function Brief() {
@@ -33,7 +33,7 @@ export function Brief() {
         </ol>
       )}
       <MaterialPart />
-      <Lessons />
+      <WaysOfWorking />
     </Panel>
   );
 }

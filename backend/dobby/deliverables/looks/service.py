@@ -114,7 +114,6 @@ class Looks:
             "look": {},
             "base_sha256": None,
             "base_name": "",
-            "pictures": [],  # they are in the base
             "problem": "",
             "created_at": self._clock.now(),
         }

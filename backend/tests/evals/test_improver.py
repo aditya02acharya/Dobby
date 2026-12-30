@@ -4,24 +4,24 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from dobby.store.tables import MemoryRow, TrialRow
+from dobby.store.tables import KeptRow, TrialRow
 from evals import commands
 from evals.asking import CapReached
 
 
-async def test_an_improver_is_measured_by_its_lessons_on_the_same_problems(evaluated, order, heard):
+async def test_an_improver_is_measured_on_the_same_problems(evaluated, order, heard):
     learn = replace(order, prompt="learn", model="Mock/test/learner")
     for _ in range(2):
         await commands.improver(evaluated, learn, heard.append, candidate=None, tasks=3)
     async with evaluated.database.session() as session:
         trials = (await session.scalars(select(TrialRow))).all()
-        assert (await session.scalars(select(MemoryRow))).all() == [], "nothing is remembered"
+        assert (await session.scalars(select(KeptRow))).all() == [], "nothing is kept"
     assert len(trials) >= 5
     assert len({trial.subject for trial in trials}) == len(trials), "each problem counts once"
     tried = [trial for trial in trials if trial.cases]
     assert tried
     assert all(trial.cases == 3 for trial in tried)
-    assert "It proposed nothing that could be kept." in {trial.explanation for trial in trials}
+    assert "It suggested nothing that could be kept." in {trial.explanation for trial in trials}
     [improver] = (await evaluated.learning_reports.current()).improver
     assert improver.total == len(trials)
     assert not improver.enough

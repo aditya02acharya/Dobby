@@ -12,8 +12,9 @@ class Attention(Contract):
     stored."""
 
     id: str
-    # "question" | "approval" | "limit" | "day_limit" | "model" | "fault" | "outage"
-    # | "tool_change" | "unknown_action" | "standing" | "lesson"
+    # "question" | "approval" | "limit" | "day_limit" | "model" | "fault"
+    # | "outage" (of a model) | "away" (something else that is down)
+    # | "tool_change" | "unknown_action" | "standing"
     kind: str
     job_id: str | None
     job_title: str

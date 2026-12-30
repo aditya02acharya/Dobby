@@ -9,6 +9,7 @@ from dobby.sandbox.patches import Compared
 
 MOST_LINES = 5_000  # shown to a person, of all files together
 _LONGEST_LINE = 2_000  # characters; a program packed into one line may have millions
+LONGEST_PARAGRAPH = 40_000  # which is one line in the words of a document
 _NEAR = 3  # lines kept around a change when not all of them fit
 _HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _KINDS = {" ": "same", "+": "added", "-": "removed"}
@@ -23,7 +24,9 @@ _RUNS_BY_ITSELF = re.compile(
 _ON_INSTALLATION = re.compile(r'"(?:pre|post)?(?:install|prepare|publish|pack)(?:Only)?"\s*:')
 
 
-def changed_files(files: Sequence[Compared], drawn: bytes) -> tuple[list[ChangedFile], bool]:
+def changed_files(
+    files: Sequence[Compared], drawn: bytes, longest: int = _LONGEST_LINE
+) -> tuple[list[ChangedFile], bool]:
     """With their lines, and whether some of those were left out."""
     stretches = list(_sections(drawn))
     if len(stretches) != len(files):  # it was too much to fetch
@@ -34,14 +37,14 @@ def changed_files(files: Sequence[Compared], drawn: bytes) -> tuple[list[Changed
     for file, lines in zip(files, stretches, strict=True):
         shown = lines if whole else _near_changes(lines)
         shortened |= len(shown) > left or (bool(file.added + file.removed) and not lines)
-        shortened |= any(len(line.text) > _LONGEST_LINE for line in shown[:left])
+        shortened |= any(len(line.text) > longest for line in shown[:left])
         made.append(
             ChangedFile(
                 path=file.path,
                 status=file.status,
                 added=file.added,
                 removed=file.removed,
-                lines=[_cut(line) for line in shown[:left]],
+                lines=[_cut(line, longest) for line in shown[:left]],
                 runs_by_itself=_runs_by_itself(file.path, lines),
             )
         )
@@ -79,10 +82,10 @@ def _sections(drawn: bytes) -> Iterator[list[ChangedLine]]:
         yield lines
 
 
-def _cut(line: ChangedLine) -> ChangedLine:
-    if len(line.text) <= _LONGEST_LINE:
+def _cut(line: ChangedLine, longest: int) -> ChangedLine:
+    if len(line.text) <= longest:
         return line
-    return line.model_copy(update={"text": f"{line.text[:_LONGEST_LINE]}…"})
+    return line.model_copy(update={"text": f"{line.text[:longest]}…"})
 
 
 def _near_changes(lines: Sequence[ChangedLine]) -> list[ChangedLine]:

@@ -47,7 +47,7 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
         checks=services.checks,
         gate=services.gate,
         rounds=services.rounds,
-        memory=services.recall,
+        kept=services.kept_in_jobs,
         sources=services.sources,
         tools=built_in_tools(services),
     )

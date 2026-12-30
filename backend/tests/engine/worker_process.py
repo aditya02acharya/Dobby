@@ -1,8 +1,8 @@
 """A worker in a process of its own, so that a test can kill it.
 
 `DOBBY_TEST_DIE` names a moment at which it kills itself, for those that no test can hit from
-outside: `before_gate` and `after_gate`, around the decision that ends a job, and the moments of
-`_AROUND_A_WORD`, while something that a person said is on its way to the assistants.
+outside: `before_gate` and `after_gate`, around the decision that ends a job, and those of
+`_BEFORE`: the calls of an answer, and what a person said on its way to the assistants.
 """
 
 import asyncio
@@ -15,7 +15,7 @@ from typing import Any
 from dobby.checks import Gate
 from dobby.contract import EndedBy, Outcome
 from dobby.core.config import Settings
-from dobby.engine import assistant, inbox
+from dobby.engine import assistant, inbox, work
 from dobby.engine.assembly import build_kit
 from dobby.engine.crew import Crew
 from dobby.engine.supervisor import Supervisor
@@ -27,7 +27,8 @@ _LEASE_SECONDS = 5.0  # so that nobody has to wait long for the next worker
 
 _waits = count(1)
 # Which call it dies at instead of making it.
-_AROUND_A_WORD: dict[str, tuple[Any, str, Callable[..., bool]]] = {
+_BEFORE: dict[str, tuple[Any, str, Callable[..., bool]]] = {
+    "read_file": (work, "run_calls", lambda hold, turn, calls, room: calls[0].tool == "read_file"),
     "routed": (inbox, "_act_on", lambda crew, routed: routed.wakes_lead),
     "word_read": (assistant, "equip", lambda hold, job, strand, *_: strand.told_seq > 0),
     "last_look": (assistant, "end_assistant", lambda s, events, strand, *_: strand.told_seq > 0),
@@ -69,8 +70,8 @@ def _dying_around(gate: Gate, moment: str) -> None:
 async def main() -> None:
     services = with_few_checks(build_services(Settings()))
     moment = os.environ.get("DOBBY_TEST_DIE", "")
-    if moment in _AROUND_A_WORD:
-        _dying_before(*_AROUND_A_WORD[moment])
+    if moment in _BEFORE:
+        _dying_before(*_BEFORE[moment])
     elif moment:
         _dying_around(services.gate, moment)
     kit = build_kit(services, lease_seconds=_LEASE_SECONDS)

@@ -18,7 +18,7 @@ describe("compareTexts", () => {
 
   it("replaces an address or an amount as a whole", () => {
     expect(changed(compareTexts("Pay £1,200.50 to a@one.example", "Pay £1,250.50 to a@two.example"))).toEqual([
-      ["1,200.50", "1,250.50"],
+      ["£1,200.50", "£1,250.50"],
       ["a@one.example", "a@two.example"],
     ]);
   });

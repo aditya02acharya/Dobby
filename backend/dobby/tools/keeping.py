@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import Field
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Effect, JobMode, Verb
@@ -18,8 +18,6 @@ from dobby.store.tables import (
     ClauseRow,
     DecisionRow,
     JobRow,
-    MemoryUseRow,
-    MemoryVersionRow,
     MilestoneRow,
     NoteKind,
     NoteRow,
@@ -57,17 +55,16 @@ class OpenPointArguments(Arguments):
     assumption: str = Field(
         default="",
         max_length=1_000,
-        description="What you go on with until then. Empty if no guess is sensible, or if they "
-        "asked to see something first.",
+        description="What you go on with. Empty if no guess is sensible, or if they asked to see "
+        "something first.",
     )
     why: str = Field(
         min_length=3,
         max_length=300,
-        description="What the guess rests on, and from which value on a wrong one would change "
-        "something.",
+        description="What the guess rests on, and from which value on it would matter.",
     )
     changes: Literal["recipient", "cost", "result", "little"] = Field(
-        description="What a wrong guess would change. cost: here or outside."
+        description="What a wrong guess would change. cost: of this work or outside."
     )
     options: list[str] = Field(default=[], max_length=4, description="Other likely answers.")
     line: int = Field(default=0, ge=0, description="Line of the brief it is about.")
@@ -254,8 +251,8 @@ def action_line(row: ActionRow) -> str:
 
 
 class RecallArguments(Arguments):
-    id: str = Field(description="The id in the pointer, such as tcl_….")
-    start: int = Field(default=0, ge=0, description="Character to start from.")
+    id: str = Field(description="The id that the pointer gives.")
+    start: int = Field(default=0, ge=0, description="First character.")
 
 
 class Recall(BuiltIn):
@@ -291,20 +288,6 @@ class Recall(BuiltIn):
                     .order_by(NoteRow.created_at)
                 )
                 return "\n".join(notes)
-            if key == "advice":
-                advice = await session.scalars(
-                    select(MemoryVersionRow.text)
-                    .join(
-                        MemoryUseRow,
-                        and_(
-                            MemoryUseRow.memory_id == MemoryVersionRow.memory_id,
-                            MemoryUseRow.version == MemoryVersionRow.version,
-                        ),
-                    )
-                    .where(MemoryUseRow.job_id == ctx.job_id)
-                    .order_by(MemoryUseRow.memory_id)
-                )
-                return "\n".join(advice)
             if key == "sources":
                 sources = await session.scalars(
                     select(SourceRow)

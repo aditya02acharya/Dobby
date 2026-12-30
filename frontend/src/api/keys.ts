@@ -31,7 +31,7 @@ export const keys = {
   settings: ["settings"],
   people: ["people"],
   connections: ["connections"],
-  memory: ["memory"],
+  kept: ["kept"],
   learning: ["learning"],
   prompts: ["prompts"],
   promptTrials: ["prompts", "trials"],

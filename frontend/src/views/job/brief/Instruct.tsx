@@ -10,6 +10,7 @@ import { useDrop } from "@/components/material/useDrop";
 import { Panel } from "@/components/Panel";
 import { Problem } from "@/components/Said";
 import { useDraft } from "@/lib/useDraft";
+import { useIsPhone } from "@/lib/useMediaQuery";
 import type { About } from "../proof";
 import { useProof } from "../proof";
 import styles from "./Instruct.module.css";
@@ -50,9 +51,14 @@ export function Instruct({ asked }: { asked: number }) {
   // A job at work takes a file without a word. One that has ended needs to know what to do with it.
   const ready = words.trim() !== "" || (items.length > 0 && !ended);
 
+  // On a phone the panel opens a moment after it was asked for, and a field that is hidden takes no caret.
+  const inView = !useIsPhone() || search.panel === "instruct";
+  const taken = useRef(0);
   useEffect(() => {
-    if (asked > 0) form.current?.querySelector("textarea")?.focus();
-  }, [asked]);
+    if (!inView || asked === taken.current) return;
+    taken.current = asked;
+    form.current?.querySelector("textarea")?.focus();
+  }, [asked, inView]);
 
   const sent = () => {
     hand.clear();

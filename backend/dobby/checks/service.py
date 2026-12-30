@@ -16,6 +16,7 @@ from dobby.store.tables import CheckRow, JobRow
 from .basis import basis
 from .context import Bench, CheckContext, Round
 from .gate import Gate
+from .grouping import together
 from .plan import PlannedCheck, planned_checks
 from .records import JobRecords, load
 from .registry import CheckResult, Registry, Stage
@@ -108,8 +109,10 @@ class Checks:
         planned = planned_checks(self._registry, await self._records(job_id))
         return [shown(each, each.row) for each in planned if each.row]
 
-    async def waive(self, job_id: str, check_id: str, reason: str, person: Person) -> Check:
-        """A person accepts the gap. A finished job is decided again."""
+    async def waive(
+        self, job_id: str, check_id: str, reason: str, person: Person, *, also: Sequence[str] = ()
+    ) -> Check:
+        """A person accepts the gap, with every check in it. A finished job is decided again."""
         reason = " ".join(reason.split())
         if not re.search(r"\w", reason):
             raise Invalid("Say in a few words why this gap is acceptable.")
@@ -117,19 +120,24 @@ class Checks:
         async with self._database.session() as session:
             await require_job(session, person, job_id, Authority.VIEW, lock=True)
             records = await load(session, settings, job_id)
-            planned = self._find(records, check_id)
-            await require_job(session, person, job_id, planned.checker.waive_needs)
-            if planned.status == CheckStatus.PASSED:
-                raise Conflict("This check passed, so there is nothing to accept.")
-            if planned.status == CheckStatus.RUNNING and records.job.status == JobStatus.RUNNING:
-                raise Conflict("This check is running. Wait for its result, then decide.")
-            row = _row(planned)
-            row.status = CheckStatus.WAIVED
-            row.basis = planned.basis  # the work as it is now; a later change needs a new decision
-            row.version = planned.subject.version
-            row.waived_by, row.waived_reason = person.name, reason
-            data = {"check_id": check_id, "status": row.status, "reason": reason}
-            await self._events.append(session, job_id, "check.finished", data, person.name)
+            wanted = list(dict.fromkeys([check_id, *also]))
+            if len(wanted) > 1 and not self._is_one_gap(records, wanted):
+                raise Conflict("What is missing has changed meanwhile. Reload the page.")
+            for id_ in wanted:
+                planned = self._find(records, id_)
+                await require_job(session, person, job_id, planned.checker.waive_needs)
+                if planned.status == CheckStatus.PASSED:
+                    raise Conflict("This check passed, so there is nothing to accept.")
+                running = planned.status == CheckStatus.RUNNING
+                if running and records.job.status == JobStatus.RUNNING:
+                    raise Conflict("This check is running. Wait for its result, then decide.")
+                row = _row(planned)
+                row.status = CheckStatus.WAIVED
+                row.basis = planned.basis  # the work as it is now; a change needs a new decision
+                row.version = planned.subject.version
+                row.waived_by, row.waived_reason = person.name, reason
+                data = {"check_id": id_, "status": row.status, "reason": reason}
+                await self._events.append(session, job_id, "check.finished", data, person.name)
         await self._gate.reconsider(job_id)
         return await self._one(job_id, check_id)
 
@@ -191,9 +199,7 @@ class Checks:
                     return
                 ctx = CheckContext(self._bench, shared, row.id, each.subject, reviewer, measured)
                 result = await make(each.checker, ctx)
-                if result.may_answer_later:
-                    missing.append(Unavailable(result.summary))
-                elif result.needs is not None:
+                if result.needs is not None:
                     missing.append(result.needs)
                 if first and result.status == CheckStatus.COULD_NOT_RUN:
                     await self._put_back(job_id, row.id)  # what it said before still stands
@@ -274,7 +280,7 @@ class Checks:
             row.summary = result.summary
             row.proofs = [proof.model_dump(mode="json") for proof in result.proofs]
             row.shows, row.not_tried = result.shows, list(result.not_tried)
-            row.resolution = result.resolution
+            row.resolution, row.lacks = result.resolution, list(result.lacks)
             row.reviewer = result.reviewer
             row.same_model_review = result.same_model_review
             row.waived_by = row.waived_reason = None
@@ -324,6 +330,13 @@ class Checks:
             if each.row and each.row.id == check_id:
                 return each
         raise NotFound("This job has no such check. It may have been replaced; reload the page.")
+
+    def _is_one_gap(self, records: JobRecords, check_ids: Collection[str]) -> bool:
+        """Nobody accepts a fault under the words that a package is not here."""
+        return any(
+            {each.row.id for each in group if each.row}.issuperset(check_ids)
+            for group in together(planned_checks(self._registry, records))
+        )
 
     async def _one(self, job_id: str, check_id: str) -> Check:
         checks: Sequence[Check] = await self.list(job_id)

@@ -17,8 +17,9 @@ from dobby.store.tables import (
     Base,
     CheckRow,
     ClauseRow,
-    EventRow,
+    FactRow,
     JobBudgetRow,
+    JobFileRow,
     JobRow,
     LockedPassageRow,
     QuestionRow,
@@ -26,6 +27,10 @@ from dobby.store.tables import (
 )
 
 _ANSWER = ("answer", "agreed", "answered_by", "answered_at", "replaced_by", "seen_at_step")
+_MATERIAL = (
+    "use", "use_origin", "quotable", "show_secrets", "rules", "rules_read_at",
+    "replaced_by", "removed_at",
+)  # fmt: skip
 
 
 async def round_of(session: AsyncSession, job: JobRow) -> RoundRow:
@@ -55,11 +60,7 @@ async def close_round(
     renewed: bool = False,
 ) -> None:
     """In the transaction of the outcome. `renewed`: the round had ended, and a person changed
-    something in it since.
-
-    The event also says what a round has no column for: how the job was worked on, and under which
-    rules it was checked. Going back reads both there.
-    """
+    something in it since."""
     row = await round_of(session, job)
     await keep_state(session, job, row)
     row.limits = limits.model_dump(mode="json", include=set(Limits.model_fields))
@@ -68,12 +69,7 @@ async def close_round(
     row.closed_at = at
     if row.status == RoundStatus.OPEN:
         row.status = RoundStatus.DONE
-    data = {
-        "number": row.number,
-        "status": row.status,
-        "mode": job.mode,
-        "rules_version": job.rules_version,
-    }
+    data = {"number": row.number, "status": row.status}
     await events.append(session, job.id, "round.closed", data)
 
 
@@ -82,6 +78,7 @@ async def keep_state(session: AsyncSession, job: JobRow, row: RoundRow) -> None:
     await session.flush()
     deliverables = await present(session, job.id)
     row.model, row.review_model = job.model, job.review_model
+    row.mode, row.rules_version = job.mode, job.rules_version
     row.versions_after = {each.id: each.current_version for each in deliverables}
     clauses = select(ClauseRow).where(ClauseRow.job_id == job.id).order_by(ClauseRow.number)
     row.clauses = _stored(await session.scalars(clauses))
@@ -89,25 +86,15 @@ async def keep_state(session: AsyncSession, job: JobRow, row: RoundRow) -> None:
     row.answers = {each.id: _values(each, _ANSWER) for each in questions}
     locks = select(LockedPassageRow).where(LockedPassageRow.deliverable_id.in_(row.versions_after))
     row.locks = _stored(await session.scalars(locks.order_by(LockedPassageRow.id)))
+    facts = await session.scalars(select(FactRow).where(FactRow.job_id == job.id))
+    row.facts = {each.id: each.value for each in facts}
+    materials = await session.scalars(select(JobFileRow).where(JobFileRow.job_id == job.id))
+    row.materials = {each.letter: _values(each, _MATERIAL) for each in materials}
     checks = select(CheckRow).where(CheckRow.job_id == job.id).order_by(CheckRow.id)
     row.checks = _stored(await session.scalars(checks))
     budget = await session.get(JobBudgetRow, job.id)
     row.spent_usd = budget.spent_usd - budget.round_from_usd if budget else Decimal(0)
     row.working_seconds = job.working_seconds - job.round_worked_from
-
-
-async def closing_event(session: AsyncSession, job_id: str, number: int) -> EventRow | None:
-    """None: that round ended before what going back needs was kept."""
-    return await session.scalar(
-        select(EventRow)
-        .where(
-            EventRow.job_id == job_id,
-            EventRow.type == "round.closed",
-            EventRow.data["number"].astext == str(number),
-        )
-        .order_by(EventRow.seq.desc())
-        .limit(1)
-    )
 
 
 def read_back[Row: Base](table: type[Row], stored: dict[str, Any]) -> dict[str, Any]:

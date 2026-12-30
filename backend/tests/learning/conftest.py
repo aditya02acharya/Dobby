@@ -1,4 +1,4 @@
-"""Models that learn and are tried, behind the mock gateway, and people who own memories."""
+"""Models that suggest and are tried, behind the mock gateway, and people who keep things."""
 
 from collections.abc import Generator
 
@@ -18,10 +18,13 @@ from tests.support.company import configure, owner, people
 __all__ = ["owner", "people"]
 
 GOOD = "Compare amounts only on the same basis."
-"""Advice that the pupil needs in order to do anything right."""
+"""What the pupil needs in order to do anything right."""
 
 BAD = "Answer with a single word."
-"""Advice that makes the expert fail."""
+"""What makes the expert fail."""
+
+
+SUGGESTED = "Write in British English."
 
 
 def _right_answer(request: ModelRequest) -> str:
@@ -38,20 +41,22 @@ def _expert(request: ModelRequest) -> Reply:
 
 
 def _learner(request: ModelRequest) -> Reply:
-    """Proposes two lessons: a sound one, and one that cites something nobody ever said."""
-    sound = {
-        "kind": "method",
-        "text": "Before comparing prices, bring them to the same basis: with or without VAT.",
-        "applies_to": "comparison, prices",
-        "evidence": "Offer A is without VAT and offer B is not",
-    }
+    """Suggests two things: one cites what nobody ever said, and the other is sound."""
     invented = {
-        "kind": "method",
-        "text": "Always read the terms of delivery first.",
-        "applies_to": "document",
+        "about": "method",
+        "text": "Read the terms of delivery first.",
+        "kinds": [],
         "evidence": "The terms of delivery were overlooked",
+        "earlier": "",
     }
-    return answer(request, lessons=[sound, invented])
+    sound = {
+        "about": "result",
+        "text": SUGGESTED,
+        "kinds": ["document"],
+        "evidence": "always want British spelling",
+        "earlier": "",
+    }
+    return answer(request, suggestions=[invented, sound])
 
 
 def _broken(request: ModelRequest) -> Reply:
@@ -61,9 +66,9 @@ def _broken(request: ModelRequest) -> Reply:
 @pytest.fixture(scope="session")
 def school_url() -> Generator[str]:
     models = [
-        Model("test/pupil", "Pupil", "Needs advice.", _pupil),
-        Model("test/expert", "Expert", "Needs no advice.", _expert),
-        Model("test/learner", "Learner", "Proposes lessons.", _learner),
+        Model("test/pupil", "Pupil", "Needs to be told.", _pupil),
+        Model("test/expert", "Expert", "Knows it all.", _expert),
+        Model("test/learner", "Learner", "Suggests what to keep.", _learner),
         Model("test/broken", "Broken", "Answers nothing.", _broken),
     ]
     with running_gateway(extra_models=models) as url:

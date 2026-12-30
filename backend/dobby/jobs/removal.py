@@ -1,6 +1,6 @@
 """Deleting a job, by a person or because it was kept long enough.
 
-Rows that belong to a job go with it. A lesson that people accepted stays, without its evidence.
+Rows that belong to a job go with it. What people kept from it stays, without its evidence.
 File contents follow within a day (`store.garbage`) and the job's workspace within minutes
 (`jobs.workspaces`). What a job cost stays in the total of its day.
 """
@@ -19,7 +19,6 @@ from dobby.contract import (
     CommandKind,
     CommandStatus,
     CommandTiming,
-    MemoryStatus,
     Person,
 )
 from dobby.core.clock import Clock
@@ -35,7 +34,8 @@ from dobby.store.tables import (
     FileRow,
     JobFileRow,
     JobRow,
-    MemoryRow,
+    KeptRow,
+    SuggestionRow,
     TriggerDeliveryRow,
 )
 
@@ -44,12 +44,10 @@ from .state import held_by_worker, is_final
 
 log = logging.getLogger(__name__)
 
-EVIDENCE_GONE = (
-    "The job that taught this has been deleted, and the record of what happened there went with it."
-)
 _UNFINISHED = (ActionStatus.EXECUTING, ActionStatus.UNKNOWN)
-_LOOSE_FILES_KEPT = timedelta(days=7)  # uploaded, and then no job was started with them
+_LOOSE_FILES_KEPT = timedelta(days=30)  # by then no open page still has a draft with them
 _BATCH = 100
+_MOST_FILES = 10_000  # in one go, the rest the next time: one statement cannot name any number
 
 
 class Removal:
@@ -140,13 +138,12 @@ class Removal:
 
     async def _remove(self, session: AsyncSession, job: JobRow, actor: str) -> None:
         await self._files.release(session, job.id)
-        lessons = MemoryRow.job_id == job.id
-        # A lesson nobody accepted is only a guess about this job. An accepted one is kept, but
-        # what happened here, which it quotes, is not, and it says so.
-        await session.execute(
-            delete(MemoryRow).where(lessons, MemoryRow.status == MemoryStatus.CANDIDATE)
-        )
-        await session.execute(update(MemoryRow).where(lessons).values(evidence=EVIDENCE_GONE))
+        # A suggestion nobody answered is only a guess about this job. What somebody kept, or did
+        # not want, stays, without the words of the job that led to it.
+        suggested = SuggestionRow.job_id == job.id
+        await session.execute(delete(SuggestionRow).where(suggested, ~SuggestionRow.refused))
+        await session.execute(update(SuggestionRow).where(suggested).values(words=""))
+        await session.execute(update(KeptRow).where(KeptRow.job_id == job.id).values(evidence=""))
         await session.execute(
             update(TriggerDeliveryRow)
             .where(TriggerDeliveryRow.job_id == job.id)
@@ -157,10 +154,17 @@ class Removal:
         await self._events.append(session, None, "job.deleted", {"job_id": job.id}, actor)
 
     async def _forget_loose_files(self) -> None:
+        """What a draft left behind: the page takes its files back, unless it was cut off.
+
+        A new job holds the files it names, so those are passed over. One that let go of them just
+        now has them already, which only a second statement sees.
+        """
         used = exists().where(JobFileRow.file_id == FileRow.id)
         cutoff = self._clock.now() - _LOOSE_FILES_KEPT
+        old = select(FileRow.id).where(FileRow.uploaded_at < cutoff, ~used).limit(_MOST_FILES)
         async with self._database.session() as session:
-            await session.execute(delete(FileRow).where(FileRow.uploaded_at < cutoff, ~used))
+            found = list(await session.scalars(old.with_for_update(skip_locked=True)))
+            await session.execute(delete(FileRow).where(FileRow.id.in_(found), ~used))
 
 
 def _in_use(job: JobRow, at: datetime) -> bool:

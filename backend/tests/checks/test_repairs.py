@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 
 from dobby.contract import CheckStatus, DeliverableKind, JobStatus, MaterialUse
+from dobby.core.errors import Conflict
 from dobby.deliverables.changes import Changes
 from dobby.services import Services
-from dobby.store.tables import DeliverableVersionRow, JobFileRow, ReproductionRow
+from dobby.store.tables import CheckRow, DeliverableVersionRow, JobFileRow, ReproductionRow
 from tests.support import documents
 from tests.support.faults import (
     COMMAND,
@@ -191,6 +192,44 @@ async def test_what_cannot_run_here_ends_with_the_cause_the_patch_and_the_comman
     assert "git apply changes.patch\npython -m pytest" in found.proofs[0].content
     assert (await lab.now())["patch_fits"].status == PASSED
     assert await lab.services.changes.patch(lab.job_id, copy, 1)
+
+
+async def now_stands(lab: World, check_id: str, status: CheckStatus) -> None:
+    async with lab.services.database.session() as session:
+        (await session.get_one(CheckRow, check_id)).status = status
+
+
+async def test_what_one_missing_package_leaves_open_is_accepted_once(
+    lab: World, reviewer: ScriptedReviewer
+) -> None:
+    await lab.job("Fares of unknown zones crash. Repair it.", ["Unknown zones do not crash"])
+    file = await given(lab, "A", "ferry.zip", django_project())
+    better = "    return HttpResponse(str(RATES.get(zone, 0)))\n"
+    await copied(lab, file, "ferry.zip", django_project(better))
+    outcome = await lab.decide()
+    found = await lab.now()
+    [gap] = [each for each in outcome.gaps if "Django" in each.text]
+    assert gap.check_id == found["fails_then_passes"].id
+    names = {check.id: key for key, check in found.items()}
+    assert {names[id_] for id_ in gap.also} == {"starts_up", "tests_pass", "nothing_broken"}
+    assert gap.text.startswith("Django is not here, so 4 checks of Copy could not be made: “")
+    assert "python -m pytest" in gap.resolution
+
+    reason = "I run it on my own computer."
+    # Meanwhile one of them has run, and found a fault. Nobody accepts that as a missing package.
+    [first, *_] = gap.also
+    await now_stands(lab, first, FAILED)
+    with pytest.raises(Conflict, match="has changed meanwhile"):
+        await lab.checks.waive(lab.job_id, gap.check_id, reason, lab.owner, also=gap.also)
+    await now_stands(lab, first, CheckStatus.RUNNING)
+    [others] = [each for each in (await lab.gate.preview(lab.job_id)).gaps if each.also]
+    assert first not in others.also  # it is being made, so it lacks nothing yet
+    await now_stands(lab, first, COULD_NOT_RUN)
+
+    await lab.checks.waive(lab.job_id, gap.check_id, reason, lab.owner, also=gap.also)
+    now = await lab.gate.preview(lab.job_id)
+    assert not [each for each in now.gaps if "Django" in each.text]
+    assert sum(reason in each for each in now.disclosures) == 1
 
 
 async def test_the_tests_of_a_project_are_held_against_their_own_result_before(lab: World) -> None:

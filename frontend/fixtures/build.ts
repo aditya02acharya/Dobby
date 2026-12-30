@@ -93,6 +93,7 @@ export function clause(number: number, text: string, more: Partial<Clause> = {})
     changed_by: [],
     changes: null,
     why: "",
+    kept_by: "",
     ...more,
   };
 }
@@ -557,7 +558,8 @@ export function job(given: Given): JobDetail {
     outcome: null,
     if_stopped_now: null,
     verdict: null,
-    lessons_used: [],
+    kept_used: [],
+    suggestion: null,
     prompt_versions: { lead: "1", triage: "1", support_review: "1" },
     viewers: [],
     approvers: [],

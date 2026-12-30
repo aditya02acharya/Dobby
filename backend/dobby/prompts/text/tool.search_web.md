@@ -1,7 +1,7 @@
 ---
 name: tool.search_web
-version: 1
+version: 2
 purpose: Describes the web search tool.
 inputs:
 ---
-Search the web for pages to open. Returns titles, addresses and short extracts. An extract is a lead, not evidence: open the page before you use or cite what it says. Use a few specific words, with names and years. Try other words, or the original publisher's name, when results are poor. The result says whether nothing was found or the search itself failed. Never put private details from the person's files in a query.
+Search the web for pages to open. The extracts it returns are leads, not evidence: open a page before you use or cite it. Use a few specific words, with names and years, and others when results are poor. Never put private details from the person's files in a query.

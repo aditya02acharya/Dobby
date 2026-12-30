@@ -19,7 +19,6 @@ from dobby.contract import (
     Limits,
     Person,
     Phase,
-    RoundStatus,
 )
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid
@@ -37,7 +36,7 @@ from .agreement import take_back_lines
 from .limits import require_allowed
 from .models import ModelChoices
 from .restoring import restore
-from .snapshots import closing_event, keep_state, round_of
+from .snapshots import keep_state, round_of
 from .state import elapsed, is_final
 from .terms import apply_limits, apply_models
 
@@ -170,14 +169,12 @@ class Rounds:
             by = taken_back[-1].withdrawn_by or job.requested_by
             await take_back_lines(session, self._events, job, ids, by, now)
 
-    async def set_aside(self, session: AsyncSession, job: JobRow) -> None:
-        """This round is being stopped, and the result before it stays. `Gate.cancel` puts it back:
-        until then the row says so."""
-        if job.round == 1:
-            raise Invalid("There is no earlier result to keep. Stop the job, or let it finish.")
-        await _require_kept(session, job, job.round - 1)
-        row = await round_of(session, job)
-        row.status, row.closed_at = RoundStatus.SET_ASIDE, None
+
+async def require_earlier(session: AsyncSession, job: JobRow) -> None:
+    """There is a result before this round to keep when it is stopped. `Gate` puts it back."""
+    if job.round == 1:
+        raise Invalid("There is no earlier result to keep. Stop the job, or let it finish.")
+    await _require_kept(session, job, job.round - 1)
 
 
 def refuse_terms(wanted: CommandCreate) -> None:
@@ -221,7 +218,8 @@ async def _require_kept(session: AsyncSession, job: JobRow, number: int) -> None
         raise Invalid(f"This job has no round {number}.")
     if number == job.round:
         raise Invalid(f"Round {number} is what there is now. Say what should change.")
-    if await closing_event(session, job.id, number) is None:
+    row = await session.get(RoundRow, (job.id, number))
+    if row is None or row.closed_at is None:
         raise Conflict(
             f"What round {number} ended with was not kept, so nobody can go back to it. Open it "
             "and say what you want from it."

@@ -24,12 +24,16 @@ export function checkMark(clause: Clause, { checks, status }: Pick<JobDetail, "c
   return unmade ? { words: "Not checked", tone: "plain", check: unmade } : null;
 }
 
-export function originMark(clause: Clause): Mark | null {
+/** Whose a kept sentence is: "your preferences", "Mara Lindqvist’s preferences", "what everybody’s jobs go by". */
+export const keptWords = (by: string, me: string | undefined): string =>
+  by === "" ? "what everybody’s jobs go by" : by === me ? "your preferences" : `${by}’s preferences`;
+
+export function originMark(clause: Clause, me: string | undefined): Mark | null {
   switch (clause.origin) {
     case "assumed":
       return { words: "Dobby assumed", tone: "assumed" };
     case "kept":
-      return { words: "From your preferences", tone: "plain" };
+      return { words: `From ${keptWords(clause.kept_by, me)}`, tone: "plain" };
     case "read":
       // The lines of the request itself are the usual. One made from later words is worth a look.
       return clause.command_id ? { words: "Read from your words", tone: "plain" } : null;

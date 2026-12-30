@@ -45,7 +45,7 @@ from .kit import UNKNOWN_WINDOW, Hold, ModelUnfit
 from .log import open_calls
 from .routing import assistants_at_work, note_seen
 from .silence import TEXT_FILES, keep_text
-from .turn import Equipped, ask, equip
+from .turn import Equipped, ask, equip, room_for_steps
 
 _MARGIN = 1.06  # the builder of the view leaves about this much free
 _FOUND_SHARE, _REPORTS_SHARE, _FILES_SHARE = 0.2, 0.2, 0.15  # of the question
@@ -93,15 +93,17 @@ async def _step(hold: Hold, lead: StrandRow) -> bool:
             job.closing_steps = (job.closing_steps or 1) - 1
             await hold.kit.events.append(session, job.id, "step.started", {"step": job.step})
     agent = _small(await equip(hold, job, lead, "closing"), await size_for(hold, job))
-    if not calls:
+    if calls:
+        room = await room_for_steps(hold, agent)
+    else:
         answered = await ask(hold, agent, SpendPurpose.CLOSING)
         async with hold.write() as (session, job):
             await note_seen(session, job, lead.id)
-        calls = answered.calls
+        calls, room = answered.calls, answered.room
         if not calls:
             await keep_text(hold, answered.said.text)
             return True
-    done = await run_calls(hold, agent.turn, calls)
+    done = await run_calls(hold, agent.turn, calls, room)
     return any(call.tool == Submit.name and call.state == ToolCallState.DONE for call in done)
 
 

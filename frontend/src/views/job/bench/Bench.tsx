@@ -12,6 +12,7 @@ import type { Answers } from "@/lib/clauses";
 import { answersIn, claimsOf } from "@/lib/clauses";
 import { JobNeeds } from "../JobNeeds";
 import { OutcomeOrNotice } from "../Outcome";
+import { Suggested } from "../Suggested";
 import { useProof } from "../proof";
 import { ChangesSheet } from "../sheet/ChangesSheet";
 import { CodeSheet } from "../sheet/CodeSheet";
@@ -71,7 +72,9 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
   const [edited, setEdited] = useState<number | null>(null);
   const editing = edited !== null;
   const newest = deliverable.current_version;
-  const version = deliverable.versions.find((each) => each.number === (edited ?? search.version)) ?? deliverable.versions.find((each) => each.number === newest)!;
+  // A page that runs stays the one somebody is using, until they ask for the new one.
+  const [running, setRunning] = useState(newest);
+  const version = deliverable.versions.find((each) => each.number === (edited ?? search.version ?? running)) ?? deliverable.versions.find((each) => each.number === newest)!;
   // Whoever reads the newest version stays where they are while the next one comes.
   const follows = !editing && search.version === undefined;
   const content = useDeliverableContent(job.id, deliverable.id, version.number, follows);
@@ -82,7 +85,11 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
 
   const shapes = shapesOf(deliverable, version, content.data, hasSite.data !== false && !hasSite.error);
   const shape = shapes.find((each) => each === search.view) ?? shapes[0]!;
+  const isCode = shapes.includes("code");
   const comparing = search.compare !== undefined && search.compare < version.number;
+  const runs = shape === "site" && !comparing && search.version === undefined;
+  if (running !== newest && !runs) setRunning(newest);
+  const waits = runs && version.number < newest;
   const slides = useMemo(
     () => (content.data && deliverable.kind === "slides" ? slidesOfClaims(content.data, version.page_count) : null),
     [content.data, deliverable.kind, version.page_count],
@@ -103,7 +110,7 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
           {editing ? (
             <span className="quiet">{`Editing version ${edited}`}</span>
           ) : (
-            <Tools deliverable={deliverable} version={version} shape={shape} shapes={shapes} canEdit={canEdit} onEdit={() => setEdited(version.number)} />
+            <Tools deliverable={deliverable} version={version} shape={shape} shapes={shapes} canEdit={canEdit} onEdit={() => setEdited(version.number)} onNewest={() => setRunning(newest)} />
           )}
         </>
       }
@@ -118,10 +125,15 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
       <JobNeeds />
       <OutcomeOrNotice />
       {deliverable.stale_reason && <p className={styles.stale}>{`This no longer agrees with the rest: ${deliverable.stale_reason}`}</p>}
-      {!editing && version.number < newest && (
+      {!editing && !waits && version.number < newest && (
         <p className={styles.older}>
           {`This is version ${version.number}. `}
           <TextButton onClick={() => go({ version: undefined, compare: undefined })}>{`Show the newest, version ${newest}`}</TextButton>
+        </p>
+      )}
+      {deliverable.base && !isCode && !editing && !comparing && (
+        <p className={styles.older}>
+          <TextButton onClick={() => go({ compare: 0 })}>{`What changed in ${deliverable.base}`}</TextButton>
         </p>
       )}
       {untried && <p className={styles.older}>Draft, not checked</p>}
@@ -135,14 +147,15 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
         ) : editing ? (
           <EditSheet deliverable={deliverable} content={content.data} onClose={() => setEdited(null)} />
         ) : comparing && search.compare === 0 ? (
-          <ChangesSheet deliverable={deliverable} version={version.number} />
+          <ChangesSheet deliverable={deliverable} version={version.number} isCode={isCode} />
         ) : comparing ? (
           <DiffSheet deliverable={deliverable} version={version.number} before={search.compare!} />
         ) : (
-          <Drawn shape={shape} deliverable={deliverable} content={content.data} claims={claims} answers={answers} />
+          <Drawn shape={shape} deliverable={deliverable} content={content.data} claims={claims} answers={answers} onNew={waits ? () => setRunning(newest) : undefined} />
         ),
       )}
       {version.render_note && <p className="quiet small">{version.render_note}</p>}
+      <Suggested />
     </Frame>
   );
 }
@@ -153,9 +166,11 @@ interface DrawnProps {
   content: DeliverableContent;
   claims: ReturnType<typeof claimsOf>;
   answers: Answers;
+  /** There is a newer version of the page that runs here. */
+  onNew: (() => void) | undefined;
 }
 
-function Drawn({ shape, deliverable, content, claims, answers }: DrawnProps) {
+function Drawn({ shape, deliverable, content, claims, answers, onNew }: DrawnProps) {
   const version = deliverable.versions.find((each) => each.number === content.version);
   switch (shape) {
     case "text":
@@ -163,7 +178,7 @@ function Drawn({ shape, deliverable, content, claims, answers }: DrawnProps) {
     case "workbook":
       return <WorkbookSheet key={content.version} content={content} />;
     case "site":
-      return <SiteSheet deliverable={deliverable} version={content.version} />;
+      return <SiteSheet deliverable={deliverable} version={content.version} onNew={onNew} />;
     case "code":
       return <CodeSheet key={content.version} deliverable={deliverable} content={content} />;
     case "pages":

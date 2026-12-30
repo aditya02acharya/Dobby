@@ -30,7 +30,7 @@ from tests.support.web import Site
 
 from .harness import Engine, python_program
 from .script import Script, answer, is_met, submits, use, writes
-from .test_material import add_job, handed
+from .test_material import add_job, handed, reads_once, shows_what_was_read
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
@@ -240,6 +240,30 @@ async def test_killed_while_an_assistant_works(
         (StrandRole.LEAD, StrandStatus.DONE),
     ]
     assert (await engine.services.budget.summary(job_id)).reserved_usd == 0
+
+
+async def test_killed_before_it_opens_a_file(
+    engine: Engine, script: Script, settings: Settings
+) -> None:
+    """The next worker does not know how much the model was asked with, and still counts only what
+    will be shown of the file."""
+    lines = "\n".join(f"{n}. Route {n} has {n} stops and runs until ten." for n in range(1, 151))
+    script.triage, script.work = substantial(), reads_once
+    file = await handed(engine, "routes.txt", lines)
+    victim = Victim(settings, at="read_file")
+    try:
+        model = f"{engine.gateway_id}/mock/8k"
+        job_id = await add_job(engine, "Summarise A.", file, model=model)
+
+        async def dead() -> bool:
+            return victim.is_dead
+
+        await engine.until(dead, "the worker to kill itself")
+    finally:
+        victim.die()
+    engine.start()
+    await engine.until_done(job_id)
+    shows_what_was_read(script.work_requests[1], 150)
 
 
 async def test_killed_while_it_repairs(engine: Engine, script: Script, victim: Victim) -> None:

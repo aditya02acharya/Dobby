@@ -53,7 +53,8 @@ class Materials:
     ) -> list[str]:
         """Add files in the caller's transaction, which holds the lock on `job`.
 
-        Returns their letters, in order. A file that the job has already keeps its letter.
+        Returns their letters, in order. A file that the job has already keeps its letter, and one
+        that comes with a letter gets that one or nothing: the person's words mean it by it.
         """
         if not wanted:
             return []
@@ -61,13 +62,16 @@ class Materials:
         rows = list(await session.scalars(select(JobFileRow).where(JobFileRow.job_id == job.id)))
         now = self._clock.now()
         letters = []
+        allowed = {each.file_id for each in wanted if each.show_secrets}
+        spoken_for = [each.letter for each in wanted if each.letter]
         for each in wanted:
             row = next((row for row in rows if row.file_id == each.file_id), None)
+            _require_free(each.letter, row, rows)
             if row is None:
                 row = JobFileRow(
                     job_id=job.id,
                     file_id=each.file_id,
-                    letter=next_letter([row.letter for row in rows]),
+                    letter=each.letter or next_letter([*spoken_for, *(row.letter for row in rows)]),
                     path=_free_path(files[each.file_id].name, rows),
                     added_at=now,
                     command_id=command_id,
@@ -86,6 +90,8 @@ class Materials:
             raise Invalid(_TOO_MANY)
         job.updated_at = now
         data = {"letters": letters, "command_id": command_id}
+        if shown := [row.letter for row in rows if row.file_id in allowed]:
+            data["secrets_shown"] = shown
         await self._events.append(session, job.id, "material.added", data, person.name)
         return letters
 
@@ -186,6 +192,15 @@ def _free_path(name: str, rows: Sequence[JobFileRow]) -> str:
     return name
 
 
+def _require_free(letter: str | None, row: JobFileRow | None, rows: Sequence[JobFileRow]) -> None:
+    if letter is None or (row and row.letter == letter):
+        return
+    if row:
+        raise Invalid(f"{row.letter} and {letter} are the same file. Remove one of them.")
+    if any(each.letter == letter for each in rows):
+        raise Invalid(f"This job has another file as {letter} already. Reload the page.")
+
+
 def _replaced(rows: Sequence[JobFileRow], new: JobFileRow, letter: str | None) -> JobFileRow | None:
     if letter is None:
         return None
@@ -213,6 +228,8 @@ def _settle(row: JobFileRow, wanted: MaterialIn, old: JobFileRow | None) -> None
         row.use, row.use_origin, row.quotable = old.use, old.use_origin, old.quotable
     if wanted.quotable is not None:
         row.quotable = wanted.quotable
+    if wanted.show_secrets is not None:
+        row.show_secrets = wanted.show_secrets
 
 
 def _change(row: JobFileRow, wanted: MaterialChange) -> list[str]:

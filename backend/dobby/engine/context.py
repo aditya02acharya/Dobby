@@ -119,6 +119,7 @@ class Context:
     messages: list[Message]
     tokens: int  # estimate of everything that is sent
     used: float  # share of the window
+    for_steps: int  # tokens that all steps together may take
     cleared: int = 0  # results replaced by pointers
     left_out: int = 0  # messages that did not fit at all
     summarise: bool = False  # the older messages should be replaced by a summary
@@ -135,7 +136,6 @@ class _Draft:
     groups: list[Group]
     budget: int  # tokens for all groups
     cleared: int = 0
-    left_out: int = 0
     size: int = field(init=False)
 
     def __post_init__(self) -> None:
@@ -176,19 +176,21 @@ def build_context(records: Records, window: Window) -> Context:
         fixed + draft.size > SUMMARISE_AT * room
         and _size_of_older(draft) > _WORTH_SUMMARISING * room
     )
+    before = _count(draft.groups)
     if draft.size > draft.budget:
         _squeeze(draft)
+    left_out = before - _count(draft.groups)
 
     tokens = fixed + draft.size
     used = tokens / room
     conversation = (message.raw for group in draft.groups for message in group)
-    left = [records.left, f"{1 - used:.0%} of the context window"]
-    if draft.left_out:
-        left.append(f"{draft.left_out} earlier messages did not fit and are not shown")
+    left = [records.left]  # nothing on the window: it is emptied as it fills and never runs out
+    if left_out:
+        left.append(f"{left_out} earlier messages did not fit and are not shown")
     state["left"] = "; ".join(filter(None, left))
     messages = _joined([_user(request), *conversation, _user(records.render_state(state))])
     seen = tuple(_seen(draft.groups))
-    return Context(messages, tokens, used, draft.cleared, draft.left_out, summarise, seen)
+    return Context(messages, tokens, used, draft.budget, draft.cleared, left_out, summarise, seen)
 
 
 def beginning(result: str, tokens: int, recall_id: str) -> str:
@@ -282,6 +284,10 @@ def _with_pictures(groups: Sequence[Group], sees: bool, room: int) -> list[Group
     return done[::-1]
 
 
+def _count(groups: Iterable[Group]) -> int:
+    return sum(map(len, groups))
+
+
 def _seen(groups: Iterable[Group]) -> Iterable[str]:
     for group in groups:
         if isinstance(group[-1].raw.get("content"), list):
@@ -361,25 +367,53 @@ def _own_words(raw: Message) -> Message:
 
 
 def _squeeze(draft: _Draft) -> None:
-    """The last resort: only name the pictures, shorten what is recent, then leave out whole steps,
-    oldest first."""
-    draft.groups = [
+    """The last resort: only name the pictures, then shorten or leave out what was seen before.
+
+    What is new comes last. A file that was just opened counts as read, and the findings of the
+    checks say what to do now, so neither may be cut while there is anything older."""
+    groups = [
         tuple(replace(message, raw=pictures.without(message.raw)) for message in group)
         for group in draft.groups
     ]
+    news = max((at for at, group in enumerate(groups) if _is_turn(group)), default=0)
+    draft.groups = groups
     draft.measure()
-    if draft.size <= draft.budget:
-        return
-    for limit in _SQUEEZE:
-        draft.groups = [
-            tuple(_shortened(message, limit) for message in group) for group in draft.groups
-        ]
-        draft.measure()
+    for fewer in _smaller(groups[:news], groups[news:]):
         if draft.size <= draft.budget:
             return
-    while draft.groups and draft.size > draft.budget:
-        draft.left_out += len(draft.groups.pop(0))
+        draft.groups = fewer
         draft.measure()
+    while draft.groups and draft.size > draft.budget:
+        draft.groups.pop(0)
+        draft.measure()
+
+
+def _smaller(earlier: list[Group], new: list[Group]) -> Iterable[list[Group]]:
+    """The same conversation in less and less room."""
+    summary = [group for group in earlier if group[0].is_summary]
+    steps = [group for group in earlier if not group[0].is_summary]
+    for limit in _SQUEEZE:
+        steps = _all_shortened(steps, limit)
+        yield [*summary, *steps, *new]
+    if new and _is_turn(new[0]):
+        said, *results = new[0]
+        new = [(_shortened(said, _SQUEEZE[-1]), *results), *new[1:]]
+        yield [*summary, *steps, *new]
+    while steps:
+        steps = steps[max(1, len(steps) // 8) :]  # each try counts everything again
+        yield [*summary, *steps, *new]
+    for limit in _SQUEEZE:
+        yield [*_all_shortened(summary, limit), *new]
+    for limit in _SQUEEZE:  # what is new does not even fit alone
+        yield _all_shortened([*summary, *new], limit)
+
+
+def _all_shortened(groups: Iterable[Group], limit: int) -> list[Group]:
+    return [tuple(_shortened(message, limit) for message in group) for group in groups]
+
+
+def _is_turn(group: Group) -> bool:
+    return group[0].raw.get("role") == "assistant"
 
 
 def _shortened(message: StoredMessage, limit: int) -> StoredMessage:
@@ -391,8 +425,12 @@ def _shortened(message: StoredMessage, limit: int) -> StoredMessage:
         if text_tokens(text) > limit:
             cleared = _own_words(cleared) | {"content": shorten(text, limit, " [shortened]")}
         return replace(message, raw=cleared)
-    text = beginning(_text(message.raw), limit, message.recall_id)
-    return replace(message, raw=message.raw | {"content": text})
+    text = _text(message.raw)
+    if limit <= _POINTER_TOKENS < text_tokens(text):
+        return _cleared(message)  # nothing of it would be left, and this says what it was
+    return replace(
+        message, raw=message.raw | {"content": beginning(text, limit, message.recall_id)}
+    )
 
 
 # --- messages -------------------------------------------------------------------------------------

@@ -79,6 +79,7 @@ class JobRow(Base):
     stall_step: Mapped[int] = mapped_column(default=0)  # the step at which it got there
     failures: Mapped[int] = mapped_column(default=0)  # attempts in a row that ended in an error
     outages: Mapped[int] = mapped_column(default=0)  # and in a neighbour that was down
+    trouble_with: Mapped[str] = mapped_column(default="")  # "model", "sandbox"; else unknown
     trouble_since: Mapped[datetime | None] = mapped_column(default=None)  # the first of those
 
     # Two clocks. The one named by `clock` has been running since `clock_since`.
@@ -101,7 +102,8 @@ class JobRow(Base):
     updated_at: Mapped[datetime]
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
-    learned_at: Mapped[datetime | None] = mapped_column(default=None)  # last looked at for lessons
+    # When it was last looked at for what to keep.
+    learned_at: Mapped[datetime | None] = mapped_column(default=None)
     # Who asked for it to be deleted while a worker was acting on it. It goes once it has ended.
     delete_when_ended_by: Mapped[str | None] = mapped_column(default=None)
 
@@ -154,6 +156,7 @@ class ClauseRow(Base):
     # Of an assumed line, as in `questions`.
     changes: Mapped[Effect | None] = mapped_column(default=None)
     why: Mapped[str] = mapped_column(default="")
+    kept_by: Mapped[str] = mapped_column(default="")  # as in contract.Clause
 
 
 class QuestionRow(Base):
@@ -212,6 +215,7 @@ class CommandRow(Base):
     passage: Mapped[str] = mapped_column(default="")
     materials_added: Mapped[list[str]] = mapped_column(default_factory=list)  # letters
     places: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Place
+    keep: Mapped[str] = mapped_column(default="now")  # "earlier": which result stays after stopping
     status: Mapped[CommandStatus] = mapped_column(default=CommandStatus.RECEIVED)
     by: Mapped[str]
     person_id: Mapped[str | None] = mapped_column(refers_to("people.id"), default=None)

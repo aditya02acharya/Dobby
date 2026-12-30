@@ -25,6 +25,7 @@ from dobby.store.tables import (
     ToolCallState,
 )
 
+from .grouping import together
 from .history import last_said
 from .plan import PlannedCheck
 from .records import JobRecords
@@ -119,10 +120,10 @@ def went_back(records: JobRecords) -> list[str]:
 
 def _waivers(planned: list[PlannedCheck]) -> list[str]:
     return [
-        f"{each.row.waived_by} accepted this gap: {each.name.lower()} "
-        f"({each.row.waived_reason}). {each.row.summary}".strip()
-        for each in planned
-        if each.row and each.status == CheckStatus.WAIVED
+        f"{first.row.waived_by} accepted this gap: {listed(each.name.lower() for each in group)} "
+        f"({first.row.waived_reason}). {first.row.summary}".strip()
+        for group in together(each for each in planned if each.status == CheckStatus.WAIVED)
+        if (first := group[0]).row
     ]
 
 

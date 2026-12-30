@@ -74,10 +74,10 @@ def _parser() -> argparse.ArgumentParser:
     back.add_argument("--to", default="", metavar="VERSION")
     back.set_defaults(act=_roll_back)
 
-    improver = add("improver", help="try the lessons that a version of `learn` proposes")
+    improver = add("improver", help="try what a version of `learn` suggests")
     _asks_a_model(improver, with_prompt=False)
     improver.add_argument("--candidate", type=Path)
-    improver.add_argument("--tasks", type=int, default=12, help="tasks for each lesson")
+    improver.add_argument("--tasks", type=int, default=12, help="tasks for each sentence")
     improver.set_defaults(act=_improver, prompt="learn")
 
     export = add("export", help="write the questions as JSONL, for somebody else to answer")

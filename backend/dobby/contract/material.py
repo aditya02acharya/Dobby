@@ -130,6 +130,10 @@ class MaterialIn(Contract):
     quotable: bool | None = None  # None: as the use has it
     group: str = Field(default="", max_length=200)
     replaces: str | None = None  # a letter of this job
+    # The one it had where the person wrote about it, before there was a job. Refused when another
+    # item has it. None: the next that is free.
+    letter: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
+    show_secrets: bool | None = None  # only a person says so; None: they stay hidden
 
 
 class MaterialChange(Contract):

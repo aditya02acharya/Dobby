@@ -1,6 +1,12 @@
 .desk[data-columns] { display: grid; grid-template-columns: minmax(0, 1fr) 476px; column-gap: var(--s16); align-items: start; }
-.desk > section, .column > section { margin-top: var(--s12); }
-.column > section:first-child { margin-top: 0; }
+/* The last row of the first column takes what is left over, so that each column has its own length. */
+.desk[data-columns="beside"] { grid-template-rows: auto 1fr; }
+.desk[data-columns="calm"] { grid-template-rows: auto auto 1fr; }
+.desk[data-columns] > * { grid-column: 1; }
+.desk[data-columns="beside"] > .sheet { grid-area: 1 / 2 / span 2; }
+.desk[data-columns="calm"] > .ended { grid-area: 1 / 2 / span 3; }
+.desk > div > section { margin-top: var(--s12); }
+.desk[data-columns="beside"] > .sheet > :first-child, .desk[data-columns="calm"] > .ended > :first-child { margin-top: 0; }
 .desk h3 a { text-decoration: none; }
 .desk h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 

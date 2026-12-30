@@ -19,7 +19,7 @@ const chosen = (paths: string[]) =>
   paths.map((path) => Object.defineProperty(new File([path], path.split("/").at(-1)!), "webkitRelativePath", { value: path }));
 
 const item = (info: FileInfo, more: Partial<Item> = {}): Item => ({
-  key: 0, name: info.name, size: 1, how: "uploaded", file: info, sent: 0, problem: null, use: null, quotable: null, group: "", replaces: null, ...more,
+  key: 0, name: info.name, size: 1, how: "uploaded", file: info, sent: 0, problem: null, use: null, quotable: null, showSecrets: false, group: "", replaces: null, ...more,
 });
 
 describe("the guess of what something is for", () => {
@@ -180,6 +180,8 @@ describe("the list of what is handed over", () => {
   it("says of a guess that it is one, and leaves plain facts to the server", () => {
     const items = [item(file("deck", "a.pptx")), item(file("facts", "b.csv")), item(file("rules", "c.pdf"), { use: "follow", replaces: "B" })];
     expect(asMaterials(items, "In our look")).toEqual([{ file_id: "deck", guess: "look" }, { file_id: "facts" }, { file_id: "rules", use: "follow", replaces: "B" }]);
+    // What somebody writes on the start sheet names things by its letters, also once one is gone.
+    expect(asMaterials([{ ...items[1]!, key: 1 }], "Change B", true)).toEqual([{ file_id: "facts", letter: "B" }]);
     expect(missing([item(file("x", "x.csv"), { file: null, problem: "Gone" })])).toBe("x.csv did not arrive. Send it again, or remove it.");
   });
 });

@@ -278,3 +278,125 @@ test("what does not add up is said in its own words", async ({ page }) => {
   await open(page, "/jobs/job_lease?claim=2");
   await expect(page.getByText("The working gives 24 June 2027, the statement 24 June 2028.")).toBeVisible();
 });
+
+test("what changed in a Word file is read as passages, before and after", async ({ page }) => {
+  await open(page, "/jobs/job_permits");
+  await page.getByRole("button", { name: "What changed in B" }).click();
+  await expect(page.getByRole("heading", { name: "What changed in Permit guide.docx" })).toBeVisible();
+  const passages = page.getByRole("list", { name: "Changed passages" }).getByRole("listitem");
+  await expect(passages).toHaveCount(2);
+  await expect(passages.first()).toContainText("What it costs");
+  await expect(passages.first().locator("del").first()).toContainText("$120");
+  await expect(passages.first().locator("ins").first()).toContainText("$135");
+  await expect(passages.last()).toContainText("How long it takes");
+  await expect(page.getByRole("tabpanel")).not.toContainText("Ask at the counter");
+  await fits(page);
+  await accessible(page);
+  await page.getByRole("button", { name: "Show the whole" }).click();
+  await expect(page.getByText("Ask at the counter, Monday to Friday.")).toBeVisible();
+});
+
+test("what one missing package leaves open is accepted once", async ({ page }) => {
+  await open(page, "/jobs/job_permits");
+  const accept = page.getByRole("button", { name: "Accept it as it is" });
+  await expect(accept).toHaveCount(1);
+  await accept.click();
+  await page.getByLabel("Why is this acceptable?").fill("We try it on our own server.");
+  const sent = page.waitForRequest((request) => request.url().endsWith("/checks/ck_starts/waive"));
+  await page.getByRole("button", { name: "Accept this gap" }).click();
+  expect((await sent).postDataJSON()).toEqual({ reason: "We try it on our own server.", also: ["ck_tests", "ck_broke"] });
+  await expect(accept).toHaveCount(0);
+  const waived = await page.evaluate(async () => ((await (await fetch("/api/jobs/job_permits")).json()) as { checks: { status: string }[] }).checks.map(({ status }) => status));
+  expect(waived).toEqual(["waived", "waived", "waived", "passed"]);
+});
+
+test("a page that somebody uses stays as they left it until they ask for the new version", async ({ page }) => {
+  await open(page, LESSON);
+  if (isPhone(page)) await page.getByRole("button", { name: "Open the page" }).click();
+  await frame(page).getByLabel("Route 9").check();
+  await page.route("**/api/jobs/job_lesson", async (route) => {
+    const response = await route.fetch();
+    const job = await response.json();
+    const file = job.deliverables[0];
+    file.versions.push({ ...file.versions[0], id: "ver_two", number: 2 });
+    file.current_version = 2;
+    await route.fulfill({ response, json: job });
+  });
+  for (const part of ["", "/content-block"]) {
+    await page.route(`**/versions/2${part}`, async (route) => {
+      const response = await route.fetch({ url: route.request().url().replace("/versions/2", "/versions/1") });
+      await route.fulfill({ response, json: { ...(await response.json()), ...(part === "" && { version: 2 }) } });
+    });
+  }
+  await page.route("**/versions/2/site/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>The second</h1>" }));
+  await page.evaluate(() =>
+    fetch("/api/jobs/job_lesson/people", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ viewers: [], approvers: [] }) }).then(() => undefined),
+  );
+  const offer = page.getByRole("button", { name: "Show the new version" });
+  await expect(offer).toBeVisible();
+  await expect(frame(page).getByLabel("Route 9")).toBeChecked();
+  await offer.click();
+  await expect(frame(page).getByRole("heading", { name: "The second" })).toBeVisible();
+  await expect(offer).toHaveCount(0);
+});
+
+test("whoever looks at an older page or at what changed gets to the newest one from there", async ({ page }) => {
+  test.skip(isPhone(page), "the frame is the same");
+  await open(page, `${LESSON}?version=1`);
+  const job = await page.evaluate(async () => (await fetch("/api/jobs/job_lesson")).json());
+  const [file] = job.deliverables;
+  let newest = 1;
+  await page.route("**/api/jobs/job_lesson", (route) => {
+    const versions = [1, 2].slice(0, newest).map((number) => ({ ...file.versions[0], id: `ver_${number}`, number }));
+    return route.fulfill({ json: { ...job, deliverables: [{ ...file, versions, current_version: newest }] } });
+  });
+  await page.route("**/versions/2", async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace("/versions/2", "/versions/1") });
+    await route.fulfill({ response, json: { ...(await response.json()), version: 2 } });
+  });
+  await page.route("**/versions/2/site/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>The second</h1>" }));
+  await expect(frame(page).getByLabel("Route 9")).toBeVisible();
+  newest = 2;
+  await page.evaluate(() =>
+    fetch("/api/jobs/job_lesson/people", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ viewers: [], approvers: [] }) }).then(() => undefined),
+  );
+  await page.getByRole("button", { name: "Show the newest, version 2" }).click();
+  await expect(frame(page).getByRole("heading", { name: "The second" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show the new version" })).toHaveCount(0);
+});
+
+test("a Word file whose words are all the same says so, and shows no empty sheet", async ({ page }) => {
+  await page.route("**/versions/1/changes", async (route) => {
+    const response = await route.fetch();
+    const changes = await response.json();
+    changes.files[0].lines = [
+      { kind: "removed", before: 1, after: null, text: "It costs $120." },
+      { kind: "added", before: null, after: 1, text: "It costs $120[^c1]." },
+    ];
+    await route.fulfill({ response, json: changes });
+  });
+  await open(page, "/jobs/job_permits?compare=0");
+  await expect(page.getByRole("heading", { name: "No words differ from Permit guide.docx" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Changed passages" })).toHaveCount(0);
+});
+
+test("whoever says no goes on writing what should be different", async ({ page }) => {
+  // The answer of the server is slow, and must not take the caret away from other words later.
+  await page.route("**/verdict", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  for (const address of ["job_repair", "job_lease", ...(isPhone(page) ? ["job_repair?panel=limits"] : [])]) {
+    await open(page, `/jobs/${address}`);
+    const again = page.getByRole("button", { name: "Change that" }).filter({ visible: true }).last();
+    const asks = page.getByText("Was this right?").filter({ visible: true }).last();
+    await expect(asks.or(again)).toBeVisible();
+    if (await again.isVisible()) await again.click();
+    await asks.locator("..").getByRole("button", { name: "No", exact: true }).click();
+    const field = page.getByPlaceholder("What should be different?");
+    await expect(field).toBeFocused({ timeout: 1_000 });
+    await page.keyboard.type("Shorter.");
+    await expect(field).toHaveValue("Shorter.");
+    await field.clear();
+  }
+});

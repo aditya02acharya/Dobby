@@ -1,4 +1,4 @@
-import type { Attention, Desk, JobCard, Memory } from "../src/api/contract.ts";
+import type { Attention, Desk, JobCard } from "../src/api/contract.ts";
 import type { JobFixture } from "./build.ts";
 import { card } from "./build.ts";
 import { at } from "./clock.ts";
@@ -48,7 +48,7 @@ const attention: Attention[] = [
     kind: "limit",
     job_id: stocktake.detail.id,
     job_title: stocktake.detail.title,
-    text: "It has reached a limit and waits for you.",
+    text: "Give it more, or let it finish?",
     detail: "The budget for this job is used up. Two of nine depots are still to be reconciled.",
     since: at("10:14"),
     suggested_limit_usd: "10.00",
@@ -63,7 +63,7 @@ const rarer: Attention[] = [
     kind: "limit",
     job_id: decisionJobs.minutes.detail.id,
     job_title: decisionJobs.minutes.detail.title,
-    text: "It has reached a limit and waits for you.",
+    text: "Give it more, or let it finish?",
     detail: "The permitted working time is used up. Allow more, or finish with what there is now.",
     since: at("09:58"),
   },
@@ -73,7 +73,7 @@ const rarer: Attention[] = [
     kind: "model",
     job_id: decisionJobs.poster.detail.id,
     job_title: decisionJobs.poster.detail.title,
-    text: "It needs your word before it goes on with another model.",
+    text: "Which model should go on with it?",
     detail: "Heron Large has not answered for ten minutes. Quarry 2 could go on, for about the same price.",
     since: at("10:19"),
   },
@@ -108,34 +108,22 @@ const rarer: Attention[] = [
     detail: "Paused: The last 3 runs ended without a usable result. The defect reports name no bus.",
     since: at("06:05"),
   },
-  {
-    ...nothing,
-    id: "me_offer",
-    kind: "lesson",
-    job_id: depot.detail.id,
-    job_title: "Depot charging options",
-    text: "When two letters from one sender disagree, look for the one that says it replaces the other.",
-    detail: "It did better on unfamiliar tasks. Use it from now on?",
-    since: at("2026-12-29 03:10"),
-  },
 ];
 
 const hasEnded = ({ status }: JobCard) => ["complete", "partial", "blocked", "cancelled"].includes(status);
 
 export interface DeskFacts {
   jobs: readonly JobFixture[];
-  memories: readonly Memory[];
   seen: boolean;
 }
 
-/** What is still undecided. Lessons, tools and standing work belong to no job that could have been answered. */
-function undecided({ jobs, memories }: DeskFacts): Attention[] {
+/** What is still undecided. Tools and standing work belong to no job that could have been answered. */
+function undecided({ jobs }: DeskFacts): Attention[] {
   const waiting = new Set(jobs.filter(({ detail }) => detail.needs > 0 || detail.status === "waiting").map(({ detail }) => detail.id));
   const rare = jobs.some(({ detail }) => detail.id === decisionJobs.poster.detail.id);
   return [...attention, ...(rare ? rarer : [])]
     .filter((item) => {
       if (item.kind === "tool_change" || item.kind === "standing") return true;
-      if (item.kind === "lesson") return memories.find((each) => each.id === item.id)?.status === "candidate";
       if (item.question && jobs.some(({ detail }) => detail.questions.some((each) => each.id === item.id && each.answer !== null))) return false;
       return item.job_id !== null && waiting.has(item.job_id);
     })
@@ -143,12 +131,12 @@ function undecided({ jobs, memories }: DeskFacts): Attention[] {
 }
 
 /** The desk of a day in the middle of things. Lists of jobs come from the jobs themselves. */
-export function deskOf({ jobs, seen, memories }: DeskFacts): Desk {
+export function deskOf({ jobs, seen }: DeskFacts): Desk {
   const cards = jobs.map(({ detail }) => card(detail));
   const running = cards.filter((each) => !hasEnded(each));
   return {
     at: at("10:40"),
-    attention: undecided({ jobs, seen, memories }),
+    attention: undecided({ jobs, seen }),
     running,
     finished: cards.filter(hasEnded).toSorted((a, b) => (b.finished_at ?? "").localeCompare(a.finished_at ?? "")).slice(0, 5).map((each) => ({ ...each, unread: !seen && (each.finished_at ?? "") > at("09:05") })),
     stopped_since: null,

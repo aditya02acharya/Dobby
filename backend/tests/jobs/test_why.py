@@ -320,7 +320,10 @@ def as_recorded(check: str) -> dict[str, dict[str, Any]]:
         "outcome": {"status": "partial", "headline": "Two buses", "round": 1},
         "verdict": {"correct": True},
         "standing.changed": {"standing_id": "std_1"},
-        "memory.changed": {"id": "mem_1"},
+        "kept.changed": {"id": "kpt_1"},
+        "kept.suggested": {},
+        "kept.answered": {"keep": True},
+        "kept.dropped": {},
         "prompt.changed": {"name": "work"},
         "gateway.changed": {},
         "settings.changed": {},
@@ -348,7 +351,8 @@ async def test_every_record_can_say_why(story):
     for ref in refs:
         why = await story.why(ref)
         assert all([why.title, why.by, why.checked]), (ref, why)
-        assert [each.text for each in why.rests_on if each.text], (ref, why)
+        if ref != "l5":  # a kept sentence rests on itself, and it is the title
+            assert [each.text for each in why.rests_on if each.text], (ref, why)
         told = " ".join([why.title, why.by, why.checked, *(each.text for each in why.rests_on)])
         assert not re.search(r"None|  |\.\.", told), (ref, told)
 
@@ -458,6 +462,8 @@ async def test_a_line_says_whose_words_it_has(story):
     await story.event("brief.changed", "Max", clause_id="cls_3", changes=["reworded"])
     await story.event("brief.changed", "Olga", clause_id="cls_3", changes=["made optional"])
     assert (await story.why("l3")).by == "Max"
+    kept = await story.why("l5")
+    assert (kept.by, kept.at, kept.rests_on) == ("Kept for everybody's jobs", None, [])
 
 
 async def test_an_assumed_line_is_a_guess_until_somebody_agrees(story):

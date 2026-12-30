@@ -80,7 +80,6 @@ def upgrade() -> None:
         sa.Column("look", postgresql.JSONB(), nullable=False),
         sa.Column("base_sha256", sa.Text(), nullable=True),
         sa.Column("base_name", sa.Text(), nullable=False),
-        sa.Column("pictures", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("problem", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_looks")),
@@ -139,6 +138,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("subject", sa.Text(), nullable=False),
         sa.Column("candidate", sa.Text(), nullable=False),
+        sa.Column("kinds", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
         sa.Column("planned", sa.Integer(), nullable=False),
@@ -357,6 +357,7 @@ def upgrade() -> None:
         sa.Column("stall_step", sa.Integer(), nullable=False),
         sa.Column("failures", sa.Integer(), nullable=False),
         sa.Column("outages", sa.Integer(), nullable=False),
+        sa.Column("trouble_with", sa.Text(), nullable=False),
         sa.Column("trouble_since", sa.DateTime(timezone=True), nullable=True),
         sa.Column("clock", sa.Text(), nullable=False),
         sa.Column("clock_since", sa.DateTime(timezone=True), nullable=True),
@@ -463,6 +464,7 @@ def upgrade() -> None:
         sa.Column("changed_by", postgresql.JSONB(), nullable=False),
         sa.Column("changes", sa.String(40), nullable=True),
         sa.Column("why", sa.Text(), nullable=False),
+        sa.Column("kept_by", sa.Text(), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
@@ -488,6 +490,7 @@ def upgrade() -> None:
         sa.Column("passage", sa.Text(), nullable=False),
         sa.Column("materials_added", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("places", postgresql.JSONB(), nullable=False),
+        sa.Column("keep", sa.Text(), nullable=False),
         sa.Column("status", sa.String(40), nullable=False),
         sa.Column("by", sa.Text(), nullable=False),
         sa.Column("person_id", sa.Text(), nullable=True),
@@ -692,25 +695,25 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("job_id", "digest", name=op.f("pk_known_addresses")),
     )
     op.create_table(
-        "memories",
+        "kept",
         sa.Column("id", sa.Text(), nullable=False),
-        sa.Column("kind", sa.String(40), nullable=False),
-        sa.Column("status", sa.String(40), nullable=False),
-        sa.Column("text", sa.Text(), nullable=False),
-        sa.Column("applies_to", sa.Text(), nullable=False),
-        sa.Column("origin", sa.Text(), nullable=False),
         sa.Column("person_id", sa.Text(), nullable=True),
+        sa.Column("by", sa.Text(), nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("about", sa.String(40), nullable=False),
+        sa.Column("kinds", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("offered", sa.Boolean(), nullable=False),
+        sa.Column("suggested_by", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=True),
-        sa.Column("proposed_by", sa.Text(), nullable=False),
         sa.Column("evidence", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False),
-        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
-            name=op.f("fk_memories_job_id"),
+            name=op.f("fk_kept_job_id"),
             ondelete="SET NULL",
             initially="DEFERRED",
             deferrable=True,
@@ -718,16 +721,15 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["person_id"],
             ["people.id"],
-            name=op.f("fk_memories_person_id"),
+            name=op.f("fk_kept_person_id"),
             ondelete="CASCADE",
             initially="DEFERRED",
             deferrable=True,
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_memories")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_kept")),
     )
-    op.create_index(op.f("ix_memories_job_id"), "memories", ["job_id"], unique=False)
-    op.create_index(op.f("ix_memories_person_id"), "memories", ["person_id"], unique=False)
-    op.create_index("ix_memories_status_kind", "memories", ["status", "kind"], unique=False)
+    op.create_index(op.f("ix_kept_job_id"), "kept", ["job_id"], unique=False)
+    op.create_index(op.f("ix_kept_person_id"), "kept", ["person_id"], unique=False)
     op.create_table(
         "milestones",
         sa.Column("id", sa.Text(), nullable=False),
@@ -848,6 +850,8 @@ def upgrade() -> None:
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("model", sa.Text(), nullable=False),
         sa.Column("review_model", sa.Text(), nullable=True),
+        sa.Column("mode", sa.String(40), nullable=False),
+        sa.Column("rules_version", sa.Integer(), nullable=False),
         sa.Column("limits", postgresql.JSONB(), nullable=False),
         sa.Column("first_step", sa.Integer(), nullable=False),
         sa.Column("versions_before", postgresql.JSONB(), nullable=False),
@@ -855,6 +859,8 @@ def upgrade() -> None:
         sa.Column("clauses", postgresql.JSONB(), nullable=False),
         sa.Column("answers", postgresql.JSONB(), nullable=False),
         sa.Column("locks", postgresql.JSONB(), nullable=False),
+        sa.Column("facts", postgresql.JSONB(), nullable=False),
+        sa.Column("materials", postgresql.JSONB(), nullable=False),
         sa.Column("checks", postgresql.JSONB(), nullable=False),
         sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
         sa.Column("working_seconds", sa.Double(), nullable=False),
@@ -880,9 +886,11 @@ def upgrade() -> None:
         sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("version", sa.Text(), nullable=False),
         sa.Column("url", sa.Text(), nullable=True),
+        sa.Column("asked", sa.Text(), nullable=False),
         sa.Column("file_id", sa.Text(), nullable=True),
         sa.Column("member", sa.Text(), nullable=False),
         sa.Column("retrieved_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("read_again_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("sha256", sa.Text(), nullable=False),
         sa.Column("text_sha256", sa.Text(), nullable=False),
         sa.Column("size_chars", sa.Integer(), nullable=False),
@@ -1080,6 +1088,7 @@ def upgrade() -> None:
         sa.Column("shows", sa.Text(), nullable=False),
         sa.Column("not_tried", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("resolution", sa.Text(), nullable=False),
+        sa.Column("lacks", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("basis", sa.Text(), nullable=False),
         sa.Column("reviewer", sa.Text(), nullable=False),
         sa.Column("same_model_review", sa.Boolean(), nullable=False),
@@ -1299,49 +1308,90 @@ def upgrade() -> None:
     op.create_index(op.f("ix_material_parts_file_id"), "material_parts", ["file_id"], unique=False)
     op.create_index(op.f("ix_material_parts_job_id"), "material_parts", ["job_id"], unique=False)
     op.create_table(
-        "memory_uses",
-        sa.Column("memory_id", sa.Text(), nullable=False),
+        "suggestions",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("person_id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=True),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("about", sa.String(40), nullable=False),
+        sa.Column("kinds", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("words", sa.Text(), nullable=False),
+        sa.Column("earlier_job_id", sa.Text(), nullable=True),
+        sa.Column("made_by", sa.Text(), nullable=False),
+        sa.Column("refused", sa.Boolean(), nullable=False),
+        sa.Column("at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["earlier_job_id"],
+            ["jobs.id"],
+            name=op.f("fk_suggestions_earlier_job_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_suggestions_job_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["person_id"],
+            ["people.id"],
+            name=op.f("fk_suggestions_person_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_suggestions")),
+        sa.UniqueConstraint("job_id", name=op.f("uq_suggestions_job_id")),
+    )
+    op.create_index(op.f("ix_suggestions_person_id"), "suggestions", ["person_id"], unique=False)
+    op.create_table(
+        "kept_uses",
+        sa.Column("kept_id", sa.Text(), nullable=False),
         sa.Column("job_id", sa.Text(), nullable=False),
-        sa.Column("version", sa.Integer(), nullable=False),
-        sa.Column("helped", sa.Boolean(), nullable=True),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("by", sa.Text(), nullable=False),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["jobs.id"],
-            name=op.f("fk_memory_uses_job_id"),
+            name=op.f("fk_kept_uses_job_id"),
             ondelete="CASCADE",
             initially="DEFERRED",
             deferrable=True,
         ),
         sa.ForeignKeyConstraint(
-            ["memory_id"],
-            ["memories.id"],
-            name=op.f("fk_memory_uses_memory_id"),
+            ["kept_id"],
+            ["kept.id"],
+            name=op.f("fk_kept_uses_kept_id"),
             ondelete="CASCADE",
             initially="DEFERRED",
             deferrable=True,
         ),
-        sa.PrimaryKeyConstraint("memory_id", "job_id", name=op.f("pk_memory_uses")),
+        sa.PrimaryKeyConstraint("kept_id", "job_id", name=op.f("pk_kept_uses")),
     )
-    op.create_index(op.f("ix_memory_uses_job_id"), "memory_uses", ["job_id"], unique=False)
+    op.create_index(op.f("ix_kept_uses_job_id"), "kept_uses", ["job_id"], unique=False)
     op.create_table(
-        "memory_versions",
-        sa.Column("memory_id", sa.Text(), nullable=False),
+        "kept_versions",
+        sa.Column("kept_id", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False),
-        sa.Column("status", sa.String(40), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
-        sa.Column("applies_to", sa.Text(), nullable=False),
+        sa.Column("about", sa.String(40), nullable=False),
+        sa.Column("kinds", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("author", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
-            ["memory_id"],
-            ["memories.id"],
-            name=op.f("fk_memory_versions_memory_id"),
+            ["kept_id"],
+            ["kept.id"],
+            name=op.f("fk_kept_versions_kept_id"),
             ondelete="CASCADE",
             initially="DEFERRED",
             deferrable=True,
         ),
-        sa.PrimaryKeyConstraint("memory_id", "version", name=op.f("pk_memory_versions")),
+        sa.PrimaryKeyConstraint("kept_id", "version", name=op.f("pk_kept_versions")),
     )
     op.create_table(
         "messages",
@@ -1690,9 +1740,11 @@ def downgrade() -> None:
     op.drop_table("notes")
     op.drop_index(op.f("ix_messages_job_id"), table_name="messages")
     op.drop_table("messages")
-    op.drop_table("memory_versions")
-    op.drop_index(op.f("ix_memory_uses_job_id"), table_name="memory_uses")
-    op.drop_table("memory_uses")
+    op.drop_table("kept_versions")
+    op.drop_index(op.f("ix_kept_uses_job_id"), table_name="kept_uses")
+    op.drop_table("kept_uses")
+    op.drop_index(op.f("ix_suggestions_person_id"), table_name="suggestions")
+    op.drop_table("suggestions")
     op.drop_index(op.f("ix_material_parts_job_id"), table_name="material_parts")
     op.drop_index(op.f("ix_material_parts_file_id"), table_name="material_parts")
     op.drop_table("material_parts")
@@ -1736,10 +1788,9 @@ def downgrade() -> None:
     op.drop_table("outcomes")
     op.drop_index(op.f("ix_milestones_job_id"), table_name="milestones")
     op.drop_table("milestones")
-    op.drop_index("ix_memories_status_kind", table_name="memories")
-    op.drop_index(op.f("ix_memories_person_id"), table_name="memories")
-    op.drop_index(op.f("ix_memories_job_id"), table_name="memories")
-    op.drop_table("memories")
+    op.drop_index(op.f("ix_kept_person_id"), table_name="kept")
+    op.drop_index(op.f("ix_kept_job_id"), table_name="kept")
+    op.drop_table("kept")
     op.drop_table("known_addresses")
     op.drop_index(op.f("ix_job_grants_person_id"), table_name="job_grants")
     op.drop_table("job_grants")

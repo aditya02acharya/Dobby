@@ -2,34 +2,67 @@ import { useMemo, useState } from "react";
 import { patchUrl, useCodeChanges } from "@/api/changes";
 import type { ChangedFile, Deliverable } from "@/api/contract";
 import { TextButton } from "@/components/Button";
+import { Differences } from "@/components/Differences";
 import { DownloadLink } from "@/components/DownloadLink";
 import { Loaded } from "@/components/Loaded";
 import { Sheet } from "@/components/Sheet";
+import type { ChangedPassage } from "@/lib/passages";
+import { changedPassages } from "@/lib/passages";
 import { useProof } from "../proof";
 import styles from "./Code.module.css";
+import paper from "./Sheet.module.css";
 
 type Line = ChangedFile["lines"][number];
 
-/** What was changed in a program, line by line. What stayed the same is folded away. */
-export function ChangesSheet({ deliverable, version }: { deliverable: Deliverable; version: number }) {
+export interface ChangesSheetProps {
+  deliverable: Deliverable;
+  version: number;
+  /** A program is read line by line, and anything else by its passages. */
+  isCode: boolean;
+}
+
+/** What was changed in a file that a person handed over. What stayed the same is folded away, or left out. */
+export function ChangesSheet({ deliverable, version, isCode }: ChangesSheetProps) {
   const { job, go } = useProof();
   const changes = useCodeChanges(job.id, deliverable.id, version);
   return (
     <Loaded query={changes} reading="Comparing the files">
-      {({ against, files, shortened }) => (
-        <div className={styles.program}>
-          <div className={styles.tools}>
-            <h2>{files.length === 0 ? `Nothing differs from ${against}` : `What changed in ${against}`}</h2>
-            <TextButton onClick={() => go({ compare: undefined })}>Show the code</TextButton>
-            {files.length > 0 && <DownloadLink href={patchUrl(job.id, deliverable.id, version)}>Download the changes only</DownloadLink>}
+      {({ against, files, shortened }) => {
+        const passages = isCode ? [] : changedPassages(files.flatMap((file) => file.lines));
+        const differs = shortened || (isCode ? files : passages).length > 0;
+        return (
+          <div className={styles.program}>
+            <div className={styles.tools}>
+              <h2>{differs ? `What changed in ${against}` : `${isCode ? "Nothing differs" : "No words differ"} from ${against}`}</h2>
+              <TextButton onClick={() => go({ compare: undefined })}>{isCode ? "Show the code" : "Show the whole"}</TextButton>
+              {isCode && files.length > 0 && <DownloadLink href={patchUrl(job.id, deliverable.id, version)}>Download the changes only</DownloadLink>}
+            </div>
+            {isCode && files.map((file) => <File key={file.path} file={file} named={files.length > 1 || file.path !== against} />)}
+            {passages.length > 0 && <Passages passages={passages} />}
+            {shortened && <p>{`There are more changes than fit here.${isCode ? " The download has all of them." : ""}`}</p>}
           </div>
-          {files.map((file) => (
-            <File key={file.path} file={file} named={files.length > 1 || file.path !== against} />
-          ))}
-          {shortened && <p>There are more changes than fit here. The download has all of them.</p>}
-        </div>
-      )}
+        );
+      }}
     </Loaded>
+  );
+}
+
+/** Before and after of each passage that changed, under the heading where it stands. */
+function Passages({ passages }: { passages: readonly ChangedPassage[] }) {
+  return (
+    <Sheet className={`${paper.paper} ${paper.changes}`}>
+      <ol className={paper.passages} aria-label="Changed passages">
+        {passages.map(({ under, stretches }, index) => (
+          // oxlint-disable-next-line react/no-array-index-key -- the passages of one comparison never move
+          <li key={index}>
+            {under !== "" && under !== passages[index - 1]?.under && <h3>{under}</h3>}
+            <p className={paper.changesText}>
+              <Differences stretches={stretches} />
+            </p>
+          </li>
+        ))}
+      </ol>
+    </Sheet>
   );
 }
 

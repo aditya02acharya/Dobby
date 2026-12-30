@@ -3,13 +3,14 @@ import { expect, test } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
 import { open } from "./scene.ts";
 
-const PARTS = ["memory", "lessons", "prompts", "record"] as const;
+const PARTS = ["kept", "record", "prompts"] as const;
 const inPart = (page: Page, name: string) => page.getByRole("region", { name });
+const KEPT = "/setup?part=kept";
 
 for (const theme of ["light", "dark"] as const) {
-  test(`every part of learning is accessible and fits, ${theme}`, async ({ page }) => {
+  test(`what later jobs go by and how well jobs went are accessible and fit, ${theme}`, async ({ page }) => {
     for (const part of PARTS) {
-      await open(page, `/learning?part=${part}`, { theme });
+      await open(page, `/setup?part=${part}`, { theme });
       await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
       await fits(page);
       await accessible(page);
@@ -17,24 +18,33 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("a preference is written, changed back and forgotten", async ({ page }) => {
-  await open(page, "/learning");
-  await page.getByRole("button", { name: "Add a preference" }).click();
-  await page.getByLabel("What you prefer").fill("Send letters without asking me.");
-  await page.getByRole("button", { name: "Add it" }).click();
-  await expect(page.getByRole("alert")).toContainText("Dobby does not take advice about permissions.");
+test("old addresses lead to where things are now", async ({ page }) => {
+  for (const [old, now] of [["", "kept"], ["?part=lessons", "kept"], ["?part=record", "record"], ["?part=prompts&prompt=triage", "prompts&prompt=triage"]]) {
+    await open(page, `/learning${old}`);
+    await expect(page).toHaveURL(new RegExp(`/setup\\?part=${now}$`));
+  }
+  await expect(page.getByRole("navigation", { name: "Parts of the setup" }).getByRole("link", { name: "Models" })).toHaveAttribute("aria-current", "page");
+});
+
+test("a sentence is written, changed back and forgotten", async ({ page }) => {
+  await open(page, KEPT);
+  await page.getByRole("button", { name: "Add a sentence" }).click();
+  const field = page.getByRole("textbox", { name: "What later jobs should go by" });
+  await field.fill("The key is sk-abcdefgh123.");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByRole("alert")).toContainText("Leave it out.");
+  await field.fill("Sign letters with my full name.");
+  await page.getByText("For every kind of work").click();
+  await page.getByRole("checkbox", { name: "Document" }).check();
   await accessible(page);
-  await page.getByLabel("What you prefer").fill("Sign letters with my full name.");
-  await page.getByLabel("When it is used").fill("letter");
-  await page.getByRole("button", { name: "Add it" }).click();
-  const kept = inPart(page, "How you like your work done");
-  await expect(kept.getByRole("listitem").first()).toContainText("For jobs that make or mention: letter.");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(inPart(page, "Yours").getByRole("listitem").first()).toContainText("Only for: Document.");
 
   await page.getByRole("button", { name: "Change: Sign letters with my full name." }).click();
-  await page.getByLabel("What you prefer").fill("Sign letters with my initials.");
+  await field.fill("Sign letters with my initials.");
   await page.getByRole("button", { name: "Save it" }).click();
-  await page.getByRole("button", { name: "Earlier wording: Sign letters with my initials." }).click();
-  await expect(page.getByRole("dialog").locator("ins")).toHaveText("Added: initials");
+  await page.getByRole("button", { name: "Change: Sign letters with my initials." }).click();
+  await expect(inPart(page, "Earlier wording").getByRole("listitem")).toHaveCount(1);
   await accessible(page);
   await page.getByRole("button", { name: "Go back to this: Sign letters with my full name." }).click();
   await page.getByRole("button", { name: "Forget: Sign letters with my full name." }).click();
@@ -42,42 +52,78 @@ test("a preference is written, changed back and forgotten", async ({ page }) => 
   await expect(page.getByText("Sign letters with my full name.")).toHaveCount(0);
 });
 
-test("what Dobby knows about a person is kept apart from their preferences", async ({ page }) => {
-  await open(page, "/learning");
-  await expect(inPart(page, "About you").getByText("I do not work on Fridays.")).toBeVisible();
-  await expect(inPart(page, "How you like your work done").getByText("I do not work on Fridays.")).toHaveCount(0);
+test("an owner decides for everybody, with the result of the trial in sight", async ({ page }) => {
+  await open(page, KEPT);
+  const text = "When two letters from one sender disagree, look for the one that says it replaces the other.";
+  const offered = inPart(page, "Offered for everybody");
+  await expect(offered.getByRole("heading", { name: "The trial could not show a difference" })).toBeVisible();
+  await expect(offered.getByRole("heading", { name: "It is being tried" })).toBeVisible();
+  await expect(offered.getByRole("button", { name: /^Use it for everybody/ })).toHaveCount(1);
+  await offered.getByRole("button", { name: `Use it for everybody: ${text}` }).click();
+  await expect(inPart(page, "Everybody’s").getByText(text)).toBeVisible();
+  await page.getByRole("button", { name: `Only for me: ${text}` }).click();
+  await expect(inPart(page, "Yours").getByText(text)).toBeVisible();
 });
 
-test("a lesson is tried, put in use and taken out of use", async ({ page }) => {
-  await open(page, "/learning?part=lessons");
-  const text = "Recalculate every total from its rows before writing the summary.";
-  const lesson = page.getByRole("listitem").filter({ hasText: text });
-  await page.getByRole("button", { name: `Try it: ${text}` }).click();
-  await expect(lesson.getByRole("heading", { name: "It is being tried" })).toBeVisible();
-  await expect(lesson.getByRole("button", { name: /^Try/ })).toHaveCount(0);
-
-  await page.getByRole("button", { name: `Use it from now on: ${text}` }).click();
-  await expect(inPart(page, "In use").getByText(text)).toBeVisible();
-  await page.getByRole("button", { name: `Stop using it: ${text}` }).click();
-  await expect(inPart(page, "Left out").getByText(text)).toBeVisible();
+test("one's own is offered, tried and taken back", async ({ page }) => {
+  await open(page, KEPT);
+  const text = "Board papers put the decision first.";
+  const own = page.getByRole("listitem").filter({ hasText: text });
+  await page.getByRole("button", { name: `Offer it for everybody: ${text}` }).click();
+  await expect(own.getByRole("heading", { name: "It is being tried" })).toBeVisible();
+  await page.getByRole("button", { name: `Only for me: ${text}` }).click();
+  await expect(own.getByRole("heading", { name: "It is being tried" })).toHaveCount(0);
 });
 
-test("a trial says when it could not settle anything", async ({ page }) => {
-  await open(page, "/learning?part=lessons");
-  const lesson = page.getByRole("listitem").filter({ hasText: "Put the findings of a report in bullet points." });
-  await expect(lesson.getByRole("heading", { name: "Too little evidence" })).toBeVisible();
-  await expect(lesson.getByRole("img", { name: "1 better, 9 the same, 2 worse" })).toBeVisible();
-  await expect(lesson.getByText("That could easily be chance.")).toBeVisible();
+test("who only reads is offered nothing to change", async ({ page }) => {
+  await open(page, KEPT, { scenario: "viewer" });
+  await expect(page.getByRole("heading", { level: 3 }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Add|Change|Forget|Offer|Use it)/ })).toHaveCount(0);
 });
 
-test("only an owner or an approver decides about lessons", async ({ page }) => {
-  await open(page, "/learning?part=lessons", { scenario: "viewer" });
-  await expect(page.getByRole("heading", { name: "It did better" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(Use it|Leave it out|Try it|Change|Forget|Write a lesson)/ })).toHaveCount(0);
+test("what Dobby suggests is kept or not, on the job it comes from", async ({ page }) => {
+  await open(page, "/jobs/job_slides");
+  const suggestion = inPart(page, "A suggestion for later jobs");
+  await expect(suggestion).toContainText("The notes do not say where 61% comes from.");
+  await expect(suggestion.getByRole("link", { name: "Stop closure page" })).toBeVisible();
+  const [work, asks] = await Promise.all([page.getByText("Slide 4 of 4").boundingBox(), suggestion.boundingBox()]);
+  expect(asks!.y).toBeGreaterThan(work!.y); // the work comes first
+  await accessible(page);
+  await fits(page);
+  await suggestion.getByRole("button", { name: "Keep it" }).click();
+  await page.getByRole("link", { name: "See what is kept" }).click();
+  await expect(inPart(page, "Yours").getByText("Say in the notes for the speaker where each figure comes from.")).toBeVisible();
+
+  await open(page, "/jobs/job_lease");
+  await expect(page.getByText("Dobby went by your preferences: “Answer in one or two sentences.”")).toBeVisible();
+  await suggestion.getByRole("button", { name: "No" }).click();
+  await expect(suggestion).toHaveCount(0);
+  await accessible(page);
+});
+
+test("a kept line is left out of one job, and a line of a job is kept for others", async ({ page }) => {
+  await open(page, `/jobs/job_depot${isPhone(page) ? "?panel=brief" : ""}`);
+  const brief = page.getByRole("region", { name: "Brief" });
+  await brief.getByRole("button", { name: /Write money as £2\.79m/ }).click();
+  await expect(brief.getByText("From your preferences")).toBeVisible();
+  await expect(brief.getByRole("button", { name: /Write money as £2\.79m/ })).not.toContainText("If there is room");
+  await expect(brief.getByRole("link", { name: "Change it" })).toBeVisible();
+  await expect(brief.getByRole("button", { name: "Keep for other jobs" })).toHaveCount(0);
+  await brief.getByRole("button", { name: "Not here", exact: true }).click();
+  await expect(brief.getByText("Line 8 is taken out.")).toBeVisible();
+  await brief.getByRole("button", { name: /^Not here: Change every input/ }).click();
+  await expect(brief.getByRole("region", { name: "Ways of working" })).toHaveCount(0);
+
+  await brief.getByRole("button", { name: /Four pages at most/ }).click();
+  await brief.getByRole("button", { name: "Keep for other jobs" }).click();
+  await expect(page.getByRole("textbox", { name: "What later jobs should go by" })).toHaveValue("Four pages at most, in the board’s format.");
+  await accessible(page);
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByRole("dialog", { name: "Keep a sentence for later jobs" })).toBeHidden();
 });
 
 test("a prompt goes back to the words that Dobby came with", async ({ page }) => {
-  await open(page, "/learning?part=prompts");
+  await open(page, "/setup?part=prompts");
   await page.getByRole("link", { name: /Carry out a substantial job/ }).click();
   await expect(page.getByText("In use: version 1.a41f and version tom-2 with Harrier 9B.")).toBeVisible();
   const optimised = inPart(page, "Version 1.a41f");
@@ -97,13 +143,13 @@ test("a prompt goes back to the words that Dobby came with", async ({ page }) =>
 });
 
 test("the track record gives a range where there is enough, and says so where there is not", async ({ page }) => {
-  await open(page, "/learning?part=record");
+  await open(page, "/setup?part=record");
   await expect(page.getByText("the true rate is probably between 71% and 89%")).toBeVisible();
   const table = page.getByRole("table", { name: "Jobs that were complete and right" });
   await expect(table.getByRole("row", { name: /Workbook/ })).toContainText("15 of 22");
-  await expect(table.getByRole("row", { name: /Slides/ })).toContainText("Too little evidence");
+  await expect(table.getByRole("row", { name: /Slides/ })).toHaveCount(0);
 
-  await open(page, "/learning?part=record", { scenario: "quiet" });
+  await open(page, "/setup?part=record", { scenario: "quiet" });
   await expect(page.getByText("Nobody has judged a finished job yet")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 });

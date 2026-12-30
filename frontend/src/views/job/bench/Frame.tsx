@@ -25,6 +25,7 @@ export function Frame({ shape, bar, spoken, inText, beside, children }: FramePro
   const isNarrow = useIsNarrow();
   const isPhone = useIsPhone();
   const shown = !isNarrow || isPhone || search.panel === "evidence" || chosenIn(job, search) !== null;
+  const inColumn = isNarrow && !isPhone;
   const rest = { ...spoken, claims: spoken.claims.filter((claim) => !inText?.(claim)) };
   return (
     <div className={styles.bench} data-shape={shape} data-why={shown || undefined}>
@@ -49,7 +50,15 @@ export function Frame({ shape, bar, spoken, inText, beside, children }: FramePro
           </div>
         </div>
       </div>
-      {shown && <Why spoken={spoken} narrow={isNarrow} beside={isNarrow ? null : beside} />}
+      {shown && (
+        <Why
+          // Beside the column that already says it, nothing is said a second time.
+          spoken={inColumn ? { claims: [], conflicts: [], checks: [] } : spoken}
+          {...(inColumn && { saidBeside: (claim: Claim) => spoken.claims.some(({ id }) => id === claim.id) })}
+          narrow={isNarrow}
+          beside={isNarrow ? null : beside}
+        />
+      )}
     </div>
   );
 }

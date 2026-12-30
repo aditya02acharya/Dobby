@@ -1,54 +1,51 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { conclusionWords, progressWords, worthTrying } from "@/views/learning/lessons/trial";
-import { endOfDay, lastDay } from "@/views/learning/memory/until";
-import { appliesWords, untilWords, usesWords } from "@/views/learning/memory/words";
-import { caseWords, inUseWords, isChanged, isTool, promptsOf, rejectedOf, scoreWords, standingWords, trialsOf } from "@/views/learning/prompts/versions";
-import { Intervals } from "@/views/learning/record/Intervals";
-import { improverRows, openingWords, workRows } from "@/views/learning/record/rates";
+import { keptWords } from "@/views/job/brief/standing";
+import { conclusionWords, progressWords } from "@/views/setup/kept/trial";
+import { forWords, unusedWords } from "@/views/setup/kept/words";
+import { caseWords, inUseWords, isChanged, isTool, promptsOf, rejectedOf, scoreWords, standingWords, trialsOf } from "@/views/setup/models/prompts/versions";
+import { Intervals } from "@/views/setup/models/record/Intervals";
+import { openingWords, workRows } from "@/views/setup/models/record/rates";
 import { STORY_NOW } from "../fixtures/clock.ts";
-import { emptyReport, memories, newTrial, prompts, promptTrials, report } from "../fixtures/learning.ts";
+import { emptyReport, kept, newTrial, prompts, promptTrials, report } from "../fixtures/learning.ts";
 
 const nameOf = (ref: string) => (ref.endsWith("heron-large") ? "Heron Large" : ref);
 
-describe("a memory in words", () => {
-  it("says when it is used, and never that it caused a result", () => {
-    expect(appliesWords({ applies_to: " slides,, board paper " })).toBe("For jobs that make or mention: slides, board paper.");
-    expect(appliesWords({ applies_to: "" })).toBe("For every job.");
-    expect(usesWords({ uses: 0, helped: 0 })).toBe("Not used yet.");
-    expect(usesWords({ uses: 1, helped: 0 })).toBe("Used in one job, which has not come out right.");
-    expect(usesWords({ uses: 6, helped: 5 })).toBe("Used in 6 jobs, and so far 5 of them came out right.");
-    expect(usesWords({ uses: 2, helped: 0 })).toBe("Used in 2 jobs, and so far none of them came out right.");
+describe("a kept sentence", () => {
+  it("says what is unusual about it, and nothing about most", () => {
+    expect(forWords({ about: "result", kinds: [] })).toBe("");
+    expect(forWords({ about: "method", kinds: ["slides", "spreadsheet"] })).toBe("Only for: Slides and Workbook. About how Dobby works.");
   });
 
-  it("holds to the end of its last day", () => {
-    const end = endOfDay("2027-03-28")!;
-    expect(lastDay(end)).toBe("2027-03-28");
-    expect([endOfDay(""), lastDay(null)]).toEqual([null, ""]);
-    expect(untilWords({ expires_at: end }, Date.parse(STORY_NOW))).toBe("Until 28 March 2027.");
-    expect(untilWords({ expires_at: end }, Date.parse("2027-03-29T09:00:00Z"))).toBe("Ended on 28 March.");
+  it("is said to be unused only when that has lasted", () => {
+    const now = Date.parse(STORY_NOW);
+    expect(unusedWords({ last_used_at: "2026-12-01T10:00:00Z", created_at: "2025-01-01T10:00:00Z" }, now)).toBeNull();
+    expect(unusedWords({ last_used_at: null, created_at: "2026-12-01T10:00:00Z" }, now)).toBeNull();
+    expect(unusedWords({ last_used_at: "2026-05-04T10:00:00Z", created_at: "2026-01-01T10:00:00Z" }, now)).toBe("No job has used it since 4 May.");
+    expect(unusedWords({ last_used_at: null, created_at: "2026-06-02T10:00:00Z" }, now)).toBe("No job has used it since it was written on 2 June.");
+  });
+
+  it("is named by whose it is", () => {
+    expect(["", "Mara", "Tom"].map((by) => keptWords(by, "Mara"))).toEqual(["what everybody’s jobs go by", "your preferences", "Tom’s preferences"]);
   });
 });
 
-const trialOf = (id: string) => memories.find((each) => each.id === id)!.trial!;
+const trialOf = (id: string) => kept.find((each) => each.id === id)!.trial!;
 
 describe("a trial", () => {
-  it("is worth another go only while nothing is settled", () => {
-    expect(["me_offer", "me_early", "me_bullets", "me_scans", "me_dates"].map((id) => [conclusionWords(trialOf(id)), worthTrying(trialOf(id))])).toEqual([
-      ["It did better", false],
-      ["It did worse", false],
-      ["Too little evidence", true],
-      ["The trial stopped", true],
-      ["It is being tried", false],
+  it("says what it showed, and that it could not show it", () => {
+    expect([trialOf("ke_copy"), trialOf("ke_offer"), trialOf("ke_dates"), { ...trialOf("ke_offer"), planned: 0 }, { ...trialOf("ke_offer"), status: "failed" }].map(conclusionWords)).toEqual([
+      "It did better in a trial",
+      "The trial could not show a difference",
+      "It is being tried",
+      "It was not tried",
+      "The trial stopped",
     ]);
-    expect(worthTrying(null)).toBe(true);
-    expect(worthTrying(newTrial("me_offer", STORY_NOW))).toBe(false);
   });
 
-  it("says how far it is, as far as the server knows", () => {
-    expect(progressWords(trialOf("me_dates"))).toBe("5 of 12 tasks done, 2 better and 0 worse.");
-    expect(progressWords(newTrial("me_offer", STORY_NOW))).toBe("None of its 12 tasks is done yet.");
-    expect(progressWords({ ...trialOf("me_dates"), planned: 0 })).toBe("5 tasks done, 2 better and 0 worse.");
+  it("says how far it is", () => {
+    expect(progressWords(trialOf("ke_dates"))).toBe("5 of 12 small tasks are done, each with and without it.");
+    expect(progressWords(newTrial("ke_offer", STORY_NOW))).toBe("None of its 12 small tasks is done yet.");
   });
 });
 
@@ -94,25 +91,17 @@ describe("the track record", () => {
   });
 
   it("names each rate by what the server says it is of", () => {
-    expect(workRows(report.verified_completion, nameOf).slice(0, 5).map(({ name, within }) => [name, within])).toEqual([
+    expect(workRows(report.verified_completion, nameOf).map(({ name, within }) => [name, within])).toEqual([
       ["All work", false],
       ["Heron Large", false],
-      ["Answer", true],
       ["Document", true],
       ["Workbook", true],
     ]);
-    expect(improverRows(report.improver).map((each) => each.name)).toEqual([
-      "Version 1, lessons from real jobs",
-      "Version 1, same problems for every version",
-      "Version 2, same problems for every version",
-    ]);
   });
 
-  it("draws no dot for too few results", () => {
-    render(<Intervals label="Rates" of="Work" counted="Right" rows={workRows(report.verified_completion, nameOf)} />);
+  it("leaves out what has too few results", () => {
+    render(<Intervals rows={workRows(report.verified_completion, nameOf)} />);
     expect(screen.getByRole("row", { name: /All work/ }).textContent).toBe("All work58 of 7171% to 89%");
-    const slides = screen.getByRole("row", { name: /Slides/ });
-    expect(slides.textContent).toBe("SlidesToo little evidence4 of 5None");
-    expect(slides.querySelector("[style]")).toBeNull();
+    expect(screen.queryByRole("row", { name: /Slides/ })).toBeNull();
   });
 });

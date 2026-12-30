@@ -71,7 +71,7 @@ export const handbook: JobFixture = {
       status: "partial",
       headline: "Written in full, and checked as far as page 31.",
       summary: "",
-      gaps: [{ text: "Nine requirements are not checked on every page.", clause_id: null, check_id: null, resolution: "Closes when the checks reach page 48." }],
+      gaps: [{ text: "Nine requirements are not checked on every page.", clause_id: null, check_id: null, also: [], resolution: "Closes when the checks reach page 48." }],
       disclosures: [],
       shown: [],
       not_tried: [],

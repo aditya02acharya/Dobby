@@ -36,7 +36,7 @@ def test_what_is_exported_is_all_the_model_would_see_and_nothing_more(name):
     lines = [json.loads(line) for line in export(suite, shipped()[name], suite.cases)]
     assert {line["id"] for line in lines} == {public_id(suite, case) for case in suite.cases}
     for line in lines:
-        assert set(line) == {"id", "system", "user", "answer"}
+        assert set(line) - {"pictures"} == {"id", "system", "user", "answer"}
         assert line["system"]
         assert re.fullmatch(r"q-[0-9a-f]{10}", line["id"]), "a telling name would be a hint"
     assert [line["id"] for line in lines] != [public_id(suite, case) for case in suite.cases]
@@ -148,6 +148,4 @@ def test_a_candidate_has_a_version_of_its_own(tmp_path):
 def test_mistakes_on_the_command_line_are_answered_in_a_sentence(capsys):
     code, _ = say(capsys, "export", "nothing")
     assert "nothing" in str(code)
-    code, _ = say(capsys, "export", "nudge")
-    assert "nudge" in str(code)
     assert say(capsys, "run", NAME, "--model", "x", "--max-usd", "-1")[0] == 2

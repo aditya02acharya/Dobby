@@ -133,11 +133,10 @@ test("with nothing set up, it leads to the first gateway", async ({ page }) => {
   await accessible(page);
 });
 
-test("everybody finds what Dobby has learned, and their preferences, from the setup", async ({ page }) => {
+test("everybody finds what later jobs go by from the setup", async ({ page }) => {
   await open(page, "/setup", { scenario: "viewer" });
-  await page.getByRole("navigation", { name: "Parts of the setup" }).getByRole("link", { name: "Learning" }).click();
-  await expect(page).toHaveURL(/\/learning/);
-  await expect(page.getByRole("link", { name: "Preferences" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Parts of the setup" }).getByRole("link", { name: "Kept for later jobs" }).click();
+  await expect(page.getByRole("region", { name: "Everybody’s" })).toBeVisible();
 });
 
 test("a gateway is tested again and removed where it is changed", async ({ page }) => {

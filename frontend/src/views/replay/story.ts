@@ -274,8 +274,14 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
     case "gateway.changed":
     case "settings.changed":
       return { title: `${who} changed the setup.` };
-    case "memory.changed":
-      return { title: `${who} changed what Dobby keeps in mind.` };
+    case "kept.changed":
+      return { title: `${who} changed what is kept for later jobs.` };
+    case "kept.suggested":
+      return { title: "Dobby suggested keeping something for later jobs." };
+    case "kept.answered":
+      return { title: data["keep"] ? `${who} kept it for later jobs.` : `${who} did not want to keep it.` };
+    case "kept.dropped":
+      return { title: `${who} left a kept sentence out of this job.` };
     case "prompt.changed":
       return { title: `${who} changed how Dobby is instructed.` };
     case "standing.changed":

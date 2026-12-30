@@ -46,8 +46,8 @@ export const partial: JobFixture = {
       headline: "Two causes explain most of the delay. One route and one set of dates are missing.",
       summary: "Eleven of twelve routes are covered.",
       gaps: [
-        { text: "Route 14 has no December figures. The file you supplied stops at 28 November.", clause_id: "cl_2", check_id: "ck_routes", resolution: "Closes when you add route 14’s December export." },
-        { text: "Roadworks on Canal Street are named as a cause, but no source gives their dates.", clause_id: "cl_3", check_id: "ck_causes", resolution: "Closes when the council’s permit for the works is found." },
+        { text: "Route 14 has no December figures. The file you supplied stops at 28 November.", clause_id: "cl_2", check_id: "ck_routes", also: [], resolution: "Closes when you add route 14’s December export." },
+        { text: "Roadworks on Canal Street are named as a cause, but no source gives their dates.", clause_id: "cl_3", check_id: "ck_causes", also: [], resolution: "Closes when the council’s permit for the works is found." },
       ],
       disclosures: ["You accepted that school routes were not compared with 2024."],
       shown: [],
@@ -98,6 +98,8 @@ const answer = `Twelve months, in writing, and only on a 24 June[^c1]. The next 
 export const lease: JobFixture = {
   detail: job({
     id: "job_lease",
+    kept_used: [{ id: "ke_short", text: "Answer in one or two sentences.", by: ME }],
+    suggestion: { text: "Give the next date as well as the rule.", words: "From now on tell me the next date too, not only the rule.", earlier_job_id: null, earlier_title: "" },
     title: "How much notice ends the Ferrow Lane lease?",
     request: "How much notice do we have to give to end the Ferrow Lane lease?",
     mode: "direct",
@@ -124,6 +126,12 @@ export const lease: JobFixture = {
 export const slides: JobFixture = {
   detail: job({
     id: "job_slides",
+    suggestion: {
+      text: "Say in the notes for the speaker where each figure comes from.",
+      words: "The notes do not say where 61% comes from.",
+      earlier_job_id: "job_website",
+      earlier_title: "Stop closure page",
+    },
     title: "Ridership slides for the council",
     request: "Four slides on ridership in 2026 for the council.\nOne message to a slide.\nNotes for the speaker.",
     status: "complete",
@@ -197,7 +205,7 @@ export const blocked: JobFixture = {
       status: "blocked",
       headline: "The files do not say which route a bus was on, so fuel cannot be divided between routes.",
       summary: "",
-      gaps: [{ text: "No file links buses to routes in 2023.", clause_id: "cl_1", check_id: "ck_link", resolution: "Closes when you add the 2023 duty sheets." }],
+      gaps: [{ text: "No file links buses to routes in 2023.", clause_id: "cl_1", check_id: "ck_link", also: [], resolution: "Closes when you add the 2023 duty sheets." }],
       disclosures: [],
       shown: [],
       not_tried: [],

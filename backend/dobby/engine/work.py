@@ -17,7 +17,7 @@ from dobby.tools.assistants import DirectAssistants
 from dobby.tools.base import Tool
 from dobby.tools.finishing import Delegate, Submit
 
-from . import news
+from . import news, wording
 from .agents import lead_strand
 from .calls import run_calls
 from .crew import Crew
@@ -30,7 +30,7 @@ from .routing import has_news, note_seen
 from .silence import LEAST_TEXT, MOST_SILENT, keep_text, remind, silent_turns
 from .team import Team
 from .timekeeping import time_allows
-from .turn import Equipped, ask, equip
+from .turn import Equipped, ask, equip, room_for_steps
 from .waiting import carry_out_what_was_approved, wait_for_decisions
 
 _MOST_CUT_OFF = 3
@@ -65,13 +65,15 @@ async def work(hold: Hold, crew: Crew) -> None:
     if agent.turn.box.left_out:
         await _note_missing_tools(hold, agent)
     said = None
-    if not unfinished:
+    if unfinished:
+        room = await room_for_steps(hold, agent)
+    else:
         answered = await ask(hold, agent, SpendPurpose.WORK)
         async with hold.write() as (session, job):
             await note_seen(session, job, strand.id)
-        said, unfinished = answered.said, answered.calls
+        said, unfinished, room = answered.said, answered.calls, answered.room
     if unfinished:
-        done = await run_calls(hold, agent.turn, unfinished)
+        done = await run_calls(hold, agent.turn, unfinished, room)
         submitted = any(
             call.tool == Submit.name and call.state == ToolCallState.DONE for call in done
         )
@@ -190,7 +192,7 @@ async def _remind(hold: Hold, agent: Equipped, prompt: str) -> None:
 
 async def _note_missing_tools(hold: Hold, agent: Equipped) -> None:
     names = ", ".join(agent.turn.box.left_out)
-    text = f"{agent.model.name} reads too little at once for all tools, so it works without some."
+    text = f"{agent.model.name} {wording.FEWER_TOOLS}"
     await _note_once(hold, text, f"Left out: {names}. Choose a model with a larger context window.")
 
 

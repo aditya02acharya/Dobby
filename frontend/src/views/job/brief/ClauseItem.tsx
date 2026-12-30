@@ -1,9 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { afterwards } from "@/api/afterwards";
 import type { Clause } from "@/api/contract";
 import { useEditClause } from "@/api/jobs";
 import { useAddMaterial } from "@/api/materials";
+import { useSession } from "@/api/session";
 import { Button, TextButton } from "@/components/Button";
+import { Dialog } from "@/components/Dialog";
+import { KeptForm } from "@/components/KeptForm";
 import { asMaterials, itemsAt, missing, useHanding } from "@/components/material/handing";
 import { HandingField } from "@/components/material/HandingField";
 import { Problem } from "@/components/Said";
@@ -14,12 +18,15 @@ import { checkMark, originMark } from "./standing";
 /** One line of the brief: its number, its words, and a mark only for what is unusual. */
 export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut: () => void }) {
   const { job, search, go, mayAct, ended, instruct } = useProof();
+  const me = useSession().data?.person?.name;
   const [editing, setEditing] = useState(false);
+  const [keeping, setKeeping] = useState(false);
   const edit = useEditClause(job.id);
+  const isKept = clause.origin === "kept";
   const item = useRef<HTMLLIElement>(null);
   const selected = search.clause === clause.id;
   const standing = checkMark(clause, job);
-  const marks = [standing, originMark(clause)].filter((mark) => mark !== null);
+  const marks = [standing, originMark(clause, me)].filter((mark) => mark !== null);
 
   useEffect(() => {
     if (selected) item.current?.scrollIntoView({ block: "nearest" });
@@ -38,7 +45,7 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
         <span className={styles.number}>{clause.number}</span>
         <span>
           {clause.text}
-          {!clause.required && <span className="quiet"> If there is room.</span>}
+          {!clause.required && !isKept && <span className="quiet"> If there is room.</span>}
           {marks.map(({ words, tone }) => (
             <span key={words} className={styles.mark} data-tone={tone}>
               {words}
@@ -55,18 +62,29 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
             </Button>
           )}
           {/* What has ended is changed by going on with it, and not in the record of what was agreed. */}
-          <Button size="lesser" onClick={() => (ended ? instruct({ clauseId: clause.id }) : setEditing(true))}>
-            Correct it
-          </Button>
+          {!isKept && (
+            <Button size="lesser" onClick={() => (ended ? instruct({ clauseId: clause.id }) : setEditing(true))}>
+              Correct it
+            </Button>
+          )}
           {!ended && (
             <Button
               size="lesser"
               busy={edit.isPending}
               onClick={() => afterwards(edit.mutateAsync({ clauseId: clause.id, edit: { active: false } }), onTakenOut)}
             >
-              Take it out
+              {isKept ? "Not here" : "Take it out"}
             </Button>
           )}
+          {isKept && clause.kept_by === me && (
+            <Link to="/setup" search={{ part: "kept" }}>
+              Change it
+            </Link>
+          )}
+          {!isKept && clause.origin !== "assumed" && <TextButton onClick={() => setKeeping(true)}>Keep for other jobs</TextButton>}
+          <Dialog open={keeping} onClose={() => setKeeping(false)} title="Keep a sentence for later jobs">
+            <KeptForm from={{ text: clause.text, job: job.id }} onDone={() => setKeeping(false)} />
+          </Dialog>
         </div>
       )}
       {editing && (

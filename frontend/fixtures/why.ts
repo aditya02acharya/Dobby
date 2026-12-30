@@ -17,6 +17,10 @@ export function whyOf(job: JobDetail, ref: string): Why {
   const line = letter === "l" && job.brief.clauses.find((each) => each.number === Number(number));
   if (line) {
     const checks = job.checks.filter((each) => each.clause_id === line.id);
+    if (line.origin === "kept") {
+      const by = line.kept_by ? `${line.kept_by}'s preferences` : "Kept for everybody's jobs";
+      return { ...nothing, title: line.text, by, checked: "No check covers this line." };
+    }
     const read = line.origin !== "assumed";
     return {
       ...nothing,

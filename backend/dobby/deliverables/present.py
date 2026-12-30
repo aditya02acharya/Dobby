@@ -53,7 +53,7 @@ async def put_back(session: AsyncSession, job_id: str) -> dict[str, int]:
 async def _went_back(session: AsyncSession, job_ids: Collection[str]) -> dict[str, _PutBack]:
     """Of the latest round of each job in which somebody did. Not the whole row: it also holds how
     everything stood at the end, and pages ask for this every few seconds."""
-    set_aside = (RoundRow.status == RoundStatus.SET_ASIDE) & RoundRow.closed_at.is_not(None)
+    set_aside = RoundRow.status == RoundStatus.SET_ASIDE
     after = (RoundRow.versions_after, RoundRow.closed_at)
     before = (RoundRow.versions_before, RoundRow.opened_at)
     rows = await session.execute(

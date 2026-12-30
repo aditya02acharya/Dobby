@@ -178,6 +178,45 @@ test("a letter stays with its file when another is removed", async ({ page }) =>
   await expect(page.getByRole("button", { name: "C, three.csv", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("Say what Dobby should do with B.");
+
+  // The words mean B by its letter, so B has to be the same file in the job.
+  await line(page, 1).fill("Change B and keep C as background");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\/job_/);
+  if (isPhone(page)) await page.getByRole("button", { name: "Brief" }).click();
+  const brief = page.getByRole("region", { name: "Brief" });
+  await expect(brief.getByRole("button", { name: "B, two.csv", exact: true })).toBeVisible();
+  await expect(brief.getByRole("button", { name: "C, three.csv", exact: true })).toBeVisible();
+});
+
+test("what looks like a secret goes to the models only when the person says so", async ({ page }) => {
+  await open(page, "/new");
+  await line(page, 1).fill("Say what this project does");
+  await give(page, ["fares.zip"]);
+  await expect(page.getByText("Hidden from the models.")).toBeVisible();
+  await page.getByRole("button", { name: "A, fares.zip", exact: true }).click();
+  const allow = page.getByLabel("Show these values to the models");
+  await expect(allow).not.toBeChecked();
+  await allow.check();
+  await expect(page.getByText("Hidden from the models.")).toHaveCount(0);
+  const sent = sentJob(page);
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ materials: [{ letter: "A", show_secrets: true }] });
+});
+
+test("an earlier request keeps its letters, and what took a file's place has the letter of that file", async ({ page }) => {
+  await page.route("**/api/jobs/job_fares", async (route) => {
+    const response = await route.fetch();
+    const job = (await response.json()) as { materials: { letter: string; replaced_by: string | null }[] };
+    const by = (letter: string) => job.materials.find((each) => each.letter === letter)!;
+    by("B").replaced_by = "E";
+    job.materials = job.materials.filter(({ letter }) => letter !== "C");
+    await route.fulfill({ response, json: job });
+  });
+  await open(page, "/new?from=job_fares");
+  await expect(material(page).getByRole("listitem")).toHaveText([/^A\s*pasted-code\.py/, /^B\s*fares\.zip/, /^D\s*House rules for slides\.docx/]);
+  await give(page, ["new.csv"]);
+  await expect(page.getByRole("button", { name: "E, new.csv", exact: true })).toBeVisible();
 });
 
 test("words that point both ways bring one offer, and the job starts without an answer", async ({ page }) => {

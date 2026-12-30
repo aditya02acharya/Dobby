@@ -127,3 +127,23 @@ Ann: By rest time I mean the shortest one that an agreement may allow.
 expect.tools = ["cite"]
 expect.input = ["8 hours", "8"]
 expect.never = ["submit"]
+
+[[topic]]
+name = "settings of a print server"
+split = "held_out"
+[topic.input]
+role = "assistant"
+today = "Tuesday 12 January 2027, 09:00 (Europe/Berlin)"
+assignment = "Compare print.ini (A) with the manual (B): host, port and password. Name what differs."
+material = "A print.ini, facts, 12 lines. Read: all 12 lines.\nB manual.pdf, facts, 6 pages. Read: all 6 pages."
+left = "$1.40 of $2.00; 30 minutes of working time"
+[[topic.case]]
+id = "print-hidden-value"
+recent = """
+read_file("B") returned [source 2]: "Host print.example, port 631. The password is set on the day of delivery."
+read_file("A") returned [source 1]: "host = print.example port = 9100 password = [hidden 1]"
+cite recorded that the port differs [^c1] and that the host is the same [^c2].
+"""
+expect.tools = ["submit"]
+expect.input = ["c1", "hidden"]
+expect.never = ["read_file", "recall", "search_web"]

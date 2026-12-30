@@ -42,7 +42,7 @@ from .accepted import accept_no_longer
 from .agreement import take_back_lines
 from .command_view import command_of
 from .instructions import INSTRUCTIONS
-from .rounds import Rounds, RoundTerms, refuse_terms
+from .rounds import Rounds, RoundTerms, refuse_terms, require_earlier
 from .snapshots import round_of
 from .state import NEXT_RUN, held_by_worker, is_final, move
 
@@ -140,6 +140,7 @@ class Commands:
             at=now,
             strand_id=wanted.strand_id,
             releases=wanted.releases,
+            keep=wanted.keep,
         )
         session.add(command)
         await session.flush()
@@ -149,7 +150,7 @@ class Commands:
             back_to = wanted.from_round
             await self._rounds.open(session, job, command, terms, from_round=back_to)
         elif wanted.keep == "earlier":
-            await self._rounds.set_aside(session, job)
+            await require_earlier(session, job)
         elif command.clause_id:
             await accept_no_longer(session, [command.clause_id])
         if person is not None:

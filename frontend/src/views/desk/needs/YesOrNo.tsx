@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { afterwards } from "@/api/afterwards";
 import { useResolveAction } from "@/api/jobs";
-import { useMemory, useSaveMemory } from "@/api/learning";
 import { Button } from "@/components/Button";
 import { Problem } from "@/components/Said";
 import type { NeedProps } from "./Needs";
@@ -31,38 +30,6 @@ export function UnknownNeed({ item, onSettled }: NeedProps) {
         </Link>
       </div>
       {resolve.error && <Problem error={resolve.error} />}
-    </>
-  );
-}
-
-/** A lesson that proved itself in a trial. Nothing learnt is used before a person says so. */
-export function LessonNeed({ item, onSettled }: NeedProps) {
-  const memory = useMemory().data?.find((each) => each.id === item.id);
-  const save = useSaveMemory();
-  const decide = (status: "active" | "retired") => {
-    if (!memory) return;
-    const { id, kind, text, applies_to, expires_at } = memory;
-    afterwards(save.mutateAsync({ id, memory: { kind, text, applies_to, expires_at, status } }), () =>
-      onSettled(status === "active" ? "Dobby uses it from now on." : "Dobby will not use it."),
-    );
-  };
-  return (
-    <>
-      <p>
-        {item.detail} {memory?.trial?.explanation}
-      </p>
-      <div className={styles.acts}>
-        <Button busy={!memory || save.isPending} onClick={() => decide("active")}>
-          Use it from now on
-        </Button>
-        <Button busy={!memory || save.isPending} onClick={() => decide("retired")}>
-          Leave it out
-        </Button>
-        <Link to="/learning" search={{ part: "lessons" }}>
-          See how it was tried
-        </Link>
-      </div>
-      {save.error && <Problem error={save.error} />}
     </>
   );
 }

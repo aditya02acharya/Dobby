@@ -19,7 +19,7 @@ from dobby.store.session import Database
 from dobby.store.tables import StandingWorkRow, TriggerDeliveryRow
 
 MAX_PAYLOAD_BYTES = 256 * 1024
-_MOST_WAITING = 50
+_MOST_WAITING = 200  # about one a minute, until three runs that nobody answered pause the work
 _LONGEST_ID = 200
 _MOST_LEVELS = 100
 _TOO_DEEP = "The JSON is nested too deeply."
@@ -45,8 +45,9 @@ class Hooks:
             )
             if row is None:
                 raise NotFound("There is nothing at this address.")
-            if not row.active:
-                raise Conflict("This work has ended or is paused, so nothing was started.")
+            # When Dobby paused it, somebody will look at it, and then what came meanwhile runs.
+            if not row.active and row.paused_at is None:
+                raise Conflict("This work has ended or is turned off, so nothing was started.")
             delivery = TriggerDeliveryRow
             waiting = await session.scalar(
                 select(func.count()).where(

@@ -1,20 +1,20 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from dobby.contract import (
     ActionStatus,
     CommandKind,
     CommandStatus,
     JobStatus,
-    MemoryKind,
-    MemoryStatus,
+    KeptAbout,
     Verb,
 )
 from dobby.core.errors import Conflict, Forbidden, NotFound
-from dobby.jobs.removal import EVIDENCE_GONE
-from dobby.store.tables import ActionRow, CommandRow, FileRow, JobRow, MemoryRow
+from dobby.sources.materials import require_own
+from dobby.store.tables import ActionRow, CommandRow, FileRow, JobRow, KeptRow, SuggestionRow
 from tests.support.company import add_job, configure
 from tests.support.rows import job_file
 
@@ -63,31 +63,32 @@ async def test_a_job_goes_with_its_files_unless_another_job_has_them(services, p
     assert [(e.job_id, e.data) for e in deleted] == [(None, {"job_id": row.id})]
 
 
-async def test_accepted_lessons_outlive_the_job_without_quoting_it(services, people, model):
-    row = await add_job(services, people["Ann"])
+async def test_what_is_kept_outlives_the_job_without_quoting_it(services, people, model):
+    ann = people["Ann"]
     now = services.clock.now()
+    said = "The offer said forty euros."
+    rows = [await add_job(services, ann) for _ in range(2)]
     async with services.database.session() as session:
-        for text, status in (("Guess", MemoryStatus.CANDIDATE), ("Kept", MemoryStatus.ACTIVE)):
-            session.add(
-                MemoryRow(
-                    kind=MemoryKind.METHOD,
-                    status=status,
-                    text=text,
-                    origin="job",
-                    job_id=row.id,
-                    evidence="The offer said forty euros.",
-                    created_at=now,
-                    updated_at=now,
-                )
+        session.add(
+            KeptRow(
+                person_id=ann.id, by="Ann", text="Kept", about=KeptAbout.METHOD, evidence=said,
+                job_id=rows[0].id, created_at=now, updated_at=now,
             )
-    await services.jobs.delete(row.id, people["Ann"])
+        )  # fmt: skip
+        session.add_all(
+            SuggestionRow(
+                person_id=ann.id, job_id=row.id, text=text, about=KeptAbout.METHOD, words=said,
+                made_by="learn@1", refused=refused, at=now,
+            )
+            for row, text, refused in zip(rows, ("Open", "Refused"), (False, True), strict=True)
+        )  # fmt: skip
+    for row in rows:
+        await services.jobs.delete(row.id, ann)
     async with services.database.session() as session:
-        [memory] = await session.scalars(select(MemoryRow))
-    assert (memory.text, memory.job_id) == ("Kept", None)
-    assert memory.evidence == EVIDENCE_GONE
-    assert "forty euros" not in memory.evidence
-    [seen] = await services.memories.visible(people["Max"])
-    assert seen.evidence == EVIDENCE_GONE  # which gives nothing away
+        [kept] = await session.scalars(select(KeptRow))
+        [refused] = await session.scalars(select(SuggestionRow))
+    assert (kept.text, kept.job_id, kept.evidence) == ("Kept", None, "")
+    assert (refused.text, refused.job_id, refused.words) == ("Refused", None, "")
 
 
 @pytest.mark.parametrize("status", [ActionStatus.EXECUTING, ActionStatus.UNKNOWN])
@@ -131,11 +132,39 @@ async def test_uploads_that_no_job_used_are_forgotten(services, people, model):
     row = await add_job(services, people["Ann"])
     used = await attach(services, people["Ann"], row.id, "used.txt")
     await services.files.intake("loose.txt", b"loose", people["Ann"].id)
-    services.clock.advance(8 * 86400)
+    services.clock.advance(31 * 86400)
     recent = await services.files.intake("recent.txt", b"recent", people["Ann"].id)
     await services.jobs.expire()
     async with services.database.session() as session:
         assert set(await session.scalars(select(FileRow.id))) == {used, recent.id}
+
+
+async def test_any_number_of_loose_uploads_is_forgotten(services, people, model):
+    """One statement takes at most 65,535 values."""
+    file = await services.files.intake("loose.txt", b"loose", people["Ann"].id)
+    names = "name, media_type, size_bytes, outline, title, author, version, private, readable"
+    names += ", note, receipt, origin, untrusted, sha256, uploaded_at"
+    copies = f"INSERT INTO files (id, {names}) SELECT id || n, {names} FROM files, "
+    async with services.database.session() as session:
+        await session.execute(text(copies + "generate_series(1, 66000) AS n"))
+    services.clock.advance(31 * 86400)
+    for _ in range(7):
+        await services.jobs.expire()
+    async with services.database.session() as session:
+        assert await session.get(FileRow, file.id) is None
+        assert await session.scalar(select(func.count()).select_from(FileRow)) == 0
+
+
+async def test_an_upload_that_a_job_just_takes_is_not_forgotten_under_it(services, people, model):
+    """The job that names it holds it, and has it once it is there."""
+    ann = people["Ann"]
+    file = await services.files.intake("old.txt", b"old", ann.id)
+    services.clock.advance(31 * 86400)
+    async with services.database.session() as session:
+        await require_own(session, ann, [file.id])
+        await asyncio.wait_for(services.jobs.expire(), 5)
+    async with services.database.session() as session:
+        assert list(await session.scalars(select(FileRow.id))) == [file.id]
 
 
 async def test_a_job_that_a_worker_holds_is_stopped_before_it_goes(services, people, model):

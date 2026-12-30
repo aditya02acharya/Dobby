@@ -1,7 +1,7 @@
 """Reading what git wrote about two folders."""
 
 from dobby.deliverables import comparing
-from dobby.deliverables.comparing import changed_files
+from dobby.deliverables.comparing import LONGEST_PARAGRAPH, changed_files
 from dobby.sandbox.patches import Compared
 
 HEAD = b"diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n"
@@ -45,6 +45,14 @@ def test_of_many_lines_only_those_near_a_change_are_kept(monkeypatch):
     files, shortened = changed_files([Compared("f", "added", 30, 0)], drawn)
     assert len(files[0].lines) == 20
     assert shortened
+
+
+def test_a_change_far_into_a_long_paragraph_is_there():
+    start = b"The tenant pays. " * 500
+    drawn = HEAD + b"@@ -1 +1 @@\n-" + start + b"In June.\n+" + start + b"In July.\n"
+    [file], shortened = changed_files([Compared("f", "changed", 1, 1)], drawn, LONGEST_PARAGRAPH)
+    assert [line.text[-8:] for line in file.lines] == ["In June.", "In July."]
+    assert not shortened
 
 
 def test_what_was_too_much_to_fetch_is_said_to_be_left_out():

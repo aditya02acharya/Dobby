@@ -29,6 +29,8 @@ def _files(records: JobRecords, deliverables: Iterable[DeliverableRow]) -> list[
     for each in deliverables:
         version = records.version(each)
         found.append([each.id, each.kind, each.filename, version.sha256 if version else None])
+        if each.look_file_id:  # a file is made anew from it when it is asked for
+            found.append(records.looks.get(each.look_file_id))
     return found
 
 

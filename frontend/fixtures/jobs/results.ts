@@ -185,6 +185,103 @@ export const repair: JobFixture = {
   projects: { del_package: project },
 };
 
+// --- A program that lacks a package, and the guide that goes with it, in the person's own Word file ----
+
+const GUIDE = [
+  "# How to apply for a stop permit",
+  "",
+  "Fill in the form and send it to the depot.",
+  "",
+  "## What it costs",
+  "",
+  "A permit costs $120 for a year.",
+  "It is paid by cheque.",
+  "",
+  "## How long it takes",
+  "",
+  "You hear from us within six weeks.",
+  "",
+  "## Who to ask",
+  "",
+  "Ask at the counter, Monday to Friday.",
+].join("\n");
+const GUIDE_NOW = GUIDE.replace("$120 for a year.", "$135 for a year.")
+  .replace("It is paid by cheque.", "It is paid online, when you apply.")
+  .replace("within six weeks", "within ten working days");
+const permitViews = (weeks: string) => `from django.http import JsonResponse\n\n\ndef permit(request):\n    return JsonResponse({"answer_in": "${weeks}"})\n`;
+
+export const permits: JobFixture = {
+  detail: job({
+    id: "job_permits",
+    title: "New permit terms in the program and the guide",
+    request: "A permit costs $135 now, is paid online and is answered within ten working days. Change the program and our guide.",
+    status: "partial",
+    created_at: at("2026-12-17 09:00"),
+    spend: spend("0.88", "0", "4.00"),
+    outcome: {
+      status: "partial",
+      headline: "The new terms are in the program and in your guide. The program could not be run here.",
+      summary: "",
+      gaps: [
+        {
+          text: "Django is not here, so 3 checks of Permit program could not be made: “It starts”, “The tests pass” and “Nothing else broke”.",
+          clause_id: "cl_1",
+          check_id: "ck_starts",
+          also: ["ck_tests", "ck_broke"],
+          resolution: "Closes when Django is installed.",
+        },
+      ],
+      disclosures: [],
+      shown: [],
+      not_tried: [],
+      ended_by: "handed_in",
+      guesses: [],
+      sent: [],
+      decided_at: at("2026-12-17 09:22"),
+    },
+    brief: { version: 1, purpose: "", audience: "Applicants", success: "", clauses: [clause(1, "The program gives the new terms."), clause(2, "The guide gives the new terms.")] },
+    materials: [
+      material("A", "permits.py", { media_type: "text/x-python", use: "change", use_origin: "chosen", receipt: receipt("5 lines of Python", { unit: "line", total: 5, not_runnable: ["Django"] }) }),
+      material("B", "Permit guide.docx", {
+        media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        use: "change",
+        use_origin: "chosen",
+        receipt: receipt("1 page", { unit: "page", total: 1 }),
+      }),
+    ],
+    checks: [
+      ...(["starts", "tests", "broke"] as const).map((id) =>
+        check(id, 1, { starts: "It starts", tests: "The tests pass", broke: "Nothing else broke" }[id], "could_not_run", { deliverable_id: "del_permits", version: 1, summary: "Django is not here." }),
+      ),
+      check("guide", 2, "The guide gives the new terms", "passed", { deliverable_id: "del_guide", version: 1 }),
+    ],
+    deliverables: [
+      deliverable("del_guide", "document", "Permit guide", "Permit guide.docx", [version(1, "2026-12-17 09:14", { page_count: 1 })], { base: "B", formats: ["docx", "pdf"] }),
+      deliverable("del_permits", "software", "Permit program", "permits.py", [version(1, "2026-12-17 09:20")], { media_type: "text/x-python", base: "A", repairs: true }),
+    ],
+  }),
+  contents: [content("del_guide", 1, GUIDE_NOW), content("del_permits", 1, permitViews("ten working days"), { media_type: "text/x-python" })],
+  changes: {
+    del_guide: { against: "Permit guide.docx", files: [compared("Permit guide.docx", GUIDE, GUIDE_NOW)], shortened: false },
+    del_permits: { against: "permits.py", files: [changed("permits.py", permitViews("six weeks"), permitViews("ten working days"))], shortened: false },
+  },
+};
+
+/** For a text whose lines stay in their places, so that each is the same or replaced. */
+function compared(path: string, before: string, after: string): ChangedFile {
+  const now = after.split("\n");
+  const lines = before.split("\n").flatMap((old, index): ChangedFile["lines"] => {
+    const [number, text] = [index + 1, now[index]!];
+    if (old === text) return [{ kind: "same", before: number, after: number, text }];
+    return [
+      { kind: "removed", before: number, after: null, text: old },
+      { kind: "added", before: null, after: number, text },
+    ];
+  });
+  const count = lines.filter(({ kind }) => kind === "added").length;
+  return { path, status: "changed", added: count, removed: count, lines, runs_by_itself: false };
+}
+
 // --- A page that runs ---------------------------------------------------------------------------
 
 const asked = [

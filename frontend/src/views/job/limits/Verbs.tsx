@@ -103,16 +103,11 @@ function Verdict() {
       </div>
     );
   }
-  const say = (correct: boolean) =>
-    verdict.mutate(
-      { correct },
-      {
-        onSuccess: () => {
-          setAsking(false);
-          if (!correct) instruct({});
-        },
-      },
-    );
+  const say = (correct: boolean) => {
+    verdict.mutate({ correct }, { onSuccess: () => setAsking(false) });
+    // At once: when the server answers, the person may be writing somewhere else already.
+    if (!correct) instruct({});
+  };
   return (
     <div className={styles.verdict}>
       <p>Was this right?</p>

@@ -1,6 +1,6 @@
 ---
 name: stall
-version: 1
+version: 2
 purpose: Tell an agent that its last steps brought nothing new, and what to do about it.
 inputs: pattern, tried, must_change
 ---
@@ -14,7 +14,7 @@ This is the second notice. Do not call the same tool for the same purpose again.
 - another kind of source: the original publisher, a data file, a file the person supplied;
 - another way: calculate it, or derive it from what you have, and record how;
 - narrow or drop the statement you cannot support, and name it as open in the deliverable;
-- ask the person, if only they can know;
+- record it with open_point, if only the person can know;
 - submit what is supported.
 {{/must_change}}
-Work out why these steps could not succeed. Then take a step that would give new information, or go on with another part of the brief. If the information is not available to you, write that down as an open point and what would settle it.
+Work out why these steps could not succeed. Then take a step that would give new information, or go on with another part of the brief. If the information is not available to you, say so in the deliverable, with what would settle it.

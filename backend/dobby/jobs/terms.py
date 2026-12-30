@@ -96,7 +96,8 @@ class Terms:
                 await move(session, self._events, job, JobStatus.QUEUED, at=now, actor=person.name)
             if job.outages and job.status == JobStatus.QUEUED:
                 job.wake_at = None  # a person looks at it, so the next attempt is now
-            if job.outages and meant_for != (job.model, job.review_model):
+            changed = meant_for != (job.model, job.review_model)
+            if changed and job.outages and job.trouble_with == "model":
                 job.outages, job.trouble_since = 0, None  # that was the other model
         return meaning
 

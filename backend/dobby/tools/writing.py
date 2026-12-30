@@ -32,9 +32,9 @@ async def _existing(deliverables: Deliverables, job_id: str, filename: str) -> D
 
 class WriteDeliverableArguments(Arguments):
     filename: str = _NAME
-    text: str = Field(min_length=1, description="The whole text.")
-    title: str = Field(default="", max_length=200, description="For a new one: its title.")
-    kind: DeliverableKind | None = Field(default=None, description="For a new one: its kind.")
+    text: str = Field(min_length=1, description="All of it.")
+    title: str = Field(default="", max_length=200, description="Of a new one.")
+    kind: DeliverableKind | None = Field(default=None, description="Of a new one.")
     note: str = NOTE
 
 
@@ -160,8 +160,8 @@ def _require_fitting(item: Item, filename: str, kind: DeliverableKind) -> None:
 
 class EditDeliverableArguments(Arguments):
     filename: str = _NAME
-    passage: str = Field(min_length=1, description="The words to replace, copied exactly.")
-    replacement: str = Field(description="What to put there. Empty removes the passage.")
+    passage: str = Field(min_length=1, description="Copied exactly.")
+    replacement: str = Field(description="Empty removes the passage.")
     note: str = NOTE
 
 

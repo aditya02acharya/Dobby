@@ -13,6 +13,7 @@ import pytest
 from dobby.contract import ActionStatus, Verb
 from dobby.core.tokens import message_tokens, text_tokens
 from dobby.engine import wording
+from dobby.engine.calls import limits_of
 from dobby.engine.context import (
     CLEAR_AT,
     Context,
@@ -244,6 +245,65 @@ def test_when_room_is_short_the_summary_keeps_more_than_a_single_step() -> None:
     shown = build_context(records([summary, *recent]), Window(8_192, 6_000))
     first, *_, last = [each["content"] for each in shown.messages if each["content"]][:-1]
     assert text_tokens(first) > 2 * text_tokens(last)
+
+
+def test_what_nobody_has_read_yet_is_shortened_last() -> None:
+    """Otherwise a small window cuts off each file as it is opened, and the state calls it read."""
+    old = [each for number in range(3) for each in tool_turn(number, "Harrow Lane. " * 300)]
+    new = "The depot in Mill Road opens in May. " * 100
+    news = StoredMessage({"role": "user", "content": "News: the budget has changed."})
+    shown = build_context(records([*old, *tool_turn(3, new), news]), Window(8_192, 5_000))
+    results = [each["content"] for each in shown.messages if each["role"] == "tool"]
+    assert results[-1] == new
+    assert all(len(each) < 2_000 for each in results[:-1])
+
+
+def test_what_the_checks_found_is_shown_whole_after_a_long_way() -> None:
+    """Whoever reads "Checks found problems" and not which hands the same work in again."""
+    old = [each for number in range(12) for each in tool_turn(number, "Harrow Lane. " * 300)]
+    found = "Checks found problems. " + "Line 3 has no source. " * 60
+    repair = StoredMessage({"role": "user", "content": found})
+    given = records([*old, *tool_turn(12, "Handed in."), repair])
+    shown = build_context(given, Window(8_192, 6_300))
+    assert found in shown.messages[-1]["content"]
+    assert shown.left_out, "older steps made room for it"
+    assert f"{shown.left_out} earlier messages did not fit" in shown.messages[-1]["content"]
+
+
+def test_what_a_model_said_makes_room_for_what_it_opened_with_it() -> None:
+    text = "The depot in Mill Road opens in May. " * 100
+    said, result = tool_turn(1, text)
+    said = replace(said, raw=said.raw | {"content": "I am thinking about depots. " * 200})
+    shown = build_context(records([said, result]), Window(8_192, 6_100))
+    assert [each["content"] for each in shown.messages if each["role"] == "tool"] == [text]
+
+
+def test_a_result_of_which_nothing_is_left_says_what_it_was() -> None:
+    old = [each for number in range(6) for each in tool_turn(number, "Harrow Lane. " * 300)]
+    shown = build_context(records([*old, *tool_turn(6, "May. " * 700)]), Window(8_192, 5_700))
+    results = [each["content"] for each in shown.messages if each["role"] == "tool"]
+    assert results[:-1]
+    assert all("open_page" in each and "recall with id" in each for each in results[:-1])
+
+
+def test_results_are_cut_to_what_will_be_shown_and_short_ones_leave_their_share() -> None:
+    assert limits_of([5_000], 2_048, 1_600) == [1_200]
+    assert limits_of([5_000, 100, 5_000], 2_048, 1_600)[0] == 550
+    assert limits_of([900, 900], 32_000, 100_000) == [32_000, 32_000]
+    assert min(limits_of([5_000] * 30, 2_048, 1_000)) == 100
+
+
+def test_the_window_is_not_shown_as_something_that_runs_out() -> None:
+    """It is emptied as it fills. A model that reads of 1 per cent hands in what it has."""
+    results = [each for number in range(4) for each in tool_turn(number, "Harrow Lane. " * 900)]
+    shown = build_context(records(results), Window(8_192, 4_000))
+    assert "window" not in shown.messages[-1]["content"]
+
+
+def test_what_only_a_person_can_change_is_no_decision_for_the_agent() -> None:
+    fewer = decision(1)
+    fewer.text = f"Small model {wording.FEWER_TOOLS}"
+    assert wording.decisions([fewer, decision(2)]) == "- Decision 2 (agent)"
 
 
 def test_what_does_not_fit_is_named() -> None:

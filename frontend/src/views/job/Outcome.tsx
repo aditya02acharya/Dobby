@@ -29,13 +29,14 @@ function Unmade({ gaps }: { gaps: readonly Gap[] }) {
   const rerun = useRerunCheck(job.id);
   const first = gaps[0]!.check_id;
   const again = gaps.every((gap) => job.checks.find((check) => check.id === gap.check_id)?.status === "stale");
-  const them = count(gaps.length, "check");
+  const made = gaps.reduce((sum, { also }) => sum + 1 + also.length, 0);
+  const them = count(made, "check");
   return (
     <div className={styles.unmade}>
       <p>
         {again
-          ? `Something changed after ${them} had been made, so ${gaps.length === 1 ? "it no longer counts" : "they no longer count"}.`
-          : `${them} ${gaps.length === 1 ? "has" : "have"} still to be made.`}
+          ? `Something changed after ${them} had been made, so ${made === 1 ? "it no longer counts" : "they no longer count"}.`
+          : `${them} ${made === 1 ? "has" : "have"} still to be made.`}
       </p>
       {/* The job goes back to its checks for any one of them, and makes all that are due. */}
       {mayAct && first !== null && (

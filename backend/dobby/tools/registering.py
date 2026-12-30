@@ -26,8 +26,8 @@ from .workspace import given_items
 
 class RegisterFileArguments(Arguments):
     path: str = Field(min_length=1, description="File or folder in the workspace.")
-    title: str = Field(default="", max_length=200, description="For a new one: its title.")
-    kind: DeliverableKind | None = Field(default=None, description="For a new one: its kind.")
+    title: str = Field(default="", max_length=200, description="Of a new one.")
+    kind: DeliverableKind | None = Field(default=None, description="Of a new one.")
     changes: str = Field(
         default="", max_length=20, description="Letter of the file it is a changed copy of."
     )

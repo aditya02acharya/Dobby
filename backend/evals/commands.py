@@ -176,8 +176,8 @@ async def improver(
     prompt = candidates.read(candidate, order.prompt) if candidate else bench.in_use
     async for outcome in compare_improver(services, bench.answerer, prompt, tasks=tasks):
         say(f"{outcome.problem}: {outcome.conclusion}. {outcome.explanation}")
-        if outcome.lesson:
-            say(f"  Lesson: {outcome.lesson}")
+        if outcome.sentence:
+            say(f"  Sentence: {outcome.sentence}")
 
 
 def describe_pairs(paired: Paired) -> str:

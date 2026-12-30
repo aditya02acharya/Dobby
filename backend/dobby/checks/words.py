@@ -53,8 +53,11 @@ def two_readings(first: Check, second: CheckResult) -> CheckResult:
     )
 
 
-def gap(planned: PlannedCheck) -> Gap:
-    """One check that is not closed, as something a reader can act on."""
+def gap(group: Sequence[PlannedCheck]) -> Gap:
+    """Checks that one cause left open, as something a reader can act on. Mostly it is one."""
+    if len(group) > 1:
+        return _shared_gap(group)
+    [planned] = group
     row = planned.row
     clause, deliverable = planned.subject.clause, planned.subject.deliverable
     about = f"Requirement {clause.number}, “{clause.text}”" if clause else planned.checker.name
@@ -84,6 +87,26 @@ def gap(planned: PlannedCheck) -> Gap:
         clause_id=clause.id if clause else None,
         check_id=row.id if row else None,
         resolution=_resolution(planned),
+    )
+
+
+def _shared_gap(group: Sequence[PlannedCheck]) -> Gap:
+    """Only for want of a package, so none of them says anything against the work."""
+    first = group[0]
+    rows = [each.row for each in group if each.row]
+    lacks = list({name.casefold(): name for row in rows for name in row.lacks}.values())
+    missing, deliverable = listed(lacks, most=3), first.subject.deliverable
+    about = f" of {deliverable.title}" if deliverable else ""
+    verb = "is" if len(lacks) == 1 else "are"
+    return Gap(
+        text=f"{missing} {verb} not here, so {len(group)} checks{about} could not be made: "
+        f"{listed(quoted(each.name) for each in group)}.",
+        check_id=rows[0].id,
+        also=[row.id for row in rows[1:]],
+        # The one that says more names the command, which settles the others too.
+        resolution=rows[0].resolution
+        if rows[0].shows
+        else f"they have been made where {missing} {verb} installed",
     )
 
 

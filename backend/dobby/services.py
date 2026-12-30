@@ -60,7 +60,15 @@ from dobby.jobs.terms import Terms
 from dobby.jobs.verdicts import Verdicts
 from dobby.jobs.why import Whys
 from dobby.jobs.workspaces import Workspaces
-from dobby.learning import Lessons, Memories, PromptTrials, Recall, Reports, Trials, Upkeep
+from dobby.learning import (
+    KeptInJobs,
+    KeptSentences,
+    PromptTrials,
+    Reports,
+    Suggesting,
+    Trials,
+    Upkeep,
+)
 from dobby.learning.comparison import Comparison
 from dobby.organisation.people import People
 from dobby.organisation.preferences import Preferences
@@ -115,9 +123,9 @@ class Services:
     sessions: Sessions
     preferences: Preferences
     prompts: Prompts
-    memories: Memories
-    recall: Recall
-    trials: Trials
+    kept: KeptSentences
+    kept_in_jobs: KeptInJobs
+    suggesting: Suggesting
     learning_reports: Reports
     prompt_trials: PromptTrials
     upkeep: Upkeep
@@ -224,11 +232,11 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         clock,
     )
     prompts = Prompts(database, events, clock)
-    memories = Memories(database, events, clock, preferences)
-    recall = Recall(database, events, clock, memories, prompts)
-    lessons = Lessons(database, blobs, clock, preferences, prompts, model_client, memories, recall)
+    kept = KeptSentences(database, events, clock, preferences)
+    suggesting = Suggesting(
+        database, events, blobs, clock, preferences, prompts, model_client, kept
+    )
     comparison = Comparison(database, prompts, model_client)
-    trials = Trials(database, events, clock, preferences, memories, comparison)
     sandbox = Sandbox(settings.sandbox_url, settings.read_sandbox_token)
     looks = Looks(database, blobs, clock)
     originals = Originals(database, blobs, looks)
@@ -318,12 +326,12 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         sessions=Sessions(database, clock),
         preferences=preferences,
         prompts=prompts,
-        memories=memories,
-        recall=recall,
-        trials=trials,
+        kept=kept,
+        kept_in_jobs=KeptInJobs(database, events, clock, kept),
+        suggesting=suggesting,
         learning_reports=Reports(database),
         prompt_trials=PromptTrials(database),
-        upkeep=Upkeep(memories, lessons, trials),
+        upkeep=Upkeep(kept, suggesting, Trials(database, events, clock, comparison)),
         policy=policy,
         budget=budget,
         transport=transport,

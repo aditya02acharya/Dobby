@@ -70,8 +70,8 @@ async def test_what_cannot_be_a_delivery_is_refused(office, work, client):
 
 
 async def test_a_flood_is_held_back(office, work, client):
-    answers = [(await client.post(path(work), json={"n": n})).status_code for n in range(52)]
-    assert answers == [202] * 50 + [429] * 2
+    answers = [(await client.post(path(work), json={"n": n})).status_code for n in range(202)]
+    assert answers == [202] * 200 + [429] * 2
 
 
 async def test_paused_work_accepts_nothing(office, work, client):

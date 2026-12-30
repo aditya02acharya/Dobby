@@ -73,10 +73,11 @@ class CheckResult:
     resolution: str = ""  # what would close the gap; empty uses the check's own
     reviewer: str = ""  # the model that judged it
     same_model_review: bool = False
-    may_answer_later: bool = False  # it could not run because something it needs was down
-    needs: DobbyError | None = None  # it could not run for want of money or a model
+    # Why it could not run, if it may later: something was down, or it wants money or a model.
+    needs: DobbyError | None = None
     shows: str = ""  # what it proved about this result, in one sentence a person cares about
     not_tried: Sequence[str] = ()  # what nobody tried, in the same kind of words
+    lacks: Sequence[str] = ()  # packages that are not here, which is why it could not run
 
 
 def passed(summary: str, *proofs: Proof) -> CheckResult:
@@ -87,8 +88,10 @@ def failed(summary: str, *proofs: Proof, resolution: str = "") -> CheckResult:
     return CheckResult(CheckStatus.FAILED, summary, proofs, resolution)
 
 
-def could_not_run(summary: str, *proofs: Proof, resolution: str = "") -> CheckResult:
-    return CheckResult(CheckStatus.COULD_NOT_RUN, summary, proofs, resolution)
+def could_not_run(
+    summary: str, *proofs: Proof, resolution: str = "", lacks: Sequence[str] = ()
+) -> CheckResult:
+    return CheckResult(CheckStatus.COULD_NOT_RUN, summary, proofs, resolution, lacks=lacks)
 
 
 class Checker(ABC):

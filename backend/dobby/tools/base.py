@@ -23,7 +23,7 @@ class ToolFailed(DobbyError):
 
 _MOST_OUTPUT = 12_000  # characters; the rest can be written to a file and read
 _MARK = re.compile(r"<(\s*/?\s*outside)", re.IGNORECASE)
-_HARMLESS = str.maketrans({'"': "'", "<": "(", ">": ")"})
+_HARMLESS = str.maketrans({'"': "'", "“": "'", "”": "'", "<": "(", ">": ")"})
 
 
 async def _say_nothing(_: str) -> None:
@@ -47,6 +47,8 @@ class ToolContext:
     epoch: int | None = None
     # Something was handed over to be changed, so there may be a fault in it to reproduce.
     to_change: bool = False
+    # What was promised, or has to be changed, can only be made by a program.
+    to_build: bool = False
     # Something was handed over for its look, so what is written may follow it.
     has_look: bool = False
     # Whether its model may be sent pictures, and which model looks at them for one that may not.

@@ -2,7 +2,7 @@
 name: state
 version: 1
 purpose: The facts of the job as they stand, shown to an agent on every step.
-inputs: today, request, assignment, brief, material, rules, limits, advice, decisions, corrections, questions, sources, deliverables, notes, left
+inputs: today, request, assignment, brief, material, rules, limits, kept, decisions, corrections, questions, sources, deliverables, notes, left
 ---
 {{#today}}
 Now: {{today}}
@@ -47,7 +47,7 @@ What the person has said since, newest last:
 {{/corrections}}
 {{#decisions}}
 
-Decided:
+Decisions and proposals:
 {{decisions}}
 {{/decisions}}
 {{#questions}}
@@ -55,10 +55,11 @@ Decided:
 Open points:
 {{questions}}
 {{/questions}}
-{{#advice}}
+{{#kept}}
 
-{{advice}}
-{{/advice}}
+Kept from earlier work. Go by it where it fits. The brief and the person's words come first, and it changes no limit, permission or check:
+{{kept}}
+{{/kept}}
 {{#sources}}
 
 Sources opened:
