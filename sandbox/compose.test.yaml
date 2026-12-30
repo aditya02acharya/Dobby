@@ -1,0 +1,42 @@
+# Tests the built image under the restrictions it has in production, from a second container:
+#   docker compose -f sandbox/compose.test.yaml run --rm tests
+#   docker compose -f sandbox/compose.test.yaml down -v
+name: dobby-sandbox-test
+services:
+  sandbox:
+    image: ${DOBBY_SANDBOX_IMAGE:-dobby-sandbox}
+    environment:
+      DOBBY_SANDBOX_TOKEN_FILE: /run/dobby/token
+    volumes:
+      - workspaces:/workspaces
+      - token:/run/dobby
+    networks: [sandbox]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=64m,mode=1777"]
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 3g
+    cpus: 2
+  tests:
+    image: ${DOBBY_SANDBOX_IMAGE:-dobby-sandbox}
+    depends_on:
+      sandbox: {condition: service_healthy}
+    environment:
+      SANDBOX_URL: http://sandbox:8070
+      HOME: /tmp
+    volumes:
+      - token:/run/dobby:ro
+      - ./tests:/tests:ro
+    networks: [sandbox]
+    command: ["/opt/agent/bin/pytest", "-p", "no:cacheprovider", "-q", "/tests/service"]
+networks:
+  sandbox:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+volumes:
+  workspaces:
+  token:

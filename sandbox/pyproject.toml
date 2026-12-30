@@ -1,0 +1,69 @@
+[project]
+name = "dobby-sandbox"
+version = "0.1.0"
+description = "Runs code, office documents and browsers for Dobby, with no internet and no secrets."
+requires-python = ">=3.14"
+dependencies = ["fastapi>=0.120", "uvicorn>=0.38"]
+
+[dependency-groups]
+dev = ["httpx2>=2", "pytest>=9", "ruff>=0.14", "ty"]
+# What the agent's own code can import. Installed in a separate environment from the service.
+agent = [
+    "beautifulsoup4",
+    "duckdb",
+    "fastapi",
+    "jinja2",
+    "lxml",
+    "markdown-it-py[plugins]",
+    "matplotlib",
+    "networkx",
+    "numpy",
+    "openpyxl",
+    "pandas",
+    "pdfplumber",
+    "pillow",
+    "playwright==1.66.1", # must match the browser build in the base image
+    "pypdf",
+    "pytest",
+    "python-docx",
+    "python-pptx",
+    "pyyaml",
+    "requests",
+    "ruff",
+    "scikit-learn",
+    "scipy",
+    "statsmodels",
+    "sympy",
+    "uvicorn",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.uv]
+# Without this, uv would reuse a cached build of the package after its source has changed.
+cache-keys = [{ file = "pyproject.toml" }, { file = "dobby_sandbox/**/*.py" }]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.format]
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PTH"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"] # tests/service needs the built image: see compose.test.yaml
+pythonpath = ["workers"]
+
+[tool.ty.environment]
+extra-paths = ["workers"]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = ["uno", "com.sun.star.**"] # part of LibreOffice, not on PyPI

@@ -1,0 +1,57 @@
+# Sandbox
+
+Runs the agent's code and opens its deliverables (LibreOffice, Chromium) in a container with no
+internet and no secrets. The HTTP interface is described in [CLIENT.md](CLIENT.md).
+
+```
+dobby_sandbox/   the service
+  api.py app.py service.py       routes, start-up, shared state
+  runner.py launcher.py          one confined run: turn, limits, ending every process
+  confinement.py                 what a program may reach
+  landlock.py socket_filter.py   how the kernel is told
+  inspection.py                  render, recalculate, browse
+  workspace.py tree.py           files of a job, safe against planted links
+  isolation.py                   tries to get out and reports what it finds
+workers/         fixed programs that inspect deliverables; run confined, like any other
+fonts/           stand-ins for Office fonts
+```
+
+## Settings
+
+`DOBBY_SANDBOX_TOKEN`, or `DOBBY_SANDBOX_TOKEN_FILE`: a file that is created with a random token when
+it is missing, for a volume shared with the worker. Optional: `DOBBY_SANDBOX_` + `CONCURRENCY` (3),
+`MAX_TIMEOUT_S` (900), `MAX_JOB_MB` (2048), `MIN_FREE_MB` (512), `MAX_PROCESSES` (400, keep it below
+`pids_limit`), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070), `WORKSPACES` (`/workspaces`).
+
+## Running it
+
+The restrictions are part of the design. Copy them from `compose.test.yaml`: internal network with
+`gateway_mode_ipv4: isolated`, `init`, `read_only`, `/tmp` as a small tmpfs, all capabilities dropped,
+`no-new-privileges`, `pids_limit`, `mem_limit`, and `/workspaces` as the only large volume. Nothing on
+its network may listen except the sandbox.
+
+How jobs are kept apart: every run is confined by Landlock to its own workspace. Without Landlock (a
+kernel older than Docker Desktop 4.60's) the container still holds, but jobs that run at the same
+moment could read each other's files; `/health` says so. They could
+then also read the token, and with it reach other jobs through this interface, so give the token no
+other use.
+
+What Landlock does not cover, even when it is on:
+
+- **Command lines** of other running programs can be read.
+- **Unix sockets** can be connected to. LibreOffice opens two in `/tmp`. The workers remove theirs as
+  soon as they are connected and refuse to go on when somebody else is too, but a hostile program
+  running at the moment of start-up (about a second) could still send a command and leave again. A
+  LibreOffice started by a job's own code stays reachable while it runs.
+- **`chmod`** works on any folder, as all programs have the service's user id. The service reopens its
+  folders before each use, so this can disturb a neighbour but not lock the sandbox.
+- **Multipath TCP** escapes its TCP rules, so `socket_filter.py` refuses such sockets.
+
+## Tests
+
+```bash
+uv sync --all-groups && uv run pytest && uv run ty check
+docker build -t dobby-sandbox .
+docker compose -f compose.test.yaml run --rm tests      # the image, under production restrictions
+docker compose -f compose.test.yaml down -v
+```
