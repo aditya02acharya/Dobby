@@ -8,6 +8,8 @@ Dobby is four parts in one repository. Each has a README that says how to run an
 
 ## Before you send a change
 
+- Somebody other than its author reviews every change. With coding agents, that is the `reviewer` in
+  `.claude/agents/`.
 - Run the checks of the part you touched. They are listed in [README.md](README.md#working-on-dobby).
 - A fix comes with a test that fails without it.
 - If you changed `backend/dobby/contract/`, run `npm run codegen` in `frontend/`.
