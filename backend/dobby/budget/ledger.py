@@ -9,14 +9,21 @@ whole reservation counts as spent: unknown is never treated as nothing.
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, func, inspect, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import CostBasis, EffectiveLimits, SpendEntry, SpendPurpose, SpendSummary
+from dobby.contract import (
+    CostBasis,
+    EffectiveLimits,
+    Settings,
+    SpendEntry,
+    SpendPurpose,
+    SpendSummary,
+)
 from dobby.core.clock import Clock
 from dobby.gateway.types import ModelCall, Usage
 from dobby.organisation.preferences import Preferences
@@ -27,6 +34,7 @@ from dobby.store.tables import DayBudgetRow, JobBudgetRow, SpendEntryRow
 from . import statement
 from .errors import BudgetExceeded, PriceUnknown
 from .prices import Prices
+from .rounds import Cap, count_for_its_round, room_of_round
 
 CHECKING_SHARE = Decimal("0.15")
 """The part of a job's budget that only checks may use, so that finished work can be proved."""
@@ -35,6 +43,7 @@ LONGEST_CALL = timedelta(hours=1)
 """The client ends every call before this. An older reservation has lost its owner."""
 
 _NOTHING = Decimal(0)
+_MAY_USE_WHAT_CLOSING_NEEDS = frozenset({SpendPurpose.REVIEW, SpendPurpose.CLOSING})
 _TOO_LITTLE_LEFT = {
     "job": "This step could cost up to ${needed}, and ${left} of the job's budget is left for it. "
     "Raise the budget, choose a cheaper model, or finish with what exists.",
@@ -80,6 +89,7 @@ class _Caps:
     day: Decimal | None
     allow_unknown: bool
     date: date
+    keeps_closing: bool = False  # leave alone what is kept for the closing steps
 
 
 class Budget:
@@ -124,7 +134,8 @@ class Budget:
         async with self._database.session() as session:
             # Always the job first and then the day, so that two reservations cannot deadlock.
             if call.job_id is not None:
-                await self._hold(session, JobBudgetRow, call.job_id, needed, caps.job)
+                room = room_of_round(caps.job, keeps_closing=caps.keeps_closing)
+                await self._hold(session, JobBudgetRow, call.job_id, needed, room)
             await self._hold(session, DayBudgetRow, caps.date, needed, caps.day)
             session.add(entry)
         return Reservation(entry.id, caps.date, entry.reserved_usd, estimate.prices)
@@ -188,6 +199,18 @@ class Budget:
             .values(job_id=None, strand_id=None)
         )
 
+    async def keep_for_closing(self, session: AsyncSession, job_id: str, amount: Decimal) -> None:
+        """Nothing but reviews and the closing steps may use this much of the round's budget."""
+        added = insert(JobBudgetRow).values(job_id=job_id, closing_usd=amount)
+        changed = {"closing_usd": amount}
+        await session.execute(added.on_conflict_do_update(index_elements=["job_id"], set_=changed))
+
+    async def work_cap(self, job_id: str) -> Decimal | None:
+        """What a round may spend on work: its budget without the part for checks. None: no limit.
+        What is kept for closing is still in it."""
+        settings = await self._preferences.get()
+        return _for_work(_cap(await self._limits.effective(job_id), settings))
+
     async def summary(self, job_id: str) -> SpendSummary:
         """Totals and the budget. Costs nobody reported are counted there, not shown as zero."""
         limits = await self._limits.effective(job_id)
@@ -207,11 +230,11 @@ class Budget:
             consent = purpose == SpendPurpose.PROBE or settings.defaults.allow_unknown_price
             return _Caps(None, day_cap, consent, now.date())
         limits = await self._limits.effective(job_id)
-        # A budget that is not firm is a target. The organisation's own limit always holds.
-        cap = limits.budget_usd if limits.budget_firm else settings.organisation.max_job_usd
-        if cap is not None and purpose != SpendPurpose.REVIEW:
-            cap -= cap * CHECKING_SHARE
-        return _Caps(cap, day_cap, limits.allow_unknown_price, now.date())
+        cap = _cap(limits, settings)
+        if purpose != SpendPurpose.REVIEW:
+            cap = _for_work(cap)
+        keeps = purpose not in _MAY_USE_WHAT_CLOSING_NEEDS
+        return _Caps(cap, day_cap, limits.allow_unknown_price, now.date(), keeps)
 
     async def _hold(
         self,
@@ -219,7 +242,7 @@ class Budget:
         counter: _Counter,
         key: str | date,
         needed: Decimal | None,
-        cap: Decimal | None,
+        cap: Cap,
     ) -> None:
         key_column = _key_of(counter)
         await session.execute(
@@ -233,7 +256,10 @@ class Budget:
         )
         if held is None:
             row = await session.get_one(counter, key)
-            left = _left(cap, row)
+            # Worked out by the database, in the words of the condition that failed.
+            room = select(func.coalesce(cap, _NOTHING)).where(key_column == key)
+            most = cast("Decimal", await session.scalar(room))
+            left = max(most - row.spent_usd - row.reserved_usd, _NOTHING)
             scope = "job" if counter is JobBudgetRow else "day"
             raise BudgetExceeded(
                 _TOO_LITTLE_LEFT[scope].format(needed=_cents(needed), left=_cents(left)),
@@ -259,6 +285,7 @@ class Budget:
             unknown = int(basis == CostBasis.UNKNOWN) - int(entry.settled)
             if entry.job_id is not None:
                 await _count(session, JobBudgetRow, entry.job_id, held, spent, unknown)
+                await count_for_its_round(session, entry.job_id, entry.at, spent)
             await _count(session, DayBudgetRow, entry.day, held, spent, unknown)
             entry.actual_usd, entry.basis = actual, basis
             entry.input_tokens = usage.input_tokens
@@ -284,7 +311,16 @@ def _key_of(counter: _Counter) -> ColumnElement[Any]:
     return column
 
 
-def _fits(row: _Counter, needed: Decimal | None, cap: Decimal | None) -> ColumnElement[bool]:
+def _cap(limits: EffectiveLimits, settings: Settings) -> Decimal | None:
+    """A budget that is not firm is a target. The organisation's own limit always holds."""
+    return limits.budget_usd if limits.budget_firm else settings.organisation.max_job_usd
+
+
+def _for_work(cap: Decimal | None) -> Decimal | None:
+    return None if cap is None else cap - cap * CHECKING_SHARE
+
+
+def _fits(row: _Counter, needed: Decimal | None, cap: Cap) -> ColumnElement[bool]:
     """A free call always fits. One of unknown price fits only while something is left."""
     if cap is None or needed == 0:
         return true()
@@ -310,10 +346,6 @@ async def _count(
             unknown_calls=row.unknown_calls + unknown,
         )
     )
-
-
-def _left(cap: Decimal | None, row: JobBudgetRow | DayBudgetRow) -> Decimal:
-    return max((cap or _NOTHING) - row.spent_usd - row.reserved_usd, _NOTHING)
 
 
 def _cents(amount: Decimal | None) -> str:

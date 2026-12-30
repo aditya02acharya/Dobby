@@ -29,6 +29,11 @@ class FileList(Model):
     truncated: bool = False  # more files exist than are listed, or some could not be read
 
 
+class ArchiveResult(Model):
+    files: int  # folders are not counted
+    total_bytes: int
+
+
 class ChangedFile(Model):
     path: str
     change: Literal["created", "modified", "deleted"]
@@ -91,6 +96,7 @@ class RenderRequest(Model):
     path: str
     format: Literal["pages"] = "pages"
     dpi: int = Field(default=110, ge=40, le=300)
+    first_page: int = Field(default=1, ge=1)
     max_pages: int = Field(default=100, ge=1, le=400)
     timeout_s: float = Field(default=120, gt=0, le=600)
 
@@ -167,4 +173,5 @@ class Health(Model):
     running: int
     waiting: int
     free_bytes: int
+    max_file_bytes: int  # of an upload, and of one file in an archive
     isolation: Isolation | None  # None until the first check finishes, a few seconds after start

@@ -1,13 +1,15 @@
 """Noticing that a job runs without learning anything, and answering more firmly each time.
 
-Pure functions over what was recorded. Progress means a new source, claim, deliverable version,
-passed check or milestone; the loop counts those.
+Pure functions over what was recorded. Progress means a result that was not there before, or
+something made: a claim, a deliverable version, a passed check or a milestone. The loop counts
+those. Only going round in circles can end the work; reading a lot cannot.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 
+UNWRITTEN = 20  # steps that made nothing, before the agent is told to write down what it has
 PATIENCE = 6  # steps without anything new before the first reaction
 _REPEATS = 3  # the same calls with the same results
 _LONGEST_CYCLE = 4
@@ -47,8 +49,8 @@ def next_level(position: Position) -> Level:
     if position.level == Level.NONE:
         stuck = position.since_progress >= PATIENCE or repetition(position.steps) is not None
         return Level.NUDGE if stuck and position.since_progress >= _REPEATS else Level.NONE
-    if position.level == Level.STOP:
-        return Level.STOP
+    if position.level == Level.STOP or repetition(position.steps) is None:
+        return position.level
     recent = position.steps[-position.since_reaction :] if position.since_reaction else ()
     still_repeating = len(recent) >= 2 and recent[-1] == recent[-2]
     if position.since_reaction >= _AFTER_REACTION or still_repeating:

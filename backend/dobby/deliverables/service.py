@@ -30,7 +30,7 @@ from .exports.exporter import export_name
 from .exports.stamped import stamped
 from .formats import MARKDOWN, WORKBOOKS, ending, formats_of, media_type, safe_filename
 from .intake import Draft, Intake
-from .locks import settled
+from .locks import released_locks, settled
 from .originals import Loaded, Originals
 from .pages import Pages, Pdf
 from .passages import compare
@@ -125,9 +125,13 @@ class Deliverables:
     ) -> None:
         """What only turns out during the work. None leaves that promise as it is."""
         async with self._database.session() as session:
-            row = (await load_record(session, deliverable_id, job_id=job_id, lock=True)).row
+            record = await load_record(session, deliverable_id, job_id=job_id, lock=True)
+            row = record.row
             row.base_file_id = base_file_id or row.base_file_id
-            row.look_file_id = look_file_id or row.look_file_id
+            if look_file_id and look_file_id != row.look_file_id:
+                row.look_file_id = look_file_id
+                if row.current_version:
+                    record.version().rendered_at = None  # the same words look different now
             data = {"deliverable_id": row.id}
             await self._events.append(session, job_id, "deliverable.promised", data)
 
@@ -163,10 +167,19 @@ class Deliverables:
         author: str = AGENT,
         note: str = "",
         base_version: int | None = None,
+        copy_of: str = "",
     ) -> DeliverableVersion:
-        """Store a file from the job's sandbox workspace. A folder becomes a zip: a website."""
+        """Store a file from the job's sandbox workspace. A folder becomes a zip: a website, or
+        the changed copy of a project. `copy_of` is the file name of the original."""
         record = await self._record(job_id, deliverable_id)
-        collected = await self._intake.collect(job_id, path)
+        collected = await self._intake.collect(job_id, path, is_copy=bool(copy_of))
+        if copy_of and (ending(collected.name) == ".zip") != (ending(copy_of) == ".zip"):
+            raise Invalid(
+                f"{copy_of} is a project. Register the folder with all of it."
+                if ending(copy_of) == ".zip"
+                else f"{copy_of} is one file. Register the changed file itself, and anything new "
+                "beside it without `changes`."
+            )
         if not record.versions:
             await self._rename(record, collected.name)  # only now is it known what the file is
         elif ending(collected.name) != ending(record.row.filename):
@@ -231,6 +244,15 @@ class Deliverables:
         """Every deliverable with its versions and locked passages."""
         async with self._database.session() as session:
             return [record.as_contract() for record in await load_records(session, job_id)]
+
+    async def for_the_agent(self, job_id: str) -> list[Deliverable]:
+        """The same without the passages that a person allowed it to change in this round."""
+        deliverables = await self.of_job(job_id)
+        async with self._database.session() as session:
+            free = await released_locks(session, job_id)
+        for each in deliverables:
+            each.locked = [lock for lock in each.locked if lock.id not in free]
+        return deliverables
 
     async def content(
         self, job_id: str, deliverable_id: str, version: int | None = None

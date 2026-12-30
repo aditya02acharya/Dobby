@@ -19,34 +19,32 @@ test("a question asked on the desk is answered on one slip, and can be watched m
   await expect(pencil).toContainText("104 electric buses");
   await expect(page.getByText("Being written now. Not saved, not checked.")).toBeVisible();
 
-  // Then nothing of the job view is left: the question, the slip, two notes, a stamp and a cost.
+  // Then nothing of the job view is left: the question, the slip, and one line of when and how much.
+  // A stamp or a count would say that all is as it should be, which silence says already.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(QUESTION);
   await expect(pencil).toHaveCount(0);
-  await expect(page.getByText("Complete", { exact: true })).toBeVisible();
-  await expect(page.getByText(/(\d+) of \1 checks passed/)).toBeVisible();
-  await expect(page.getByText(/It took \d+ seconds and \$0\.\d\d/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Evidence" }).getByRole("article")).toHaveCount(2);
+  await expect(page.getByText(/\$0\.\d\d/).first()).toBeVisible();
+  await expect(page.getByText(/checks passed/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Statement \d\./ })).toHaveCount(2);
 });
 
-test("each claim of the answer opens the passage it rests on, and the source around it", async ({ page }) => {
+test("each statement of the answer says what it rests on, and leads to the source around it", async ({ page }) => {
   await openPastJob(page, ANSWER_TITLE);
-  const evidence = page.getByRole("region", { name: "Evidence" });
-  const first = evidence.getByRole("article").first();
-  await expect(first).toContainText("Audit of the electric bus programme: summary");
-  await expect(first).toContainText("On 30 September 2026 there were 104 electric buses in passenger service, 34% of the fleet of 310");
-  await expect(first.getByText("Located")).toBeVisible();
-  await expect(first.getByText("Exact")).toBeVisible();
-  await expect(first.getByText("Judged by Mock: Walkthrough, which also wrote it")).toBeVisible();
+  const why = page.getByRole("region", { name: "Why", exact: true });
+  await page.getByRole("button", { name: /^Statement 1\./ }).click();
+  await expect(why).toContainText("Audit of the electric bus programme: summary");
+  await expect(why).toContainText("On 30 September 2026 there were 104 electric buses in passenger service, 34% of the fleet of 310");
+  await expect(why.getByRole("term").filter({ hasText: "Checked" })).toBeVisible();
+  await expect(why).toContainText("Mock: Walkthrough");
 
-  await page.getByRole("button", { name: /^Claim 2\./ }).click();
+  await page.getByRole("button", { name: /^Statement 2\./ }).click();
   await expect(page).toHaveURL(/claim=2/);
-  const second = evidence.getByRole("article").nth(1);
-  await expect(second).toContainText("We counted a bus as in passenger service");
+  await expect(why).toContainText("We counted a bus as in passenger service");
 
-  await second.getByRole("button", { name: "Read it in its place" }).click();
+  await why.getByRole("button", { name: "Audit of the electric bus programme: summary" }).first().click();
   const reader = page.getByRole("dialog", { name: "Audit of the electric bus programme: summary" });
   await expect(reader.getByRole("region", { name: "Text of the source" })).toContainText("We forecast a final cost of €217 million");
-  await expect(reader.locator("mark[data-now]")).toContainText("We counted a bus as in passenger service");
+  await expect(reader.locator("mark").first()).toContainText("We counted a bus as in passenger service");
   await page.keyboard.press("Escape");
   await expect(reader).toBeHidden();
 });

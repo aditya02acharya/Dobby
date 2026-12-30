@@ -18,6 +18,7 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import PersonRow, StandingWorkRow, TriggerDeliveryRow
 
+from .answers import forget
 from .records import StandingReader, hook_context, require_standing
 from .runs import Occasion, Runs
 from .schedule import next_run, require_possible
@@ -97,6 +98,13 @@ class StandingWorks:
             await session.delete(row)
             data = {"standing_id": standing_id}
             await self._events.append(session, None, "standing.changed", data, person.name)
+
+    async def forget_answer(self, standing_id: str, number: int, person: Person) -> StandingWork:
+        """Later runs are asked again. One that is under way keeps what it was told."""
+        async with self._database.session() as session:
+            row = await require_standing(session, person, standing_id, change=True)
+            forget(row, number)
+            return await self._changed(session, row, person)
 
     async def run_now(self, standing_id: str, person: Person) -> StandingWork:
         """One run outside the schedule, which stays as it is. Also works when it is paused."""

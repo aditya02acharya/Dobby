@@ -20,12 +20,11 @@ export function ConnectForm({ presets, stored, onConnected }: ConnectFormProps) 
       <Step number={1} title="What do you have?">
         <Service provider={provider} />
       </Step>
-      <Step number={2} title="Connect it" waiting={!provider.preset}>
-        {provider.preset ? <Connect provider={provider} /> : <p>Dobby asks for whatever is missing, and tests it.</p>}
-      </Step>
-      <Step number={3} title="Choose a model" waiting>
-        <p>Its models appear here when the service has answered.</p>
-      </Step>
+      {provider.preset && (
+        <Step number={2} title="Connect it">
+          <Connect provider={provider} />
+        </Step>
+      )}
     </ProviderForm>
   );
 }

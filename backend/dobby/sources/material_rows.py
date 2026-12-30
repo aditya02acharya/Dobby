@@ -12,6 +12,7 @@ from dobby.store.tables import FileRow, JobFileRow
 
 _SUPPLIED = "supplied/"  # the folder of the workspace in which programs find it
 _PROJECT = ".zip"
+MOST_RULES = 30  # of one file, that a result is held against
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,14 @@ class Item:
     @property
     def is_archive(self) -> bool:
         return self.name.lower().endswith(_PROJECT)
+
+
+def quotable_words(item: Item) -> str:
+    """What is unusual about quoting it, for whoever reads a list. Empty when nothing is."""
+    usual = item.row.use not in (MaterialUse.LOOK, MaterialUse.BACKGROUND)
+    if item.row.quotable == usual:
+        return ""
+    return "may be quoted" if item.row.quotable else "not to be quoted"
 
 
 async def items_of(

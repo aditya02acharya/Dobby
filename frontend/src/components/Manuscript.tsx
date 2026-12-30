@@ -12,7 +12,7 @@ import type { Claim, ClaimMark, LockedPassage } from "@/api/contract";
 import { CLAIM_MARKER, CLAIM_WORDS, PERSON_WORDS, remarkMarks } from "@/lib/manuscript/marks";
 import { DataFigure } from "./DataFigure";
 import styles from "./Manuscript.module.css";
-import { ClaimMarker, Claims, ClaimWords } from "./ManuscriptClaims";
+import { ClaimMarker, Claims, ClaimSays, ClaimWords } from "./ManuscriptClaims";
 import { Wide } from "./Wide";
 
 export interface ManuscriptProps {
@@ -28,6 +28,8 @@ export interface ManuscriptProps {
   /** Claims to tint because they answer the selected clause. */
   relatedClaims?: ReadonlySet<number>;
   onClaim?: (claim: number) => void;
+  /** Where there is no margin beside the text: what to say of a claim under the words it belongs to. */
+  says?: (claim: Claim) => string;
   /** The level of the first heading. A page has one `h1` of its own, so the default is 2. */
   headingLevel?: 2 | 3 | 4;
   /** Gives the address of a picture that the text names: `(name) => pictureUrl(job, deliverable, version, name)`. */
@@ -57,6 +59,7 @@ export function Manuscript({
   currentClaim = null,
   relatedClaims = noClaims,
   onClaim,
+  says,
   headingLevel = 2,
   pictureAddress,
   drafting = false,
@@ -64,8 +67,8 @@ export function Manuscript({
   const body = useMemo(() => draw(text, marks, locked, headingLevel), [text, marks, locked, headingLevel]);
   const byNumber = useMemo(() => new Map(claims.map((claim) => [claim.number, claim])), [claims]);
   const context = useMemo(
-    () => ({ claims: byNumber, current: currentClaim, related: relatedClaims, select: onClaim }),
-    [byNumber, currentClaim, relatedClaims, onClaim],
+    () => ({ claims: byNumber, current: currentClaim, related: relatedClaims, select: onClaim, says }),
+    [byNumber, currentClaim, relatedClaims, onClaim, says],
   );
   return (
     <Claims value={context}>
@@ -89,7 +92,8 @@ function draw(
     .use(remarkGfm)
     .use(remarkMarks, { source, marks, locked })
     .use(remarkRehype, { footnoteLabel: "Notes", footnoteBackContent: "Back", footnoteBackLabel: "Back to the text" })
-    .use(rehypePlaces);
+    .use(rehypePlaces)
+    .use(rehypeSays);
   const tree = processor.runSync(processor.parse(source));
   return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: components(headingLevel), passNode: true });
 }
@@ -111,6 +115,30 @@ function rehypePlaces() {
     }
   };
 }
+
+const SAYS = "claim-says";
+
+/** Leaves room after each block, and in each item of a list, for what has to be said of the claims in it. */
+function rehypeSays() {
+  return (tree: Root) => {
+    tree.children = tree.children.flatMap((block): Root["children"] => {
+      if (block.type !== "element") return [block];
+      if (block.tagName === "ul" || block.tagName === "ol") {
+        for (const item of block.children) if (item.type === "element") item.children.push(...roomFor(item));
+        return [block];
+      }
+      return [block, ...roomFor(block)];
+    });
+  };
+}
+
+function roomFor(block: Element): Element[] {
+  const claims = [...new Set(claimsIn(block))];
+  return claims.length === 0 ? [] : [{ type: "element", tagName: SAYS, properties: { claims: claims.join(" ") }, children: [] }];
+}
+
+const claimsIn = (node: Element): number[] =>
+  node.tagName === CLAIM_MARKER ? [Number(node.properties["claim"])] : node.children.flatMap((child) => (child.type === "element" ? claimsIn(child) : []));
 
 interface Place {
   "data-from"?: number;
@@ -167,6 +195,7 @@ function components(headingLevel: number): Partial<Components> {
     ...({
       [CLAIM_WORDS]: ClaimWords,
       [CLAIM_MARKER]: ClaimMarker,
+      [SAYS]: ClaimSays,
       [PERSON_WORDS]: PersonWords,
     } as Partial<Components>),
   };

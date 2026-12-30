@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type {
   Action,
   ActionDecision,
@@ -11,6 +13,8 @@ import type {
   GatewayWrite,
   JobCreate,
   LimitsInput,
+  MaterialChange,
+  MaterialIn,
   Memory,
   MemoryRevert,
   MemoryVersion,
@@ -31,17 +35,22 @@ import type {
 } from "../src/api/contract.ts";
 import { compareTexts } from "../src/lib/diff.ts";
 import type { JobFixture } from "./build.ts";
-import { card, clause, command as newCommand, content, defaultLimits, file, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
+import { card, clause, command as newCommand, content, defaultLimits, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
 import { at } from "./clock.ts";
-import { traceOf, spendOf } from "./history.ts";
+import { addTo, boardLook, changeIn, kept, peekAt, takeIn } from "./material.ts";
+import { traceOf } from "./history.ts";
 import { newTrial } from "./learning.ts";
 import { pagePicture, photograph, site } from "./pages.ts";
 import { addGateway, namedModel, tryGateway, tryModel } from "./gateways.ts";
 import { recognise } from "./recognise.ts";
 import { Refusal } from "./refusal.ts";
 import { newTools, presets, session } from "./setup.ts";
+import { whyOf } from "./why.ts";
 import type { World } from "./world.ts";
 import { deskIn } from "./world.ts";
+
+/** What the server puts into a page before it is shown, so that a person can point at a part of it. */
+const preview = readFileSync(join(import.meta.dirname, "../../backend/dobby/deliverables/preview.js"), "utf8");
 
 // Answers for every route of the API. A request that changes something changes the world it was
 // given, simply: enough to see a view react, not enough to test the server's rules.
@@ -135,6 +144,7 @@ function sendCommand(request: Request): Command {
     applied_at: null,
     applied_at_step: null,
   });
+  command.materials = addTo(detail, wanted.materials ?? [], now, command.id);
   detail.commands.push(command);
   tell("command.received", detail.id);
   later(wanted.timing === "now" ? 400 : 2_500, () => {
@@ -162,6 +172,7 @@ function createJob({ world, body, now, tell }: Request): JobFixture["detail"] {
     spend: spend("0", "0.05", String(wanted.limits?.budget_usd ?? defaultLimits.budget_usd), { calls: 0 }),
     brief: { version: 1, purpose: "", audience: "You", success: "", clauses: lines.map((line, index) => clause(index + 1, line)) },
   });
+  addTo(detail, wanted.materials ?? [], now, null);
   world.jobs.unshift({ detail, contents: [] });
   tell("job.created", detail.id);
   return detail;
@@ -289,7 +300,6 @@ export const routes: Record<string, Answer> = {
       .filter((each) => each.seq > after)
       .slice(0, Number(request.query.get("limit") ?? 500));
   },
-  "GET /jobs/:job/spend": (request) => spendOf(jobIn(request).detail),
   "POST /jobs/:job/commands": sendCommand,
   "POST /jobs/:job/clauses": (request) => {
     const { brief, id } = jobIn(request).detail;
@@ -308,6 +318,19 @@ export const routes: Record<string, Answer> = {
     brief.version += 1;
     request.tell("brief.changed", id);
     return brief;
+  },
+  "POST /jobs/:job/materials": (request) => {
+    const { detail } = jobIn(request);
+    if (detail.finished_at) throw new Refusal(409, "conflict", "This job has ended. Add it with a revision.");
+    const letters = addTo(detail, request.body as MaterialIn[], request.now, null);
+    request.tell("material.added", detail.id, { letters });
+    return detail.materials.filter(({ letter }) => letters.includes(letter));
+  },
+  "PATCH /jobs/:job/materials/:letter": (request) => {
+    const { detail } = jobIn(request);
+    const item = changeIn(detail, request.params["letter"] ?? "", request.body as MaterialChange);
+    request.tell("material.changed", detail.id, { letter: item.letter });
+    return item;
   },
   "PATCH /jobs/:job/limits": (request) => {
     const { detail } = jobIn(request);
@@ -335,7 +358,9 @@ export const routes: Record<string, Answer> = {
   "POST /jobs/:job/questions/:question/answer": (request) => {
     const fixture = jobIn(request);
     const question = byId(fixture.detail.questions, request.params["question"], "question");
-    Object.assign(question, { answer: (request.body as QuestionAnswer).answer, answered_at: request.now });
+    const wanted = request.body as QuestionAnswer;
+    Object.assign(question, { answer: wanted.answer, answered_at: request.now, agreed: wanted.answer === question.assumption });
+    addTo(fixture.detail, wanted.materials ?? [], request.now, null);
     reopen(fixture);
     request.tell("question.answered", fixture.detail.id);
     return question;
@@ -401,10 +426,30 @@ export const routes: Record<string, Answer> = {
     return { raw: found(picture ?? undefined, "page"), type: "image/svg+xml" };
   },
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/pictures/*": (): Raw => ({ raw: photograph, type: "image/svg+xml" }),
-  "GET /jobs/:job/deliverables/:deliverable/versions/:version/site/*": ({ params }): Raw => {
-    const part = found(site[params["*"] || "index.html"], "file");
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/changes": (request) => found(jobIn(request).changes?.[request.params["deliverable"] ?? ""], "comparison"),
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/changes.patch": (request): Raw => ({
+    raw: found(jobIn(request).changes?.[request.params["deliverable"] ?? ""], "comparison")
+      .files.flatMap(({ path, lines }) => [`--- a/${path}`, `+++ b/${path}`, ...lines.map(({ kind, text }) => `${{ same: " ", added: "+", removed: "-" }[kind]}${text}`)])
+      .join("\n"),
+    type: "text/x-patch",
+    headers: { "content-disposition": 'attachment; filename="changes.patch"' },
+  }),
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/files": (request) =>
+    Object.entries(found(jobIn(request).projects?.[request.params["deliverable"] ?? ""], "project")).map(([path, text]) => ({ path, size_bytes: text.length })),
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/files/*": (request) => {
+    const path = request.params["*"] ?? "";
+    const text = found(jobIn(request).projects?.[request.params["deliverable"] ?? ""]?.[path], "file");
+    return { path, text, size_bytes: text.length };
+  },
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/content-block": (request) => found(jobIn(request).questions?.[request.params["deliverable"] ?? ""], "page"),
+  "GET /jobs/:job/why/:ref": (request) => whyOf(jobIn(request).detail, request.params["ref"] ?? ""),
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/site/*": (request): Raw => {
+    const { params } = request;
+    const { sites, projects } = jobIn(request);
+    const id = params["deliverable"] ?? "";
+    const part = found((sites?.[id] ?? (projects?.[id] ? {} : site))[params["*"] || "index.html"], "file");
     return {
-      raw: part.body,
+      raw: part.type === "text/html" ? part.body.replace(/^(?:\s*<!doctype[^>]*>)?/i, (start) => `${start}<script>${preview}</script>`) : part.body,
       type: part.type,
       // The site is a stranger: its own origin, no network, and only our pages may frame it.
       headers: { "content-security-policy": "sandbox allow-scripts allow-forms; default-src 'self' 'unsafe-inline' data:; frame-ancestors 'self'" },
@@ -429,15 +474,23 @@ export const routes: Record<string, Answer> = {
     return deliverable;
   },
 
-  "POST /files": ({ body, now }) => {
-    const { name, size } = body as { name: string; size: number };
-    if (size > 2_000_000) throw new Refusal(413, "too_large", `${name} is larger than this server accepts.`);
-    // A scan has no text to read. Any file that says it is one stands for that.
-    const scan = /scan/i.test(name) ? { readable: false, note: "There is no text in it that can be read. Dobby can only look at its pages." } : {};
-    return file(newId("file"), name, { size_bytes: size, uploaded_at: now, sha256: hash(name), ...scan });
+  "PUT /files": ({ query, body, now }) => takeIn(newId("file"), query.get("name") ?? "file", query.get("how") ?? "uploaded", (body as Buffer | undefined) ?? Buffer.alloc(0), now),
+  "POST /files/from-result": ({ world, body, now }) => {
+    const wanted = body as { job_id: string; deliverable_id: string; version: number };
+    const { detail, contents } = found(world.jobs.find((each) => each.detail.id === wanted.job_id), "job");
+    const deliverable = byId(detail.deliverables, wanted.deliverable_id, "deliverable");
+    const text = contents.find((each) => each.deliverable_id === deliverable.id && each.version === wanted.version)?.text ?? "";
+    const taken = takeIn(newId("file"), deliverable.filename, "result", Buffer.from(text), now);
+    taken.origin = { how: "result", job_id: detail.id, job_title: detail.title, deliverable_id: deliverable.id, version: wanted.version, partial: detail.status !== "complete" };
+    return taken;
   },
+  "GET /files/:id/peek": ({ world, params }) => peekAt(params["id"] ?? "", world.jobs.map(({ detail }) => detail)),
+  "GET /files/:id/look": () => boardLook,
   "GET /files/:id": ({ world, params }) => byId(world.jobs.flatMap(({ detail }) => detail.files), params["id"], "file"),
-  "GET /files/:id/content": (): Raw => ({ raw: "fleet number,route\n1201,14\n", type: "text/csv" }),
+  "GET /files/:id/content": ({ params }): Raw => {
+    const { type, body } = kept(params["id"] ?? "");
+    return type.startsWith("image/") ? { raw: photograph, type: "image/svg+xml" } : { raw: body, type };
+  },
   "DELETE /files/:id": () => undefined,
 
   "GET /standing": ({ world }) => world.standing,
@@ -457,11 +510,18 @@ export const routes: Record<string, Answer> = {
       last_change: work.last_change,
       created_at: work.created_at,
       end_reason: wanted.active === false ? "Paused by a person." : "",
+      answers: work.answers,
     });
     tell("standing.changed", null);
     return work;
   },
   "DELETE /standing/:id": ({ world, params }) => removeById(world.standing, params["id"], "standing work"),
+  "DELETE /standing/:id/answers/:number": ({ world, params, tell }) => {
+    const work = byId(world.standing, params["id"], "standing work");
+    if (work.answers.splice(Number(params["number"]) - 1, 1).length === 0) throw new Refusal(404, "not_found", "This answer is no longer here.");
+    tell("standing.changed", null);
+    return work;
+  },
   "POST /standing/:id/run": ({ world, params, now, tell }) => {
     const work = byId(world.standing, params["id"], "standing work");
     const job = createJob({ world, body: { request: work.request }, now, tell } as Request);

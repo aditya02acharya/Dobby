@@ -3,33 +3,42 @@
 import asyncio
 from collections.abc import Iterable
 from datetime import datetime
+from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import EffectiveLimits, Source, SourceKind, SourceMode
+from dobby.contract import EffectiveLimits, MaterialUse, Source, SourceKind, SourceMode
 from dobby.core.canonical import sha256
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid, LimitReached, NotFound
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import FileRow, JobFileRow, JobRow, SourceRow
+from dobby.store.tables import FileRow, JobFileRow, JobRow, SourceRow, StrandRow
 
 from .domains import refusal
 from .extraction.document import Extracted
 from .extraction.extractor import Extractor
+from .extraction.kinds import Given
+from .extraction.plain import decode
 from .fetch import Fetcher
 from .fetched import FetchOutcome
 from .known import Known, addresses_in, remember
+from .material_rows import unpacked
 from .opened import NewSource, Opened, Slice
-from .outline import read_outline, span, write_outline
-from .passages import Passage, cut, find
+from .outline import numbered, read_outline, span, write_outline
+from .passages import Passage, cut, find, line_starts
+from .projects import Project, open_project, read_member
+from .quotable import why_not_read
 from .window import Window
 
 _FROM_OUTSIDE = frozenset({SourceKind.WEB, SourceKind.TOOL})
 """What a job that uses supplied documents only may not add."""
+_PAGES = (".html", ".htm")
+_MOST = 2_000_000  # bytes of one file in a project
+_LOOKED_AT = 8_000  # bytes, to tell text from anything else
 _MADE_UP = (
     "This job has read private material, and this address is not one it was given: it is not in "
     "the request, in a search result or on a page that was read. An address put together "
@@ -122,8 +131,11 @@ class Sources:
                 .where(FileRow.id == file_id, JobFileRow.job_id == job_id)
                 .where(JobFileRow.removed_at.is_(None))
             )
-        if file is None:
+            item = await _item(session, job_id, file_id)
+        if file is None or item is None:
             raise NotFound("This job has no such file.")
+        if item.use == MaterialUse.CHANGE and file.name.lower().endswith(_PAGES):
+            return await self._add_page(item, file, epoch)
         if file.text_sha256 is None:
             return Opened(None, FetchOutcome.UNSUPPORTED, file.note or "This file has no text.")
         source, new = await self._store(
@@ -146,6 +158,61 @@ class Sources:
         if limits and Window.of(limits, self._clock.now()).is_later(file.published_at):
             remarks.append("It was published after the date this job is limited to.")
         return Opened(source, message=" ".join(filter(None, remarks)), new=new)
+
+    async def _add_page(self, item: JobFileRow, file: FileRow, epoch: int | None) -> Opened:
+        """A web page that is to be changed is code: with its tags, as it was written."""
+        data = await self._blobs.get(file.sha256)
+        text = decode(Given(data[:_MOST]))
+        if not text.strip():
+            return Opened(None, FetchOutcome.UNSUPPORTED, "This file has no text in it.")
+        new = NewSource(
+            kind=SourceKind.FILE, title=item.path, text=text, file_id=file.id, sha256=file.sha256,
+            private=file.private,
+        )  # fmt: skip
+        source, is_new = await self._store(item.job_id, new, epoch=epoch)
+        note = f"Only its first {_MOST:,} bytes were read." if len(data) > _MOST else ""
+        return Opened(source, message=note, new=is_new)
+
+    async def add_member(
+        self, job_id: str, file_id: str, member: str, *, epoch: int | None = None
+    ) -> Opened:
+        """The same for one file inside a project, whose text is read from the zip. `member` is
+        its path there."""
+        async with self._database.session() as session:
+            row = await _item(session, job_id, file_id)
+            file = await session.get(FileRow, file_id)
+        if row is None or file is None or row.removed_at is not None:
+            raise NotFound("This job has no such file.")
+        data = await asyncio.to_thread(read_member, self._blobs.path(file.sha256), member, _MOST)
+        read = await self._read_member(member, data)
+        if not read.readable:
+            return Opened(None, FetchOutcome.UNSUPPORTED, read.note)
+        source, new = await self._store(
+            job_id,
+            NewSource(
+                kind=SourceKind.FILE,
+                title=f"{unpacked(row.path)}/{member}",
+                text=read.text,
+                outline=read.outline,
+                file_id=file.id,
+                member=member,
+                sha256=sha256(data),
+                private=file.private,
+            ),
+            epoch=epoch,
+        )
+        note = f"Only its first {_MOST:,} bytes were read." if len(data) == _MOST else ""
+        return Opened(source, message=" ".join(filter(None, [read.note, note])), new=new)
+
+    async def _read_member(self, member: str, data: bytes) -> Extracted:
+        """Code is kept as it was written, also HTML. Office files and PDFs are read as usual."""
+        is_text = b"\0" not in data[:_LOOKED_AT] and not data.startswith((b"%PDF-", b"PK"))
+        if not is_text:
+            return await self._extractor.extract(data, name=PurePosixPath(member).name)
+        text = decode(Given(data))
+        if not text.strip():
+            return Extracted.unreadable("This file has no text in it.")
+        return Extracted(text=text)
 
     async def add(
         self, job_id: str, new: NewSource, *, limits: EffectiveLimits, epoch: int | None = None
@@ -192,10 +259,20 @@ class Sources:
         return await self._blobs.get_text(row.text_sha256)
 
     async def read(
-        self, job_id: str, number: int, *, section: str = "", start: int = 0, length: int = 12_000
+        self,
+        job_id: str,
+        number: int,
+        *,
+        section: str = "",
+        start: int = 0,
+        length: int = 12_000,
+        strand_id: str | None = None,
     ) -> Slice:
-        """A piece of a source: from `start`, or of the part called `section`."""
-        row, text = await self._load(job_id, number)
+        """A piece of a source: from `start`, or of the part called `section`.
+
+        `strand_id` is the agent that reads. An assistant reads only the material it was given.
+        """
+        row, text = await self._load(job_id, number, strand_id)
         sections = read_outline(row.outline)
         end = len(text)
         if section:
@@ -220,17 +297,67 @@ class Sources:
         )
 
     async def find(
-        self, job_id: str, number: int, wanted: str, *, limit: int = 10
+        self,
+        job_id: str,
+        number: int,
+        wanted: str,
+        *,
+        limit: int = 10,
+        strand_id: str | None = None,
     ) -> list[Passage]:
         """Where the words occur. `Passage.exact` tells a match from a line that is only close."""
-        row, text = await self._load(job_id, number)
+        row, text = await self._load(job_id, number, strand_id)
         return await asyncio.to_thread(find, text, read_outline(row.outline), wanted, limit)
 
-    async def _load(self, job_id: str, number: int) -> tuple[SourceRow, str]:
+    async def lines(
+        self, job_id: str, number: int, first: int, last: int, *, strand_id: str | None = None
+    ) -> Slice:
+        """Lines `first` to `last`, counted from 1, as an error message or an editor counts them."""
+        row, text = await self._load(job_id, number, strand_id)
+        starts = line_starts(text)
+        if first > len(starts):
+            raise Invalid(f"Source {number} ends at line {len(starts)}.")
+        end = starts[last] if last < len(starts) else len(text)
+        start = starts[first - 1]
+        return Slice(Source.model_validate(row), text[start:end], start, end, "", [])
+
+    async def pages(
+        self, job_id: str, number: int, first: int, last: int, *, strand_id: str | None = None
+    ) -> Slice:
+        """Pages or slides `first` to `last`, as they are numbered in the file."""
+        row, text = await self._load(job_id, number, strand_id)
+        places = numbered(read_outline(row.outline), len(text))
+        wanted = [place for page, place in places.items() if first <= page <= last]
+        if not places:
+            raise Invalid(f"Source {number} has no numbered pages. Use start, or find.")
+        if not wanted:
+            raise Invalid(f"Source {number} has pages {min(places)} to {max(places)}.")
+        start, end = wanted[0][0], wanted[-1][1]
+        return Slice(Source.model_validate(row), text[start:end], start, end, "", [])
+
+    async def line_at(self, job_id: str, number: int, start: int) -> tuple[int, int]:
+        """The number of the line in which this character stands, and how many lines there are."""
+        _, text = await self._load(job_id, number)
+        return text.count("\n", 0, start) + 1, len(line_starts(text))
+
+    async def project(self, sha256: str) -> Project:
+        """What is in a project that was handed over as a zip."""
+        return await asyncio.to_thread(open_project, self._blobs.path(sha256))
+
+    async def _load(
+        self, job_id: str, number: int, strand_id: str | None = None
+    ) -> tuple[SourceRow, str]:
         async with self._database.session() as session:
             row = await session.scalar(
                 select(SourceRow).where(SourceRow.job_id == job_id, SourceRow.number == number)
             )
+            if row is not None and row.file_id:
+                item = await _item(session, job_id, row.file_id)
+                strand = await session.get(StrandRow, strand_id) if strand_id else None
+                if item and (why := why_not_read(item)):
+                    raise Invalid(f"{why}, so it is not read.")
+                if item and strand and strand.materials and item.letter not in strand.materials:
+                    raise Invalid(f"{item.letter} is not part of this assignment.")
         if row is None:
             raise NotFound(f"There is no source {number}. Use the numbers of opened sources.")
         return row, await self._blobs.get_text(row.text_sha256)
@@ -271,6 +398,7 @@ class Sources:
                 version=new.version,
                 url=new.url,
                 file_id=new.file_id,
+                member=new.member,
                 retrieved_at=self._clock.now(),
                 sha256=new.sha256 or text_sha,
                 text_sha256=text_sha,
@@ -326,9 +454,16 @@ class Sources:
 def _same_origin(new: NewSource) -> ColumnElement[bool]:
     """Equal words from different places are different sources: "Access denied" says nothing.
 
-    The same page under two addresses has one title, though, and a file added twice one name.
+    The same page under two addresses has one title, though. Of the material each item is a source
+    of its own, because one may be quoted and another with the same words may not.
     """
+    if new.file_id:
+        return and_(SourceRow.file_id == new.file_id, SourceRow.member == new.member)
     return SourceRow.title == new.title
+
+
+async def _item(session: AsyncSession, job_id: str, file_id: str) -> JobFileRow | None:
+    return await session.get(JobFileRow, (job_id, file_id))
 
 
 async def _lock_job(session: AsyncSession, job_id: str, epoch: int | None = None) -> JobRow:

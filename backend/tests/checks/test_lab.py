@@ -192,14 +192,26 @@ async def test_a_package_that_is_not_there(lab: World) -> None:
 
 async def test_supplied_tests_against_the_new_version(lab: World) -> None:
     await lab.job(clauses=["Adds up prices"])
-    await _supply(lab, "old.zip", archive(PROJECT))
+    given = await _supply(lab, "old.zip", archive(PROJECT))
     renamed = {
         "prices.py": "def add(values):\n    return sum(values)\n",
         "test_new.py": "from prices import add\n\ndef test_add():\n    assert add([1]) == 1\n",
     }
+    # A project that is there for its facts asks nothing of a new program.
     checks = await _project(lab, renamed)
     assert checks["tests_pass"].status == PASSED
-    assert checks["nothing_broken"].status == FAILED
+    assert "nothing_broken" not in checks
+
+    [tool] = await lab.services.deliverables.of_job(lab.job_id)
+    await lab.services.deliverables.promise(lab.job_id, tool.id, base_file_id=given.id)
+    assert (await lab.run())["nothing_broken"].status == FAILED
+
+
+async def test_under_the_first_rules_every_supplied_project_counts(lab: World) -> None:
+    await lab.job(clauses=["Adds up prices"], rules_version=1)
+    await _supply(lab, "old.zip", archive(PROJECT))
+    renamed = {"prices.py": "def add(values):\n    return sum(values)\n"}
+    assert (await _project(lab, renamed))["nothing_broken"].status == FAILED
 
 
 # --- Analysis ---------------------------------------------------------------------------

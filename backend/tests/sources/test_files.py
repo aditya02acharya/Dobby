@@ -42,11 +42,11 @@ async def test_an_upload_is_read_at_once(client, services):
     assert "The price is 90 euros" in await services.blobs.get_text(row.text_sha256)
     assert [part["label"] for part in row.outline] == ["Offer", "Price"]
 
-    scan = {"file": ("scan.pdf", documents.pdf("", ""))}
+    scan = {"file": ("scan.pdf", documents.scanned("", ""))}
     unreadable = await client.post("/files", files=scan)
     assert unreadable.status_code == 201
     assert unreadable.json()["readable"] is False
-    assert "OCR" in unreadable.json()["note"]
+    assert unreadable.json()["note"] == "All 2 pages are scans, so its words cannot be quoted."
 
 
 async def test_a_file_nobody_uses_can_be_deleted(client, services):

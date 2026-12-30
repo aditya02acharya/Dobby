@@ -1,13 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { Attention, JobCard } from "@/api/contract";
+import { useJob } from "@/api/jobs";
 import { ButtonLink } from "@/components/Button";
 import { When } from "@/components/When";
 import { sameTitles } from "@/lib/titles";
+import { list } from "@/lib/words";
+import { FaultNeed } from "./FaultNeed";
 import { LimitNeed } from "./LimitNeed";
 import { ModelNeed } from "./ModelNeed";
 import styles from "./Needs.module.css";
 import { QuestionNeed } from "./QuestionNeed";
+import { StandingNeed } from "./StandingNeed";
 import { LessonNeed, UnknownNeed } from "./YesOrNo";
 
 export interface NeedProps {
@@ -23,8 +27,16 @@ interface Settled {
   place: number;
 }
 
+export interface NeedsProps {
+  items: readonly Attention[];
+  /** Those under way, to tell two of the same title apart. */
+  jobs: readonly JobCard[];
+  /** On the page of the job itself, which need not be named. */
+  here?: boolean;
+}
+
 /** What only this person can decide, each decided where it is asked when that is possible. */
-export function Needs({ items, jobs }: { items: readonly Attention[]; jobs: readonly JobCard[] }) {
+export function Needs({ items, jobs, here = false }: NeedsProps) {
   const askedAt = sameTitles(jobs);
   const [settled, setSettled] = useState<readonly Settled[]>([]);
   const isSettled = (id: string) => settled.some((each) => each.item.id === id);
@@ -42,6 +54,7 @@ export function Needs({ items, jobs }: { items: readonly Attention[]; jobs: read
             <Need
               key={each.id}
               item={each}
+              here={here}
               askedAt={askedAt.get(each.job_id ?? "")}
               onSettled={(words) => setSettled((now) => [...now, { item: each, words, place }].toSorted((a, b) => a.place - b.place))}
             />
@@ -52,12 +65,12 @@ export function Needs({ items, jobs }: { items: readonly Attention[]; jobs: read
   );
 }
 
-function Need({ item, askedAt, onSettled }: NeedProps & { askedAt: string | undefined }) {
+function Need({ item, here, askedAt, onSettled }: NeedProps & { here: boolean; askedAt: string | undefined }) {
   return (
-    <li className={styles.need}>
-      <Holding item={item} askedAt={askedAt} />
+    <li className={styles.need} data-here={here || undefined}>
+      {!here && <Holding item={item} askedAt={askedAt} />}
       <h3>{headingOf(item)}</h3>
-      <Decision item={item} onSettled={onSettled} />
+      {item.may_answer ? <Decision item={item} onSettled={onSettled} /> : <Waits item={item} />}
     </li>
   );
 }
@@ -98,6 +111,12 @@ function headingOf(item: Attention): string {
   }
 }
 
+/** For somebody who may read the job and not decide in it. */
+function Waits({ item }: { item: Attention }) {
+  const names = useJob(item.job_id ?? "").data?.may_answer ?? [];
+  return <p>{`Waits for ${names.length > 0 ? list(names, "or") : "somebody who may decide"}.`}</p>;
+}
+
 function Decision({ item, onSettled }: NeedProps) {
   switch (item.kind) {
     case "question":
@@ -107,7 +126,12 @@ function Decision({ item, onSettled }: NeedProps) {
     case "limit":
     case "day_limit":
       return <LimitNeed item={item} onSettled={onSettled} />;
+    case "fault":
+      return <FaultNeed item={item} onSettled={onSettled} />;
+    case "standing":
+      return <StandingNeed item={item} onSettled={onSettled} />;
     case "model":
+    case "outage":
       return <ModelNeed item={item} onSettled={onSettled} />;
     case "lesson":
       return <LessonNeed item={item} onSettled={onSettled} />;
@@ -125,10 +149,6 @@ function Elsewhere({ item }: { item: Attention }) {
         {item.action && item.job_id !== null ? (
           <ButtonLink look="ink" to="/jobs/$id/approve/$actionId" params={{ id: item.job_id, actionId: item.action.id }}>
             Read it and decide
-          </ButtonLink>
-        ) : item.kind === "standing" ? (
-          <ButtonLink to="/standing" search={{ work: item.id }}>
-            Look at it
           </ButtonLink>
         ) : item.kind === "tool_change" ? (
           <ButtonLink to="/setup" search={{ part: "connections" }}>

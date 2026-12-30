@@ -109,7 +109,7 @@ def _wider(narrow: EffectiveLimits, than: Limits) -> list[str]:
 
 def _lines(chance: random.Random, clause_id: str) -> list[dict[str, Any]]:
     """Limits as lines of a brief state them. About actions they can only forbid
-    (`prompts.stated_limits`), so that is all these do."""
+    (`jobs.stated_limits`), so that is all these do."""
     stated = _limits(chance)
     if "permissions" in stated:
         stated["permissions"] = dict.fromkeys(stated["permissions"], Permission.DENY)

@@ -58,6 +58,10 @@ export const standing: StandingWork[] = [
     last_run_at: at("2026-12-28 06:30"),
     next_run_at: "2027-01-04T06:30:00Z",
     last_job_id: "job_ridership_28",
+    answers: [
+      { question: "Do journeys made with a staff pass count?", answer: "No", by: "Mara Lindqvist", at: at("2026-12-14 08:12") },
+      { question: "Which week is it compared with?", answer: "The week before, and the same week last year", by: "Tom Braddock", at: at("2026-12-07 09:40") },
+    ],
     last_change: "ridership fell 34%, as it does every Christmas",
   }),
   work("sw_planning", "Planning notices near Ferrow Lane", {

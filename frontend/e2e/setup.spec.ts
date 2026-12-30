@@ -92,27 +92,36 @@ test("somebody who leaves hands their unfinished work over", async ({ page }) =>
 test("a tool that changed is held back until somebody has read the change", async ({ page }) => {
   await open(page, "/setup?part=connections");
   const changed = page.getByRole("listitem").filter({ hasText: "book_repair" });
-  await expect(changed.getByText("It changed since it was accepted, so Dobby stopped using it.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Changed since it was accepted, so Dobby stopped using it" })).toBeVisible();
+  // What is new is said once, where it is compared.
+  await expect(changed.getByText(/Books a repair slot/).filter({ visible: true })).toHaveCount(1);
+  await expect(changed.getByText("Fleet number").filter({ visible: true })).toHaveCount(0);
   await expect(changed.locator("ins").first()).toContainText("and tells everyone in notify");
   await changed.getByRole("button", { name: /Accept this new version/ }).click();
   await expect(page.getByRole("button", { name: /Accept this new version/ })).toHaveCount(0);
 
   const waiting = page.getByRole("listitem").filter({ hasText: "retire_vehicle" });
   await waiting.getByRole("button", { name: /Let Dobby use it/ }).click();
-  await expect(waiting.getByRole("button", { name: /Stop using it/ })).toBeVisible();
+  await expect(waiting.getByRole("button", { name: "Stop using it: retire_vehicle" })).toBeVisible();
 });
 
 test("health says what has stopped and what that means", async ({ page }) => {
   await open(page, "/setup?part=system", { scenario: "broken" });
   await expect(page.getByText("Two parts have stopped: the worker and the sandbox.")).toBeVisible();
   await expect(page.getByText("Jobs wait until it is back.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "See what is wrong" })).toHaveCount(0);
   await accessible(page);
 });
 
 test("somebody who is not an owner can read the setup and change nothing", async ({ page }) => {
   await open(page, "/setup", { scenario: "viewer" });
   await expect(page.getByText("You can read this. Only an owner can change it.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add a gateway" })).toBeDisabled();
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  for (const part of ["people", "connections"]) {
+    await open(page, `/setup?part=${part}`, { scenario: "viewer" });
+    await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
+    await expect(page.getByRole("main").getByRole("button", { name: /^(Add|Connect|Change|Remove|Disconnect|Ask|Accept|Let|Stop)/ })).toHaveCount(0);
+  }
   await open(page, "/setup?part=limits", { scenario: "viewer" });
   await expect(page.getByRole("textbox", { name: /Most that one job/ })).toBeDisabled();
 });
@@ -122,4 +131,55 @@ test("with nothing set up, it leads to the first gateway", async ({ page }) => {
   await page.getByRole("link", { name: "add one" }).click();
   await expect(page.getByRole("button", { name: "Add a gateway" })).toBeVisible();
   await accessible(page);
+});
+
+test("everybody finds what Dobby has learned, and their preferences, from the setup", async ({ page }) => {
+  await open(page, "/setup", { scenario: "viewer" });
+  await page.getByRole("navigation", { name: "Parts of the setup" }).getByRole("link", { name: "Learning" }).click();
+  await expect(page).toHaveURL(/\/learning/);
+  await expect(page.getByRole("link", { name: "Preferences" })).toBeVisible();
+});
+
+test("a gateway is tested again and removed where it is changed", async ({ page }) => {
+  await open(page, "/setup");
+  await page.getByRole("button", { name: "Change House gateway" }).click();
+  await expect(page.getByRole("dialog")).toContainText("key ends in x4Kd");
+  await accessible(page);
+  await page.getByRole("button", { name: "Remove this gateway" }).click();
+  await page.getByRole("button", { name: "Remove it and its key" }).click();
+  await expect(page.getByRole("heading", { name: "House gateway" })).toHaveCount(0);
+});
+
+test("the demonstration can be removed", async ({ page }) => {
+  await open(page, "/setup", { scenario: "demo" });
+  await expect(page.getByRole("button", { name: "Remove Demonstration" })).toBeVisible();
+});
+
+test("models that are in use or were tested come first, and the rest when asked", async ({ page }) => {
+  await open(page, "/setup?part=models");
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(6);
+  await expect(page.getByRole("row", { name: /Harrier 9B/ })).toContainText("Cannot use tools");
+  await page.getByRole("button", { name: /^Show all \d+ models$/ }).click();
+  await expect(page.getByRole("row", { name: /Avocet 1 Small/ })).toBeVisible();
+});
+
+test("reading and drafting are only listed when somebody wants to limit them", async ({ page }) => {
+  await open(page, "/setup?part=limits");
+  await expect(page.getByText("($18.42 today)")).toBeVisible();
+  const drafting = page.getByRole("row", { name: /^Draft/ });
+  await expect(drafting).toHaveCount(0);
+  await page.getByRole("button", { name: "Limit reading and drafting too" }).click();
+  await expect(drafting).toBeVisible();
+});
+
+test("health is one line when nothing is wrong, and speaks of what is", async ({ page }) => {
+  await open(page, "/setup?part=system");
+  await expect(page.getByRole("heading", { name: "Every part is working, but searching the web has trouble." })).toBeVisible();
+  await expect(page.getByText("Two of three search engines refuse requests today.")).toBeVisible();
+  await expect(page.getByText("Reduced: programs are held by the container alone.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Database")).toHaveCount(0);
+  await expect(page.getByText(/BRAVE_API_KEY/)).toBeHidden();
+  await page.getByText("Other ways to search the web").click();
+  await expect(page.getByText(/BRAVE_API_KEY/)).toBeVisible();
 });

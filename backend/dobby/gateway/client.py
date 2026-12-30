@@ -29,6 +29,7 @@ from .explanations import explain
 from .facts import Field
 from .failures import RequestFailed, from_body
 from .gateways import Gateways
+from .hiding import Hiding
 from .journal import Journal
 from .messages import MessagesReader
 from .payments import Payments
@@ -70,6 +71,7 @@ class ModelClient:
         admission: Admission,
         payments: Payments,
         journal: Journal,
+        hiding: Hiding,
         clock: Clock,
     ) -> None:
         self._transport = transport
@@ -78,6 +80,7 @@ class ModelClient:
         self._admission = admission
         self._payments = payments
         self._journal = journal
+        self._hiding = hiding
         self._clock = clock
 
     async def complete(
@@ -196,6 +199,7 @@ class ModelClient:
         retry: bool,
     ) -> tuple[Answer, Plan]:
         """One request: reserve, send, read, settle. Raises RequestFailed or FeatureRejected."""
+        call = await self._hiding.of(call)  # the one place that everything sent goes through
         body = write_request(call, plan, target.connection, target.limits).body
         size = request_tokens(body)
         plan = _fit_context(plan, target.model, body, size)

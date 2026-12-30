@@ -22,6 +22,7 @@ from dobby.store.tables import (
 from .exports import Exported, Original, export
 from .exports.label import label_for
 from .formats import MARKDOWN, ending
+from .looks.service import Looks
 from .records import load_record
 
 
@@ -32,9 +33,10 @@ class Loaded:
 
 
 class Originals:
-    def __init__(self, database: Database, blobs: Blobs) -> None:
+    def __init__(self, database: Database, blobs: Blobs, looks: Looks) -> None:
         self._database = database
         self._blobs = blobs
+        self._looks = looks
 
     async def load(self, deliverable_id: str, number: int) -> Loaded:
         async with self._database.session() as session:
@@ -56,6 +58,7 @@ class Originals:
             name: await self._blobs.get(sha)
             for name, sha in zip(version.picture_names, version.pictures, strict=True)
         }
+        look = await self._looks.promised(row.job_id, row.id)
         # A version from before the passages were locked is still worth exporting.
         is_current = number == row.current_version
         original = Original(
@@ -70,6 +73,7 @@ class Originals:
             pictures=pictures,
             locked=[each.text for each in record.locks if not each.removed] if is_current else [],
             label=label_for(JobStatus(job.status), outcome.gaps if outcome else []),
+            pattern=look.pattern if look else None,
             zone=ZoneInfo(settings.data.get("timezone", "UTC") if settings else "UTC"),
         )
         return Loaded(version, original)

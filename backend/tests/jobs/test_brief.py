@@ -9,10 +9,11 @@ from dobby.contract import (
     ClauseOrigin,
     JobStatus,
     Phase,
+    StrandRole,
 )
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.jobs.guesses import guesses_of
-from dobby.store.tables import BriefRow, CheckRow, ClauseRow, JobRow, QuestionRow
+from dobby.store.tables import BriefRow, CheckRow, ClauseRow, JobRow, QuestionRow, StrandRow
 from tests.support.company import add_job, read_job
 from tests.support.points import point
 
@@ -175,3 +176,91 @@ async def test_rewording_a_line_does_not_hide_that_its_limit_stays(services, peo
     assert (await services.policy.effective(job_id)).budget_usd == Decimal("0.10")
     [decision] = (await services.jobs.detail(job_id)).decisions
     assert "The limit that line 1 set stays as it was." in decision.text
+
+
+# --- Answers ------------------------------------------------------------------------------------
+
+
+async def the_line(services, job_id: str, number: int = 1):
+    detail = await services.jobs.detail(job_id)
+    return next(line for line in detail.brief.clauses if line.number == number)
+
+
+async def test_pressing_the_guess_is_a_yes_and_nothing_else(services, people, agreed):
+    job_id, [first, _] = agreed
+    async with services.database.session() as session:
+        lead = StrandRow(
+            job_id=job_id,
+            role=StrandRole.LEAD,
+            title="Lead",
+            model="m",
+            told_brief=1,
+            created_at=services.clock.now(),
+        )
+        session.add(lead)
+    guessed = await ask(services, job_id, assumption="Cover 2025.", clause_id=first)
+    answered = await services.briefs.answer(job_id, guessed, "Cover 2025", people["Ann"])
+    assert answered.agreed
+    line = await the_line(services, job_id)
+    assert (line.origin, line.text, line.changed_by) == (ClauseOrigin.CONFIRMED, "Cover 2025", [])
+    async with services.database.session() as session:
+        row = await session.get_one(StrandRow, lead.id)
+        assert row.told_brief == 2, "a changed brief would send finished work back"
+
+
+async def test_another_answer_stands_beside_the_line_it_is_about(services, people, agreed):
+    job_id, [first, _] = agreed
+    guessed = await ask(services, job_id, assumption="Cover 2025", clause_id=first)
+    answered = await services.briefs.answer(job_id, guessed, "2026, please", people["Ann"])
+    assert not answered.agreed
+    line = await the_line(services, job_id)
+    assert (line.text, line.origin) == ("Cover 2025", ClauseOrigin.ASSUMED), "it keeps its words"
+    [later] = line.changed_by
+    assert (later.command_id, later.words) == (guessed, "Which year? 2026, please")
+    async with services.database.session() as session:
+        assert await guesses_of(session, job_id) == []
+    edit = ClauseEdit(unchanged_by=guessed)
+    await services.briefs.edit(job_id, first, edit, people["Ann"])
+    assert (await the_line(services, job_id)).changed_by == []
+
+
+async def test_rewording_a_line_takes_in_what_was_said_about_it(services, people, agreed):
+    job_id, [first, _] = agreed
+    guessed = await ask(services, job_id, assumption="Cover 2025", clause_id=first)
+    await services.briefs.answer(job_id, guessed, "2026", people["Ann"])
+    await services.briefs.edit(job_id, first, ClauseEdit(text="Cover 2026"), people["Ann"])
+    line = await the_line(services, job_id)
+    assert (line.text, line.changed_by) == ("Cover 2026", [])
+
+
+async def test_after_the_end_only_a_yes_is_taken(services, people, agreed):
+    job_id, [first, second] = agreed
+    guessed = await ask(services, job_id, 1, assumption="Cover 2025", clause_id=first)
+    async with services.database.session() as session:
+        row = await session.get_one(ClauseRow, second)
+        row.origin = ClauseOrigin.ASSUMED
+    ended = await services.gate.decide(job_id)
+    assert [guess.text for guess in ended.guesses] == ["Cover 2025", "Two pages"]
+    with pytest.raises(Conflict, match="Go on with this job to change it"):
+        await services.briefs.answer(job_id, guessed, "2026", people["Ann"])
+    await services.briefs.answer(job_id, guessed, "Cover 2025", people["Ann"])
+    await services.briefs.edit(job_id, second, ClauseEdit(confirm=True), people["Ann"])
+    after = await services.jobs.detail(job_id)
+    assert after.status == ended.status
+    assert after.outcome.guesses == []
+    assert not [each for each in after.outcome.disclosures if "assumed" in each]
+
+
+async def test_nobody_is_asked_about_a_line_that_was_taken_out(services, people, agreed):
+    job_id, [first, _] = agreed
+    question = await ask(services, job_id, clause_id=first)
+    async with services.database.session() as session:
+        job = await session.get_one(JobRow, job_id)
+        job.status, job.waiting_for = JobStatus.WAITING, "question"
+    await services.briefs.edit(job_id, first, ClauseEdit(active=False), people["Ann"])
+    assert (await services.jobs.detail(job_id)).questions == []
+    assert (await read_job(services, job_id)).status == JobStatus.QUEUED
+    with pytest.raises(Conflict, match="no longer stands"):
+        await services.briefs.answer(job_id, question, "2026", people["Ann"])
+    await services.briefs.edit(job_id, first, ClauseEdit(active=True), people["Ann"])
+    assert [each.id for each in (await services.jobs.detail(job_id)).questions] == [question]

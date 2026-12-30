@@ -8,7 +8,9 @@ import docx
 from docx.document import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml.ns import qn
+from docx.section import Section
 from docx.shared import Cm, Emu, Pt
 from docx.table import Table as WordTable
 from docx.table import _Cell
@@ -36,7 +38,7 @@ from .tree import (
     words,
 )
 from .word_parts import Endnotes, add_chart, element, field, link, run
-from .word_styles import TEXT_WIDTH, dress
+from .word_styles import dress
 
 NOTES_HEADING = "Notes and sources"
 _LIST_STYLES = {True: "List Number", False: "List Bullet"}
@@ -54,9 +56,12 @@ def write_word(manuscript: Manuscript) -> bytes:
 class _Writer:
     def __init__(self, manuscript: Manuscript) -> None:
         self._manuscript = manuscript
-        self._document: Document = docx.Document()
+        pattern = manuscript.pattern if manuscript.pattern and manuscript.pattern.is_word else None
+        self._document: Document = docx.Document(io.BytesIO(pattern.base) if pattern else None)
         self._endnotes = Endnotes(self._document)
-        dress(self._document)
+        dressed = dress(self._document, pattern.look if pattern else None)
+        self._palette, self._width = dressed.palette, dressed.width
+        self._is_given = pattern is not None
 
     def write(self) -> bytes:
         document, manuscript = self._document, self._manuscript
@@ -80,17 +85,36 @@ class _Writer:
 
     def _header_and_footer(self) -> None:
         section = self._document.sections[0]
-        if self._manuscript.label:
+        if self._is_given:
+            self._label_headers(section)
+            if any(each.reltype == RT.FOOTER for each in self._document.part.rels.values()):
+                return  # it says what the company wants it to say
+        elif self._manuscript.label:
             section.header.paragraphs[0].text = f"{self._manuscript.label.short}, not complete"
         footer = section.footer.paragraphs[0]
         stops = footer.paragraph_format.tab_stops
         for old in list(self._document.styles["Footer"].element.iter(qn("w:tabs"))):
             old.getparent().remove(old)
-        stops.add_tab_stop(TEXT_WIDTH, WD_TAB_ALIGNMENT.RIGHT)
+        stops.add_tab_stop(self._width, WD_TAB_ALIGNMENT.RIGHT)
         footer.add_run(f"{self._manuscript.title}\tPage ")
         field(footer, "PAGE", "1")
         footer._p.append(run(" of "))  # noqa: SLF001
         field(footer, "NUMPAGES", "1")
+
+    def _label_headers(self, section: Section) -> None:
+        """Above what the template has there, on every kind of page that it knows."""
+        label = self._manuscript.label
+        if label is None:
+            return
+        headers = [section.header]
+        if section.different_first_page_header_footer:
+            headers.append(section.first_page_header)
+        if self._document.settings.odd_and_even_pages_header_footer:
+            headers.append(section.even_page_header)
+        for header in headers:
+            first = header.paragraphs[0] if header.paragraphs else header.add_paragraph()
+            lead = first.insert_paragraph_before(style="Header")
+            lead.add_run(f"{label.short}, not complete").bold = True
 
     def _blocks(
         self, blocks: Sequence[Block], *, title_first: bool = False, depth: int = 0
@@ -192,14 +216,16 @@ class _Writer:
     def _rule(self) -> None:
         paragraph = self._document.add_paragraph()
         borders = element("w:pBdr")
-        borders.append(element("w:bottom", w_val="single", w_sz=4, w_space=1, w_color=look.RULE))
+        borders.append(
+            element("w:bottom", w_val="single", w_sz=4, w_space=1, w_color=self._palette.rule)
+        )
         paragraph._p.get_or_add_pPr().append(borders)  # noqa: SLF001
 
     def _table(self, block: Table) -> None:
         columns = max(len(row) for row in block.rows)
         table = self._document.add_table(0, columns)
         table.alignment = WD_TABLE_ALIGNMENT.LEFT
-        widths = column_widths(block.rows, columns, TEXT_WIDTH)
+        widths = column_widths(block.rows, columns, self._width)
         for index, spans in enumerate(block.rows):
             row = table.add_row()
             properties = row._tr.get_or_add_trPr()  # noqa: SLF001
@@ -224,10 +250,12 @@ class _Writer:
         paragraph.style = "Table Text"
         paragraph.alignment = _SIDES.get(side, WD_ALIGN_PARAGRAPH.LEFT)
         self._spans(paragraph, [_bold(span) for span in spans] if head else spans)
-        weight, colour = (8, look.INK) if head or last else (4, look.RULE)
+        weight, colour = (8, self._palette.ink) if head or last else (4, self._palette.rule)
         borders = element("w:tcBorders")
         if head:
-            borders.append(element("w:top", w_val="single", w_sz=8, w_space=0, w_color=look.INK))
+            borders.append(
+                element("w:top", w_val="single", w_sz=8, w_space=0, w_color=self._palette.ink)
+            )
         borders.append(element("w:bottom", w_val="single", w_sz=weight, w_space=0, w_color=colour))
         cell._tc.get_or_add_tcPr().append(borders)  # noqa: SLF001
 
@@ -237,12 +265,14 @@ class _Writer:
         if chart.unit and chart.unit != "%":
             unit = title.add_run(f"  {chart.unit}")
             unit.bold = False
+        if self._is_given:  # its style may leave the title behind on the page before
+            title.paragraph_format.keep_with_next = True
         height = _chart_height(chart)
         paragraph = self._document.add_paragraph()
         paragraph.paragraph_format.space_after = Pt(2)
         paragraph.paragraph_format.keep_with_next = bool(block.source)
-        files = chart_files(chart, TEXT_WIDTH, height)
-        add_chart(paragraph, self._document, files, TEXT_WIDTH, height, describe_chart(block))
+        files = chart_files(chart, self._width, height, self._palette)
+        add_chart(paragraph, self._document, files, self._width, height, describe_chart(block))
         self._source_line(block.source)
 
     def _picture(self, block: Picture) -> None:
@@ -254,7 +284,7 @@ class _Writer:
             return
         paragraph = self._document.add_paragraph()
         paragraph.paragraph_format.keep_with_next = bool(block.caption)
-        width, height = size.fit(TEXT_WIDTH, Cm(17))
+        width, height = size.fit(self._width, Cm(17))
         shape = paragraph.add_run().add_picture(io.BytesIO(size.data), width, height)
         shape._inline.docPr.set("descr", block.description)  # noqa: SLF001
         if block.caption:

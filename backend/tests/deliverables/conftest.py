@@ -7,7 +7,7 @@ import httpx2
 import pytest
 
 from dobby.contract import ClaimKind
-from dobby.deliverables import Deliverables, Originals
+from dobby.deliverables import Changes, Deliverables, Originals
 from dobby.evidence import QuoteIn
 from dobby.sandbox.client import Sandbox
 from dobby.services import Services
@@ -63,5 +63,18 @@ def worker(services: Services, sandbox_client: Sandbox) -> Deliverables:
         services.clock,
         sandbox_client,
         Extractor(services.clock),
-        Originals(services.database, services.blobs),
+        Originals(services.database, services.blobs, services.looks),
+    )
+
+
+@pytest.fixture
+def changes(services: Services, sandbox_client: Sandbox) -> Changes:
+    """What the worker compares, with a sandbox in reach."""
+    return Changes(
+        services.database,
+        services.events,
+        services.blobs,
+        services.clock,
+        sandbox_client,
+        Extractor(services.clock),
     )

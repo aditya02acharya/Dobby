@@ -1,72 +1,36 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Action, JobDetail } from "@/api/contract";
-import { downloadUrl } from "@/api/deliverables";
+import type { Action } from "@/api/contract";
 import { Address } from "@/components/Address";
 import { TextButton } from "@/components/Button";
-import { DownloadLink } from "@/components/DownloadLink";
-import { sizeWords } from "@/lib/size";
 import { future } from "@/lib/time";
 import styles from "./Approval.module.css";
-import type { Change } from "./compare";
 import type { Content } from "./content";
-import { readAttached } from "./content";
 import type { Effect } from "./effect";
 import { readRemarks } from "./effect";
 
-const HOW_OFTEN: Partial<Record<Action["tool"], string>> = { email: "by email, once", web_request: "with one web request" };
-const VERBS: Record<Action["verb"], string> = {
-  inspect: "Read",
-  draft: "Draft",
-  change: "Change something",
-  share: "Share",
-  publish: "Publish",
-  spend: "Spend money",
-};
-
 export interface TermsProps {
-  job: JobDetail;
   action: Action;
   content: Content;
   effect: Effect;
-  /** Changes that are not in the text itself, by field. */
-  changed: ReadonlyMap<string, Change>;
   open: boolean;
   now: number;
 }
 
-/** What a person agrees to besides the content: who gets it, how often, on what terms and until when. */
-export function Terms({ job, action, content, effect, changed, open, now }: TermsProps) {
-  const field = (key: string) => content.fields.find((each) => each.key === key)?.value;
-  const files = field("attached")?.split("\n") ?? [];
-  const from = field("from");
+/** What a person agrees to and the content does not say: whether it goes outside, on what terms, and until when. */
+export function Terms({ action, content, effect, open, now }: TermsProps) {
   return (
     <dl className={styles.facts}>
-      <Fact name="Action">
-        {VERBS[action.verb]}, {HOW_OFTEN[action.tool] ?? "in a connected system, once"}
-      </Fact>
-      <Fact name="To" change={changed.get("to") ?? changed.get("address") ?? changed.get("destination")}>
+      <Fact name="To">
         <Destination action={action} />
       </Fact>
-      {from && <Fact name="From">{from}</Fact>}
-      {files.length > 0 && (
-        <Fact name="Attached" change={changed.get("attached")}>
-          <ul>
-            {files.map((line, index) => (
-              <li key={line}>
-                <AttachedFile job={job.id} line={line} source={attachmentSource(action, index)} />
-              </li>
-            ))}
-          </ul>
-        </Fact>
-      )}
-      {action.terms && (
-        <Fact name="Terms" change={changed.get("terms")}>
-          {action.terms}
-        </Fact>
-      )}
+      {action.terms && <Fact name="Terms">{action.terms}</Fact>}
       <Fact name="Undo">{action.reversible ? "It can be undone afterwards" : `Not possible once ${effect.done}`}</Fact>
-      {content.afterwards && <Fact name="Afterwards"><Address>{content.afterwards.replace("Afterwards Dobby", "Dobby")}</Address></Fact>}
+      {content.afterwards && (
+        <Fact name="Afterwards">
+          <Address>{content.afterwards.replace("Afterwards Dobby", "Dobby")}</Address>
+        </Fact>
+      )}
       {open && action.expires_at && (
         <Fact name="Decide by">
           {capital(future(action.expires_at, now))}. After that Dobby has to ask again
@@ -80,13 +44,10 @@ function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function Fact({ name, change, children }: { name: string; change?: Change | undefined; children: ReactNode }) {
+function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div>
-      <dt>
-        {name}
-        {change && <span className={styles.changed}>change {change.number}</span>}
-      </dt>
+      <dt>{name}</dt>
       <dd>{children}</dd>
     </div>
   );
@@ -133,35 +94,6 @@ function Place({ address }: { address: string }) {
         <Address>{host}</Address>
       </strong>
       <Address>{after}</Address>
-    </>
-  );
-}
-
-interface Source {
-  deliverable: string;
-  version: number;
-  format: string;
-}
-
-/** The payload says which deliverable each file was made from, in the order of the preview. */
-function attachmentSource(action: Action, index: number): Source | null {
-  const attachments = action.payload["attachments"];
-  const note: unknown = Array.isArray(attachments) ? attachments[index] : null;
-  if (typeof note !== "object" || note === null) return null;
-  const { deliverable_id: deliverable, version, format } = note as Record<string, unknown>;
-  if (typeof deliverable !== "string" || typeof version !== "number") return null;
-  return { deliverable, version, format: typeof format === "string" ? format : "" };
-}
-
-function AttachedFile({ job, line, source }: { job: string; line: string; source: Source | null }) {
-  const file = readAttached(line);
-  return (
-    <>
-      {file?.name ?? line}
-      <span className={styles.aside}>
-        {file && `Version ${file.version}, ${sizeWords(file.size)}. `}
-        {source && <DownloadLink href={downloadUrl(job, source.deliverable, source.version, source.format)}>Download it</DownloadLink>}
-      </span>
     </>
   );
 }

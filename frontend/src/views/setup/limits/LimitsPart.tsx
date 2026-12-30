@@ -1,4 +1,5 @@
 import type { ModelInfo, OrganisationPolicy, Settings, SettingsInput } from "@/api/contract";
+import { useDesk } from "@/api/desk";
 import { useModels, useSaveSettings, useSettings } from "@/api/setup";
 import { Loaded } from "@/components/Loaded";
 import { Section } from "@/components/Page";
@@ -21,9 +22,6 @@ export function LimitsPart() {
     <Loaded query={settings} reading="Reading your limits">
       {(current) => (
         <OwnersOnly>
-          <p className={styles.lead}>
-            Dobby’s code holds these limits, not its models. Nothing it reads, learns or is told in a job can widen them.
-          </p>
           {save.error && <Problem error={save.error} />}
           <Section title="For everyone, always">
             <Organisation settings={current} models={models.data ?? []} onChange={(next) => save.mutate(next)} />
@@ -50,6 +48,7 @@ const money = (amount: string | null) => (amount === null ? "" : formatMoney(amo
 
 function Organisation({ settings, models, onChange }: PartProps & { models: readonly ModelInfo[] }) {
   const { organisation } = settings;
+  const spentToday = useDesk().data?.day_spent_usd;
   const change = (next: Partial<OrganisationPolicy>) => onChange({ ...settings, organisation: { ...organisation, ...next } });
   const days = (label: string, field: "job_retention_days" | "memory_retention_days") => {
     const kept = organisation[field];
@@ -91,7 +90,7 @@ function Organisation({ settings, models, onChange }: PartProps & { models: read
           read={readAmount()}
           onChange={(text) => change({ max_day_usd: orNull(text) })}
         />{" "}
-        a day. A day ends at midnight in{" "}
+        a day{spentToday !== undefined && Number(spentToday) > 0 && <span className="quiet"> ({formatMoney(spentToday)} today)</span>}. A day ends at midnight in{" "}
         <BlankChoice
           label="Time zone"
           set
@@ -111,16 +110,7 @@ function Organisation({ settings, models, onChange }: PartProps & { models: read
           read={readWhole(1, 16, "jobs")}
           onChange={(text) => onChange({ ...settings, max_parallel_jobs: Number(text) })}
         />{" "}
-        {settings.max_parallel_jobs === 1 ? "job" : "jobs"} at the same time, and gives each up to{" "}
-        <BlankText
-          label="Assistants for each job"
-          set
-          inputMode="numeric"
-          value={String(settings.max_assistants)}
-          read={readWhole(0, 8, "assistants")}
-          onChange={(text) => onChange({ ...settings, max_assistants: Number(text) })}
-        />{" "}
-        {settings.max_assistants === 1 ? "assistant" : "assistants"}.
+        {settings.max_parallel_jobs === 1 ? "job" : "jobs"} at the same time.
       </p>
       <p>
         Jobs may use{" "}
@@ -227,7 +217,6 @@ function NewJobs({ settings, onChange }: PartProps) {
         />
         . A firm limit cannot hold for them.
       </p>
-      <p className="quiet">Whoever starts a job can choose other limits for it, within the ones above.</p>
     </div>
   );
 }

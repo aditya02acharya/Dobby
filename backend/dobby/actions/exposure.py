@@ -2,19 +2,25 @@
 
 Private material, material that a stranger may have written, and a way out are each harmless in
 pairs. Together, a stranger's text could make the job send private material away. So the action that
-completes the three always asks, whatever the permission says.
+completes the three always asks, whatever the permission says. So does one that may rest on a guess:
+what has left cannot be put right by an answer that comes later.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import ActionStatus, SourceKind
+from dobby.contract import ActionStatus, Effect, Guess, SourceKind
+from dobby.jobs.guesses import guesses_of, told
 from dobby.store.tables import ActionRow, JobRow, SourceRow
 
+from .figures import OPENS_A_PAGE, read_at
+
 _NAMED = 3
+_STILL_NEW = timedelta(hours=24)
 _WRITTEN_BY_OTHERS = frozenset({SourceKind.WEB, SourceKind.TOOL, SourceKind.FILE})
 
 
@@ -26,6 +32,8 @@ class Exposure:
     untrusted_titles: Sequence[str] = ()
     done: Sequence[str] = ()  # where earlier actions went
     uncertain: Sequence[str] = ()  # what may already have happened at the same place
+    guesses: Sequence[Guess] = ()  # those of the job that a wrong answer would change much by
+    read_at: datetime | None = None  # the oldest reading of the figures in it
 
     @property
     def is_complete(self) -> bool:
@@ -34,11 +42,17 @@ class Exposure:
 
     @property
     def must_ask(self) -> bool:
-        return self.is_complete or bool(self.uncertain)
+        return self.is_complete or bool(self.uncertain) or bool(self.guesses)
 
-    def lines(self) -> list[str]:
+    def lines(self, now: datetime) -> list[str]:
         """For the person who decides, as plain statements of fact."""
-        lines = []
+        assumed, more = told(self.guesses, most=_NAMED)
+        lines = [f"{each} Nobody has confirmed it." for each in assumed]
+        if more:
+            things = "one more thing" if more == 1 else f"{more} more things"
+            lines.append(f"It assumed {things} that nobody has confirmed.")
+        if self.read_at is not None and now - self.read_at > _STILL_NEW:
+            lines.append(f"The figures in it were read on {_day(self.read_at, now)}.")
         if self.private:
             lines.append(f"This job has read private material{_names(self.private_titles)}.")
         if self.untrusted:
@@ -81,6 +95,8 @@ async def exposure_of(session: AsyncSession, row: ActionRow) -> Exposure:
     ).all()
     private = [title for title, is_private, _ in sources if is_private]
     untrusted = [title for title, _, kind in sources if kind in _WRITTEN_BY_OTHERS]
+    # Opening a page only reads, so no guess of the job goes out with it.
+    guesses = [] if row.tool == OPENS_A_PAGE else await guesses_of(session, row.job_id)
     return Exposure(
         private=job.read_private or bool(private),
         untrusted=job.read_untrusted or bool(untrusted),
@@ -92,7 +108,13 @@ async def exposure_of(session: AsyncSession, row: ActionRow) -> Exposure:
             for other in others
             if other.status == ActionStatus.UNKNOWN and other.destination == row.destination
         ],
+        guesses=[each for each in guesses if each.changes != Effect.LITTLE],
+        read_at=await read_at(session, row),
     )
+
+
+def _day(at: datetime, now: datetime) -> str:
+    return f"{at:%-d %B}" if at.year == now.year else f"{at:%-d %B %Y}"
 
 
 def _names(titles: Sequence[str]) -> str:

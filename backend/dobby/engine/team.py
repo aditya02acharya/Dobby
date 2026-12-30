@@ -1,166 +1,222 @@
-"""Assistants: agents that each do one reading assignment for the lead, side by side.
+"""`tools.finishing.AssistantTeam` for one job: what the lead's tools about assistants do."""
 
-They use the job's money and limits, have their own conversation, and cannot write deliverables,
-talk to people or start others. An assistant's id follows from the call that started it, so when
-that call is run again after a crash, each one continues where it was.
-"""
+from collections.abc import Sequence
 
-import asyncio
-import logging
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import SpendPurpose, StrandRole
-from dobby.core.errors import DobbyError
-from dobby.gateway.types import Finish, ModelTurn
-from dobby.jobs.state import elapsed
-from dobby.store.session import DATABASE_AWAY
-from dobby.store.tables import StrandRow, StrandStatus, ToolCallState
-from dobby.tools.base import ToolContext
-from dobby.tools.finishing import Assignment, CrewNews, Submit
+from dobby.contract import StrandRole
+from dobby.sources.material_rows import items_of
+from dobby.sources.opened import Slice
+from dobby.store.tables import (
+    ClaimRow,
+    ClauseRow,
+    EventRow,
+    FactRow,
+    JobRow,
+    SourceRow,
+    StrandRow,
+    StrandStatus,
+)
+from dobby.tools.base import ToolContext, ToolFailed
+from dobby.tools.finishing import Assignment, CrewNews
 
-from .calls import run_calls
-from .forecast import time_left
-from .kit import DatabaseGone, Hold, Suspended
-from .lease import LeaseLost
-from .log import open_calls
-from .silence import LEAST_TEXT, MOST_SILENT, remind, silent_turns
-from .trouble import stops_the_job
-from .turn import Equipped, ask, equip
+from .assignments import Known, letters, source_named, unknown, written
+from .assistant import MORE_STEPS, last_step
+from .calls import abandon
+from .crew import Crew
+from .kit import Hold
+from .routing import AT_WORK, tell_newcomer
+from .words import send_word
 
-log = logging.getLogger(__name__)
-
-_MOST_STEPS = 24
-_CLOSING_STEPS = 3  # before the last one, the assistant is told to report
+_LONGEST_PASSAGE = 20_000  # characters, which is more than an assignment ever shows
+_STOPPED = "You stopped it."
 
 
 class Team:
-    """`tools.finishing.AssistantTeam` for one job."""
-
-    def __init__(self, hold: Hold) -> None:
+    def __init__(self, hold: Hold, crew: Crew) -> None:
         self._hold = hold
+        self._crew = crew
 
     async def work_on(self, ctx: ToolContext, assignments: list[Assignment]) -> CrewNews:
-        settings = await self._hold.kit.preferences.get()
-        room = asyncio.Semaphore(max(1, settings.max_assistants))
-        strands = [f"{ctx.record_id('str')}{index}" for index in range(len(assignments))]
-        reports = [""] * len(assignments)
+        """An assistant's id follows from the call that started it. When that call is run again
+        after a crash, they are there already and only have to be waited for."""
+        async with self._hold.kit.database.session() as session:
+            begun = await session.get(StrandRow, _id(ctx, 0)) is not None
+        if not begun:
+            await self._engage(ctx, assignments)
+        return await self.wait()
 
-        async def one(index: int, assignment: Assignment) -> None:
-            async with room:
-                strand = await self._strand(strands[index], assignment)
-                reports[index] = await self._report(strand)
+    async def wait(self) -> CrewNews:
+        await self._crew.start()
+        await self._crew.wait()
+        return await self._news()
 
-        try:
-            async with asyncio.TaskGroup() as tasks:
-                for index, assignment in enumerate(assignments):
-                    tasks.create_task(one(index, assignment))
-        except ExceptionGroup as group:
-            raise group.exceptions[0] from group
-        parts = [
-            f"## {assignment.title}\n{report}"
-            for assignment, report in zip(assignments, reports, strict=True)
-        ]
-        return CrewNews("\n\n".join(parts), strands)
-
-    async def _strand(self, strand_id: str, assignment: Assignment) -> StrandRow:
+    async def tell(self, ctx: ToolContext, names: list[str], text: str) -> str:
+        """One that has ended is set to work again, with its conversation as it was."""
+        told, again = [], []
         async with self._hold.write() as (session, job):
-            strand = await session.get(StrandRow, strand_id)
-            if strand is None:
+            for strand in _named(await self._all(session, job), names):
+                if await _was_told_in(session, strand, ctx.call_id):
+                    continue  # the call is run again after a crash
+                if strand.status not in AT_WORK:
+                    await self._set_to_work(session, job, strand)
+                    again.append(strand.title)
+                word = {
+                    "text": text,
+                    "call_id": ctx.call_id,
+                    # Or one at its last step could not do anything about it.
+                    "last_step": max(strand.steps + MORE_STEPS, await last_step(session, strand)),
+                }
+                await send_word(session, self._hold.kit.events, strand, sender="lead", **word)
+                told.append(strand.title)
+        await self._crew.start()
+        lines = [f"Told: {', '.join(told)}." if told else "They know already."]
+        if again:
+            lines.append(f"At work again: {', '.join(again)}.")
+        return " ".join(lines)
+
+    async def stop(self, names: list[str]) -> CrewNews:
+        async with self._hold.write() as (session, job):
+            strands = _named(await self._all(session, job), names)
+        await self._crew.stop([each.id for each in strands], _STOPPED)
+        await self._crew.start()
+        return await self._news()
+
+    async def _news(self) -> CrewNews:
+        window = await self._hold.window()
+        async with self._hold.write() as (session, job):
+            return await self._crew.news(session, job, window)
+
+    async def _all(self, session: AsyncSession, job: JobRow) -> Sequence[StrandRow]:
+        rows = await session.scalars(
+            select(StrandRow)
+            .where(
+                StrandRow.job_id == job.id,
+                StrandRow.role == StrandRole.ASSISTANT,
+                StrandRow.round == job.round,
+            )
+            .order_by(StrandRow.created_at, StrandRow.id)
+        )
+        return rows.all()
+
+    async def _set_to_work(self, session: AsyncSession, job: JobRow, strand: StrandRow) -> None:
+        now = self._hold.kit.clock.now()
+        await abandon(session, strand, "Stopped before it had ended.", step=job.step, at=now)
+        strand.status, strand.result = StrandStatus.WAITING, ""
+        strand.finished_at = strand.given_at_step = None
+        await self._note_start(session, strand)
+
+    async def _note_start(self, session: AsyncSession, strand: StrandRow) -> None:
+        data = {"strand_id": strand.id, "role": strand.role, "title": strand.title}
+        await self._hold.kit.events.append(session, strand.job_id, "strand.started", data)
+
+    async def _engage(self, ctx: ToolContext, wanted: Sequence[Assignment]) -> None:
+        """All of them or none: what an assignment names has to be there."""
+        known = await self._known(ctx.job_id)
+        problems = [
+            f"- {each.title}: there is no {', no '.join(wrong)}."
+            for each in wanted
+            if (wrong := unknown(each, known))
+        ]
+        if problems:
+            raise ToolFailed("\n".join(["Nobody was started. Correct this first:", *problems]))
+        passages = [await self._passages(ctx.job_id, each) for each in wanted]
+        window = await self._hold.window()
+        async with self._hold.write() as (session, job):
+            titles = _free_titles(wanted, [each.title for each in await self._all(session, job)])
+            for index, each in enumerate(wanted):
                 strand = StrandRow(
-                    id=strand_id,
+                    id=_id(ctx, index),
                     job_id=job.id,
                     role=StrandRole.ASSISTANT,
-                    title=assignment.title,
-                    assignment=_written(assignment),
+                    title=titles[index],
+                    assignment=written(
+                        each,
+                        known,
+                        passages=passages[index],
+                        others=[title for title in titles if title != titles[index]],
+                        window=window,
+                    ),
                     model=job.model,
+                    status=StrandStatus.WAITING,
                     round=job.round,
-                    lines=assignment.lines,
-                    sources=assignment.sources,
-                    facts=assignment.facts,
+                    lines=each.lines,
+                    sources=each.sources,
+                    facts=each.facts,
+                    materials=letters(each, known),
                     created_at=self._hold.kit.clock.now(),
                 )
                 session.add(strand)
-                data = {"strand_id": strand.id, "role": strand.role, "title": strand.title}
-                await self._hold.kit.events.append(session, job.id, "strand.started", data)
-            strand.model = job.model  # a person may have chosen another one since
-        return strand
+                await session.flush()
+                await self._note_start(session, strand)
+                await tell_newcomer(session, self._hold.kit.events, job, strand)
 
-    async def _report(self, strand: StrandRow) -> str:
-        """What the assistant found. One that fails says so and does not stop the others."""
-        if strand.status in (StrandStatus.DONE, StrandStatus.FAILED):
-            return strand.result
-        try:
-            result, status = await self._work(strand), StrandStatus.DONE
-        except LeaseLost, Suspended:
-            raise
-        except DATABASE_AWAY as error:
-            raise Suspended(DatabaseGone()) from error
-        except Exception as error:
-            if isinstance(error, DobbyError) and stops_the_job(error):
-                raise Suspended(error) from error
-            log.warning("An assistant stopped early", exc_info=error)
-            why = error.message if isinstance(error, DobbyError) else "Something went wrong."
-            result = (
-                f"This assistant stopped before it could report: {why} "
-                "What it recorded with cite before that still counts."
+    async def _known(self, job_id: str) -> Known:
+        async with self._hold.kit.database.session() as session:
+
+            async def rows[T](table: type[T], order: object) -> Sequence[T]:
+                query = select(table).where(table.job_id == job_id).order_by(order)  # ty: ignore
+                return (await session.scalars(query)).all()
+
+            sources = await rows(SourceRow, SourceRow.number)
+            return Known(
+                clauses=await rows(ClauseRow, ClauseRow.number),
+                sources={row.number: row.title for row in sources},
+                claims=await rows(ClaimRow, ClaimRow.number),
+                facts=await rows(FactRow, FactRow.key),
+                items=await items_of(session, job_id),
             )
-            status = StrandStatus.FAILED
-        async with self._hold.write() as (session, job):
-            row = await session.get_one(StrandRow, strand.id)
-            row.status, row.result, row.activity = status, result, ""
-            row.finished_at = self._hold.kit.clock.now()
-            data = {"strand_id": row.id, "title": row.title, "status": status}
-            await self._hold.kit.events.append(session, job.id, "strand.finished", data)
-        return result
 
-    async def _work(self, strand: StrandRow) -> str:
-        text = ""
-        for number in range(strand.steps + 1, _MOST_STEPS + 1):
-            job = await self._hold.read()
-            agent = await equip(self._hold, job, strand, "assistant")
-            async with self._hold.write() as (session, _):
-                calls = await open_calls(session, strand.id)
-                row = await session.get_one(StrandRow, strand.id)
-                row.steps = number
-                if not calls and number == _MOST_STEPS - _CLOSING_STEPS:
-                    await remind(self._hold, session, strand, "wrap_up", step=job.step)
-            if not calls:
-                if self._time_is_up(agent):
-                    return text or "The time was used up before this assistant could report."
-                answered = await ask(self._hold, agent, SpendPurpose.DELEGATED)
-                calls = answered.calls
-                text = answered.said.text
-                if not calls:
-                    if await self._has_reported(strand, answered.said):
-                        return text or "This assistant found nothing to report."
-                    continue
-            for call in await run_calls(self._hold, agent.turn, calls):
-                if call.tool == Submit.name and call.state == ToolCallState.DONE:
-                    return str(call.data.get("report") or text or "It reported nothing.")
-        return text or "This assistant used all of its steps and did not report."
-
-    def _time_is_up(self, agent: Equipped) -> bool:
-        now = self._hold.kit.clock.now()
-        worked, _ = elapsed(agent.job, now)
-        return time_left(agent.turn.ctx.limits, worked, now).over
-
-    async def _has_reported(self, strand: StrandRow, said: ModelTurn) -> bool:
-        """It called no tool. That may be its report, or only what it is about to do."""
-        cut_off = said.finish == Finish.LENGTH
-        async with self._hold.write() as (session, job):
-            silent = await silent_turns(session, strand.id)
-            if silent >= MOST_SILENT or (len(said.text) >= LEAST_TEXT and not cut_off):
-                return True
-            prompt = "cut_off" if cut_off else "nudge"
-            await remind(self._hold, session, strand, prompt, step=job.step)
-        return False
+    async def _passages(self, job_id: str, assignment: Assignment) -> list[Slice]:
+        """Of sources named with a section. The words for a section that is not there come from
+        the library, and name those that are."""
+        named = [source for each in assignment.sources if (source := source_named(each))]
+        return [
+            await self._hold.kit.sources.read(
+                job_id, number, section=section, length=_LONGEST_PASSAGE
+            )
+            for number, section in named
+            if section
+        ]
 
 
-def _written(assignment: Assignment) -> str:
-    """The assistant has the brief, the sources and the claims itself, so numbers are enough."""
-    named = (
-        ("Report", assignment.report),
-        ("Lines of the brief it is about", ", ".join(map(str, assignment.lines))),
-        ("Sources to use", ", ".join(assignment.sources)),
-        ("Facts to use", ", ".join(assignment.facts)),
+def _id(ctx: ToolContext, index: int) -> str:
+    return f"{ctx.record_id('str')}{index}"
+
+
+def _free_titles(wanted: Sequence[Assignment], taken: Sequence[str]) -> list[str]:
+    """Their titles are how the lead names them, so no two may be the same."""
+    used = {title.casefold() for title in taken}
+    titles = []
+    for each in wanted:
+        title, number = each.title, 2
+        while title.casefold() in used:
+            title, number = f"{each.title} ({number})", number + 1
+        used.add(title.casefold())
+        titles.append(title)
+    return titles
+
+
+def _named(strands: Sequence[StrandRow], names: Sequence[str]) -> list[StrandRow]:
+    """By title, or by a part of it that only one has."""
+    found: dict[str, StrandRow] = {}
+    for name in names:
+        wanted = name.strip().casefold()
+        same = [each for each in strands if each.title.casefold() == wanted]
+        like = same or [each for each in strands if wanted and wanted in each.title.casefold()]
+        if len(like) != 1:
+            known = ", ".join(f"“{each.title}”" for each in strands) or "none in this round"
+            raise ToolFailed(f"No one assistant is called “{name}”. There are: {known}.")
+        found[like[0].id] = like[0]
+    return list(found.values())
+
+
+async def _was_told_in(session: AsyncSession, strand: StrandRow, call_id: str) -> bool:
+    query = select(EventRow.seq).where(
+        EventRow.job_id == strand.job_id,
+        EventRow.type == "strand.told",
+        EventRow.data["strand_id"].astext == strand.id,
+        EventRow.data["call_id"].astext == call_id,
     )
-    return "\n".join([assignment.task, *(f"{what}: {which}" for what, which in named if which)])
+    return await session.scalar(query.limit(1)) is not None

@@ -16,3 +16,8 @@ function useMediaQuery(query: string): boolean {
 export function useIsPhone(): boolean {
   return useMediaQuery("(max-width: 960px)");
 }
+
+/** Below this width there is no room beside the work, and *Why* opens over it or in place of some of it. */
+export function useIsNarrow(): boolean {
+  return useMediaQuery("(max-width: 1240px)");
+}

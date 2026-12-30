@@ -5,10 +5,11 @@ from datetime import datetime
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from dobby.contract import (
     DeliverableKind,
+    EndedBy,
     JobStatus,
     Person,
     StandingWork,
@@ -19,10 +20,13 @@ from dobby.contract import (
 from dobby.jobs.state import move
 from dobby.services import Services
 from dobby.sources.fetched import Fetched, FetchOutcome
-from dobby.store.tables import FactRow, JobRow, OutcomeRow, TriggerDeliveryRow
+from dobby.store.tables import FactRow, JobRow, OutcomeRow, QuestionRow, TriggerDeliveryRow
 from tests.support.company import model, owner, people
+from tests.support.points import point
 
 __all__ = ["model", "owner", "people"]
+
+QUESTION = "Which class do you fly?"
 
 
 @dataclass
@@ -59,6 +63,7 @@ class Office:
         status: JobStatus = JobStatus.COMPLETE,
         headline: str = "Here are the fares.",
         facts: dict[str, str] | None = None,
+        ended_by: EndedBy = EndedBy.HANDED_IN,
     ) -> str:
         """The latest run ends with this report."""
         job_id = (await self.jobs(standing_id))[-1].id
@@ -74,6 +79,7 @@ class Office:
                     round=job.round,
                     status=status,
                     headline=headline,
+                    ended_by=ended_by,
                     decided_at=now,
                 )
             )
@@ -86,6 +92,20 @@ class Office:
             made = await deliverables.create(job_id, DeliverableKind.DOCUMENT, "Report")
             await deliverables.write(job_id, made.id, text.encode())
         return job_id
+
+    async def wait(self, standing_id: str, waiting_for: str = "question") -> JobRow:
+        """The latest run has come to where only a person can help."""
+        job_id, now = (await self.jobs(standing_id))[-1].id, self.services.clock.now()
+        async with self.services.database.session() as session:
+            job = await session.get_one(JobRow, job_id)
+            await move(session, self.services.events, job, JobStatus.RUNNING, at=now)
+            to = JobStatus.WAITING
+            await move(session, self.services.events, job, to, at=now, waiting_for=waiting_for)
+            if waiting_for == "question":
+                last = select(func.max(QuestionRow.number)).where(QuestionRow.job_id == job_id)
+                number = (await session.scalar(last) or 0) + 1
+                session.add(point(job_id, now, number, text=QUESTION))
+        return job
 
     async def news(self, standing_id: str) -> list[int]:
         """Which of its runs had something to say, the first being 1."""

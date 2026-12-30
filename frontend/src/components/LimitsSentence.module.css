@@ -1,3 +1,2 @@
-.limits { display: grid; gap: var(--s2); }
 .sentence { line-height: 1.85; }
 .moment { background: transparent; border: 0; border-bottom: 2px solid var(--ink); color: var(--ink); font-weight: 600; }

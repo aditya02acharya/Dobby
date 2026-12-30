@@ -46,6 +46,7 @@ def load_settings(environ: Mapping[str, str] = os.environ) -> Settings:
         port=int(read("PORT", base.port)),
         concurrency=int(read("CONCURRENCY", base.concurrency)),
         max_timeout_s=read("MAX_TIMEOUT_S", base.max_timeout_s),
+        max_file_bytes=int(read("MAX_FILE_MB", base.max_file_bytes / MB) * MB),
         max_job_bytes=int(read("MAX_JOB_MB", base.max_job_bytes / MB) * MB),
         min_free_bytes=int(read("MIN_FREE_MB", base.min_free_bytes / MB) * MB),
         min_free_files=int(read("MIN_FREE_FILES", base.min_free_files)),

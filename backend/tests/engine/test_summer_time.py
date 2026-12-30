@@ -8,8 +8,8 @@ import pytest
 from dobby.contract import Limits
 from dobby.engine import wording
 from dobby.engine.forecast import in_words, next_day, time_left
+from dobby.jobs.stated_limits import read_limits
 from dobby.prompts.schemas import StatedLimit
-from dobby.prompts.stated_limits import read_limits
 
 BERLIN = ZoneInfo("Europe/Berlin")
 LONG_BEFORE = datetime(2027, 1, 1, tzinfo=UTC)

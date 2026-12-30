@@ -10,6 +10,7 @@ from typing import Any
 
 from dobby.contract import MaterialUse
 from dobby.core.canonical import fingerprint
+from dobby.sources.said import answered
 from dobby.store.tables import ClaimRow, DeliverableRow
 
 from .records import JobRecords, Subject
@@ -32,8 +33,9 @@ def _files(records: JobRecords, deliverables: Iterable[DeliverableRow]) -> list[
 
 
 def _claims(subject: Subject) -> list[ClaimRow]:
+    records = subject.records
     if subject.deliverable is None:
-        return list(subject.records.claims)
+        return [each for each in records.claims if not records.is_left_behind(each.created_at)]
     return subject.records.claims_in(subject.deliverable)
 
 
@@ -41,6 +43,7 @@ def _claim_basis(subject: Subject) -> list[Any]:
     evidence = subject.records.evidence
     return [
         [claim.number, claim.text, claim.kind, claim.working, claim.input_ids]
+        + ([claim.guesses] if claim.guesses else [])
         + [[e.source_id, e.quote, e.located, e.warnings] for e in evidence.get(claim.id, ())]
         for claim in _claims(subject)
     ]
@@ -53,12 +56,15 @@ def _support(subject: Subject) -> list[Any]:
 
 def _clause(subject: Subject) -> list[Any] | None:
     clause = subject.clause
-    return [clause.text, clause.how_checked] if clause else None
+    if clause is None:
+        return None
+    return [clause.text, clause.how_checked, *(each["words"] for each in clause.changed_by)]
 
 
 def _purpose(subject: Subject) -> list[str] | None:
     brief = subject.records.brief
-    return [brief.purpose, brief.audience, brief.success] if brief else None
+    said = [brief.purpose, brief.audience, brief.success] if brief else []
+    return said if any(said) else None  # an empty one says as much as none
 
 
 def _brief(subject: Subject) -> list[Any]:
@@ -67,8 +73,12 @@ def _brief(subject: Subject) -> list[Any]:
         records.job.request,
         _purpose(subject),
         [[clause.id, clause.text, clause.required] for clause in records.active_clauses],
-        [[question.id, question.answer] for question in records.questions if question.answer],
-        [[said.id, said.text] for said in records.instructions],
+        [
+            [question.id, question.answer]
+            for question in answered(records.questions)
+            if not question.agreed  # a yes to what the reviewer was told already
+        ],
+        [[said.id, said.text] for said in records.instructions if said.text],
     ]
 
 
@@ -76,6 +86,7 @@ def _conflicts(subject: Subject) -> list[Any]:
     return [
         [row.id, row.summary, row.effect, row.positions, row.resolution]
         for row in subject.records.conflicts
+        if not subject.records.is_left_behind(row.created_at)
     ]
 
 
@@ -92,6 +103,7 @@ def _sources(subject: Subject) -> list[Any]:
     return [
         [row.id, row.kind, row.url, row.published_at, row.private, row.text_sha256]
         for row in subject.records.sources
+        if not subject.records.is_left_behind(row.retrieved_at)
     ]
 
 
@@ -122,7 +134,7 @@ def _standing(subject: Subject) -> list[Any] | None:
 
 def _uses(subject: Subject) -> list[Any]:
     return [
-        [item.letter, item.file.id, item.use, item.row.quotable]
+        [item.letter, item.file.id, item.use, item.row.quotable, item.row.show_secrets]
         for item in subject.records.material
     ]
 
@@ -173,4 +185,5 @@ _READ = {
     Watch.PROMISES: _promises,
     Watch.REPRODUCTIONS: _reproductions,
     Watch.RULES: _rules,
+    Watch.HEADLINE: lambda subject: subject.records.headline,
 }

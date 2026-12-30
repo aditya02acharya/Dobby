@@ -19,6 +19,7 @@ interface Plain {
 function plain(original: string): Plain {
   let text = "";
   const at: number[] = [];
+  let spaced = false; // asking the growing text itself would copy it at every space
   let index = 0;
   while (index < original.length) {
     LEFT_OUT.lastIndex = SPACE.lastIndex = index;
@@ -29,16 +30,18 @@ function plain(original: string): Plain {
     }
     const space = SPACE.exec(original);
     if (space) {
-      if (!text.endsWith(" ")) {
+      if (!spaced) {
         text += " ";
         at.push(index);
       }
+      spaced = true;
       index += space[0].length;
       continue;
     }
     const character = original[index]!;
     text += alike[character] ?? oneLower(character);
     at.push(index);
+    spaced = false;
     index += 1;
   }
   return { text, at };

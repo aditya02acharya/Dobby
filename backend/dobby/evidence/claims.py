@@ -1,7 +1,7 @@
 """Recording what the agent claims, with the passages it says support each claim."""
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
@@ -13,6 +13,7 @@ from dobby.core.clock import Clock
 from dobby.core.errors import Invalid, NotFound
 from dobby.gateway.client import ModelClient
 from dobby.prompts.registry import Prompts
+from dobby.sources.quotable import not_quotable
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
@@ -44,6 +45,7 @@ class _Draft:
     kind: ClaimKind
     working: str
     inputs: list[ClaimRecord]
+    guesses: list[str]
     evidence: list[EvidenceRow]
 
 
@@ -73,34 +75,40 @@ class Evidences:
         working: str = "",
         *,
         inputs: Sequence[int] = (),
+        guesses: Sequence[str] = (),
         strand_id: str | None = None,
     ) -> Claim:
         """Record a claim. The same claim made twice is one claim with the passages of both.
 
         `inputs` are the numbers of the claims that a calculation or an interpretation follows
-        from. The result says where each quote was found and what differs (`Evidence.located`,
+        from, and `guesses` the assumptions it rests on, as in `Guess.ref`: "line 5" or "p2". The
+        result says where each quote was found and what differs (`Evidence.located`,
         `Evidence.warnings`, `Claim.warnings`); show both to the agent.
         """
         text = " ".join(text.split())
-        _require_basis(text, kind, quotes, working, inputs)
+        _require_basis(text, kind, quotes, working, [*inputs, *guesses])
         async with self._database.session() as session:
-            sources = {
-                row.number: row
-                for row in await session.scalars(
-                    select(SourceRow).where(SourceRow.job_id == job_id).order_by(SourceRow.number)
-                )
-            }
+            rows = await session.scalars(
+                select(SourceRow).where(SourceRow.job_id == job_id).order_by(SourceRow.number)
+            )
+            sources = {row.number: row for row in rows}
+            barred = await not_quotable(session, job_id)
             known = {record.row.number: record for record in await load_claims(session, job_id)}
         _require_known(quotes, sources, inputs, known)
+        _require_quotable(quotes, sources, barred)
+        # Nor may a quote that is not found be pointed to there.
+        sources = {number: row for number, row in sources.items() if row.id not in barred}
         evidence = await self._find(quotes, sources)
-        draft = _Draft(text, kind, working.strip(), [known[n] for n in inputs], evidence)
+        behind = [known[number] for number in inputs]
+        draft = _Draft(text, kind, working.strip(), behind, list(guesses), evidence)
         async with self._database.session() as session:
             return await self._store(session, job_id, draft, strand_id)
 
     async def of_job(self, job_id: str) -> list[Claim]:
         """Every claim with its passages, by number."""
         async with self._database.session() as session:
-            return as_contract(await load_claims(session, job_id))
+            barred = await not_quotable(session, job_id)
+            return as_contract(await load_claims(session, job_id), barred)
 
     async def citations(self, job_id: str) -> dict[str, CitationReport]:
         """For the current version of each deliverable, by its id. For checks."""
@@ -188,7 +196,7 @@ class Evidences:
 async def _merge(session: AsyncSession, record: ClaimRecord, draft: _Draft) -> bool:
     """Add what is new to the claim and work out its warnings again."""
     row, passages = record.row, record.evidence
-    before = (row.kind, row.working, tuple(row.input_ids), len(passages))
+    before = (row.kind, row.working, tuple(row.input_ids), tuple(row.guesses), len(passages))
     known = {(each.source_id, each.start, each.end, each.quote) for each in passages}
     for found in draft.evidence:
         if (found.source_id, found.start, found.end, found.quote) not in known:
@@ -209,8 +217,9 @@ async def _merge(session: AsyncSession, record: ClaimRecord, draft: _Draft) -> b
     row.input_ids = list(
         dict.fromkeys([*row.input_ids, *(each.row.id for each in draft.inputs if each.row != row)])
     )
+    row.guesses = list(dict.fromkeys([*row.guesses, *draft.guesses]))
     _warn(record, draft.inputs)
-    after = (row.kind, row.working, tuple(row.input_ids), len(passages))
+    after = (row.kind, row.working, tuple(row.input_ids), tuple(row.guesses), len(passages))
     if before != after:
         for passage in passages:  # judged against another set of passages or another kind
             passage.support, passage.support_note, passage.judged_words = Support.NOT_JUDGED, "", ""
@@ -244,7 +253,11 @@ def _same_words(text: str) -> str:
 
 
 def _require_basis(
-    text: str, kind: ClaimKind, quotes: Sequence[QuoteIn], working: str, inputs: Sequence[int]
+    text: str,
+    kind: ClaimKind,
+    quotes: Sequence[QuoteIn],
+    working: str,
+    inputs: Sequence[int | str],
 ) -> None:
     if not text:
         raise Invalid("The statement is empty. Give it as you will write it.")
@@ -262,6 +275,17 @@ def _require_basis(
         quotes or inputs or working.strip()
     ):
         raise Invalid(f"Say what this {kind} follows from: quotes, claim numbers or working.")
+
+
+def _require_quotable(
+    quotes: Sequence[QuoteIn], sources: Mapping[int, SourceRow], barred: Mapping[str, str]
+) -> None:
+    for quote in quotes:
+        if why := barred.get(sources[quote.source].id):
+            raise Invalid(
+                f"{why}, so it cannot support a statement. Find the fact elsewhere, or leave it "
+                "out."
+            )
 
 
 def _require_known(

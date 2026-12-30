@@ -19,6 +19,8 @@ _CLOCKS = {
     JobStatus.PAUSED: "stopped",
 }  # every other status is an outcome, and stops both
 
+NEXT_RUN = "the next run"  # who finishes a run of standing work when the next one is due
+
 
 async def move(
     session: AsyncSession,
@@ -63,6 +65,12 @@ def elapsed(job: JobRow, at: datetime) -> tuple[float, float]:
         job.working_seconds + (running if job.clock == "working" else 0.0),
         job.waiting_seconds + (running if job.clock == "waiting" else 0.0),
     )
+
+
+def worked_in_round(job: JobRow, at: datetime) -> float:
+    """What the limit for working time is about: seconds since the present round opened."""
+    working, _ = elapsed(job, at)
+    return working - job.round_worked_from
 
 
 def is_final(job: JobRow) -> bool:

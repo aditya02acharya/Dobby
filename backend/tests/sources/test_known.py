@@ -3,7 +3,7 @@
 import pytest
 from sqlalchemy import func, select
 
-from dobby.contract import CommandKind, CommandTiming, SourceKind
+from dobby.contract import CommandCreate, CommandEdit, CommandKind, CommandTiming, SourceKind
 from dobby.core.errors import Conflict
 from dobby.sources.addresses import PrivateHosts
 from dobby.sources.extraction.extractor import Extractor
@@ -118,6 +118,20 @@ async def test_the_request_names_addresses_too(sources, job):
     await sources.add(job, PRIVATE, limits=OPEN)
     assert not await sources.known.made_up_address(job, "https://pay.example/table?year=2026")
     assert await sources.known.made_up_address(job, "https://pay.example/table?year=2025")
+
+
+async def test_an_address_in_an_instruction_that_was_taken_back_is_made_up_again(
+    services, sources, job
+):
+    [owner] = await services.people.everyone()
+    commands, address = services.commands, "https://pay.example/table?year=2025"
+    await sources.add(job, PRIVATE, limits=OPEN)
+    said = await commands.send(
+        job, CommandCreate(kind=CommandKind.STEER, text=f"Look at {address}."), owner
+    )
+    assert not await sources.known.made_up_address(job, address)
+    await commands.change(job, said.id, CommandEdit(withdrawn=True), owner)
+    assert await sources.known.made_up_address(job, address)
 
 
 async def test_what_another_system_answered_does_not_make_an_address_known(sources, job):

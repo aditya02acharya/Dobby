@@ -1,9 +1,8 @@
-"""Word documents (.docx), including the footnotes and tracked insertions others leave out."""
+"""Word documents and templates, including the footnotes and tracked insertions others leave out."""
 
-import io
 import re
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, BinaryIO
 
 from docx.document import Document
 from docx.opc.constants import CONTENT_TYPE
@@ -14,9 +13,12 @@ from docx.parts.document import DocumentPart
 from docx.text.paragraph import Paragraph
 from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 
+from dobby.contract import Receipt
+
 from .dates import stated_date, write_date
-from .document import Extracted
+from .document import Extracted, lacking
 from .kinds import Given
+from .words import count
 from .writer import TextFull, Writer, row, tidy
 
 _HEADING = re.compile(r"^(?:heading|überschrift|titre|título)\s*(\d)$", re.IGNORECASE)
@@ -27,6 +29,8 @@ _TEXTS = {qn("w:t"), "{http://schemas.openxmlformats.org/officeDocument/2006/mat
 # A hyphen that does not break is an element of its own: without it, "5-10" would read 510.
 _CHARACTERS = {qn("w:tab"): " ", qn("w:br"): " ", qn("w:cr"): " ", qn("w:noBreakHyphen"): "-"}
 _REFERENCES = {qn("w:footnoteReference"), qn("w:endnoteReference")}
+_TRACKED = (qn("w:ins"), qn("w:del"))
+_PICTURE = qn("a:blip")
 _ID, _TYPE = qn("w:id"), qn("w:type")
 # Removed by a tracked change, or a second copy of a drawing for old versions of Word.
 _LEFT_OUT = {
@@ -44,7 +48,8 @@ PartFactory.part_type_for |= dict.fromkeys(_ALSO_WORD, DocumentPart)
 
 
 def read_word(given: Given) -> Extracted:
-    document = _open(given.data)
+    with given.open() as file:
+        document = _open(file)
     writer = Writer(given.until)
     note = ""
     try:
@@ -52,8 +57,12 @@ def read_word(given: Given) -> Extracted:
         _write_notes(writer, document)
     except TextFull:
         note = "The document is very long, and its end was not read."
+    is_template = "template" in document.part.content_type.lower()
+    what = _what(document, writer.text, is_template)
+    if not writer.text and is_template:  # which is as it should be
+        return Extracted(readable=False, receipt=Receipt(what=what), remark="It has no text.")
     if not writer.text:
-        return Extracted.unreadable("This document has no text. It may hold only pictures.")
+        return Extracted.unreadable("It has no text.", what=what)
     facts = document.core_properties
     title = next((s.label for s in writer.sections), "")
     return Extracted(
@@ -63,13 +72,38 @@ def read_word(given: Given) -> Extracted:
         author=tidy(facts.author or "").replace("python-docx", ""),
         published_at=stated_date(writer.text),
         version=f"Last saved {write_date(facts.modified)}" if facts.modified else "",
-        note=note,
+        receipt=Receipt(what=what, missing=lacking(note, _comments(document))),
     )
 
 
-def _open(data: bytes) -> Document:
+def _what(document: Document, text: str, is_template: bool) -> str:
+    body = document.element.body
+    tables = sum(1 for _ in body.iter(_TABLE))
+    pictures = sum(1 for _ in body.iter(_PICTURE))
+    parts = [
+        "Word template" if is_template else "",
+        count(len(text.split()), "word"),
+        count(tables, "table") if tables else "",
+        count(pictures, "picture") if pictures else "",
+        "with macros" if "macro" in document.part.content_type.lower() else "",
+        "with tracked changes" if next(body.iter(*_TRACKED), None) is not None else "",
+    ]
+    return ", ".join(filter(None, parts))
+
+
+def _comments(document: Document) -> str:
+    for part in document.part.package.iter_parts():
+        if part.partname == "/word/comments.xml":
+            comments = etree.fromstring(part.blob, parser=etree.XMLParser(resolve_entities=False))
+            if number := len(comments):
+                was = "was" if number == 1 else "were"
+                return f"{count(number, 'comment')} in the margin {was} not read."
+    return ""
+
+
+def _open(file: BinaryIO) -> Document:
     """`docx.Document` turns away files with macros and templates, which hold text all the same."""
-    main = Package.open(io.BytesIO(data)).main_document_part
+    main = Package.open(file).main_document_part
     if not isinstance(main, DocumentPart):
         raise TypeError(f"not a Word document but {main.content_type}")
     return main.document

@@ -8,6 +8,7 @@ from dobby.actions.replies import reply
 from dobby.contract import (
     ActionStatus,
     CommandKind,
+    Effect,
     JobStatus,
     Permission,
     PersonWrite,
@@ -15,9 +16,11 @@ from dobby.contract import (
 )
 from dobby.core.errors import Conflict, Forbidden
 from dobby.store.tables import ActionRow, JobGrantRow, JobRow, PersonRow
+from tests.support.points import point
+from tests.support.rows import MOMENT
 
 from .conftest import change, new_ledger, permit, set_action, set_job
-from .test_ledger import ASK, tell, yes
+from .test_ledger import ASK, a_figure, tell, yes
 
 
 @pytest.fixture
@@ -134,6 +137,37 @@ async def test_reading_more_after_an_automatic_approval_asks_after_all(
     result = await actions.run(action.id)
     assert (result.status, result.decided_by) == (ActionStatus.PROPOSED, None)
     assert "a person has to decide" in result.exposure[0]
+    assert parcel.sent == []
+
+
+async def test_figures_older_than_allowed_end_the_approval(
+    services, actions, parcel, job, approved, clock
+):
+    now = clock.now()
+    async with services.database.session() as session:
+        await a_figure(session, job, 1, now - timedelta(days=31))
+        settings = await services.preferences.get()
+    settings.defaults.freshness_days = 30
+    await services.preferences.put(settings, "Owner")
+    result = await actions.run(approved.id)
+    assert (result.status, result.receipt) == (
+        ActionStatus.VOIDED,
+        "The figures in it are older than the 30 days you allow. Read the sources again and "
+        "propose it anew.",
+    )
+    assert parcel.sent == []
+    # Proposing it anew is a new action, and not the one that was ended.
+    assert (await actions.propose(job, "parcel", ASK)).id != approved.id
+
+
+async def test_a_guess_that_came_after_an_automatic_approval_asks_after_all(
+    services, actions, parcel, job
+):
+    await permit(services, share=Permission.ALLOW)
+    action = await actions.propose(job, "parcel", ASK)
+    async with services.database.session() as session:
+        session.add(point(job, MOMENT, assumption="It goes to Bob", changes=Effect.RECIPIENT))
+    assert (await actions.run(action.id)).status == ActionStatus.PROPOSED
     assert parcel.sent == []
 
 

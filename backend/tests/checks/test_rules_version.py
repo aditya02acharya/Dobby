@@ -68,7 +68,14 @@ def nothing_fails():
 def with_checks(world: World, checkers: Sequence[Checker]) -> World:
     services = world.services
     registry = Registry(tuple(checkers))
-    gate = Gate(services.database, services.events, services.preferences, registry, services.clock)
+    gate = Gate(
+        services.database,
+        services.events,
+        services.preferences,
+        registry,
+        services.clock,
+        services.blobs,
+    )
     bench = services.checks._bench
     checks = Checks(services.database, services.events, services.preferences, registry, gate, bench)
     object.__setattr__(services, "gate", gate)

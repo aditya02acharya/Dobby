@@ -1,7 +1,7 @@
-"""PowerPoint presentations (.pptx): text, tables, chart data and speaker notes."""
+"""PowerPoint presentations and templates: text, tables, chart data and speaker notes."""
 
-import io
 from collections.abc import Iterable, Iterator
+from typing import BinaryIO
 
 from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 from pptx.chart.chart import Chart
@@ -15,9 +15,12 @@ from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
 from pptx.slide import Slide
 
+from dobby.contract import Receipt
+
 from .dates import stated_date, write_date
-from .document import Extracted
+from .document import Extracted, lacking
 from .kinds import Given
+from .words import count, numbered
 from .writer import TextFull, Writer, row, tidy
 
 _DIAGRAMS = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
@@ -33,7 +36,10 @@ PartFactory.part_type_for |= dict.fromkeys(_ALSO_SLIDES, PresentationPart)
 
 
 def read_slides(given: Given) -> Extracted:
-    deck = _open(given.data)
+    with given.open() as file:
+        main = _open(file)
+    deck = main.presentation
+    is_template = "template" in main.content_type.lower()
     writer = Writer(given.until)
     without_text: list[int] = []
     notes: list[str] = []
@@ -43,10 +49,16 @@ def read_slides(given: Given) -> Extracted:
                 without_text.append(number)
     except TextFull:
         notes.append("The presentation is very long, and its end was not read.")
+    what = _what(deck, is_template, "macro" in main.content_type.lower())
+    if not deck.slides:
+        return Extracted(readable=False, receipt=Receipt(what=what), remark="It has no slides.")
     if len(without_text) == len(deck.slides):
-        return Extracted.unreadable("The slides have no text. They may hold only pictures.")
+        return Extracted.unreadable(
+            "The slides have no text.", what=what, unit="slide", total=len(deck.slides)
+        )
     if without_text:
-        notes.append(f"Slides without text: {', '.join(map(str, without_text))}.")
+        has = "has" if len(without_text) == 1 else "have"
+        notes.append(f"{numbered('Slide', without_text)} {has} no text.")
     facts = deck.core_properties
     return Extracted(
         text=writer.text,
@@ -55,16 +67,30 @@ def read_slides(given: Given) -> Extracted:
         author=tidy(facts.author or ""),
         published_at=stated_date(writer.text),
         version=f"Last saved {write_date(facts.modified)}" if facts.modified else "",
-        note=" ".join(notes),
+        receipt=Receipt(what=what, unit="slide", total=len(deck.slides), missing=lacking(*notes)),
     )
 
 
-def _open(data: bytes) -> Presentation:
+def _what(deck: Presentation, is_template: bool, has_macros: bool) -> str:
+    slides = len(deck.slides)
+    hidden = sum(slide.element.get("show") == "0" for slide in deck.slides)
+    layouts = sum(len(master.slide_layouts) for master in deck.slide_masters)
+    parts = [
+        "PowerPoint template" if is_template else "",
+        count(slides, "slide") if slides or not is_template else "",
+        f"{hidden} hidden" if hidden else "",
+        count(layouts, "layout"),
+        "with macros" if has_macros else "",
+    ]
+    return ", ".join(filter(None, parts))
+
+
+def _open(file: BinaryIO) -> PresentationPart:
     """`pptx.Presentation` turns away slide shows and templates, which are the same inside."""
-    main = Package.open(io.BytesIO(data)).main_document_part
+    main = Package.open(file).main_document_part
     if not isinstance(main, PresentationPart):
         raise TypeError(f"not a presentation but {main.content_type}")
-    return main.presentation
+    return main
 
 
 def _write_slide(writer: Writer, slide: Slide, number: int) -> bool:

@@ -1,10 +1,13 @@
 """What an agent is offered, and how it is described."""
 
+from dataclasses import replace
+
 import pytest
 from pydantic import BaseModel
 
 from dobby.contract import Permission, SourceMode, StrandRole, Verb
 from dobby.core.tokens import json_tokens
+from dobby.engine.assembly import built_in_tools
 from dobby.tools.schema import short_schema
 from dobby.tools.toolbox import Toolbox, spec_tokens
 
@@ -12,9 +15,11 @@ LARGE = 128_000
 
 
 @pytest.fixture
-def offered(services, tools, context):
+def offered(services, context):
     def names(window: int = LARGE, **limits) -> set[str]:
-        box = Toolbox.for_agent(tools.values(), context(**limits), services.prompts, "m", window)
+        box = Toolbox.for_agent(
+            built_in_tools(services), context(**limits), services.prompts, "m", window
+        )
         assert [spec.name for spec in box.specs] == sorted(box.by_name)
         assert not set(box.left_out) & set(box.by_name)
         return set(box.by_name)
@@ -49,8 +54,10 @@ def test_an_assistant_reads_and_reports_only(offered) -> None:
     }  # fmt: skip
 
 
-def test_a_small_window_gets_the_tools_it_needs_most(services, tools, context) -> None:
-    box = Toolbox.for_agent(tools.values(), context(), services.prompts, "m", 8_192)
+@pytest.mark.parametrize("has_look", [False, True])
+def test_a_small_window_gets_the_tools_it_needs_most(services, context, has_look) -> None:
+    ctx = replace(context(), has_look=has_look)
+    box = Toolbox.for_agent(built_in_tools(services), ctx, services.prompts, "m", 8_192)
     assert sum(map(spec_tokens, box.specs)) <= 0.35 * 8_192
     assert {
         "submit", "recall", "write_deliverable", "read_file", "list_files", "search_web",
@@ -59,8 +66,8 @@ def test_a_small_window_gets_the_tools_it_needs_most(services, tools, context) -
     assert "browse_local" in box.left_out
 
 
-def test_every_description_says_something(services, tools, context) -> None:
-    box = Toolbox.for_agent(tools.values(), context(), services.prompts, "m", LARGE)
+def test_every_description_says_something(services, context) -> None:
+    box = Toolbox.for_agent(built_in_tools(services), context(), services.prompts, "m", LARGE)
     assert all(len(spec.description) > 30 for spec in box.specs)
 
 

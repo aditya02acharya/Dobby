@@ -10,17 +10,27 @@ from dobby.contract import (
     ActionStatus,
     CommandKind,
     JobStatus,
+    MaterialUse,
     Phase,
     StrandRole,
 )
 from dobby.core.clock import SystemClock
 from dobby.core.config import Settings
-from dobby.store.tables import OutcomeRow, SourceRow, StrandRow, StrandStatus, ToolCallRow
+from dobby.store.tables import (
+    JobFileRow,
+    MaterialPartRow,
+    OutcomeRow,
+    SourceRow,
+    StrandRow,
+    StrandStatus,
+    ToolCallRow,
+)
 from tests.support.smtp import MailServer
 from tests.support.web import Site
 
 from .harness import Engine, python_program
-from .script import Script, is_met, submits, use, writes
+from .script import Script, answer, is_met, submits, use, writes
+from .test_material import add_job, handed
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
@@ -174,6 +184,34 @@ async def test_killed_while_it_reads_the_request(
     await rescue(engine, victim)
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
     assert len(await engine.services.deliverables.of_job(job_id)) == 1
+
+
+async def test_killed_while_it_reads_the_second_file_of_rules(
+    engine: Engine, script: Script, victim: Victim
+) -> None:
+    """The first is not paid for again."""
+    script.triage = substantial()
+    script.work = writes_then_submits(filename="Bus report.md")
+    asked = list[str]()
+
+    def respond(request):
+        asked.append("one" if "Rule one." in request.last_user else "two")
+        if asked == ["one", "two"]:
+            victim.die()
+        return answer(request, rules=[{"text": "A rule", "quote": f"Rule {asked[-1]}."}])
+
+    script.rules = respond
+    files = [
+        await handed(engine, f"{name}.txt", f"Rule {name}.", use=MaterialUse.FOLLOW)
+        for name in ("one", "two")
+    ]
+    job_id = await add_job(engine, "How many buses are electric?", *files)
+    await rescue(engine, victim)
+    await engine.until_done(job_id)
+    assert asked == ["one", "two", "two"]
+    rows = await engine.rows(JobFileRow, job_id)
+    assert sorted(row.rules[0]["quote"] for row in rows) == ["Rule one.", "Rule two."]
+    assert len(await engine.rows(MaterialPartRow, job_id)) == 2
 
 
 async def test_killed_while_an_assistant_works(

@@ -8,103 +8,101 @@ import setup from "../Setup.module.css";
 import { SigningIn } from "./SigningIn";
 import styles from "./System.module.css";
 
+const hasTrouble = ({ configured, healthy }: SearchProvider) => configured && healthy === false;
+
 export function System() {
   const system = useSystem();
   return (
     <Loaded query={system} reading="Asking every part">
-      {(status) => (
-        <>
-          <p className={setup.lead} role="status">
-            {summary(status)}
-          </p>
-          <Section
-            title="Parts of Dobby"
-            aside={
-              <Button size="lesser" busy={system.isFetching} onClick={() => void system.refetch()}>
-                Look again
-              </Button>
-            }
-          >
-            <dl className={styles.parts}>
-              {status.parts.map((part) => (
-                <Line key={part.name} name={part.name} working={part.ok} word={part.ok ? "Working" : "Stopped"}>
-                  {part.detail}
-                </Line>
-              ))}
-            </dl>
-          </Section>
-          <SigningIn />
-          <Section title="How programs are held">
-            <Isolation status={status} />
-          </Section>
-          <Section title="Searching the web">
-            <dl className={styles.parts}>
-              {status.search.map((provider) => (
-                <Line key={provider.key} name={names[provider.key] ?? provider.key} working={provider.healthy} word={searchWord(provider)}>
-                  {provider.detail.replace(/^Running\. /, "") || missingKey(provider)}
-                </Line>
-              ))}
-            </dl>
-          </Section>
-          <Section title="Sending email">
-            <p className={setup.note}>
-              {status.email_ready
-                ? "Dobby can send email. It asks before it does, as the limits say."
-                : "Dobby cannot send email yet. Whoever runs it sets DOBBY_SMTP_HOST and the settings beside it in the file .env, and starts it again."}
-            </p>
-          </Section>
-          <p className={`quiet small ${styles.version}`}>Version {status.version}</p>
-        </>
-      )}
+      {(status) => {
+        const trouble = status.parts.filter((part) => !part.ok);
+        const searching = status.search.filter(hasTrouble);
+        const unset = status.search.filter((each) => !each.configured);
+        const reduced = reducedWords(status);
+        return (
+          <>
+            {/* Looking again changes nothing else on the page, so the answer is read out. */}
+            <div aria-live="polite">
+              <Section
+                title={summary(status)}
+                aside={
+                  <Button size="lesser" busy={system.isFetching} onClick={() => void system.refetch()}>
+                    Look again
+                  </Button>
+                }
+              >
+                {trouble.length + searching.length > 0 && (
+                  <dl className={styles.parts}>
+                    {trouble.map(({ name, detail }) => (
+                      <Line key={name} name={name} word="Stopped">
+                        {detail}
+                      </Line>
+                    ))}
+                    {searching.map(({ key, detail }) => (
+                      <Line key={key} name={`Search with ${names[key] ?? key}`} word="Having trouble">
+                        {detail}
+                      </Line>
+                    ))}
+                  </dl>
+                )}
+                {reduced && <p className={setup.note}>{reduced}</p>}
+                {!status.email_ready && (
+                  <p className={setup.note}>
+                    Dobby cannot send email. Whoever runs it sets DOBBY_SMTP_HOST and the settings beside it in the file .env, and starts it again.
+                  </p>
+                )}
+              </Section>
+            </div>
+            <SigningIn />
+            {unset.length > 0 && (
+              <details className={styles.unset}>
+                <summary>Other ways to search the web</summary>
+                <dl className={styles.parts}>
+                  {unset.map(({ key }) => (
+                    <div key={key}>
+                      <dt>{names[key] ?? key}</dt>
+                      <dd>
+                        {key === "searxng" ? "It comes with Dobby and needs no key." : `A key in ${key.toUpperCase()}_API_KEY, in the file .env, turns it on.`}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
+            <p className={`quiet small ${styles.version}`}>Version {status.version}</p>
+          </>
+        );
+      }}
     </Loaded>
   );
 }
 
-function summary({ parts }: SystemStatus): string {
+function summary({ parts, search }: SystemStatus): string {
   const stopped = parts.filter((part) => !part.ok).map((part) => `the ${part.name.toLowerCase()}`);
-  if (stopped.length === 0) return "Every part is working.";
+  if (stopped.length === 0) return search.some(hasTrouble) ? "Every part is working, but searching the web has trouble." : "Every part is working.";
   return `${numberWord(stopped.length)} ${stopped.length === 1 ? "part has" : "parts have"} stopped: ${list(stopped)}.`;
 }
 
-/** `working` is null for something nobody set up, which is not a fault. Only a fault stands out. */
-function Line({ name, working, word, children }: { name: string; working: boolean | null; word: string; children: string }) {
+/** Only what is wrong has a line. */
+function Line({ name, word, children }: { name: string; word: string; children: string }) {
   return (
     <div>
       <dt>{name}</dt>
       <dd>
-        {working === false ? <strong>{word}.</strong> : `${word}.`} {children}
+        <strong>{word}.</strong> {children}
       </dd>
     </div>
   );
 }
 
-const holds: Record<string, string> = {
-  "container+landlock": "Programs that Dobby writes are held twice: by a container, and by the kernel inside it.",
-  container: "Programs that Dobby writes are held by a container, and by nothing else.",
-  unknown: "Nobody knows at the moment how programs that Dobby writes are held.",
-};
+/** What the server says when nothing is missing. Any other words are shown, whatever the level. */
+const HELD = "Every attempt to get out of the sandbox was refused.";
 
-function Isolation({ status }: { status: SystemStatus }) {
-  return (
-    <div className={styles.isolation}>
-      <p className={styles.holds}>{holds[status.isolation] ?? status.isolation}</p>
-      <p>{status.isolation_detail}</p>
-      <p className="quiet">
-        A container shares the kernel of this computer. It is a good fence for work that you ask for, and it is not made for
-        programs written to break out.
-      </p>
-    </div>
-  );
+/** How the programs that Dobby writes are held, where that is weaker than it could be. */
+function reducedWords({ isolation, isolation_detail: detail, parts }: SystemStatus): string {
+  // While the sandbox does not answer, its own line says so.
+  if (isolation === "unknown" && parts.some((part) => part.name === "Sandbox" && !part.ok)) return "";
+  return detail.replace(HELD, "").trim();
 }
 
 const names: Record<string, string> = { searxng: "SearXNG", tavily: "Tavily", exa: "Exa", brave: "Brave Search" };
-
-function searchWord({ configured, healthy }: SearchProvider): string {
-  if (!configured) return "Not set up";
-  return healthy === null ? "Not tried yet" : healthy ? "Working" : "Having trouble";
-}
-
-function missingKey({ key, configured }: SearchProvider): string {
-  if (configured) return "";
-  return key === "searxng" ? "It comes with Dobby and needs no key." : `A key in ${key.toUpperCase()}_API_KEY, in the file .env, turns it on.`;
-}

@@ -1,4 +1,5 @@
-"""Which changed files are nobody's work: caches that programs leave behind."""
+"""Which changed files are nobody's work: caches that programs leave behind, and what Dobby lays
+down for a moment itself."""
 
 from collections.abc import Sequence
 from pathlib import PurePosixPath
@@ -12,6 +13,7 @@ _FOLDERS = frozenset(
     }
 )  # fmt: skip
 _ENDINGS = frozenset({".pyc", ".pyo", ".tmp", ".swp"})
+SCRATCH = ".work-"  # begins the name of what is there only while Dobby compares or packs
 _LOCK_PREFIXES = (".~lock.", "~$")  # LibreOffice and Word mark a file that is open
 
 
@@ -24,4 +26,5 @@ def _is_noise(path: PurePosixPath) -> bool:
         not _FOLDERS.isdisjoint(path.parts)
         or path.suffix in _ENDINGS
         or path.name.startswith(_LOCK_PREFIXES)
+        or path.parts[0].startswith(SCRATCH)
     )

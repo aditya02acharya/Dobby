@@ -1,5 +1,7 @@
 """Checks of the job as a whole: its files together, its sources and its limits."""
 
+from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from dobby.checks.context import CheckContext
@@ -8,9 +10,10 @@ from dobby.checks.opening import suffix
 from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Watch, failed, passed
 from dobby.checks.words import count, listed, quoted
-from dobby.contract import SourceKind, SourceMode
+from dobby.contract import MaterialUse, SourceKind, SourceMode
 from dobby.organisation.access import Authority
 from dobby.sources.domains import refusal
+from dobby.sources.material_rows import Item
 from dobby.store.tables import FactRow, SourceRow
 
 from .beside import other_value
@@ -136,6 +139,7 @@ class SuppliedFilesRead(Checker):
     closes_when = "each supplied file has been opened"
     scope = Scope.JOB
     watches = frozenset({Watch.SUPPLIED, Watch.OPENED})
+    until = 1  # `material_covered` says more
 
     def applies(self, subject: Subject) -> bool:
         return bool(subject.records.files)
@@ -151,3 +155,92 @@ class SuppliedFilesRead(Checker):
             f"Not opened: {listed(each.name for each in unread)}.",
             text_proof("Not opened", lines),
         )
+
+
+class MaterialCovered(Checker):
+    """Counted from the records of what a model was sent. The agent never says itself how much it
+    read, and nobody has to read all of a file that was only looked up."""
+
+    key = "material_covered"
+    name = "How much of your material was read"
+    description = (
+        "Files that the result has to deal with completely were read completely, and every file "
+        "given for its facts was opened."
+    )
+    closes_when = "the rest has been read, or somebody accepts that it was not"
+    scope = Scope.JOB
+    watches = frozenset({Watch.SUPPLIED, Watch.USES, Watch.PARTS, Watch.OPENED, Watch.PROMISES})
+    since = 2
+
+    def applies(self, subject: Subject) -> bool:
+        return bool(subject.records.material)
+
+    async def run(self, ctx: CheckContext) -> CheckResult:
+        records = ctx.records
+        promised = {file_id for each in records.deliverables for file_id in each.covers_file_ids}
+        covered = [item for item in records.material if item.file.id in promised]
+        half_read = [item for item in covered if not records.read[item.letter].is_complete]
+        unopened = [
+            item
+            for item in records.material
+            if item.use == MaterialUse.FACTS and item.file.id not in records.opened
+        ]
+        rest = tuple(
+            f"Not read: {_lowered(records.read[item.letter].unread)}."
+            for item in records.material
+            if item.use != MaterialUse.LOOK
+            and item not in unopened
+            and not records.read[item.letter].is_complete
+        )
+        rest += tuple(  # what Dobby could not read itself is complete once a model looked at it
+            f"{item.letter} was only looked at. {item.file.note}"
+            for item in records.material
+            if item.use != MaterialUse.LOOK
+            and item.file.note
+            and records.read[item.letter].is_complete
+        )
+        proof = text_proof("What was read", [_how_much(records, item) for item in records.material])
+        if half_read or unopened:
+            result = failed(_what_is_missing(records, half_read, unopened), proof)
+        else:
+            opened = sum(item.file.id in records.opened for item in records.material)
+            result = passed(f"{opened} of {count(len(records.material), 'file')} opened.", proof)
+        shows = " ".join(
+            f"{records.read[item.letter].coverage.words} of {item.letter} {_was(records, item)} "
+            "read."
+            for item in covered
+            if item not in half_read and records.read[item.letter].coverage.words
+        )
+        return replace(result, shows=shows, not_tried=rest)
+
+
+def _what_is_missing(
+    records: JobRecords, half_read: Sequence[Item], unopened: Sequence[Item]
+) -> str:
+    said = [
+        f"The result has to deal with all of {item.letter}, {item.name}, and this was not read: "
+        f"{_lowered(records.read[item.letter].unread)}."
+        for item in half_read
+        if item not in unopened
+    ]
+    if unopened:
+        names = listed([f"{item.letter}, {item.name}" for item in unopened])
+        said.append(f"Not opened: {names}.")
+    return " ".join(said)
+
+
+def _how_much(records: JobRecords, item: Item) -> str:
+    read = records.read[item.letter].coverage
+    words = read.words or ("Opened" if item.file.id in records.opened else "Not opened")
+    program = ". A program opened it" if read.by_program else ""
+    note = f". {item.file.note}" if item.file.note else ""
+    return f"{item.letter}, {item.name}: {words}{program}{note}"
+
+
+def _was(records: JobRecords, item: Item) -> str:
+    return "were" if records.read[item.letter].coverage.of > 1 else "was"
+
+
+def _lowered(words: str) -> str:
+    """ "Pages 1 to 3 of C" within a sentence. A letter stays as it is."""
+    return words if len(words.split()) == 1 else words[0].lower() + words[1:]

@@ -16,6 +16,11 @@ type Behaviour = Callable[[ModelRequest], Reply]
 _CONTENT = re.compile(r"<content>\n(.*)\n</content>", re.DOTALL)
 
 
+def is_closing(request: ModelRequest) -> bool:
+    """The work has ended, and what there is gets written down."""
+    return "The work on this job ends now" in request.system
+
+
 def submits(request: ModelRequest) -> Reply:
     return use(request, "submit")
 
@@ -69,6 +74,8 @@ class Script:
     assistant: Behaviour = submits
     in_text: Behaviour = writes_then_submits_in_text  # the lead of a model without tool calling
     review: Behaviour = is_met
+    rules: Behaviour = answer  # the list of rules in a file that has to be followed
+    amend: Behaviour = answer  # what is read out of an instruction; nothing, unless a test says so
     seen: list[ModelRequest] = field(default_factory=list)
     error: Exception | None = None  # a mistake in the test, which `Engine.until` raises
 
@@ -88,6 +95,10 @@ class Script:
             return answer(request, **fields)
         if request.wants("verdict", "quote"):
             return self.review(request)
+        if request.wants("lines", "substantial"):
+            return self.amend(request)
+        if request.wants("rules"):
+            return self.rules(request)
         if request.wanted_schema:
             return answer(request)
         if "one assignment" in request.system:

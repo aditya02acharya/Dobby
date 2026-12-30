@@ -6,15 +6,20 @@ from datetime import datetime
 from pathlib import PurePath
 from typing import Any
 
-from dobby.contract import FileInfo
+from dobby.contract import FileInfo, FileOrigin, Receipt
 from dobby.core.clock import Clock
-from dobby.core.errors import Invalid
 
 from .blobs import Blobs
 from .session import Database
 from .tables import FileRow
 
 _LONGEST_NAME = 200  # bytes; most file systems allow 255
+_MEDIA_TYPES = {  # that Python does not know, or takes for something else
+    ".ipynb": "application/x-ipynb+json",
+    ".rs": "text/x-rust",
+    ".ts": "text/x-typescript",
+    ".tsx": "text/x-typescript",
+}
 
 
 class FileStore:
@@ -25,10 +30,11 @@ class FileStore:
         self._blobs = blobs
         self._clock = clock
 
-    async def intake(
+    async def keep(
         self,
         name: str,
-        data: bytes,
+        sha256: str,
+        size: int,
         uploaded_by: str | None = None,
         *,
         text: str | None = None,
@@ -38,19 +44,22 @@ class FileStore:
         author: str = "",
         published_at: datetime | None = None,
         version: str = "",
+        receipt: Receipt,
+        origin: FileOrigin,
+        private: bool = True,
+        untrusted: bool = True,
     ) -> FileInfo:
-        """`uploaded_by` is a person's id. `outline` says where pages and tables start in `text`.
+        """A file whose contents are in `Blobs`. `uploaded_by` is a person's id. `outline` says
+        where pages and tables start in `text`, and `note` is about that text.
 
-        The last four are what the file says about itself. `note` is about its text.
+        Title, author, date and version are what the file says about itself.
         """
-        name = _plain_name(name)
-        if not data:
-            raise Invalid(f"{name} is empty. Choose another file.")
+        name = plain_name(name)
         row = FileRow(
             name=name,
             media_type=_media_type(name),
-            size_bytes=len(data),
-            sha256=await self._blobs.put(data),
+            size_bytes=size,
+            sha256=sha256,
             text_sha256=None if text is None else await self._blobs.put_text(text),
             outline=list(outline),
             readable=text is not None,
@@ -59,6 +68,10 @@ class FileStore:
             author=author,
             published_at=published_at,
             version=version,
+            receipt=receipt.model_dump(mode="json"),
+            origin=origin.model_dump(mode="json"),
+            private=private,
+            untrusted=untrusted,
             uploaded_by_id=uploaded_by,
             uploaded_at=self._clock.now(),
         )
@@ -67,7 +80,7 @@ class FileStore:
         return FileInfo.model_validate(row)
 
 
-def _plain_name(name: str) -> str:
+def plain_name(name: str) -> str:
     """The last part of a path, without characters that could disturb a header or a terminal."""
     last = PurePath(name.replace("\\", "/")).name
     plain = "".join(character for character in last if character.isprintable())
@@ -81,6 +94,8 @@ def _plain_name(name: str) -> str:
 
 
 def _media_type(name: str) -> str:
+    if known := _MEDIA_TYPES.get(PurePath(name).suffix.lower()):
+        return known
     kind, compression = mimetypes.guess_file_type(name)
     if compression:  # `kind` is about what is inside
         return "application/gzip" if compression == "gzip" else "application/octet-stream"

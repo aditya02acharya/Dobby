@@ -18,12 +18,18 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from dobby.core.tokens import message_tokens, shorten, text_tokens
+from dobby.core.tokens import PICTURE_TOKENS, message_tokens, shorten, text_tokens
 from dobby.gateway.conversation import OWN_KEY
+from dobby.tools.base import Picture
+
+from . import pictures
 
 CLEAR_AT = 0.60
 SUMMARISE_AT = 0.85
 RECENT_STEPS = 4  # always shown whole, as far as they fit
+_PICTURE_STEPS = RECENT_STEPS  # after that a picture is only named, and can be looked at again
+_MOST_PICTURES = 8
+_PICTURE_SHARE = 0.25  # of the room at most
 _CLEAR_IN_STEPS_OF = 8  # clearing one more result at each step would make every cache useless
 _WORTH_CLEARING = 120  # tokens
 _AGREED_SHARE = 0.6  # of the window at most, for what must be word for word
@@ -90,6 +96,7 @@ class StoredMessage:
     model: str = ""  # who wrote it
     recall_id: str = ""  # of a tool result: `tool_calls.id`
     label: str = ""  # of a tool result: what was called, for the pointer
+    pictures: tuple[Picture, ...] = ()  # of a tool result
     is_summary: bool = False  # it stands for everything before it
 
 
@@ -104,6 +111,7 @@ class Records:
     left: str = ""  # money and time
     background: str = ""  # shown after the request: files, and what an earlier run found
     model: str = ""
+    sees: bool = False  # whether the model may be sent pictures
 
 
 @dataclass(frozen=True)
@@ -114,6 +122,7 @@ class Context:
     cleared: int = 0  # results replaced by pointers
     left_out: int = 0  # messages that did not fit at all
     summarise: bool = False  # the older messages should be replaced by a summary
+    seen: tuple[str, ...] = ()  # `tool_calls.id` of those whose pictures are in it
 
 
 Group = tuple[StoredMessage, ...]  # one message, or a tool turn with all of its results
@@ -159,7 +168,8 @@ def build_context(records: Records, window: Window) -> Context:
         sizes["request"] = text_tokens(request)
         raise ContextTooSmall(fixed, room, max(sizes, key=lambda name: sizes[name]))
 
-    draft = _Draft(_groups(_readable(records.messages, records.model)), room - fixed)
+    groups = _groups(_readable(records.messages, records.model))
+    draft = _Draft(_with_pictures(groups, records.sees, room), room - fixed)
     if fixed + draft.size > CLEAR_AT * room:
         _clear_old_results(draft, int(CLEAR_AT * room) - fixed)
     summarise = (
@@ -177,7 +187,8 @@ def build_context(records: Records, window: Window) -> Context:
         left.append(f"{draft.left_out} earlier messages did not fit and are not shown")
     state["left"] = "; ".join(filter(None, left))
     messages = _joined([_user(request), *conversation, _user(records.render_state(state))])
-    return Context(messages, tokens, used, draft.cleared, draft.left_out, summarise)
+    seen = tuple(_seen(draft.groups))
+    return Context(messages, tokens, used, draft.cleared, draft.left_out, summarise, seen)
 
 
 def beginning(result: str, tokens: int, recall_id: str) -> str:
@@ -255,6 +266,28 @@ def _groups(messages: Sequence[StoredMessage]) -> list[Group]:
     return [tuple(group) for group in groups]
 
 
+def _with_pictures(groups: Sequence[Group], sees: bool, room: int) -> list[Group]:
+    """The newest pictures after the results that brought them, and the others named."""
+    left = min(_MOST_PICTURES, int(room * _PICTURE_SHARE) // PICTURE_TOKENS)
+    recent = max(0, len(groups) - _PICTURE_STEPS)
+    done: list[Group] = []
+    for at in range(len(groups) - 1, -1, -1):
+        group = groups[at]
+        brought = [picture for message in group for picture in message.pictures]
+        if brought:
+            shown = min(left, len(brought)) if sees and at >= recent else 0
+            left -= shown
+            group = (*group, StoredMessage(pictures.message(brought, shown, sees=sees)))
+        done.append(group)
+    return done[::-1]
+
+
+def _seen(groups: Iterable[Group]) -> Iterable[str]:
+    for group in groups:
+        if isinstance(group[-1].raw.get("content"), list):
+            yield from (message.recall_id for message in group if message.pictures)
+
+
 def _clear_old_results(draft: _Draft, target: int) -> None:
     """Replace the oldest bulky texts with pointers until the target is met, a batch at a time."""
     old = range(max(0, len(draft.groups) - RECENT_STEPS))
@@ -328,7 +361,15 @@ def _own_words(raw: Message) -> Message:
 
 
 def _squeeze(draft: _Draft) -> None:
-    """The last resort: shorten what is recent, then leave out whole steps, oldest first."""
+    """The last resort: only name the pictures, shorten what is recent, then leave out whole steps,
+    oldest first."""
+    draft.groups = [
+        tuple(replace(message, raw=pictures.without(message.raw)) for message in group)
+        for group in draft.groups
+    ]
+    draft.measure()
+    if draft.size <= draft.budget:
+        return
     for limit in _SQUEEZE:
         draft.groups = [
             tuple(_shortened(message, limit) for message in group) for group in draft.groups
@@ -361,12 +402,19 @@ def _joined(messages: Iterable[Message]) -> list[Message]:
     """Some models refuse two user messages in a row, so make them one."""
     joined: list[Message] = []
     for message in messages:
-        text = message["content"] if message["role"] == "user" else None
-        if joined and isinstance(text, str) and joined[-1]["role"] == "user":
-            joined[-1] = _user(f"{joined[-1]['content']}\n\n{text}")
+        if joined and message["role"] == joined[-1]["role"] == "user":
+            joined[-1] = {"role": "user", "content": _both(joined[-1], message)}
         else:
             joined.append(message)
     return joined
+
+
+def _both(first: Message, second: Message) -> str | list[dict[str, Any]]:
+    one, other = first["content"], second["content"]
+    if isinstance(one, str) and isinstance(other, str):
+        return f"{one}\n\n{other}"
+    parts = [[{"type": "text", "text": c}] if isinstance(c, str) else c for c in (one, other)]
+    return [*parts[0], *parts[1]]
 
 
 def _user(text: str) -> Message:

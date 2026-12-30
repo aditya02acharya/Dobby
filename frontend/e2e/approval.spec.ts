@@ -60,8 +60,8 @@ test("a decision on something that changed meanwhile is refused, and leads to th
 
 test("an uncertain outcome is a question with two equal answers", async ({ page }) => {
   await open(page, "/jobs/job_fire_doors/approve/act_doors");
-  await show(page, /Decide/);
-  await expect(page.getByText("Did it arrive?")).toBeVisible();
+  await show(page, /Did it arrive/);
+  await expect(page.getByText("Did it arrive?").filter({ visible: true }).first()).toBeVisible();
   const [yes, no] = [page.getByRole("button", { name: "It arrived" }), page.getByRole("button", { name: "It did not arrive" })];
   const colour = (button: typeof yes) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(await colour(yes)).toBe(await colour(no));
@@ -98,3 +98,22 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("the left column holds only what the letter does not say, and its file opens from the letter", async ({ page }) => {
+  await open(page, LETTER);
+  await show(page, /Terms/);
+  await expect(page.getByText("Outside your organisation").filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByRole("term").filter({ hasText: /^(Action|Change)$/ })).toHaveCount(0);
+  await expect(page.getByText(/Fingerprint|Nothing has been sent|Worked out by code/)).toHaveCount(0);
+  await open(page, `${LETTER}?view=sent`);
+  await expect(page.getByRole("article").getByRole("link", { name: "Site load schedule.pdf" })).toHaveAttribute("href", /\/deliverables\/del_letter\/versions\/2\/download/);
+});
+
+test("whether something arrived is asked with the letter and two answers, and nothing else", async ({ page }) => {
+  await open(page, "/jobs/job_fire_doors/approve/act_doors?panel=decide");
+  await expect(page.getByText("Did it arrive?").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole("article")).toContainText("The summary is attached.");
+  await expect(page.getByText(/What was agreed|Why it had to ask/)).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^It (arrived|did not arrive)$/ })).toHaveCount(2);
+});

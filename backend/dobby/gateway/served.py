@@ -3,6 +3,8 @@
 import re
 
 _DATE = re.compile(r"[-@:_](20\d{2}-?\d{2}-?\d{2}|\d{4})$")
+# "eu.anthropic.claude-opus-4-20260101-v1": where it runs, the maker, and a version of its own.
+_BEDROCK = re.compile(r"(?:(?:[a-z]{2,6}|us-gov)\.)?[a-z][a-z0-9]*\.(?=[a-z])(.+?)(?:-v\d+)?")
 
 
 def is_same_model(asked: str, served: str) -> bool:
@@ -13,6 +15,8 @@ def is_same_model(asked: str, served: str) -> bool:
 
 
 def _core(model_id: str) -> str:
-    name = model_id.lower().rsplit("/", 1)[-1]
-    name = _DATE.sub("", name.partition(":")[0].removesuffix("-latest"))
+    name = model_id.lower().rsplit("/", 1)[-1].partition(":")[0]
+    if long_form := _BEDROCK.fullmatch(name):
+        name = long_form[1]
+    name = _DATE.sub("", name.removesuffix("-latest"))
     return name.replace(".", "-")

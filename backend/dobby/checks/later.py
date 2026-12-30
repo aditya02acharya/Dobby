@@ -2,9 +2,10 @@
 
 from dobby.store.tables import ClauseRow
 
-from .records import JobRecords
 
-
-def requirement_words(clause: ClauseRow, records: JobRecords) -> str:  # noqa: ARG001 - R2b reads them
+def requirement_words(clause: ClauseRow) -> str:
     """The line as the reviewer reads it."""
-    return clause.text
+    later = "\n".join(f"“{each['words']}”" for each in clause.changed_by)
+    if not later:
+        return clause.text
+    return f"{clause.text}\nThe person said later, and this counts more: {later}"

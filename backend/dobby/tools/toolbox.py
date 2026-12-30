@@ -14,7 +14,7 @@ from .schema import short_schema
 _MOST_NEEDED = (
     "submit", "recall", "write_deliverable", "read_file", "list_files", "search_web", "open_page",
     "cite", "read_source", "open_point", "edit_deliverable", "run_code", "register_file",
-    "propose_email", "record_conflict", "propose_request", "take_note",
+    "reproduce", "propose_email", "record_conflict", "propose_request", "take_note",
 )  # fmt: skip
 _SHARE = 0.35  # of the window at most, for the descriptions of all tools
 

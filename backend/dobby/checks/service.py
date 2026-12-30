@@ -2,10 +2,10 @@
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from dobby.contract import FINAL_STATUSES, Check, CheckStatus, JobStatus, Person, Phase
-from dobby.core.errors import Conflict, Invalid, NotFound, Unavailable
+from dobby.core.errors import Conflict, DobbyError, Invalid, NotFound, Unavailable
 from dobby.jobs.state import move
 from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
@@ -21,10 +21,10 @@ from .records import JobRecords, load
 from .registry import CheckResult, Registry, Stage
 from .reviewing import choose_reviewer
 from .running import make
-from .words import shown
+from .words import shown, two_readings
 
 type _Checks = list[Check]  # a method below is called `list`
-type _Words = list[str]
+type _Missing = list[DobbyError]
 
 _AT_ONCE = {Stage.CODE: 4, Stage.SANDBOX: 2, Stage.REVIEW: 4}
 
@@ -73,21 +73,34 @@ class Checks:
                 await self._events.append(session, job_id, "check.planned", data)
         return await self.list(job_id)
 
-    async def run(self, job_id: str, *, patient: bool = False) -> _Checks:
+    async def run(
+        self,
+        job_id: str,
+        *,
+        patient: bool = False,
+        may_wait: bool = False,
+        again: Collection[str] = (),
+    ) -> _Checks:
         """Plan, run what is due and return every check.
 
+        `again` are ids of failed checks to judge once more, although the work is the same: the
+        agent left it as it is and says why. The reviewer is not told that. The same verdict
+        stands, and two different ones mean that nobody can tell.
+
         With `patient`, raises `Unavailable` at the end when something that a check needs was down.
+        With `may_wait`, raises what only a person can settle: money, or a model that is not there.
         Running it again later then makes only the checks that are still missing.
         """
         await self.plan(job_id)
-        down: list[str] = []
+        missing: list[DobbyError] = []
         for stage in Stage:
-            down += await self._run_stage(job_id, stage)
+            missing += await self._run_stage(job_id, stage, again=again)
         # A review can find a conflict, and a person can edit a file, that a result did not know of.
         for stage in Stage:
-            down += await self._run_stage(job_id, stage, only_stale=True)
-        if down and patient:
-            raise Unavailable(down[0])
+            missing += await self._run_stage(job_id, stage, only_stale=True)
+        for error in missing:
+            if patient if isinstance(error, Unavailable) else may_wait:
+                raise error
         return await self.list(job_id)
 
     async def list(self, job_id: str) -> _Checks:
@@ -133,6 +146,7 @@ class Checks:
             row = _row(planned)
             row.status = CheckStatus.NOT_RUN
             row.waived_by = row.waived_reason = None
+            row.judged_again = False
             data = {"added": [], "stale": [check_id], "removed": []}
             await self._events.append(session, job_id, "check.planned", data, person.name)
             if job.status in FINAL_STATUSES:
@@ -146,10 +160,17 @@ class Checks:
 
     # --- One stage ------------------------------------------------------------
 
-    async def _run_stage(self, job_id: str, stage: Stage, *, only_stale: bool = False) -> _Words:
+    async def _run_stage(
+        self,
+        job_id: str,
+        stage: Stage,
+        *,
+        only_stale: bool = False,
+        again: Collection[str] = (),
+    ) -> _Missing:
         """Every check of a stage looks at the same records, so they may share what they read.
 
-        Returns what did not answer, in words.
+        Returns what kept some of them from being made, and may not do so later.
         """
         records = await self._records(job_id)
         reviewer = choose_reviewer(records, await self._preferences.get())
@@ -161,27 +182,34 @@ class Checks:
             if each.row and each.is_due is False and each.checker.stage < Stage.REVIEW
         )
         room = asyncio.Semaphore(_AT_ONCE[stage])
-        down: list[str] = []
+        missing: _Missing = []
 
         async def one(each: PlannedCheck, row: CheckRow) -> None:
+            first = shown(each, row) if row.id in again else None  # before it is overwritten
             async with room:
                 if not await self._mark_running(job_id, row):
                     return
                 ctx = CheckContext(self._bench, shared, row.id, each.subject, reviewer, measured)
                 result = await make(each.checker, ctx)
                 if result.may_answer_later:
-                    down.append(result.summary)
-                await self._record(job_id, each, row.id, result)
+                    missing.append(Unavailable(result.summary))
+                elif result.needs is not None:
+                    missing.append(result.needs)
+                if first and result.status == CheckStatus.COULD_NOT_RUN:
+                    await self._put_back(job_id, row.id)  # what it said before still stands
+                else:
+                    await self._record(job_id, each, row.id, result, first)
 
         try:
             async with asyncio.TaskGroup() as tasks:
                 for each in planned:
                     due = each.status == CheckStatus.STALE if only_stale else each.is_due
+                    due |= each.row is not None and each.row.id in again
                     if each.row and due and each.checker.stage == stage:
                         tasks.create_task(one(each, each.row))
         finally:
             await shared.end()
-        return down
+        return missing
 
     async def _mark_running(self, job_id: str, planned: CheckRow) -> bool:
         """False when it is not wanted any more: it was withdrawn, or a person accepted the gap."""
@@ -198,9 +226,27 @@ class Checks:
             await self._events.append(session, job_id, "check.started", {"check_id": row.id})
             return True
 
+    async def _put_back(self, job_id: str, check_id: str) -> None:
+        """Nobody could judge it once more."""
+        async with self._database.session() as session:
+            await session.get(JobRow, job_id, with_for_update={"key_share": True})
+            row = await session.get(CheckRow, check_id, with_for_update=True)
+            if row is not None and row.status == CheckStatus.RUNNING:
+                row.status = CheckStatus.FAILED
+                data = {"check_id": check_id, "status": row.status, "summary": row.summary}
+                await self._events.append(session, job_id, "check.finished", data)
+
     async def _record(
-        self, job_id: str, looked_at: PlannedCheck, check_id: str, result: CheckResult
+        self,
+        job_id: str,
+        looked_at: PlannedCheck,
+        check_id: str,
+        result: CheckResult,
+        first: Check | None = None,
     ) -> None:
+        """`first`: what the same check said about the same work before."""
+        if first and result.status == CheckStatus.PASSED:
+            result = two_readings(first, result)
         checker = looked_at.checker
         settings = await self._preferences.get()
         async with self._database.session() as session:
@@ -233,6 +279,11 @@ class Checks:
             row.same_model_review = result.same_model_review
             row.waived_by = row.waived_reason = None
             row.ran_at = self._clock.now()
+            row.judged_again = first is not None
+            if first is None:
+                row.objection = ""  # it was about the work as it was
+            if result.status == CheckStatus.PASSED:
+                row.accepted_in, row.accepted_finding = None, ""
             if result.status != CheckStatus.COULD_NOT_RUN:
                 row.attempts += 1
             data = {

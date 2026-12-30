@@ -1,5 +1,6 @@
 """Everything about one job, put together from the services that own each part."""
 
+from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
@@ -12,7 +13,6 @@ from dobby.actions.policy import Policy
 from dobby.budget.ledger import Budget
 from dobby.checks import Checks
 from dobby.contract import (
-    Command,
     Decision,
     EffectiveLimits,
     JobCard,
@@ -38,7 +38,7 @@ from dobby.organisation.preferences import Preferences
 from dobby.sources.materials import Materials
 from dobby.store.session import Database
 from dobby.store.tables import (
-    CommandRow,
+    ClaimRow,
     DecisionRow,
     JobGrantRow,
     JobRow,
@@ -55,10 +55,12 @@ from dobby.store.tables import (
     VerdictRow,
 )
 
-from .brief import read_brief
+from .agreement import read_brief
 from .cards import cards
+from .command_view import commands_of
 from .guesses import guesses_of
-from .state import elapsed, is_final
+from .history import RoundHistory
+from .state import elapsed, is_final, worked_in_round
 
 
 class OutcomePreview(Protocol):
@@ -83,6 +85,7 @@ class JobReader:
         deliverables: Deliverables,
         facts: Facts,
         materials: Materials,
+        rounds: RoundHistory,
     ) -> None:
         self._database = database
         self._clock = clock
@@ -97,6 +100,7 @@ class JobReader:
         self._deliverables = deliverables
         self._facts = facts
         self._materials = materials
+        self._rounds = rounds
 
     async def card(self, job_id: str) -> JobCard:
         settings = await self._preferences.get()
@@ -123,7 +127,7 @@ class JobReader:
                 "milestones": await _milestones(session, job_id),
                 "decisions": await _decisions(session, job_id),
                 "strands": await _strands(session, job),
-                "commands": await _commands(session, job_id),
+                "commands": await commands_of(session, job_id),
                 "outcome": Outcome.model_validate(outcome) if outcome else None,
                 "verdict": await _verdict(session, outcome) if outcome else None,
                 "lessons_used": await _lessons(session, job_id),
@@ -153,6 +157,7 @@ class JobReader:
             viewers=viewers,
             approvers=approvers,
             round=job.round,
+            rounds=await self._rounds.of_job(job_id),
         )
 
 
@@ -169,7 +174,7 @@ def _time(job: JobRow, limits: EffectiveLimits, at: datetime) -> TimeSummary:
     return TimeSummary(
         working_seconds=round(working),
         waiting_seconds=round(waiting),
-        round_working_seconds=round(working - job.round_worked_from),
+        round_working_seconds=round(worked_in_round(job, at)),
         working_limit_seconds=None if minutes is None else minutes * 60,
         deadline_at=limits.deadline_at,
         unlikely_to_fit=None if is_final(job) else job.unlikely_to_fit,
@@ -217,12 +222,6 @@ async def _decisions(session: AsyncSession, job_id: str) -> list[Decision]:
     return [Decision.model_validate(row) for row in rows]
 
 
-async def _commands(session: AsyncSession, job_id: str) -> list[Command]:
-    query = select(CommandRow).where(CommandRow.job_id == job_id)
-    rows = await session.scalars(query.order_by(CommandRow.at, CommandRow.id))
-    return [Command.model_validate(row) for row in rows]
-
-
 async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:
     spending = await session.execute(
         select(SpendEntryRow.strand_id, func.sum(SpendEntryRow.actual_usd))
@@ -230,6 +229,11 @@ async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:
         .group_by(SpendEntryRow.strand_id)
     )
     spent = dict(spending.all())
+    claims: dict[str, list[int]] = defaultdict(list)
+    found = select(ClaimRow.strand_id, ClaimRow.number).where(ClaimRow.job_id == job.id)
+    for strand_id, number in await session.execute(found.order_by(ClaimRow.number)):
+        if strand_id:
+            claims[strand_id].append(number)
     query = select(StrandRow).where(StrandRow.job_id == job.id)
     return [
         Strand(
@@ -247,6 +251,7 @@ async def _strands(session: AsyncSession, job: JobRow) -> list[Strand]:
             lines=row.lines,
             sources=row.sources,
             facts=row.facts,
+            claims=claims[row.id],
         )
         for row in await session.scalars(query.order_by(StrandRow.created_at, StrandRow.id))
     ]

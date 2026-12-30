@@ -29,7 +29,8 @@ from dobby.store.tables import ActionRow, CommandRow, JobRow, PersonRow
 
 from .executors import EffectFailed, EffectUnknown, Executor, Executors, Finding, Order
 from .exposure import exposure_of, rows_of
-from .policy import Policy, permission, refusal
+from .figures import too_old
+from .policy import Policy, for_action
 from .proposal import Altered, read_order, signs_in
 from .records import (
     WIDER_LIMITS_ENDED,
@@ -169,19 +170,22 @@ class Runner:
     ) -> str:
         if job.status in FINAL_STATUSES or await _has_command(session, job, CommandKind.CANCEL):
             return "The job has ended or is being cancelled."
-        if permission(limits, row.verb, row.destination) == Permission.DENY:
-            return refusal(limits, row.verb, row.destination)
-        return ""
+        allowed, refused = for_action(limits, row.tool, row)
+        if allowed == Permission.DENY:
+            return refused
+        return await too_old(session, row, limits, self._clock.now())
 
     async def _ask_reason(
         self, session: AsyncSession, job: JobRow, row: ActionRow, limits: EffectiveLimits
     ) -> str:
         """Why a person has to decide on the same content after all."""
         if is_by_limits(row):
-            if permission(limits, row.verb, row.destination) != Permission.ALLOW:
+            if for_action(limits, row.tool, row)[0] != Permission.ALLOW:
                 return WIDER_LIMITS_ENDED
             if (await exposure_of(session, row)).must_ask:
-                return "What the job has read since then means that a person has to decide."
+                return (
+                    "What the job has read or assumed since then means that a person has to decide."
+                )
             return ""
         approver = await session.get(PersonRow, row.decided_by_id) if row.decided_by_id else None
         if approver is not None:
@@ -264,7 +268,7 @@ class Runner:
 
     async def _read(self, action_id: str) -> Action:
         async with self._database.session() as session:
-            return await view(session, await _find(session, action_id))
+            return await view(session, await _find(session, action_id), self._clock.now())
 
 
 async def _find(session: AsyncSession, action_id: str) -> ActionRow:

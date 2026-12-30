@@ -31,6 +31,14 @@ async def remove_standing(standing_id: str, services: ServicesDep, person: Membe
     await services.standing.remove(standing_id, person)
 
 
+@router.delete("/{standing_id}/answers/{number}")
+async def forget_answer(
+    standing_id: str, number: int, services: ServicesDep, person: Member
+) -> StandingWork:
+    """An answer that was kept for later runs. `number` counts from 1, as they are listed."""
+    return await services.standing.forget_answer(standing_id, number, person)
+
+
 @router.post("/{standing_id}/run")
 async def run_standing(standing_id: str, services: ServicesDep, person: Member) -> StandingWork:
     return await services.standing.run_now(standing_id, person)

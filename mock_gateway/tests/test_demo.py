@@ -195,7 +195,7 @@ def form(client: Client, model: str, said: str, **fields: Any) -> dict[str, Any]
 
 TEXT, LIST = {"type": "string"}, {"type": "array"}
 TRIAGE: dict[str, Any] = dict(
-    mode=TEXT, title=TEXT, deliverables=LIST, clauses=LIST, questions=LIST, limits=LIST
+    mode=TEXT, title=TEXT, deliverables=LIST, clauses=LIST, open_points=LIST, limits=LIST
 )
 JUDGEMENT: dict[str, Any] = dict(seen=TEXT, quote=TEXT, verdict=TEXT, missing=TEXT)
 SUPPORT: dict[str, Any] = dict(missing=TEXT, verdict=TEXT, narrower=TEXT)
@@ -211,17 +211,19 @@ def test_a_request_is_read_as_a_question_or_as_a_job(client: Client) -> None:
     job = form(client, "demo/lead", JOB, **TRIAGE)
     assert job["mode"] == "substantial" and "demonstration" in job["title"]
     assert [each["kind"] for each in job["deliverables"]] == ["document", "spreadsheet"]
-    origins = [clause["origin"] for clause in job["clauses"]]
-    assert origins == ["stated", "assumed", "assumed", "assumed", "stated"]
-    (asked,) = job["questions"]
-    assert asked["blocking"] is False and asked["assumption"]
+    assert len(job["clauses"]) == 2
+    assert all(clause["words"] in JOB for clause in job["clauses"])
+    receiver, *others = job["open_points"]
+    assert receiver["changes"] == "recipient" and receiver["assumption"]
+    assert [each["changes"] for each in others] == ["little"] * 3
 
 
 def test_a_request_about_something_else_is_told_so_at_once(client: Client) -> None:
     other = "<request>\nReport how many penguins there are, with sources and a cost.\n</request>"
     job = form(client, "demo/lead", other, **TRIAGE)
     assert job["title"].startswith("Not your request: this demonstration knows only")
-    assert {clause["origin"] for clause in job["clauses"]} == {"assumed"}, "nobody said any of it"
+    assert job["clauses"] == [], "nobody said any of it"
+    assert len(job["open_points"]) == 1 + len(story.CLAUSES)
 
 
 @pytest.mark.parametrize(

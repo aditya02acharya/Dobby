@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator, Generator
 
 import pytest
 
+from dobby.core.canonical import sha256
 from dobby.sandbox.browser_models import BrowseRequest, Step, Viewport
 from dobby.sandbox.client import Sandbox
 from dobby.sandbox.errors import (
@@ -54,6 +55,26 @@ async def test_files_are_kept_as_they_are(sandbox):
         await sandbox.get(JOB, stored.path)
     with pytest.raises(SandboxRefused):
         await sandbox.put(JOB, "../outside", b"x")
+
+
+async def test_a_file_is_sent_from_the_disk(sandbox, tmp_path):
+    (tmp_path / "large").write_bytes(b"0123456789" * 300_000)
+    stored = await sandbox.put(JOB, "large", tmp_path / "large")
+    assert (stored.size, stored.sha256) == (3_000_000, sha256(b"0123456789" * 300_000))
+
+
+async def test_a_project_goes_there_in_one_piece(sandbox):
+    await sandbox.put(JOB, "work/B/old.py", b"")
+    await sandbox.put(JOB, "work/C/other.py", b"")
+    assert await sandbox.put_archive(JOB, "work/B", documents.zipped({"a/é.py": b"\r\n"})) == 1
+    paths = [file.path for file in (await sandbox.list(JOB)).files]
+    assert paths == ["work/B/a/é.py", "work/C/other.py"]
+    for bad in (documents.zipped({"../x": b""}), b"no zip"):
+        with pytest.raises(SandboxRefused):
+            await sandbox.put_archive(JOB, "work/B", bad)
+    assert await sandbox.get(JOB, "work/B/a/é.py") == b"\r\n"
+    with pytest.raises(SandboxRefused):
+        await sandbox.put_archive(JOB, "../other", documents.zipped({}))
 
 
 async def test_one_job_does_not_reach_the_files_of_another(sandbox):

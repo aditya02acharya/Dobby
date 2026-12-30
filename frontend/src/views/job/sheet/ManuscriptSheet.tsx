@@ -1,10 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Claim, Deliverable, DeliverableContent } from "@/api/contract";
 import { pictureUrl } from "@/api/deliverables";
 import { Manuscript } from "@/components/Manuscript";
 import { Sheet } from "@/components/Sheet";
 import { fileOfDraft, useLiveText } from "@/events/live";
 import type { Answers } from "@/lib/clauses";
+import { speaks } from "@/lib/speaks";
+import { useIsNarrow, useIsPhone } from "@/lib/useMediaQuery";
 import { useProof } from "../proof";
 import { ClauseNumbers } from "./ClauseNumbers";
 import { SelectionVerbs } from "./SelectionVerbs";
@@ -15,26 +17,38 @@ export interface ManuscriptSheetProps {
   content: DeliverableContent;
   claims: readonly Claim[];
   answers: Answers;
-  /** Tells the margin where the words are. */
-  onSheet: (sheet: HTMLElement | null) => void;
 }
 
 const none: ReadonlySet<number> = new Set();
 
 /** A text with its claims underlined, the lines of the brief it answers, and what is being written now. */
-export function ManuscriptSheet({ deliverable, content, claims, answers, onSheet }: ManuscriptSheetProps) {
+export function ManuscriptSheet({ deliverable, content, claims, answers }: ManuscriptSheetProps) {
   const { job, search, go, open } = useProof();
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const isNewest = content.version === deliverable.current_version;
   // A passage the person took out stays locked too, so that it does not come back. It is not in the text.
   const locked = useMemo(() => deliverable.locked.filter((passage) => !passage.removed), [deliverable.locked]);
-  const ref = useCallback(
-    (element: HTMLElement | null) => {
-      setSheet(element);
-      onSheet(element);
-    },
-    [onSheet],
-  );
+  const isNarrow = useIsNarrow();
+  const isPhone = useIsPhone();
+  const current = search.check === undefined ? search.claim : undefined;
+  // An address with a statement in it opens there, and so does choosing one anywhere else.
+  const covered = isPhone && search.panel !== undefined;
+  useEffect(() => {
+    if (current === undefined) return undefined;
+    const words = sheet?.querySelector(`sup[data-claim="${current}"]`);
+    const show = () => words?.scrollIntoView({ block: covered ? "start" : "nearest" });
+    show();
+    // Blocks out of sight have a height that is only guessed, so in a long text the first try can miss.
+    const again = requestAnimationFrame(() => {
+      show();
+      last = requestAnimationFrame(show);
+    });
+    let last = 0;
+    return () => {
+      cancelAnimationFrame(again);
+      cancelAnimationFrame(last);
+    };
+  }, [sheet, current, covered]);
   const onClaim = useCallback(
     (claim: number) => {
       go({ claim, check: undefined });
@@ -47,13 +61,14 @@ export function ManuscriptSheet({ deliverable, content, claims, answers, onSheet
     [job.id, content.deliverable_id, content.version],
   );
   return (
-    <Sheet ref={ref} className={styles.paper}>
+    <Sheet ref={setSheet} className={styles.paper}>
       <Manuscript
         text={content.text ?? ""}
         marks={content.marks}
         claims={claims}
         locked={locked}
-        currentClaim={search.check === undefined ? (search.claim ?? null) : null}
+        currentClaim={current ?? null}
+        {...(isNarrow && { says: speaks })}
         relatedClaims={(search.clause === undefined ? undefined : answers.claims.get(search.clause)) ?? none}
         onClaim={onClaim}
         pictureAddress={pictureAddress}

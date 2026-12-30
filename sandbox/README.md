@@ -11,8 +11,10 @@ dobby_sandbox/   the service
   landlock.py socket_filter.py   how the kernel is told
   inspection.py                  render, recalculate, browse
   workspace.py tree.py           files of a job, safe against planted links
+  archives.py                    unpacking a zip, and which ones are refused
   isolation.py                   tries to get out and reports what it finds
 workers/         fixed programs that inspect deliverables; run confined, like any other
+shelf/           libraries for single-file pages, pinned by hash, and the command `inline-libs`
 fonts/           stand-ins for Office fonts
 ```
 
@@ -20,8 +22,8 @@ fonts/           stand-ins for Office fonts
 
 `DOBBY_SANDBOX_TOKEN`, or `DOBBY_SANDBOX_TOKEN_FILE`: a file that is created with a random token when
 it is missing, for a volume shared with the worker. Optional: `DOBBY_SANDBOX_` + `CONCURRENCY` (3),
-`MAX_TIMEOUT_S` (900), `MAX_JOB_MB` (2048), `MIN_FREE_MB` (512), `MIN_FREE_FILES` (100000),
-`MAX_PROCESSES` (400, keep it below `pids_limit`), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070),
+`MAX_TIMEOUT_S` (900), `MAX_FILE_MB` (256), `MAX_JOB_MB` (2048), `MIN_FREE_MB` (512),
+`MIN_FREE_FILES` (100000), `MAX_PROCESSES` (400, keep it below `pids_limit`), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070),
 `WORKSPACES` (`/workspaces`).
 
 ## Running it

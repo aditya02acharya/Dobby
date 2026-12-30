@@ -12,11 +12,12 @@ caller must be able to upload its files again.
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `GET /health` | | `Health` |
+| `GET /health` | | `Health`; `max_file_bytes` is the largest upload |
 | `GET /jobs/{job}/files` | | `FileList` (up to 5000 files, with `sha256`); `truncated` when some are missing, because there are more or a program made them unreadable |
 | `PUT /jobs/{job}/files/{path}` | raw bytes | `FileInfo`; replaces the file in one step |
 | `GET /jobs/{job}/files/{path}` | | raw bytes |
 | `DELETE /jobs/{job}/files/{path}` | | 204; a folder goes with its contents |
+| `PUT /jobs/{job}/archives/{folder}` | the bytes of a zip | `ArchiveResult` (`files`, `total_bytes`); unpacks it as `folder`, in the place of whatever is there |
 | `POST /jobs/{job}/exec` | `ExecRequest` | `ExecResult`, when the program has ended |
 | `POST /jobs/{job}/exec/{run_id}/cancel` | | `CancelResult`, when every process is gone |
 | `POST /jobs/{job}/render` | `RenderRequest` | `RenderResult` |
@@ -28,6 +29,11 @@ caller must be able to upload its files again.
 The four `POST` routes answer when the work is done, which includes waiting for a free slot (3 at a
 time by default). Set the HTTP read timeout well above `timeout_s`, or to none, and cancel instead.
 **Hanging up also ends the run.**
+
+An archive is refused whole, and the folder stays as it was, when it has an absolute path, `..`, a
+link or a device, two entries of one name, a password, over 5000 entries, over 1 GB unpacked, or
+more than 100 times its own size from 10 MB on. The bytes are counted while it is unpacked. Of the
+permissions only "may be run" is kept.
 
 ## Running programs
 
@@ -93,12 +99,13 @@ class RenderRequest:
     path: str
     format: "pages" = "pages"
     dpi: int = 110              # 40-300
+    first_page: int = 1
     max_pages: int = 100        # up to 400
     timeout_s: float = 120
 class RenderResult:
     result_id: str
     pdf: ResultFile
-    pages: list[PageImage]      # ResultFile + number (from 1), width, height
+    pages: list[PageImage]      # ResultFile + number in the document, width, height
     page_count: int             # of the whole document
     engine: "libreoffice" | "chromium" | "pillow" | "original"
     notes: list[str]            # sentences to show: missing images, scaled sheets, pages left out
@@ -145,6 +152,7 @@ class BrowseRequest:
     view: "site" | "preview" | "file" = "site"
     policy: str = ""            # for "preview": the Content-Security-Policy it is sent with
     frame: str = ""             # for "preview": the `sandbox` attribute of its frame
+    script: str = ""            # for "preview": runs in the page before its own scripts
     operate: bool = False       # try every control
     timeout_s: float = 90
 class BrowseResult:
@@ -161,6 +169,7 @@ class Visit:
     overflows_sideways: bool
     broken_images: list[str]
     controls: list[ControlTried]              # name, selector, by: mouse | keyboard, error, changed
+    controls_left: list[str]                  # names of those that could never be used
 ```
 
 | `do` | `target` | `value` |
@@ -172,8 +181,24 @@ class Visit:
 | `goto` | | path under `root`, may have `?query` and `#fragment`; fails when there is no such page |
 | `screenshot` | | |
 
-`view`, `policy`, `frame`, `operate`, `reload` and `expect_value` are agreed on and not carried out yet, so
-do not rely on them.
+`view` is how the page is opened. "site" serves `root` as a website. "preview" puts it into a frame
+with the sandbox attribute `frame`, sent with `policy`, and runs `script` before the page's own code,
+which is how Dobby's web app shows it. "file" opens it from disk. Nothing outside is reachable in any
+of them. `expect_value` with an empty value, as in `checked=`, expects the attribute to be empty,
+absent or false. A step with `hidden` acts by script on what is out of sight or covered, and is skipped when
+its target is not there.
+
+`operate` tries every control by mouse, and by keyboard at the widest size: at most 60 controls and
+25 seconds each way, in up to three rounds, each on a fresh page. `error` is an uncaught fault or
+something the policy stopped, or "The page stopped answering." for one that keeps the page busy for
+15 seconds; the page is then ended and the others are left. `changed: false` means that nothing a
+browser can see was different, apart from what moves by itself; that is no fault by itself.
+`controls_left` names those that could not be used. On a phone the "mouse" is a finger.
+
+Programs in the workspace find libraries for single-file pages with the command `inline-libs`:
+without arguments it lists them, and `inline-libs page.html` replaces `<script src="shelf/chart.js">`
+by the library. What it writes is known by its hash (`sandbox/shelf/libraries.json`, and
+`backend/dobby/deliverables/libraries.py`).
 
 A failed `expect_*` is a finding and the steps go on. A failed action stops the rest, which are
 marked "Not tried". `reason: "offline"` is not a defect by itself: the page needs the internet, and
@@ -190,7 +215,7 @@ the sandbox could not check that part.
 | 403 | `path_not_allowed` | Outside the workspace, through a link, or closed by its permissions |
 | 404 | `not_found` | No such file, job or run |
 | 409 | `conflict` | The run id is in use, or a folder is in the way |
-| 413 | `too_large` | File over 256 MB, or workspace over 2 GB. `exec` still runs then, but no file can grow, so that a program can delete what is not needed |
+| 413 | `too_large` | File over 256 MB (a setting), workspace over 2 GB, or an archive that unpacks to too much. `exec` still runs then, but no file can grow, so that a program can delete what is not needed |
 | 422 | `could_not_process` | Broken or unsupported file, wrong cell, time limit; `detail.log` has more |
 | 507 | `no_space` | The volume is almost full |
 | 500 | `internal_error` | A defect in the sandbox; its log has the details |

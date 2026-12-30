@@ -8,9 +8,10 @@ import { useTitle } from "@/app/title";
 import { Button } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { Page, PageHead } from "@/components/Page";
+import { handTo } from "@/components/material/handing";
 import { linesOf } from "@/lib/brief";
 import { firstPlan } from "@/lib/standing";
-import { changeDraft, claimDraft, currentDraft, isBlank, useDraft } from "./draft";
+import { changeDraft, claimDraft, clearDraft, currentDraft, isBlank, NEW_JOB, useDraft } from "./draft";
 import { JobSheet } from "./JobSheet";
 import styles from "./NewJobView.module.css";
 
@@ -20,10 +21,12 @@ export function NewJobView() {
   useTitle("New job");
   const session = useSession();
   return (
-    <Page wide>
+    <Page>
+      <div className={styles.page}>
       <Loaded query={session} reading="Opening a blank sheet">
         {({ person }) => (person?.role === "viewer" ? <OnlyLooking /> : <Writing me={person} />)}
       </Loaded>
+      </div>
     </Page>
   );
 }
@@ -65,7 +68,13 @@ function Earlier({ id }: { id: string }) {
   const { data: job } = useJob(id);
   const done = () => void navigate({ to: "/new", search: {}, replace: true });
   const use = () => {
-    if (job) changeDraft({ lines: linesOf(job.request), files: [...job.files], limits: {} });
+    if (job) {
+      clearDraft();
+      changeDraft({ lines: linesOf(job.request) });
+      for (const file of job.materials.filter(({ replaced_by: other }) => other === null)) {
+        handTo(NEW_JOB).receive(file, { ...(file.use_origin === "chosen" && { use: file.use, quotable: file.quotable }), group: file.group });
+      }
+    }
     done();
   };
   const blank = isBlank(useDraft());

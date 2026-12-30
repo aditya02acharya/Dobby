@@ -13,6 +13,8 @@ export interface Change {
   stretches: Stretch[];
   /** Says it in words when showing it would not explain it. */
   note?: string;
+  /** It stands beside the content, among the terms, so there is no place in the text to go to. */
+  beside?: true;
 }
 
 export interface Comparison {
@@ -68,7 +70,7 @@ export function compareActions(action: Action, replaced: Action | undefined): Co
   const shown = new Set(["content", "attachments", ...(byField.has("to") || byField.has("address") ? ["destination"] : [])]);
   for (const change of action.changes.filter((each) => !shown.has(each.field))) {
     const where = { terms: "Terms", destination: "Destination" }[change.field] ?? change.field;
-    byField.set(change.field, add({ where, stretches: compareTexts(change.before, change.after) }));
+    byField.set(change.field, add({ where, stretches: compareTexts(change.before, change.after), beside: true }));
   }
   return { changes, byField, dropped, body };
 }

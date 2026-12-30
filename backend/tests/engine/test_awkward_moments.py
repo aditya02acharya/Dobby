@@ -21,7 +21,8 @@ from dobby.contract import (
     Limits,
     Phase,
 )
-from dobby.engine import drafting, team
+from dobby.engine import assistant as assistants
+from dobby.engine import drafting
 from dobby.engine import triage as triage_phase
 from dobby.engine.kit import MAX_REPAIRS
 from dobby.store.tables import (
@@ -35,8 +36,8 @@ from dobby.store.tables import (
 from tests.support.smtp import MailServer
 
 from .harness import MODEL, Engine
-from .script import Reply, Script, call, is_met, submits, use, writes
-from .test_whole_jobs import GOOD, substantial, writes_then_submits
+from .script import Reply, Script, call, is_closing, is_met, submits, use, writes
+from .test_whole_jobs import GOOD, point, substantial, writes_then_submits
 
 
 async def test_an_approval_during_the_last_step_is_carried_out(
@@ -242,6 +243,8 @@ async def test_finishing_a_paused_job_drops_what_it_was_about_to_do(
     """Otherwise the calls would be made after a revision, long after anybody wanted them."""
 
     def work(request):
+        if is_closing(request):
+            return submits(request)
         if "Shorter" in str(request.messages):
             made = sum(len(message.tool_calls) for message in request.messages)
             assert len(request.results()) == made, "every call needs a result"
@@ -319,14 +322,14 @@ async def test_assistants_keep_to_the_working_time(engine: Engine, script: Scrip
 async def test_an_assistant_that_breaks_does_not_stop_the_others(
     engine: Engine, script: Script, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    original = team.ask
+    original = assistants.ask
 
     async def breaks_for_one(hold, agent, purpose):
         if agent.strand.title == "Broken":
             raise ZeroDivisionError
         return await original(hold, agent, purpose)
 
-    monkeypatch.setattr(team, "ask", breaks_for_one)
+    monkeypatch.setattr(assistants, "ask", breaks_for_one)
 
     def work(request):
         if not (reports := request.results("delegate")):
@@ -335,8 +338,7 @@ async def test_an_assistant_that_breaks_does_not_stop_the_others(
                 {"title": "Whole", "task": "Find the depots."},
             ]
             return use(request, "delegate", assignments=assignments)
-        assert "16 at Harrow Lane" in reports[0].text
-        assert "stopped before it could report" in reports[0].text
+        assert "stopped before it could report" in reports[0].text, "it hears of this at once"
         return writes_then_submits()(request)
 
     script.work = work
@@ -346,6 +348,7 @@ async def test_an_assistant_that_breaks_does_not_stop_the_others(
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
     strands = {each.title: each.status for each in await engine.rows(StrandRow, job_id)}
     assert (strands["Broken"], strands["Whole"]) == ("failed", "done")
+    assert "16 at Harrow Lane" in str(script.work_requests[-1].messages)
 
 
 async def test_an_assistant_that_says_what_it_will_do_is_reminded(
@@ -541,12 +544,9 @@ async def test_a_long_text_is_not_read_again_for_every_line(
 async def test_a_model_that_asks_too_much_gets_two_answers_and_what_it_cannot_guess(
     engine: Engine, script: Script
 ) -> None:
-    asked = [
-        {"text": f"Question {n}?", "why": "", "options": [], "blocking": n == 7, "assumption": "x"}
-        for n in range(8)
-    ]
-    asked.append(asked[0] | {"text": "Question 8?", "assumption": "None"})
-    script.triage = substantial(questions=asked)
+    asked = [point(f"Question {n}?", "" if n == 7 else f"Guess {n}") for n in range(8)]
+    asked.append(point("Question 8?", "None"))
+    script.triage = substantial(open_points=asked)
     engine.start()
     job_id = await engine.add_job()
     await engine.until_status(job_id, JobStatus.WAITING)

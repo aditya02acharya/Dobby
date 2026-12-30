@@ -13,6 +13,7 @@ from dobby.prompts.schemas import Handoff
 from dobby.store.tables import MessageRow, NoteKind, NoteRow, StrandRow
 
 from .context import StoredMessage, recent_start
+from .handover import mark_given
 from .kit import UNKNOWN_WINDOW, Hold
 from .log import supersede
 
@@ -77,6 +78,13 @@ async def start_afresh(hold: Hold, strand: StrandRow, obstacle: str) -> None:
     await _replace(hold, strand, messages, NoteKind.HANDOFF, text)
 
 
+async def start_from(hold: Hold, strand: StrandRow, text: str, given: Sequence[str]) -> None:
+    """Forget the conversation for a text made by code. `given`: assistants with their reports in
+    it, which the agent has from then on."""
+    messages = await _current(hold, strand)
+    await _replace(hold, strand, messages, NoteKind.HANDOFF, text, given)
+
+
 async def _handoff(hold: Hold, strand: StrandRow, entries: str, obstacle: str) -> Handoff:
     prompt = hold.kit.prompts.render(
         "handoff", model=strand.model, obstacle=obstacle, messages=entries
@@ -132,9 +140,15 @@ async def _earlier(hold: Hold, strand: StrandRow) -> str:
 
 
 async def _replace(
-    hold: Hold, strand: StrandRow, messages: Sequence[MessageRow], kind: NoteKind, text: str
+    hold: Hold,
+    strand: StrandRow,
+    messages: Sequence[MessageRow],
+    kind: NoteKind,
+    text: str,
+    given: Sequence[str] = (),
 ) -> None:
-    async with hold.write() as (session, _):
+    async with hold.write() as (session, job):
+        await mark_given(session, given, job.step)
         session.add(
             NoteRow(
                 job_id=hold.job_id,

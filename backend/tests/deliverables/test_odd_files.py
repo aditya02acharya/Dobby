@@ -82,7 +82,11 @@ async def test_a_preview_outlives_a_restart(desk: Desk, settings: Settings) -> N
     services = desk.services
     token = services.sites.token("dlv_1", 1)
 
-    restarted = Sites(Originals(services.database, services.blobs), services.clock, _keys(settings))
+    restarted = Sites(
+        Originals(services.database, services.blobs, services.looks),
+        services.clock,
+        _keys(settings),
+    )
 
     restarted.check(token, "dlv_1", 1)
     with pytest.raises(Forbidden, match="expired"):
@@ -95,7 +99,11 @@ async def test_a_preview_does_not_open_at_another_installation(
     services = desk.services
     token = services.sites.token("dlv_1", 1)
     elsewhere = settings.model_copy(update={"key_file": tmp_path / "other" / "master.json"})
-    other = Sites(Originals(services.database, services.blobs), services.clock, _keys(elsewhere))
+    other = Sites(
+        Originals(services.database, services.blobs, services.looks),
+        services.clock,
+        _keys(elsewhere),
+    )
 
     with pytest.raises(Forbidden, match="expired"):
         other.check(token, "dlv_1", 1)

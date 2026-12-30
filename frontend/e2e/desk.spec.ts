@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
 import { open } from "./scene.ts";
@@ -20,17 +21,25 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a question is answered on the desk, and its answer stays there", async ({ page }) => {
   await open(page, "/");
-  await page.getByRole("button", { name: "Yes, 9 hours" }).click();
-  await expect(page.getByText("You answered: Yes, 9 hours")).toBeVisible();
+  await page.getByRole("button", { name: "9 hours, 21:30 to 06:30", exact: true }).click();
+  await expect(page.getByText("You answered: 9 hours, 21:30 to 06:30")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);
-  await expect(page.getByText("You answered: Yes, 9 hours")).toBeHidden();
+  await expect(page.getByText("You answered: 9 hours, 21:30 to 06:30")).toBeHidden();
+});
+
+test("work that Dobby paused is turned on again where it is asked", async ({ page }) => {
+  await open(page, "/", { scenario: "decisions" });
+  const saved = page.waitForRequest((request) => request.method() === "PUT" && request.url().includes("/api/standing/"));
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  expect((await saved).postDataJSON()).toMatchObject({ active: true });
+  await expect(page.getByText("It is on again.")).toBeVisible();
 });
 
 test("a question can be answered in one's own words", async ({ page }) => {
   await open(page, "/");
-  await page.getByRole("button", { name: "Answer in your own words" }).click();
+  await page.getByRole("button", { name: "Answer in your own words" }).first().click();
   await expect(page.getByLabel("Your answer")).toBeFocused();
   await page.getByLabel("Your answer").fill("Seven hours from November to March");
   await page.getByRole("button", { name: "Send this answer" }).click();
@@ -83,4 +92,81 @@ test("a viewer sees the work and is asked for nothing", async ({ page }) => {
   await expect(page.getByRole("form", { name: "New job" })).toBeHidden();
   await expect(page.getByRole("banner").getByRole("link", { name: "New job" })).toBeHidden();
   await accessible(page);
+});
+
+test("when Dobby has stopped, that is said first and no job claims to be at work", async ({ page }) => {
+  await open(page, "/", { scenario: "broken" });
+  await expect(page.getByText("Dobby stopped working at 10:26.")).toBeVisible();
+  const said = (await page.getByText("Dobby stopped working at 10:26.").boundingBox())!;
+  expect(said.y).toBeLessThan((await page.getByRole("heading", { level: 1 }).boundingBox())!.y);
+  const rows = page.getByRole("region", { name: "Under way" }).getByRole("listitem");
+  await expect(rows.filter({ hasText: "Stands still since 10:26." })).toHaveCount((await rows.count()) - 1);
+  await expect(rows.filter({ hasText: "Tyre suppliers compared" })).toContainText("Paused by Mara Lindqvist.");
+  await expect(rows.filter({ hasText: /Writing|Checking|Trying|reading/ })).toHaveCount(0);
+  await accessible(page);
+  await fits(page);
+  await page.getByRole("link", { name: "See what is wrong" }).click();
+  await expect(page.getByRole("heading", { name: "Two parts have stopped: the worker and the sandbox." })).toBeVisible();
+});
+
+test("a job that ended complete has no stamp, and the day of each stands beside it", async ({ page }) => {
+  await open(page, "/");
+  const rows = page.getByRole("region", { name: "Finished" }).getByRole("listitem");
+  await expect(rows.filter({ hasText: "Why the winter timetable ran late" })).toContainText("Partial");
+  await expect(rows.filter({ hasText: "Fuel use by route" })).toContainText("yesterday");
+  await expect(rows.filter({ hasText: "Complete" })).toHaveCount(0);
+});
+
+/** The desk as it is read while the page stays open. */
+async function changing(page: Page, change: (desk: Record<string, unknown>) => void) {
+  await page.route("**/api/desk", async (route) => {
+    const response = await route.fetch();
+    const desk = (await response.json()) as Record<string, unknown>;
+    change(desk);
+    await route.fulfill({ response, json: desk });
+  });
+}
+
+/** The desk is read again every half minute. */
+const readAgain = async (page: Page) => {
+  await Promise.all([page.waitForResponse("**/api/desk"), page.clock.runFor(31_000)]);
+};
+
+test("a decision that arrives does not take the sheet from somebody who writes on it", async ({ page }) => {
+  let arrived = false;
+  await page.clock.install({ time: "2026-12-30T10:40:00Z" });
+  await changing(page, (desk) => {
+    if (!arrived) desk["attention"] = [];
+  });
+  await page.goto("/__scenario/usual?clock=fixed&to=/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nothing needs you.");
+  const line = page.getByLabel("Line 1 of the brief");
+  await line.click();
+  await page.keyboard.type("Compare two ");
+  arrived = true;
+  await readAgain(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Four things need you.");
+  await page.keyboard.type("options");
+  await expect(line).toHaveValue("Compare two options");
+});
+
+test("what is new stays new while the desk is open", async ({ page }) => {
+  await page.clock.install({ time: "2026-12-30T10:40:00Z" });
+  await page.goto("/__scenario/usual?clock=fixed&to=/");
+  const news = page.getByRole("region", { name: "Finished" }).getByRole("link", { name: /^New: / });
+  await expect(news).toHaveCount(2);
+  await Promise.all([page.waitForResponse("**/api/desk/seen*"), page.clock.runFor(3_000)]);
+  await readAgain(page);
+  // The page shows what it was told only after the next frame.
+  await page.clock.runFor(1_000);
+  await expect(news).toHaveCount(2);
+});
+
+test("a job does not claim to be at work while Dobby has stopped", async ({ page }) => {
+  await open(page, "/jobs/job_depot", { scenario: "broken" });
+  await expect(page.getByText("Stands still since 10:26.")).toBeVisible();
+  await expect(page.getByText(/Writing section 4/)).toHaveCount(0);
+  await open(page, "/jobs/job_stocktake", { scenario: "broken" });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText(/Stands still/)).toHaveCount(0);
 });

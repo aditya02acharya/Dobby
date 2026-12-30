@@ -2,10 +2,13 @@
 .dock > :first-child { padding: 10px 0 6px; }
 .form { display: grid; gap: var(--s2); padding: 2px; margin: -2px; }
 .form textarea { min-height: 38px; field-sizing: content; max-height: 220px; resize: none; }
+.form[data-over] { outline: 2px dashed var(--ink); }
 .form[data-wide] textarea { min-height: 82px; }
-.form :is(label):has(> :global(.visually-hidden)) { display: contents; }
+.form :is(label):has(> span:global(.visually-hidden)) { display: contents; }
 .send { display: grid; gap: var(--s2); justify-items: start; font-size: var(--t-small); }
 .about { font-size: var(--t-small); line-height: 1.4; }
+.steps { display: block; max-height: 6em; overflow-y: auto; }
+.place { font-weight: 700; margin-inline-end: var(--s2); }
 .about q { font-family: var(--text-face); font-size: var(--t-body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 
 .ledger { margin-top: var(--s3); font-size: var(--t-small); line-height: 1.35; }

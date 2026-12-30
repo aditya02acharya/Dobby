@@ -5,12 +5,10 @@ import { Address } from "@/components/Address";
 import { Button, TextButton } from "@/components/Button";
 import { Confirm, Dialog } from "@/components/Dialog";
 import { TextField } from "@/components/Field";
-import { Hatching } from "@/components/Gauge";
 import { Loaded } from "@/components/Loaded";
 import { Section } from "@/components/Page";
 import { Problem, Said } from "@/components/Said";
-import { count } from "@/lib/time";
-import { OwnersOnly } from "../OwnersOnly";
+import { OwnersOnly, useIsOwner } from "../OwnersOnly";
 import setup from "../Setup.module.css";
 import styles from "./Connections.module.css";
 import type { ToolState } from "./ToolReview";
@@ -19,26 +17,31 @@ import { stateOf, ToolReview } from "./ToolReview";
 export function Connections() {
   const connections = useConnections();
   const [adding, setAdding] = useState(false);
-  const add = (
+  const owner = useIsOwner();
+  const add = owner && (
     <Button size="lesser" onClick={() => setAdding(true)}>
       Connect a system
     </Button>
   );
   return (
     <OwnersOnly>
-      <div className={styles.intro}>
-        <p className={setup.lead}>
-          Systems that Dobby can work with, through an MCP server. A new tool is held back until you have read what it does
-          and let Dobby use it. If it changes later, Dobby stops using it and asks again.
-        </p>
-        {add}
-      </div>
       <Loaded query={connections} reading="Reading what is connected">
         {(all) =>
           all.length === 0 ? (
-            <p className={setup.none}>Nothing is connected.</p>
+            <Section title="Nothing is connected">
+              <p className={setup.none}>
+                Dobby can work with other systems through an MCP server. It uses a tool only after an owner has read what it does, and stops
+                when the tool changes.
+              </p>
+              {add}
+            </Section>
           ) : (
-            all.map((connection) => <System key={connection.id} connection={connection} />)
+            <>
+              {all.map((connection) => (
+                <System key={connection.id} connection={connection} />
+              ))}
+              {owner && <p className={styles.another}>{add}</p>}
+            </>
           )
         }
       </Loaded>
@@ -50,7 +53,7 @@ export function Connections() {
 }
 
 const groups: { state: ToolState; title: string }[] = [
-  { state: "changed", title: "Changed since you accepted it" },
+  { state: "changed", title: "Changed since it was accepted, so Dobby stopped using it" },
   { state: "new", title: "Waiting for you to read them" },
   { state: "accepted", title: "In use" },
 ];
@@ -58,31 +61,32 @@ const groups: { state: ToolState; title: string }[] = [
 function System({ connection }: { connection: Connection }) {
   const refresh = useRefreshConnection();
   const remove = useDeleteConnection();
+  const owner = useIsOwner();
   const [removing, setRemoving] = useState(false);
   return (
     <Section
       title={connection.name}
       aside={
-        <span className={setup.verbs}>
-          <TextButton onClick={() => refresh.mutate(connection.id)}>Ask it again</TextButton>
-          <TextButton aria-label={`Disconnect ${connection.name}`} onClick={() => setRemoving(true)}>
-            Disconnect
-          </TextButton>
-        </span>
+        owner && (
+          <span className={setup.verbs}>
+            <TextButton aria-label={`Ask it again: ${connection.name}`} onClick={() => refresh.mutate(connection.id)}>
+              Ask it again
+            </TextButton>
+            <TextButton aria-label={`Disconnect ${connection.name}`} onClick={() => setRemoving(true)}>
+              Disconnect
+            </TextButton>
+          </span>
+        )
       }
     >
-      <p className={styles.status}>
-        {connection.status === "ok" ? (
-          <>
-            <strong>Working.</strong> {count(connection.tools.length, "tool")} at{" "}
-          </>
-        ) : (
-          <>
-            <strong>Not working.</strong> {connection.status_detail} It is at{" "}
-          </>
-        )}
-        <span className={setup.address}><Address>{connection.url}</Address></span>
-      </p>
+      {connection.status !== "ok" && (
+        <p className={styles.status}>
+          <strong>Not working.</strong> {connection.status_detail} It is at{" "}
+          <span className={setup.address}>
+            <Address>{connection.url}</Address>
+          </span>
+        </p>
+      )}
       {refresh.isPending && <Said>Asking it for its tools</Said>}
       {refresh.error && <Problem error={refresh.error} />}
       {groups.map(({ state, title }) => {
@@ -90,9 +94,7 @@ function System({ connection }: { connection: Connection }) {
         return (
           tools.length > 0 && (
             <div key={state} className={styles.group}>
-              <h3>
-                {state !== "accepted" && <Hatching />} {title}
-              </h3>
+              <h3>{title}</h3>
               <ul>
                 {tools.map((tool) => (
                   <ToolReview key={tool.name} connection={connection.id} tool={tool} />

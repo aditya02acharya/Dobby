@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from dobby.checks.kinds.interactive import asked
 from dobby.core.errors import DobbyError
 from dobby.prompts import schemas
 from dobby.prompts.files import PromptFile, shipped
@@ -18,7 +19,7 @@ from dobby.prompts.registry import render
 from . import next_tool
 from .answers import CorrectedText, NextStep
 from .cases import Case, Split, load
-from .graders import memory, reviews, steps, triage
+from .graders import amend, memory, questions, reviews, rules, steps, triage
 from .grading import Grade
 
 
@@ -69,6 +70,12 @@ def _next_tool(name: str, prompt: PromptFile, case: Case) -> Question:
     return Question(*next_tool.ask(shipped() | {name: prompt}, case, name))
 
 
+def _solving(prompt: PromptFile, case: Case) -> Question:
+    values = {name: case.text(name) for name in ("audience", "page", "passages")}
+    rendered = render(prompt, values | {"questions": asked(questions.question(case))})
+    return Question(rendered.text, rendered.user)
+
+
 def _repair(prompt: PromptFile, case: Case) -> Question:
     """The repair notice as the agent gets it, except that it answers with the corrected text."""
     values = {"attempt": "1", "attempts": "3"}
@@ -83,6 +90,20 @@ def _repair(prompt: PromptFile, case: Case) -> Question:
     )
 
 
+def _closing(prompt: PromptFile, case: Case) -> Question:
+    """What the lead is shown at the end, except that it answers with the text of the file."""
+    parts = [
+        f"<request>\n{case.text('request')}\n</request>",
+        case.text("shown"),
+        f"The brief:\n{case.text('brief')}",
+        f"The promised file: {case.text('file')}",
+    ]
+    if locked := case.text("locked"):
+        parts.append(f"A person wrote this, and it stays: {locked}")
+    parts.append("Here you have no tools. Answer with the whole text of the promised file.")
+    return Question(render(prompt, {}).text, "\n\n".join(parts))
+
+
 type _Entry = tuple[
     str,
     type[BaseModel] | None,
@@ -92,6 +113,7 @@ type _Entry = tuple[
 
 SUITES: dict[str, _Entry] = {
     "triage": ("triage", schemas.Triage, _directly, triage.grade),
+    "amend": ("amend", schemas.Amendment, _directly, amend.grade),
     "support_review": (
         "support_review",
         schemas.SupportJudgement,
@@ -102,7 +124,21 @@ SUITES: dict[str, _Entry] = {
     "clause_review": ("clause_review", schemas.ClauseJudgement, _directly, reviews.grade_clause),
     "deliverable_review": ("deliverable_review", schemas.Review, _directly, reviews.grade_review),
     "repair": ("repair", CorrectedText, _repair, steps.grade_correction),
+    "closing": ("closing", CorrectedText, _closing, steps.grade_correction),
     "summarise": ("summarise", None, _directly, memory.grade_summary),
     "handoff": ("handoff", schemas.Handoff, _directly, memory.grade_handoff),
+    "rules_from_file": (
+        "rules_from_file",
+        schemas.FoundRules,
+        _directly,
+        rules.grade_found,
+    ),
+    "rules_review": ("rules_review", schemas.RulesReview, _directly, rules.grade_review),
+    "solve_questions": (
+        "solve_questions",
+        schemas.SolvedQuestions,
+        _solving,
+        questions.grade_solved,
+    ),
     "learn": ("learn", schemas.Lessons, _directly, memory.grade_lessons),
 }

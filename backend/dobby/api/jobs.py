@@ -13,6 +13,7 @@ from dobby.contract import (
     ClauseEdit,
     Command,
     CommandCreate,
+    CommandEdit,
     EffectiveLimits,
     JobCard,
     JobCreate,
@@ -29,7 +30,6 @@ from dobby.contract import (
     Verdict,
     VerdictCreate,
 )
-from dobby.core.errors import Invalid
 from dobby.organisation.access import require_job
 from dobby.services import Services
 
@@ -108,6 +108,15 @@ async def send_command(
     return await services.commands.send(job_id, wanted, person)
 
 
+@router.patch("/{job_id}/commands/{command_id}")
+async def change_command(
+    job_id: str, command_id: str, wanted: CommandEdit, services: ServicesDep, person: Member
+) -> Command:
+    """Take an instruction back, or say that the brief covers it. Once a job has ended, this counts
+    from its next round on."""
+    return await services.commands.change(job_id, command_id, wanted, person)
+
+
 @router.post("/{job_id}/clauses", status_code=201)
 async def add_clause(job_id: str, edit: ClauseEdit, services: ServicesDep, person: Member) -> Brief:
     return await services.briefs.add(job_id, edit, person)
@@ -151,10 +160,13 @@ async def change_model(
 async def answer_question(
     job_id: str, question_id: str, wanted: QuestionAnswer, services: ServicesDep, person: Member
 ) -> Question:
-    if wanted.for_later_runs:  # until runs of standing work are given earlier answers (J1b)
-        raise Invalid("Dobby cannot do this yet: for_later_runs. Leave it out.")
     return await services.briefs.answer(
-        job_id, question_id, wanted.answer, person, wanted.materials
+        job_id,
+        question_id,
+        wanted.answer,
+        person,
+        wanted.materials,
+        for_later_runs=wanted.for_later_runs,
     )
 
 

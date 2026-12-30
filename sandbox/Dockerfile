@@ -10,6 +10,13 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     tar -xzf axe-core-*.tgz --strip-components=1 package/axe.min.js package/LICENSE && \
     rm axe-core-*.tgz
 
+# Libraries that the agent may put into a page. libraries.json pins each by its hash.
+FROM node:24-slim AS shelf
+COPY shelf /src
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    node /src/build.mjs /src/libraries.json /shelf
+
 # The Playwright image supplies Chromium for both architectures. Its Firefox, WebKit and desktop
 # Chromium (1 GB) stay behind.
 FROM mcr.microsoft.com/playwright/python:v1.66.1-noble AS browser
@@ -67,6 +74,8 @@ FROM system
 COPY --from=browser /browsers /opt/browsers
 COPY --from=axe /axe /opt/axe
 COPY --from=python /opt/agent /opt/agent
+COPY --from=shelf /shelf /opt/agent/shelf
+COPY shelf/inline-libs /opt/agent/bin/inline-libs
 COPY --from=python /opt/home /opt/home
 COPY --from=python /opt/service /opt/service
 COPY workers /opt/workers

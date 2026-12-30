@@ -7,8 +7,8 @@ export interface About {
   passage?: string;
   deliverableId?: string;
   clauseId?: string;
-  /** Something pointed at in a page, a program or a workbook. */
-  place?: PlaceInput;
+  /** What was pointed at in a page, a program or a workbook. */
+  places?: PlaceInput[];
 }
 
 export interface ProofValue {
@@ -23,7 +23,7 @@ export interface ProofValue {
   /** Complete, partial, blocked or stopped. Only a revision goes on from here. */
   ended: boolean;
   about: About | null;
-  /** Opens the place to write an instruction, with what it is about. */
+  /** Opens the place to write an instruction, with what it is about. `{}` is the whole job. */
   instruct: (about: About | null) => void;
 }
 

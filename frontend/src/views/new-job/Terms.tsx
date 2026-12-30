@@ -1,8 +1,34 @@
 import type { Gateway, LimitsInput, ModelInfo, Person, Settings } from "@/api/contract";
+import { TextButton } from "@/components/Button";
 import { LimitsSentence } from "@/components/LimitsSentence";
 import { ModelPicker } from "@/components/ModelPicker";
 import { PeopleBlank } from "@/components/PeopleBlank";
+import { usuallyAllowed } from "@/lib/limits";
+import { modelName, whyNot } from "@/lib/models";
+import { formatMoney } from "@/lib/money";
+import { durationInFull } from "@/lib/time";
 import styles from "./JobSheet.module.css";
+
+export interface UsualTermsProps {
+  settings: Settings;
+  models: readonly ModelInfo[];
+  /** Until the first job has ended, the rule that keeps everything in the house is said too. */
+  isFirst: boolean;
+  onChange: () => void;
+}
+
+/** "Heron Large does the work, for up to $12.00 and 3 hours. Change" */
+export function UsualTerms({ settings, models, isFirst, onChange }: UsualTermsProps) {
+  const { budget_usd: money, working_minutes: minutes } = settings.defaults;
+  const most = [money !== null && formatMoney(money), minutes !== null && durationInFull(minutes)].filter(Boolean).join(" and ");
+  const asks = usuallyAllowed(settings.organisation, settings.defaults).share !== "allow";
+  return (
+    <p>
+      {settings.default_model ? modelName(settings.default_model, models) : "No model yet"} does the work{most && `, for up to ${most}`}.
+      {isFirst && asks && " It asks before anything is sent."} <TextButton onClick={onChange}>Change</TextButton>
+    </p>
+  );
+}
 
 export interface ModelTermsProps {
   settings: Settings;
@@ -18,13 +44,7 @@ export interface ModelTermsProps {
 
 /** "Heron Large does the work and Quarry 2 checks it." */
 export function ModelTerms({ settings, models, gateways, limits, model, onModel, reviewModel = null, onReviewModel }: ModelTermsProps) {
-  const offered = {
-    models,
-    gateways,
-    organisation: settings.organisation,
-    limits: { allow_unknown_price: limits.allow_unknown_price ?? settings.defaults.allow_unknown_price },
-  };
-  const same = (reviewModel ?? settings.review_model ?? model ?? settings.default_model) === (model ?? settings.default_model);
+  const offered = { models, gateways, organisation: settings.organisation, limits: priceRule(settings, limits) };
   return (
     <p className={styles.sentence}>
       <ModelPicker {...offered} label="Model that does the work" value={model} usual={settings.default_model} onChange={onModel} /> does the work
@@ -42,7 +62,30 @@ export function ModelTerms({ settings, models, gateways, limits, model, onModel,
           checks it
         </>
       )}
-      .{onReviewModel && same && <span className="quiet small"> A different model finds more of the mistakes.</span>}
+      .
+    </p>
+  );
+}
+
+const priceRule = (settings: Settings, limits: LimitsInput) => ({ allow_unknown_price: limits.allow_unknown_price ?? settings.defaults.allow_unknown_price });
+
+export interface CannotSeeProps extends Pick<ModelTermsProps, "settings" | "models" | "gateways" | "limits" | "model" | "onModel"> {
+  reviewModel: string | null;
+  /** "E", or "E and F": pictures that somebody has to look at. */
+  pictures: string;
+}
+
+/** Said only where neither of the two models of the job can look at a picture. */
+export function CannotSee({ settings, models, gateways, limits, model, reviewModel, pictures, onModel }: CannotSeeProps) {
+  const works = model ?? settings.default_model;
+  const sees = (ref: string | null) => models.find((each) => each.ref === ref)?.vision.value !== false;
+  if (sees(works) || sees(reviewModel ?? settings.review_model ?? works)) return null;
+  const gatewayOf = ({ gateway_id: id }: ModelInfo) => gateways.find((each) => each.id === id);
+  const other = models.find((each) => each.enabled && each.vision.value === true && whyNot(each, settings.organisation, priceRule(settings, limits), gatewayOf(each)) === null);
+  return (
+    <p>
+      <strong>This model cannot see pictures.</strong> {`Nobody will look at ${pictures}. `}
+      {other && <TextButton onClick={() => onModel(other.ref)}>{`Use ${other.name} for this job`}</TextButton>}
     </p>
   );
 }

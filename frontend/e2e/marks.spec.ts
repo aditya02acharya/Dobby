@@ -17,7 +17,7 @@ test("a claim is opened by its number and by its words", async ({ page }) => {
   const words = page.locator('[data-claim~="6"][data-standing]').first();
   await words.click();
   await expect(words).toHaveAttribute("data-current", /.*/);
-  await page.getByRole("button", { name: /^Claim 5\./ }).first().click();
+  await page.getByRole("button", { name: /^Statement 5/ }).first().click();
   await expect(words).not.toHaveAttribute("data-current", /.*/);
 });
 
@@ -38,8 +38,8 @@ test("a dialog keeps the keyboard inside, and gives it back", async ({ page }) =
 
 test("a stamp opens its checks", async ({ page }) => {
   await page.goto(SPECIMEN);
-  await page.getByRole("button", { name: "Not finished: 1 failed, 5 to run" }).click();
-  await expect(page.getByRole("dialog", { name: "Not finished" })).toContainText("1 failed, 6 passed");
+  await page.getByRole("button", { name: "Not finished" }).click();
+  await expect(page.getByRole("dialog", { name: "Not finished" })).toContainText("failed: Changing the price");
   await accessible(page);
 });
 

@@ -4,16 +4,17 @@ A job's files there are a working copy: the service removes them after three unu
 caller keeps the originals and uploads them again when `list` no longer shows them.
 """
 
+import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
 import httpx2
 
 from .browser_models import BrowseRequest, BrowseResult
-from .connection import Connection, read
+from .connection import Connection, Pieces, read
 from .errors import SandboxFileMissing, SandboxRefused, SandboxTooLarge, SandboxUnavailable
 from .models import (
     CellValue,
@@ -23,11 +24,12 @@ from .models import (
     RecalculateResult,
     RenderResult,
     SandboxFile,
+    Unpacked,
 )
 from .noise import without_noise
 
 _MEGABYTE = 1024 * 1024
-LARGEST_UPLOAD = 256 * _MEGABYTE  # the service's own limit
+LARGEST_UPLOAD = 256 * _MEGABYTE  # unless the service was set up otherwise
 LARGEST_DOWNLOAD = 100 * _MEGABYTE
 _LONGEST_PATH = 4096  # what Linux accepts
 
@@ -52,24 +54,43 @@ class Sandbox:
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._connection = Connection(url, read_token, transport)
+        self._largest_upload = LARGEST_UPLOAD
 
     async def close(self) -> None:
         await self._connection.close()
 
     # --- Files --------------------------------------------------------------
 
-    async def put(self, job_id: str, path: str, data: bytes) -> SandboxFile:
-        """Create or replace a file, in one step."""
-        if len(data) > LARGEST_UPLOAD:
-            raise SandboxTooLarge(
-                f"{path} is {len(data) // _MEGABYTE} MB. The sandbox takes files up to "
-                f"{LARGEST_UPLOAD // _MEGABYTE} MB."
-            )
-        response = await self._connection.send("PUT", _file_url(job_id, path), content=data)
+    async def put(self, job_id: str, path: str, data: bytes | Path) -> SandboxFile:
+        """Create or replace a file, in one step. A `Path` is a file here, read bit by bit."""
+        response = await self._upload(_url(job_id, "files", path), path, data)
         return read(response, SandboxFile)
 
+    async def put_archive(self, job_id: str, folder: str, archive: bytes) -> int:
+        """Unpack a zip as `folder`, in the place of whatever is there. Returns how many files it
+        had. A refused one changes nothing."""
+        response = await self._upload(_url(job_id, "archives", folder), folder, archive)
+        return read(response, Unpacked).files
+
+    async def _upload(self, url: str, name: str, data: bytes | Path) -> httpx2.Response:
+        size = (
+            len(data) if isinstance(data, bytes) else (await asyncio.to_thread(data.stat)).st_size
+        )
+        if size > self._largest_upload:  # it is a setting of the service, so it may have grown
+            health = await self.health()
+            self._largest_upload = health.max_file_bytes
+        if size > self._largest_upload:
+            raise SandboxTooLarge(
+                f"{name} is {size // _MEGABYTE} MB. The sandbox takes files up to "
+                f"{self._largest_upload // _MEGABYTE} MB."
+            )
+        if isinstance(data, bytes):
+            return await self._connection.send("PUT", url, content=data)
+        headers = {"Content-Length": str(size)}
+        return await self._connection.send("PUT", url, content=Pieces(data), headers=headers)
+
     async def get(self, job_id: str, path: str, *, max_bytes: int = LARGEST_DOWNLOAD) -> bytes:
-        return await self._connection.download(_file_url(job_id, path), path, max_bytes)
+        return await self._connection.download(_url(job_id, "files", path), path, max_bytes)
 
     async def list(self, job_id: str) -> FileList:
         return read(await self._connection.send("GET", f"/jobs/{job_id}/files"), FileList)
@@ -77,7 +98,7 @@ class Sandbox:
     async def delete(self, job_id: str, path: str) -> None:
         """Remove a file, or a folder with everything in it. Harmless when it is already gone."""
         try:
-            await self._connection.send("DELETE", _file_url(job_id, path))
+            await self._connection.send("DELETE", _url(job_id, "files", path))
         except SandboxFileMissing:
             pass
 
@@ -128,11 +149,14 @@ class Sandbox:
         path: str,
         *,
         dpi: int = 110,
+        first_page: int = 1,
         max_pages: int = 100,
         timeout: float = 120,  # noqa: ASYNC109
     ) -> RenderResult:
         """Turn a document into a PDF and one image for each page. Fetch them with `result`."""
         body = {"path": path, "dpi": dpi, "max_pages": max_pages, "timeout_s": timeout}
+        if first_page != 1:  # so that an older service understands the usual request
+            body["first_page"] = first_page
         return await self._connection.work(f"/jobs/{job_id}/render", body, timeout, RenderResult)
 
     async def recalculate(
@@ -190,7 +214,7 @@ class Sandbox:
         )
 
 
-def _file_url(job_id: str, path: str) -> str:
+def _url(job_id: str, what: str, path: str) -> str:
     """Refuses `..` and `.` here: the HTTP client would resolve them, and ask for something else."""
     parts = PurePosixPath(path).parts
     if not parts or ".." in parts:
@@ -199,4 +223,4 @@ def _file_url(job_id: str, path: str) -> str:
         )
     if len(path) > _LONGEST_PATH:
         raise SandboxRefused("This path is too long to be a file's.", reason="path_not_allowed")
-    return f"/jobs/{job_id}/files/{quote(path, errors='replace')}"
+    return f"/jobs/{job_id}/{what}/{quote(path, errors='replace')}"

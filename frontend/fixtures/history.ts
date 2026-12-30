@@ -1,4 +1,4 @@
-import type { JobDetail, SpendEntry, SpendPurpose, TraceEvent } from "../src/api/contract.ts";
+import type { JobDetail, TraceEvent } from "../src/api/contract.ts";
 import { WRITER } from "./build.ts";
 
 type Unnumbered = Omit<TraceEvent, "seq">;
@@ -100,26 +100,4 @@ function stepEvents(job: JobDetail, last: string): Unnumbered[] {
 
 function after(moment: string, minutes: number): string {
   return new Date(Date.parse(moment) + minutes * 60_000).toISOString();
-}
-
-/** One settled call for each purpose the job spent money on, and one still open. */
-export function spendOf(job: JobDetail): SpendEntry[] {
-  const entry = (purpose: SpendPurpose, index: number): SpendEntry => ({
-    id: `sp_${index}`,
-    purpose,
-    model: WRITER,
-    strand_id: null,
-    reserved_usd: "0.12",
-    actual_usd: job.spend.by_purpose[purpose] ?? null,
-    basis: "reported",
-    input_tokens: 21_400,
-    cached_tokens: 12_800,
-    output_tokens: 960,
-    provider: "",
-    settled: true,
-    at: after(job.created_at, index * 7),
-  });
-  const settled = (Object.keys(job.spend.by_purpose) as SpendPurpose[]).map(entry);
-  const open = Number(job.spend.reserved_usd) > 0;
-  return open ? [...settled, { ...entry("work", settled.length), actual_usd: null, reserved_usd: job.spend.reserved_usd, settled: false }] : settled;
 }

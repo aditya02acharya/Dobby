@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Percent at the shop</title>
+<style>
+  :root { --ink: #17252a; --paper: #fffaf0; --line: #17252a; --accent: #0b5d4e; --wrong: #9c2a12; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1.125rem/1.55 Georgia, serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+  h1 { font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.05; margin: 0 0 1rem; }
+  h2 { font-size: 1.5rem; margin: 3rem 0 .75rem; }
+  .try { border: 2px solid var(--line); padding: 1.25rem; }
+  .try label { display: block; margin-bottom: .75rem; }
+  .price { font-size: 1.75rem; font-weight: 700; margin: .5rem 0 0; }
+  .bar { height: 1.5rem; border: 2px solid var(--line); margin-top: .75rem; }
+  .bar div { height: 100%; background: var(--accent); width: 20%; }
+  input[type=range] { width: 100%; height: 2rem; accent-color: var(--accent); }
+  fieldset { border: 0; border-top: 2px solid var(--line); margin: 0; padding: 1.25rem 0 1.75rem; min-width: 0; }
+  legend { float: left; width: 100%; font-weight: 700; padding: 0 0 .5rem; }
+  legend + * { clear: both; }
+  .option { display: flex; gap: .75rem; align-items: center; min-height: 2.75rem; }
+  .option input { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
+  .field input { font: inherit; width: 8rem; padding: .5rem; border: 2px solid var(--line); background: #fff; }
+  button { font: inherit; font-weight: 700; min-height: 2.75rem; padding: .5rem 1.25rem; border: 2px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; }
+  button.plain { background: transparent; color: var(--ink); }
+  button:disabled { background: transparent; color: #5b6468; border-color: #5b6468; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .said { margin: .75rem 0 0; min-height: 1.5rem; }
+  .said[data-result=right] { color: var(--accent); }
+  .said[data-result=wrong] { color: var(--wrong); }
+  .end { display: flex; flex-wrap: wrap; gap: .75rem; }
+  @media print { button { display: none; } }
+</style>
+<script type="application/json" id="content">{{content}}</script>
+</head>
+<body>
+<main>
+  <h1>Percent at the shop</h1>
+  <p>Percent means “out of a hundred”. A coat costs $80. With 20 percent off you save 20 of every hundred parts of the price, and pay the other 80.</p>
+  <section class="try" aria-labelledby="try">
+    <h2 id="try" style="margin-top:0">Move it yourself</h2>
+    <label for="off">Percent off a coat of $80: <output id="percent" for="off">20</output></label>
+    <input id="off" type="range" min="0" max="100" step="5" value="20">
+    <p class="price">You pay $<span id="pay">64</span></p>
+    <div class="bar" aria-hidden="true"><div id="saved"></div></div>
+  </section>
+  <h2>Six questions</h2>
+  <form id="questions" novalidate></form>
+  <p id="score" role="status">Answer one to begin.</p>
+  <div class="end">
+    <button type="button" class="plain" id="again">Start again</button>
+    <button type="button" class="plain" id="print">Print</button>
+  </div>
+</main>
+<script>
+(() => {
+  const content = JSON.parse(document.getElementById('content').textContent);
+  const off = document.getElementById('off');
+  const price = () => {
+    const part = Number(off.value);
+    document.getElementById('percent').textContent = part;
+    document.getElementById('pay').textContent = (80 - 80 * part / 100).toFixed(2).replace('.00', '');
+    document.getElementById('saved').style.width = part + '%';
+  };
+  off.addEventListener('input', price);
+
+  const make = (name, given = {}, ...inside) => {
+    const element = document.createElement(name);
+    for (const [key, value] of Object.entries(given)) element.setAttribute(key, value);
+    element.append(...inside);
+    return element;
+  };
+  const form = document.getElementById('questions');
+  const score = document.getElementById('score');
+  const marks = new Map();
+  const plain = (words) => words.trim().toLowerCase();
+
+  const isRight = (item, given) => {
+    if (item.kind === 'number') return Math.abs(Number(given[0].replace(',', '.')) - Number(item.answer[0])) <= (item.tolerance || 0) + 1e-9;
+    if (item.kind === 'text') return item.answer.some((each) => plain(each) === plain(given[0]));
+    return given.length === item.answer.length && given.every((each) => item.answer.includes(each));
+  };
+
+  content.items.forEach((item, index) => {
+    const several = item.answer.length > 1;
+    const inputs = item.kind === 'choice'
+      ? item.options.map((option) => make('input', { type: several ? 'checkbox' : 'radio', name: item.id, value: option }))
+      : [make('input', { type: 'text', inputmode: item.kind === 'number' ? 'decimal' : 'text', autocomplete: 'off', id: item.id })];
+    const answers = item.kind === 'choice'
+      ? inputs.map((input) => make('label', { class: 'option' }, input, input.value))
+      : [make('p', { class: 'field' }, make('label', { for: item.id }, item.unit ? `Your answer, in ${item.unit} ` : 'Your answer '), inputs[0])];
+    const check = make('button', { type: 'button', 'data-check': '', disabled: '' }, 'Check');
+    const said = make('p', { class: 'said', 'data-result': '', role: 'status' });
+    form.append(make('fieldset', { 'data-question': item.id }, make('legend', {}, `${index + 1}. ${item.ask}`), make('div', {}, ...answers), check, said));
+
+    const given = () => item.kind === 'choice' ? inputs.filter((each) => each.checked).map((each) => each.value) : inputs.map((each) => each.value).filter((each) => each.trim());
+    inputs.forEach((each) => each.addEventListener('input', () => { check.disabled = given().length === 0; }));
+    check.addEventListener('click', () => {
+      const right = isRight(item, given());
+      marks.set(item.id, right);
+      said.dataset.result = right ? 'right' : 'wrong';
+      said.textContent = `${right ? 'Right.' : 'Not yet.'} ${item.explain}`;
+      const good = [...marks.values()].filter(Boolean).length;
+      score.textContent = `${good} of ${content.items.length} are right so far.`;
+    });
+  });
+  form.addEventListener('submit', (event) => event.preventDefault());
+  document.getElementById('again').addEventListener('click', () => {
+    form.reset();
+    marks.clear();
+    form.querySelectorAll('[data-check]').forEach((each) => { each.disabled = true; });
+    form.querySelectorAll('[data-result]').forEach((each) => { each.dataset.result = ''; each.textContent = ''; });
+    score.textContent = 'Answer one to begin.';
+    scrollTo({ top: 0 });
+  });
+  document.getElementById('print').addEventListener('click', () => print());
+})();
+</script>
+</body>
+</html>

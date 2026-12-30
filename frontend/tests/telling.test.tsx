@@ -49,14 +49,14 @@ describe("an instruction", () => {
       return new Response("{}");
     });
     draw(<Instruct asked={0} />);
-    const line = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "What should Dobby do differently?" });
+    const line = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "What should be different?" });
     fireEvent.change(line, { target: { value: "Use pounds." } });
     fireEvent.keyDown(line, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(sent).toHaveLength(1));
     fireEvent.keyDown(line, { key: "Enter", ctrlKey: true });
     fireEvent.change(line, { target: { value: "And one more thing" } });
     arrive[0]!();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Send this instruction" }).getAttribute("aria-disabled")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" }).getAttribute("aria-disabled")).toBeNull());
     expect(sent).toHaveLength(1);
     expect(line.value).toBe("And one more thing");
   });
@@ -68,7 +68,7 @@ describe("an instruction", () => {
       return up ? new Response(JSON.stringify({ ...job.commands[0], id: "cmd_x", text: "Use pounds.", status: "received" })) : refuse("The job is locked.");
     });
     draw(<Instruct asked={0} />);
-    const line = screen.getByRole("textbox", { name: "What should Dobby do differently?" });
+    const line = screen.getByRole("textbox", { name: "What should be different?" });
     fireEvent.change(line, { target: { value: "Use pounds." } });
     fireEvent.keyDown(line, { key: "Enter", ctrlKey: true });
     const again = await screen.findByRole("button", { name: "Send it again" });
@@ -80,17 +80,17 @@ describe("an instruction", () => {
 });
 
 describe("a line in the person's words", () => {
-  it("is not saved by the Enter that finishes a word in Japanese, nor twice", () => {
-    const save = vi.fn<(text: string) => void>();
-    const { rerender } = render(<EditLine text="Old" busy={false} onSave={save} onCancel={() => undefined} />);
+  it("is not saved by the Enter that finishes a word in Japanese, nor twice", async () => {
+    const save = vi.fn<(text: string) => Promise<void>>(() => new Promise(() => undefined));
+    draw(<EditLine job={job.id} place="line x" text="Old" onSave={save} onClose={() => undefined} />);
     const area = screen.getByRole("textbox");
     fireEvent.change(area, { target: { value: "東京" } });
     fireEvent.keyDown(area, { key: "Enter", isComposing: true });
     expect(save).not.toHaveBeenCalled();
     fireEvent.keyDown(area, { key: "Enter" });
-    rerender(<EditLine text="Old" busy onSave={save} onCancel={() => undefined} />);
+    await waitFor(() => expect(save).toHaveBeenCalledWith("東京"));
     fireEvent.keyDown(area, { key: "Enter" });
-    expect(save).toHaveBeenCalledExactlyOnceWith("東京");
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
 

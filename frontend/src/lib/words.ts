@@ -51,6 +51,9 @@ export const jobStatusWords: Record<JobStatus, string> = {
   cancelled: "Stopped",
 };
 
+/** Whether it would do something by itself. While Dobby has stopped, that is the one thing it does not. */
+export const goesOn = ({ status }: Pick<JobCard, "status">): boolean => status === "queued" || status === "running";
+
 /** What a job is doing, or why it is doing nothing. That of a paused one says who or what paused it. */
 export function nowWords(job: Pick<JobCard, "status" | "activity">, live?: unknown): string {
   if (job.status === "paused") return job.activity || jobStatusWords.paused;
@@ -93,7 +96,7 @@ export const kindWords: Record<DeliverableKind, string> = {
 };
 
 /** What something handed over is for, as a verb: "Take facts from it". */
-export const useWords: Record<MaterialUse, string> = {
+export const materialWords: Record<MaterialUse, string> = {
   facts: "Take facts from it",
   change: "Change it",
   look: "Copy its look",

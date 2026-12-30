@@ -16,13 +16,16 @@ from dobby.contract import (
     JobStatus,
     Phase,
 )
+from dobby.jobs.rounds import RoundTerms
 from dobby.jobs.state import is_final, move
 from dobby.store.tables import CommandRow, JobRow, StrandStatus
-from dobby.store.tables.jobs import RULES_VERSION
 
 from . import news
 from .agents import end_strands, lead_strand, set_aside
-from .kit import MAX_REPAIRS, Hold
+from .crew import Crew
+from .ending import begin
+from .kit import Hold
+from .routing import Routed, is_waiting, route
 
 _STOPS = (CommandKind.CANCEL, CommandKind.PAUSE)
 _CHANGES_WORK = (CommandKind.STEER, CommandKind.REVISE)
@@ -31,18 +34,41 @@ _CANCELLED = "The job was cancelled."
 
 
 async def is_urgent(hold: Hold) -> bool:
-    """Whether something has arrived that must not wait until the step has ended."""
+    """Whether something has arrived for which the step of the lead must not go on."""
     async with hold.kit.database.session() as session:
         waiting = await received(session, hold.job_id)
-    return any(each.kind in _STOPS or each.timing == CommandTiming.NOW for each in waiting)
+    return any(each.kind in _STOPS or _is_for_the_lead_now(each) for each in waiting)
 
 
-async def apply(hold: Hold) -> bool:
-    """Apply everything that has arrived. False when the job does not go on for now."""
+def _is_for_the_lead_now(command: CommandRow) -> bool:
+    """A word to one assistant interrupts only that one."""
+    return command.timing == CommandTiming.NOW and command.strand_id is None
+
+
+async def pass_on(hold: Hold, crew: Crew) -> None:
+    """What people have said since the last time reaches the assistants before their next step."""
+    async with hold.kit.database.session() as session:
+        if not await is_waiting(session, hold.job_id):
+            return
     async with hold.write() as (session, job):
+        routed = await route(session, hold.kit.events, job)
+    _act_on(crew, routed)
+
+
+def _act_on(crew: Crew, routed: Routed) -> None:
+    crew.cut(routed.cut)
+    if routed.wakes_lead:
+        crew.wake()
+
+
+async def apply(hold: Hold, crew: Crew) -> bool:
+    """Apply everything that has arrived. False when the job does not go on for now."""
+    crew.listen()
+    async with hold.write() as (session, job):
+        # In the same transaction, so that nothing is applied that an assistant never hears of.
+        routed = await route(session, hold.kit.events, job)
         waiting = await received(session, job.id)
-        if not waiting:
-            return not (is_final(job) or job.status == JobStatus.PAUSED)
+        changed_work = False
         cancel = next((each for each in waiting if each.kind == CommandKind.CANCEL), None)
         if cancel is None:
             if any(map(_overtakes, waiting)):
@@ -50,8 +76,10 @@ async def apply(hold: Hold) -> bool:
             for command in waiting:
                 await _apply_one(hold, session, job, command)
             changed_work = any(each.kind in _CHANGES_WORK for each in waiting)
-            goes_on = not (is_final(job) or job.status == JobStatus.PAUSED)
+        goes_on = not (is_final(job) or job.status == JobStatus.PAUSED)
+    crew.cut(routed.cut)
     if cancel is not None:
+        await crew.close()
         await _cancel(hold, cancel)
         return False
     if any(each.kind == CommandKind.FINISH for each in waiting) and goes_on:
@@ -75,7 +103,7 @@ def _overtakes(command: CommandRow) -> bool:
     """Whether calls that a pause, a crash or this very instruction left unfinished are dropped."""
     match command.kind:
         case CommandKind.STEER:
-            return command.timing == CommandTiming.NOW
+            return _is_for_the_lead_now(command)
         case CommandKind.REVISE | CommandKind.FINISH:
             return True
     return False
@@ -92,10 +120,7 @@ async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: Co
             await move(session, hold.kit.events, job, JobStatus.QUEUED, at=now, actor=command.by)
         case CommandKind.STEER | CommandKind.REVISE:
             if is_final(job):  # it arrived in the moment in which the job ended
-                job.round += 1
-                job.rules_version = RULES_VERSION
-                job.headline = ""
-                job.unlikely_to_fit = None
+                await hold.kit.rounds.open(session, job, command, RoundTerms())
                 await move(
                     session, hold.kit.events, job, JobStatus.QUEUED, at=now, actor=command.by
                 )
@@ -106,8 +131,7 @@ async def _apply_one(hold: Hold, session: AsyncSession, job: JobRow, command: Co
                 await move(
                     session, hold.kit.events, job, JobStatus.QUEUED, at=now, actor=command.by
                 )
-            job.repairs = MAX_REPAIRS  # they want what there is now
-            await hold.enter(session, job, Phase.CHECK)
+            await begin(hold, session, job)  # they want what there is now
     await _mark_applied(hold, session, job, command)
 
 
@@ -116,6 +140,7 @@ async def _more_work(hold: Hold, session: AsyncSession, job: JobRow) -> None:
     job.progress_step = job.step
     job.stall_level = job.stall_step = 0
     job.stall = None
+    job.closing_steps = None
     if job.phase != Phase.TRIAGE:
         await hold.enter(session, job, Phase.WORK)
 

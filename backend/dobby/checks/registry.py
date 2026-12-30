@@ -12,6 +12,7 @@ from enum import IntEnum, StrEnum
 from typing import TYPE_CHECKING, ClassVar
 
 from dobby.contract import CheckMethod, CheckStatus, DeliverableKind, Proof
+from dobby.core.errors import DobbyError
 from dobby.organisation.access import Authority
 
 from .records import Subject
@@ -61,6 +62,7 @@ class Watch(StrEnum):
     PROMISES = "promises"  # what a deliverable promises about the material
     REPRODUCTIONS = "reproductions"
     RULES = "rules"  # those read from material that has to be followed
+    HEADLINE = "headline"  # the sentence with which the lead handed in
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class CheckResult:
     reviewer: str = ""  # the model that judged it
     same_model_review: bool = False
     may_answer_later: bool = False  # it could not run because something it needs was down
+    needs: DobbyError | None = None  # it could not run for want of money or a model
     shows: str = ""  # what it proved about this result, in one sentence a person cares about
     not_tried: Sequence[str] = ()  # what nobody tried, in the same kind of words
 

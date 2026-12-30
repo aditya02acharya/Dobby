@@ -27,13 +27,15 @@ from dobby.core.clock import Clock, SystemClock
 from dobby.core.config import Settings
 from dobby.core.crypto import KeyRing, SecretBox
 from dobby.core.logs import Redactor
-from dobby.deliverables import Deliverables, Facts, Originals, Sites
+from dobby.deliverables import Changes, Deliverables, Facts, Originals, Sites
+from dobby.deliverables.looks.service import Looks
 from dobby.evidence import Conflicts, Evidences
 from dobby.gateway.admission import Admission
 from dobby.gateway.client import ModelClient
 from dobby.gateway.credentials import Credentials
 from dobby.gateway.environment import EnvironmentGateways
 from dobby.gateway.gateways import Gateways
+from dobby.gateway.hiding import Hiding
 from dobby.gateway.journal import Journal
 from dobby.gateway.payments import Payments
 from dobby.gateway.probe import Probe
@@ -48,12 +50,15 @@ from dobby.jobs.creation import JobCreation
 from dobby.jobs.departure import Departures
 from dobby.jobs.desk import Desks
 from dobby.jobs.detail import JobReader
+from dobby.jobs.history import RoundHistory
 from dobby.jobs.models import ModelChoices
 from dobby.jobs.removal import Removal
+from dobby.jobs.rounds import Rounds
 from dobby.jobs.service import Jobs
 from dobby.jobs.sharing import Sharing
 from dobby.jobs.terms import Terms
 from dobby.jobs.verdicts import Verdicts
+from dobby.jobs.why import Whys
 from dobby.jobs.workspaces import Workspaces
 from dobby.learning import Lessons, Memories, PromptTrials, Recall, Reports, Trials, Upkeep
 from dobby.learning.comparison import Comparison
@@ -132,6 +137,8 @@ class Services:
     actions: Actions
     connections: Connections
     deliverables: Deliverables
+    changes: Changes
+    looks: Looks
     sites: Sites
     facts: Facts
     conflicts: Conflicts
@@ -140,6 +147,9 @@ class Services:
     gate: Gate
     jobs: Jobs
     commands: Commands
+    rounds: Rounds
+    round_history: RoundHistory
+    whys: Whys
     briefs: Briefs
     terms: Terms
     verdicts: Verdicts
@@ -210,6 +220,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         admission,
         Payments(budget, clock),
         Journal(database, events),
+        Hiding(database, blobs),
         clock,
     )
     prompts = Prompts(database, events, clock)
@@ -219,8 +230,10 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     comparison = Comparison(database, prompts, model_client)
     trials = Trials(database, events, clock, preferences, memories, comparison)
     sandbox = Sandbox(settings.sandbox_url, settings.read_sandbox_token)
-    originals = Originals(database, blobs)
+    looks = Looks(database, blobs, clock)
+    originals = Originals(database, blobs, looks)
     deliverables = Deliverables(database, events, blobs, clock, sandbox, extractor, originals)
+    changes = Changes(database, events, blobs, clock, sandbox, extractor)
     facts = Facts(database, events, blobs, clock)
     conflicts = Conflicts(database, events, clock)
     evidences = Evidences(database, events, blobs, clock, prompts, model_client, conflicts)
@@ -237,13 +250,15 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         ]
     )
     actions = Actions(database, events, clock, policy, executors)
-    files = Files(FileStore(database, blobs, clock), extractor)
+    files = Files(FileStore(database, blobs, clock), blobs, extractor)
     search = build_search(settings, clock, database, preferences)
     pages = Pages(fetcher, extractor, blobs)
     bench = Bench(
         database=database,
         blobs=blobs,
+        changes=changes,
         clock=clock,
+        looks=looks,
         conflicts=conflicts,
         deliverables=deliverables,
         evidences=evidences,
@@ -252,11 +267,13 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         prompts=prompts,
         sandbox=sandbox,
     )
-    gate = Gate(database, events, preferences, REGISTRY, clock)
+    gate = Gate(database, events, preferences, REGISTRY, clock, blobs)
     checks = Checks(database, events, preferences, REGISTRY, gate, bench)
     choices = ModelChoices(models)
     materials = Materials(database, events, clock)
     creation = JobCreation(database, events, clock, preferences, choices, materials)
+    rounds = Rounds(database, events, clock, blobs, preferences, policy, choices)
+    round_history = RoundHistory(database, clock, blobs)
     job_reader = JobReader(
         database=database,
         clock=clock,
@@ -271,11 +288,12 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         deliverables=deliverables,
         facts=facts,
         materials=materials,
+        rounds=round_history,
     )
-    commands = Commands(database, events, clock, materials)
+    commands = Commands(database, events, clock, materials, rounds, actions, checks)
     removal = Removal(database, events, clock, preferences, files, budget, commands)
     endings = Endings(events)
-    runs = Runs(database, events, clock, creation, files, endings)
+    runs = Runs(database, events, clock, creation, commands, files, endings)
     watch = PageWatch(database, events, clock, preferences, pages, runs, endings)
     run_reports = RunReports(database, events, clock, preferences, deliverables, endings)
     standing_reader = StandingReader(secrets)
@@ -324,6 +342,8 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         actions=actions,
         connections=Connections(database, events, clock, servers, sources, actions),
         deliverables=deliverables,
+        changes=changes,
+        looks=looks,
         sites=Sites(originals, clock, keys),
         facts=facts,
         conflicts=conflicts,
@@ -332,7 +352,10 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         gate=gate,
         jobs=Jobs(database, preferences, creation, job_reader, removal, Sharing(database, events)),
         commands=commands,
-        briefs=Briefs(database, events, clock, checks, materials),
+        rounds=rounds,
+        round_history=round_history,
+        whys=Whys(database, preferences, REGISTRY),
+        briefs=Briefs(database, events, clock, checks, materials, gate),
         terms=Terms(database, events, clock, preferences, policy, actions, checks, choices),
         verdicts=Verdicts(database, events, clock),
         workspaces=Workspaces(database, clock, sandbox),

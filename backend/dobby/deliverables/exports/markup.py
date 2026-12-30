@@ -11,6 +11,7 @@ from markdown_it.token import Token
 
 from dobby.core.errors import Invalid
 from dobby.deliverables.charts import parse_chart, parse_table
+from dobby.evidence.marks import MARKER
 
 from .tree import (
     Block,
@@ -32,7 +33,6 @@ from .tree import (
 
 # Markers are hidden from the parser, which would take `[^c12](…)` for a link. These brackets count
 # as punctuation, so that `**bold.**[^c12]` still ends where the writer meant it to.
-_MARKER = re.compile(r"\[\^c(\d{1,9})\]")
 _HIDDEN = re.compile(r"⸨c(\d+)⸩")
 _BEFORE_PERCENT = re.compile(r"(?<=\d) (?=%)")
 _MARKUP = re.compile(r"<!--.*?-->|<(script|style)\b.*?</\1\s*>|<[^>]*>", re.IGNORECASE | re.DOTALL)
@@ -49,7 +49,7 @@ def parse(text: str) -> list[Block]:
 
 
 def _hidden(text: str) -> str:
-    return _MARKER.sub(r"⸨c\1⸩", text)
+    return MARKER.sub(r"⸨c\1⸩", text)
 
 
 def pictures(text: str) -> list[str]:

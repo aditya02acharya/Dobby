@@ -21,8 +21,10 @@ class ScriptedReviewer:
         self.clause: Callable[[str, str], dict[str, Any]] = approve
         self.support: Callable[[str], dict[str, Any]] = lambda _: {"verdict": "supported"}
         self.problems: Callable[[str], list[dict[str, Any]]] = lambda _: []
+        self.rules: Callable[[str], list[dict[str, Any]]] = lambda _: []
         self.program = "print('{}')"
         self.steps: list[dict[str, Any]] = []
+        self.solve: Callable[[str], list[dict[str, Any]]] = lambda _: []  # questions of a page
         self.failure: Exception | None = None
 
     def respond(self, request: ModelRequest) -> Reply:
@@ -37,10 +39,14 @@ class ScriptedReviewer:
             )
         if "problems" in fields:
             return answer(request, problems=self.problems(shown(text)))
+        if "judgements" in fields:
+            return answer(request, judgements=self.rules(shown(text)))
         if "program" in fields:
             return answer(request, approach="", program=self.program)
         if "steps" in fields:
             return answer(request, steps=self.steps)
+        if "solved" in fields:
+            return answer(request, solved=self.solve(text))
         if "verdict" in fields:
             return answer(request, **self.support(text))
         return answer(request)

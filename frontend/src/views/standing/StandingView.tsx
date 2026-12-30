@@ -81,7 +81,7 @@ function Works({ works, me }: { works: readonly StandingWork[]; me: Person | nul
         )}
       </PageHead>
       <div className={styles.columns} data-open={open !== undefined || undefined}>
-        <Timetable works={works} open={open?.id} people={people} me={me} />
+        <Timetable works={works} open={open?.id} />
         {open ? sheet : id !== undefined && <p>This work is no longer here.</p>}
       </div>
     </>

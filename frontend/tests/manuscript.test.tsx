@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Manuscript } from "@/components/Manuscript";
+import { speaks } from "@/lib/speaks";
 import { claim, claimMarks, passage } from "../fixtures/build.ts";
 
 /** The words underlined for each claim, joined across formatting. */
@@ -51,8 +52,16 @@ describe("Manuscript", () => {
   it("names each number by its claim and opens it", () => {
     const onClaim = vi.fn<(claim: number) => void>();
     draw("Buses ran late[^c1].", { claims: [claim(1, "", [passage(1, "a", { support: "overstated" })])], onClaim });
-    fireEvent.click(screen.getByRole("button", { name: /^Claim 1\. Located, but the claim overstates it/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Statement 1\. This says more than its source/ }));
     expect(onClaim).toHaveBeenCalledWith(1);
+  });
+
+  it("says under the words, where there is no margin, what is wrong with them, and nothing of what holds", () => {
+    const claims = [claim(1, "", [passage(1, "a")]), claim(2, "", [passage(1, "b", { support: "partial" })])];
+    const text = "- One[^c1].\n- Two[^c2].\n\nThree[^c1].";
+    const container = draw(text, { claims, says: speaks });
+    expect([...container.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["One1.", "Two2.2 The source supports only part of this."]);
+    expect(draw(text, { claims }).textContent).not.toContain("only part");
   });
 
   it("shows HTML as text and never makes elements of it", () => {

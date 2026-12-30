@@ -47,13 +47,18 @@ def render(request: dict[str, Any], out: Path) -> dict[str, Any]:
                        f"These can: {kinds}")  # fmt: skip
     notes = make(source, root, out)
     total = _count_pages(out / "document.pdf")
+    first = request["first_page"]
+    last = min(total, first + request["max_pages"] - 1)
+    if first > total:
+        raise Unusable(f"It has {total} pages, so there is no page {first}.")
     if engine != "pillow":
-        _draw_pages(out, request["dpi"], request["max_pages"])
-    images = sorted(out.glob("page-*.png"))[: request["max_pages"]]
-    if len(images) < total:
+        _draw_pages(out, request["dpi"], first, last)
+    images = sorted(out.glob("page-*.png"))
+    images = images[first - 1 : last] if engine == "pillow" else images
+    if first == 1 and len(images) < total:
         notes.append(f"Only the first {len(images)} of {total} pages were drawn.")
     pages = []
-    for number, path in enumerate(images, 1):
+    for number, path in enumerate(images, first):
         with Image.open(path) as image:
             pages.append(
                 {"name": path.name, "number": number, "width": image.width, "height": image.height}
@@ -177,14 +182,15 @@ def _count_pages(document: Path) -> int:
         raise Unusable(f"The PDF could not be read: {error}") from error
 
 
-def _draw_pages(out: Path, dpi: int, last: int) -> None:
-    pages = PdfReader(out / "document.pdf").pages
-    longest = max(
-        max(float(page.mediabox.width), float(page.mediabox.height)) for page in pages[:last]
-    )
+def _draw_pages(out: Path, dpi: int, first: int, last: int) -> None:
+    pages = PdfReader(out / "document.pdf").pages[first - 1 : last]
+    longest = max(max(float(page.mediabox.width), float(page.mediabox.height)) for page in pages)
     dpi = max(10, min(dpi, int(_MAX_SIDE / longest * 72)))
     drawn = subprocess.run(
-        ["pdftoppm", "-png", "-r", str(dpi), "-l", str(last), out / "document.pdf", out / "page"],
+        [
+            *("pdftoppm", "-png", "-r", str(dpi), "-f", str(first), "-l", str(last)),
+            *(out / "document.pdf", out / "page"),
+        ],
         capture_output=True,
         text=True,
     )

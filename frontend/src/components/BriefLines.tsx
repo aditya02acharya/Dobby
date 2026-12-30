@@ -1,7 +1,10 @@
 import type { ClipboardEvent, KeyboardEvent } from "react";
 import { useLayoutEffect, useRef } from "react";
 import type { Caret, Line, Written } from "@/lib/brief";
-import { breakLine, joinAbove, pasteInto, write } from "@/lib/brief";
+import { breakLine, insert, joinAbove, pasteInto, write } from "@/lib/brief";
+import { isUndo } from "@/lib/keyboard";
+import type { Paste } from "@/lib/paste";
+import { readPaste } from "@/lib/paste";
 import styles from "./BriefLines.module.css";
 
 export interface BriefLinesProps {
@@ -17,13 +20,17 @@ export interface BriefLinesProps {
   disabled?: boolean;
   /** Files among what was pasted. */
   onFiles?: (files: File[]) => void;
+  /** A long text, code or a table that was pasted. The person's own sentences in it are on the lines already. */
+  onMaterial?: (paste: Paste, at: Caret) => void;
+  /** Takes the last paste back, if nothing was done since. False leaves Ctrl+Z to the browser. */
+  onUndo?: () => boolean;
 }
 
 /**
  * One requirement to a line. Enter makes the next line, Backspace at the start joins the one above,
- * the arrow keys go from line to line, and a pasted list becomes one line for each item.
+ * the arrow keys go from line to line, a pasted list becomes one line for each item, and longer material goes to `onMaterial`.
  */
-export function BriefLines({ lines, onChange, of = "the brief", prompts, size = "usual", forNewJob, disabled, onFiles }: BriefLinesProps) {
+export function BriefLines({ lines, onChange, of = "the brief", prompts, size = "usual", forNewJob, disabled, onFiles, onMaterial, onUndo }: BriefLinesProps) {
   const areas = useRef(new Map<number, HTMLTextAreaElement>());
   const caret = useRef<Caret | null>(null);
 
@@ -57,7 +64,9 @@ export function BriefLines({ lines, onChange, of = "the brief", prompts, size = 
     // Enter also finishes a word in Japanese, Chinese and Korean input.
     if (event.nativeEvent.isComposing || event.altKey) return;
     const { selectionStart: from, selectionEnd: to, value } = event.currentTarget;
-    if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
+    if (isUndo(event)) {
+      if (onUndo?.()) event.preventDefault();
+    } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       take(breakLine(lines, line.id, from, to), event);
     } else if (event.key === "Backspace" && from === 0 && to === 0) {
@@ -78,6 +87,13 @@ export function BriefLines({ lines, onChange, of = "the brief", prompts, size = 
       return;
     }
     const { selectionStart: from, selectionEnd: to } = event.currentTarget;
+    const paste = onMaterial ? readPaste(text) : null;
+    if (onMaterial && paste?.file) {
+      event.preventDefault();
+      const asked = paste.words.length > 0 ? insert(lines, line.id, from, to, paste.words) : null;
+      take(asked, event);
+      return onMaterial(paste, asked?.caret ?? { line: line.id, at: from });
+    }
     take(pasteInto(lines, line.id, from, to, text), event);
   };
 

@@ -50,7 +50,7 @@ async def test_everything_passed_is_complete(world: World, reviewer: ScriptedRev
     await _finished(world, reviewer)
     job = await world.row()
     assert (job.status, job.phase) == (JobStatus.COMPLETE, Phase.DONE)
-    assert job.headline == "Complete: every check passed"
+    assert job.headline == "Complete"
     assert job.finished_at is not None
 
 
@@ -189,6 +189,10 @@ async def test_an_unanswered_question_blocks_complete(
     assert outcome.status == JobStatus.PARTIAL
     assert any("Which country?" in gap.text for gap in outcome.gaps)
     await world.change(QuestionRow, question.id, answer="Portugal")
+    unread = await world.decide()
+    assert unread.status == JobStatus.PARTIAL
+    assert unread.gaps[0].text.startswith("This answer has not been taken into account: “Which")
+    await world.change(QuestionRow, question.id, seen_at_step=3)
     assert (await world.decide()).status == JobStatus.COMPLETE
 
 
@@ -237,6 +241,11 @@ async def test_an_unread_instruction_blocks_complete(
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
     assert any("Mention delivery times" in gap.text for gap in outcome.gaps)
+    # Applying it is not enough: an agent has to have answered with it in view.
+    await world.change(CommandRow, command.id, status=CommandStatus.APPLIED)
+    assert (await world.decide()).status == JobStatus.PARTIAL
+    await world.change(CommandRow, command.id, seen_at_step=4)
+    assert (await world.decide()).status == JobStatus.COMPLETE
 
 
 # --- Writing the outcome --------------------------------------------------------------------
@@ -262,13 +271,13 @@ async def test_a_worker_that_lost_the_job_cannot_decide(world: World) -> None:
     assert (await world.row()).status == JobStatus.RUNNING
 
 
-async def test_cancelling_says_what_cannot_be_undone(world: World) -> None:
+async def test_cancelling_says_what_happened_and_what_nobody_knows(world: World) -> None:
     await world.job(clauses=["Compares prices"])
-    await world.action("Offer")
+    sent = await world.action("Offer")
     await world.action("Reminder", status=ActionStatus.UNKNOWN, receipt="")
     outcome = await world.gate.cancel(world.job_id, by="Owner")
     assert outcome.status == JobStatus.CANCELLED
-    assert any("cannot be undone: “Offer” to partner@example.com" in d for d in outcome.disclosures)
+    assert outcome.sent == [sent.id]
     assert any("may or may not have happened: “Reminder”" in d for d in outcome.disclosures)
     assert await world.gate.reconsider(world.job_id) is None
 
@@ -361,7 +370,8 @@ async def test_a_review_by_the_same_model_is_labelled(world: World) -> None:
     await world.deliver(LETTER, filename="letter.txt")
     outcome = await world.decide()
     assert outcome.status == JobStatus.COMPLETE
-    assert any("same model that did the work" in each for each in outcome.disclosures)
+    said = " ".join(outcome.disclosures)
+    assert "Only the model that did the work has judged it" in said
     assert (await world.now())["requirement_met"].same_model_review
 
 

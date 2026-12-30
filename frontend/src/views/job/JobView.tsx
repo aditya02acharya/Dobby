@@ -10,15 +10,16 @@ import { formatMoney } from "@/lib/money";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { DirectAnswer } from "./answer/DirectAnswer";
 import { Bench } from "./bench/Bench";
-import { Brief, toConfirm } from "./brief/Brief";
+import { Brief } from "./brief/Brief";
 import { Instruct } from "./brief/Instruct";
-import { SourceReader } from "./evidence/SourceReader";
 import { JobHead, Stamped } from "./JobHead";
 import styles from "./JobView.module.css";
 import { Limits } from "./limits/Limits";
 import { Verbs } from "./limits/Verbs";
 import type { About, ProofValue } from "./proof";
 import { Proof, useProof } from "./proof";
+import { SourceReader } from "./why/SourceReader";
+import { spokenCount, spokenOf } from "./why/Speaking";
 
 const route = getRouteApi("/shell/jobs/$id");
 const ENDED = new Set<JobDetail["status"]>(["complete", "partial", "blocked", "cancelled"]);
@@ -42,14 +43,14 @@ function Job({ job }: { job: JobDetail }) {
   const [asked, setAsked] = useState(0);
 
   const go = useCallback(
-    (patch: JobSearch) => void navigate({ search: (old) => ({ ...old, ...patch }), replace: true, resetScroll: false }),
+    (patch: JobSearch) => void navigate({ search: (old) => ({ ...old, ...alone(patch), ...patch }), replace: true, resetScroll: false }),
     [navigate],
   );
   // The margins are always there on a wide screen, so only a phone has a panel to open.
   const open = useCallback((panel: JobPanel | undefined) => (isPhone ? go({ panel }) : undefined), [go, isPhone]);
   const instruct = useCallback(
     (next: About | null) => {
-      setAbout(next);
+      setAbout(next && Object.keys(next).length > 0 ? next : null);
       if (!next) return;
       open("instruct");
       setAsked((times) => times + 1);
@@ -75,7 +76,7 @@ function Job({ job }: { job: JobDetail }) {
   if (job.mode === "direct" && ended && job.deliverables.some((each) => each.current_version > 0)) {
     return (
       <Proof value={value}>
-        <DirectAnswer />
+        <DirectAnswer asked={asked} />
         <SourceReader />
       </Proof>
     );
@@ -87,7 +88,7 @@ function Job({ job }: { job: JobDetail }) {
         {isPhone && (
           <div ref={controls} className={styles.controls}>
             <Stamped />
-            <Verbs />
+            {!ended && <Verbs />}
           </div>
         )}
         <div className={styles.body}>
@@ -96,6 +97,11 @@ function Job({ job }: { job: JobDetail }) {
             {mayAct && <Instruct asked={asked} />}
           </div>
           <Bench />
+          {isPhone && ended && (
+            <div className={styles.verdict}>
+              <Verbs />
+            </div>
+          )}
         </div>
         <Limits />
         <Bar />
@@ -105,21 +111,26 @@ function Job({ job }: { job: JobDetail }) {
   );
 }
 
+/** One thing is explained at a time, so choosing one lets go of the others that would stand before it. */
+function alone({ claim, check, clause }: JobSearch): JobSearch {
+  if (claim === undefined && check === undefined && clause === undefined) return {};
+  return { why: undefined, ...(clause !== undefined && { claim: undefined }), ...(claim !== undefined && { check: undefined }) };
+}
+
 /** At the thumb, on a phone. */
 function Bar() {
   const { job, search, open, ended, mayAct } = useProof();
-  const waiting = ended ? 0 : toConfirm(job.brief.clauses, job.questions.filter((question) => question.answer === null && question.asked).length);
-  const { spent_usd: spent, limit_usd: limit } = job.spend;
+  const looks = spokenCount(spokenOf(job, job.claims, search.deliverable ?? job.deliverables[0]?.id));
   return (
     <PanelBar
       label="Beside the sheet"
       open={search.panel ?? null}
       onOpen={(panel) => open(panel ?? undefined)}
       items={[
-        { id: "brief", label: "Brief", note: waiting > 0 ? `${waiting} to confirm` : undefined },
-        { id: "evidence", label: "Evidence" },
-        { id: "limits", label: formatMoney(spent), note: limit === null ? "no limit" : `of ${formatMoney(limit)}` },
-        ...(mayAct ? [{ id: "instruct" as const, label: ended ? "Revise" : "Instruct", ink: true }] : []),
+        { id: "brief", label: "Brief" },
+        { id: "evidence", label: "Why", note: looks > 0 ? `${looks} to look at` : undefined },
+        { id: "limits", label: ended ? "Details" : formatMoney(job.spend.spent_usd) },
+        ...(mayAct ? [{ id: "instruct" as const, label: ended ? "Go on" : "Tell Dobby", ink: true }] : []),
       ]}
     />
   );

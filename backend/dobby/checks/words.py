@@ -2,13 +2,14 @@
 
 import re
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 
 from dobby.contract import Check, CheckStatus, Gap, JobStatus
 from dobby.store.tables import ActionRow, CheckRow, DeliverableRow
 
 from .plan import PlannedCheck
 from .records import JobRecords
-from .registry import Watch
+from .registry import CheckResult, Watch
 
 _WORST_FIRST = (
     CheckStatus.FAILED,
@@ -33,7 +34,23 @@ _CHANGED = {
 
 def shown(planned: PlannedCheck, row: CheckRow) -> Check:
     """The contract model, with the status the result deserves now."""
-    return Check.model_validate(row).model_copy(update={"status": planned.status})
+    changes: dict[str, object] = {"status": planned.status}
+    if planned.status != CheckStatus.FAILED:  # until it fails again, the acceptance is no matter
+        changes |= {"accepted_in": None, "accepted_finding": ""}
+    return Check.model_validate(row).model_copy(update=changes)
+
+
+def two_readings(first: Check, second: CheckResult) -> CheckResult:
+    """The same work, judged twice with different verdicts. Neither of them can be relied on."""
+    return replace(
+        second,
+        status=CheckStatus.COULD_NOT_RUN,
+        summary="Two readings came to different answers. One found a fault: "
+        f"{ended(first.summary)} The other found none: {ended(second.summary)}",
+        proofs=[*first.proofs, *second.proofs],
+        resolution="somebody has looked at it and accepts it, or it is changed",
+        shows="",
+    )
 
 
 def gap(planned: PlannedCheck) -> Gap:
@@ -45,10 +62,18 @@ def gap(planned: PlannedCheck) -> Gap:
         about = f"{about} in {deliverable.title}"
     summary = row.summary if row else ""
     match planned.status:
+        case CheckStatus.FAILED if row and row.accepted_in:
+            before = f" It said then: {row.accepted_finding}" if row.accepted_finding else ""
+            text = (
+                f"{about}: this was accepted in round {row.accepted_in}.{before} "
+                f"It now says: {summary}"
+            )
+        case CheckStatus.FAILED if clause:
+            text = f"{about}, is not met. {summary}"
         case CheckStatus.FAILED:
             text = f"{about}: {summary}"
         case CheckStatus.COULD_NOT_RUN:
-            text = f"{about} could not be checked. {summary}"
+            text = f"{about} could not be checked, so it may not hold. {summary}"
         case CheckStatus.STALE:
             changed = _what_changed(planned)
             text = f"{about} was checked before {changed} changed, so that no longer counts."
@@ -64,6 +89,8 @@ def gap(planned: PlannedCheck) -> Gap:
 
 def _resolution(planned: PlannedCheck) -> str:
     row = planned.row
+    if planned.status == CheckStatus.FAILED and row and row.accepted_in:
+        return "you accept it again"
     if planned.status in {CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN} and row and row.resolution:
         return row.resolution
     if planned.status == CheckStatus.FAILED:
@@ -85,13 +112,23 @@ def worst_first(open_checks: Iterable[PlannedCheck]) -> list[PlannedCheck]:
 
 
 def headline(
-    status: JobStatus, open_checks: Sequence[PlannedCheck], other_gaps: int, waived: int
+    status: JobStatus,
+    open_checks: Sequence[PlannedCheck],
+    other_gaps: int,
+    waived: int,
+    said: str = "",
 ) -> str:
+    """What came out, in the words of the agent that did the work: `said`, once they were held
+    against it. Otherwise how the job ended."""
+    if status == JobStatus.PARTIAL and (instead := _instead(open_checks)):
+        return instead
+    if said and status in (JobStatus.COMPLETE, JobStatus.PARTIAL):
+        return said
     match status:
         case JobStatus.COMPLETE if waived:
             return f"Complete, with {count(waived, 'gap')} accepted by a person"
         case JobStatus.COMPLETE:
-            return "Complete: every check passed"
+            return "Complete"
         case JobStatus.CANCELLED:
             return "Cancelled before it was finished"
         case JobStatus.BLOCKED:
@@ -110,6 +147,19 @@ def headline(
         if number
     ]
     return f"{start}: {', '.join(parts)}" if parts else f"{start}: nothing was delivered"
+
+
+def _instead(checks: Sequence[PlannedCheck]) -> str:
+    """What a check says in place of the proof it could not give, such as "Cause found, repair not
+    run". It counts more than what the agent says of its work, and less than a fault."""
+    if any(each.status == CheckStatus.FAILED for each in checks):
+        return ""
+    said = (
+        each.row.shows
+        for each in checks
+        if each.row and each.status == CheckStatus.COULD_NOT_RUN and each.row.shows
+    )
+    return next(said, "")
 
 
 def _requirements(checks: Sequence[PlannedCheck]) -> int:

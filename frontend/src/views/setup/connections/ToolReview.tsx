@@ -6,6 +6,7 @@ import { Button, TextButton } from "@/components/Button";
 import { Differences } from "@/components/Differences";
 import { Problem } from "@/components/Said";
 import { compareTexts } from "@/lib/diff";
+import { useIsOwner } from "../OwnersOnly";
 import styles from "./Connections.module.css";
 import { parameterChanges, parametersOf } from "./schema";
 
@@ -33,17 +34,38 @@ export function ToolReview({ connection, tool }: { connection: string; tool: Con
   const edit = useEditConnectionTool();
   const state = stateOf(tool);
   const change = (next: Parameters<typeof edit.mutate>[0]["edit"]) => edit.mutate({ connection, tool: tool.name, edit: next });
+  const owner = useIsOwner();
+  const effect = (
+    <p>
+      Dobby treats it as{" "}
+      <BlankChoice label={`Kind of effect of ${tool.name}`} set={tool.accepted} value={tool.verb} options={verbs} onChange={(verb) => change({ verb })} />.
+    </p>
+  );
+  // It was read when it was accepted. If it changes, all of it is shown again.
+  if (state === "accepted") {
+    return (
+      <li className={styles.used}>
+        <h4>{tool.name}</h4>
+        {effect}
+        {owner && (
+          <TextButton aria-label={`Stop using it: ${tool.name}`} onClick={() => change({ accepted: false })}>
+            Stop using it
+          </TextButton>
+        )}
+        {edit.error && <Problem error={edit.error} />}
+      </li>
+    );
+  }
+  // The comparison shows the whole of the new description.
+  const redescribed = tool.changes.some(({ field }) => field === "description");
   return (
     <li className={styles.tool} data-state={state}>
       <div>
         <h4>{tool.name}</h4>
-        <p>“{tool.description || "It has no description."}”</p>
+        {!redescribed && <p>“{tool.description || "It has no description."}”</p>}
         <p className="quiet small">{tool.claims} Nobody has checked this.</p>
         {state === "changed" && (
           <div className={styles.changes}>
-            <p>
-              <strong>It changed since it was accepted, so Dobby stopped using it.</strong>
-            </p>
             <dl>
               {tool.changes.map(({ field, before, after }) => (
                 <div key={field}>
@@ -56,18 +78,12 @@ export function ToolReview({ connection, tool }: { connection: string; tool: Con
             </dl>
           </div>
         )}
-        <Given tool={tool} open={state !== "accepted"} />
+        <Given tool={tool} open={state === "new"} />
         {edit.error && <Problem error={edit.error} />}
       </div>
       <div className={styles.decide}>
-        <p>
-          Dobby treats it as{" "}
-          <BlankChoice label={`Kind of effect of ${tool.name}`} set={tool.accepted} value={tool.verb} options={verbs} onChange={(verb) => change({ verb })} />
-          .
-        </p>
-        {state === "accepted" ? (
-          <TextButton onClick={() => change({ accepted: false })}>Stop using it</TextButton>
-        ) : (
+        {effect}
+        {owner && (
           <Button size="lesser" busy={edit.isPending} onClick={() => change({ accepted: true, definition_hash: tool.definition_hash })}>
             {state === "changed" ? "Accept this new version" : "Let Dobby use it"}
           </Button>
@@ -98,7 +114,7 @@ function Given({ tool, open }: { tool: ConnectionTool; open: boolean }): ReactNo
   if (parameters.length === 0) return <p className="quiet small">It is given nothing.</p>;
   return (
     <details className={styles.given} open={open || undefined}>
-      <summary>{`What it is given: ${parameters.map((each) => each.name).join(", ")}`}</summary>
+      <summary>{`${open ? "What" : "All that"} it is given: ${parameters.map((each) => each.name).join(", ")}`}</summary>
       <dl>
         {parameters.map((each) => (
           <div key={each.name}>

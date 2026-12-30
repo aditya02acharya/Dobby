@@ -9,10 +9,9 @@ import { count } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { useSearchText } from "@/lib/useSearchText";
 import { NameModels } from "../gateways/NameModels";
-import { OwnersOnly } from "../OwnersOnly";
+import { OwnersOnly, useIsOwner } from "../OwnersOnly";
 import setup from "../Setup.module.css";
 import { inOrder } from "./ability";
-import { MarkKey } from "./Marks";
 import { ModelEvidence } from "./ModelEvidence";
 import styles from "./Models.module.css";
 import { ModelTable } from "./ModelTable";
@@ -39,6 +38,7 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
   const { q = "", model: wanted } = route.useSearch();
   const navigate = route.useNavigate();
   const phone = useIsPhone();
+  const owner = useIsOwner();
   const save = useSaveSettings();
   const [text, setText] = useSearchText(q, (words) => void navigate({ search: (old) => ({ ...old, q: words || undefined }), replace: true }));
 
@@ -62,9 +62,7 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
     models.filter((each) => words.every((word) => `${each.name} ${each.ref} ${each.gateway_name}`.toLowerCase().includes(word))),
     settings,
   );
-  // Beside the table there is always one open. On a phone it covers the table, so only when asked.
-  const ref = wanted ?? (phone ? null : (settings.default_model ?? matching[0]?.ref ?? null));
-  const open = models.find((each) => each.ref === ref);
+  const open = models.find((each) => each.ref === wanted);
   const show = (next: string | undefined) => void navigate({ search: (old) => ({ ...old, model: next }), replace: true });
 
   return (
@@ -73,8 +71,8 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
         <Roles settings={settings} models={models} gateways={gateways} onChange={(next) => save.mutate(next)} />
         {save.error && <Problem error={save.error} />}
       </OwnersOnly>
-      <div className={styles.columns}>
-        <Section title="Models" aside={<MarkKey />}>
+      <div className={styles.columns} data-open={open !== undefined || undefined}>
+        <Section title="Models">
           <div className={styles.search}>
             <input
               type="search"
@@ -85,13 +83,11 @@ function Listed({ settings, models, gateways }: { settings: Settings; models: re
             />
           </div>
           {matching.length > 0 ? (
-            <ModelTable key={q} models={matching} settings={settings} open={open?.ref ?? null} onOpen={show} />
+            <ModelTable key={q} models={matching} settings={settings} searching={words.length > 0} open={open?.ref ?? null} onOpen={show} />
           ) : (
             <p className={setup.none}>No model has this name.</p>
           )}
-          <OwnersOnly quietly>
-            <NameModels />
-          </OwnersOnly>
+          {owner && <NameModels />}
         </Section>
         {open && !phone && (
           <aside className={styles.beside} aria-labelledby="open-model">

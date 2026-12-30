@@ -16,6 +16,8 @@ _DIGITS = b"0123456789"
 _LETTERS = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _LEAST = min(_LETTER, _DIGIT, _MARK, _SPACE)
 _PER_MESSAGE = 6
+PICTURE_TOKENS = 2_000  # one picture as we send it; no usual provider counts more for that size
+_PICTURES = ("image_url", "input_image", "image")
 
 
 def text_tokens(text: str) -> int:
@@ -31,6 +33,10 @@ def text_tokens(text: str) -> int:
 def message_tokens(message: dict[str, Any]) -> int:
     """Everything in it is counted: names, ids and opaque reasoning are sent as well."""
     content = message.get("content")
+    if isinstance(content, list) and any(map(is_picture, content)):
+        words = [part for part in content if not is_picture(part)]
+        pictures = len(content) - len(words)
+        return pictures * PICTURE_TOKENS + message_tokens(message | {"content": words})
     text = content if isinstance(content, str) else ""
     rest = {
         key: value
@@ -38,6 +44,11 @@ def message_tokens(message: dict[str, Any]) -> int:
         if value and key != "role" and not (key == "content" and isinstance(content, str))
     }
     return _PER_MESSAGE + text_tokens(text) + (json_tokens(rest) if rest else 0)
+
+
+def is_picture(part: Any) -> bool:
+    """Whether a part of a message, as any of the wires writes it, is a picture."""
+    return isinstance(part, dict) and part.get("type") in _PICTURES
 
 
 def json_tokens(value: Any) -> int:

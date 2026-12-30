@@ -83,8 +83,9 @@ test("a pasted key is recognised, sent only when the person says so, and never s
   await expect(form.getByRole("combobox", { name: "Model that judges the evidence: Quarry 2 at Anthropic" })).toBeVisible();
   await form.getByRole("button", { name: "Done" }).click();
 
-  await expect(page.getByRole("listitem").filter({ hasText: "https://api.anthropic.com/v1" }).getByText("Key ends in 9z8y")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "https://api.anthropic.com/v1" })).toContainText("Working.");
   await page.getByRole("button", { name: "Change Anthropic" }).click();
+  await expect(page.getByRole("dialog").getByText(/key ends in 9z8y/)).toBeVisible();
   await expect(page.getByLabel("Anthropic key")).toHaveValue("");
   expect(await page.content()).not.toContain("sk-ant-api03");
 });
@@ -175,11 +176,12 @@ test("a company gateway is signed in to with Microsoft Entra ID", async ({ page 
   for (const step of ["Entra gave a token, valid for 61 minutes.", "The gateway accepted it.", "6 models found."]) await expect(form.getByText(step)).toBeVisible();
 });
 
-test("health says when the last token came, and why one did not", async ({ page }) => {
+test("health says why a gateway got no new token, and only then", async ({ page }) => {
   await open(page, "/setup?part=system", { scenario: "company" });
   const part = page.getByRole("region", { name: "Signing in to gateways" });
-  await expect(part.getByText(/Last token at 10:21, valid for 61 minutes\./)).toBeVisible();
   await expect(part.getByText(/No new token at 10:32\..*AADSTS7000222/)).toBeVisible();
+  await expect(part.getByText("The client secret ends in 12 days", { exact: false })).toBeVisible();
+  await expect(part.getByText(/Last token/)).toHaveCount(0);
 });
 
 test("a key does not follow a gateway to another address", async ({ page }) => {

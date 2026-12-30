@@ -9,7 +9,7 @@ import { modelName } from "@/lib/models";
 import type { NeedProps } from "./Needs";
 import styles from "./Needs.module.css";
 
-/** The model of a job cannot go on, and the person asked to be asked before another takes over. */
+/** The model of a job cannot go on, or has not answered for a while. Another takes over only when a person says so. */
 export function ModelNeed({ item, onSettled }: NeedProps) {
   const id = item.job_id ?? "";
   const job = useJob(id).data;

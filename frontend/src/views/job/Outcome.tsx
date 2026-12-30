@@ -1,13 +1,14 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { Gap } from "@/api/contract";
-import { useDesk } from "@/api/desk";
+import type { Action, Claim, Gap, Guess } from "@/api/contract";
 import { useRerunCheck } from "@/api/jobs";
-import { Button } from "@/components/Button";
-import { Hatching } from "@/components/Gauge";
+import { Button, TextButton } from "@/components/Button";
+import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
-import { When } from "@/components/When";
-import { count } from "@/lib/time";
-import { numberWord } from "@/lib/words";
+import { count, durationInFull } from "@/lib/time";
+import { useIsPhone } from "@/lib/useMediaQuery";
+import { useNow } from "@/lib/useNow";
+import { numberWord, phrase } from "@/lib/words";
 import { GapList } from "./GapList";
 import { sortGaps } from "./gaps";
 import styles from "./Outcome.module.css";
@@ -19,7 +20,6 @@ export function OutcomeOrNotice() {
   const { job, ended } = useProof();
   if (ended) return <Outcome />;
   if (job.stall) return <Stalled />;
-  if (job.status === "waiting") return <LimitReached />;
   return job.time.unlikely_to_fit ? <Notice title="This may not fit in the time it has">{<p>{job.time.unlikely_to_fit}</p>}</Notice> : null;
 }
 
@@ -46,7 +46,7 @@ function Unmade({ gaps }: { gaps: readonly Gap[] }) {
       {rerun.error && <Problem error={rerun.error} />}
       <details>
         <summary>{gaps.length === 1 ? "Which one" : "Which ones"}</summary>
-        <GapList gaps={gaps} />
+        <GapList gaps={gaps} acts={false} />
       </details>
     </div>
   );
@@ -54,48 +54,122 @@ function Unmade({ gaps }: { gaps: readonly Gap[] }) {
 
 function Outcome() {
   const { job } = useProof();
+  const isPhone = useIsPhone();
   const { outcome } = job;
   if (!outcome) return null;
   const { found, unmade, idle } = sortGaps(job);
-  const accepted = job.checks.filter((check) => check.status === "waived");
+  const contradicted = job.claims.filter((claim) => claim.evidence.some((passage) => passage.support === "contradicted"));
+  // The same guesses come as sentences too, for those who read the outcome elsewhere.
+  const told = outcome.disclosures.filter((each) => outcome.guesses.length === 0 || !each.startsWith("Dobby assumed"));
   return (
     <section className={styles.outcome} aria-label="How it came out">
       <h2>{outcome.headline}</h2>
-      {outcome.summary && <p>{outcome.summary}</p>}
-      {found.length > 0 && (
-        <>
-          <h3>What is missing</h3>
-          <GapList gaps={found} />
-        </>
-      )}
+      <Sent actions={job.actions.filter((action) => outcome.sent.includes(action.id))} />
+      {found.length > 0 && <GapList gaps={found} />}
       {idle.length > 0 && (
         <details className={styles.idle}>
           <summary>{`${count(idle.length, "check")} had nothing to look at`}</summary>
-          <GapList gaps={idle} />
+          <GapList gaps={idle} acts={false} />
         </details>
       )}
       {/* Nobody waits for the checks of a job that was stopped, and the server would not make them. */}
       {unmade.length > 0 && job.status !== "cancelled" && <Unmade gaps={unmade} />}
-      {(outcome.disclosures.length > 0 || accepted.length > 0) && (
+      {contradicted.length > 0 && <Contradicted claims={contradicted} />}
+      {outcome.guesses.length > 0 && <Guesses guesses={outcome.guesses} />}
+      {(told.length > 0 || (!isPhone && outcome.not_tried.length > 0)) && (
         <ul className={`${styles.facts} quiet small`}>
-          {outcome.disclosures.map((each) => (
+          {told.map((each) => (
             <li key={each}>{each}</li>
           ))}
-          {accepted.map((check) => (
-            <li key={check.id}>{`${check.waived_by ?? "A person"} accepted “${check.name}” as it is: ${check.waived_reason ?? ""}`}</li>
-          ))}
+          {/* On a phone it stands behind the stamp, so that the work begins sooner. */}
+          {!isPhone && outcome.not_tried.map((each) => <li key={each}>{`Not tried: ${each}`}</li>)}
         </ul>
       )}
     </section>
   );
 }
 
+/** What has left Dobby and cannot be taken back. */
+function Sent({ actions }: { actions: readonly Action[] }) {
+  const { job } = useProof();
+  if (actions.length === 0) return null;
+  const to = (action: Action) => ({ to: "/jobs/$id/approve/$actionId", params: { id: job.id, actionId: action.id } }) as const;
+  return (
+    <p>
+      {sentWords(actions)}{" "}
+      {actions.length === 1 ? (
+        <Link {...to(actions[0]!)}>Open</Link>
+      ) : (
+        <Popover trigger={<TextButton>Open</TextButton>} title="What was done outside Dobby">
+          <ul className={styles.sent}>
+            {actions.map((action) => (
+              <li key={action.id}>
+                <Link {...to(action)}>{action.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </Popover>
+      )}
+    </p>
+  );
+}
+
+/** "Sent to two people." What is not a message is named by its title. */
+export function sentWords(actions: readonly Pick<Action, "verb" | "title" | "destination">[]): string {
+  if (actions.some(({ verb }) => verb !== "share")) {
+    return actions.length === 1 ? `Done: ${phrase(actions[0]!.title)}.` : `${numberWord(actions.length)} things were done outside Dobby.`;
+  }
+  const people = new Set(actions.flatMap(({ destination }) => destination.split(/[,;]\s*/)));
+  return people.size === 1 ? `Sent to ${[...people][0]}.` : `Sent to ${numberWord(people.size).toLowerCase()} people.`;
+}
+
+function Contradicted({ claims }: { claims: readonly Claim[] }) {
+  const { go, open } = useProof();
+  return (
+    <ul className={styles.gaps}>
+      {claims.map((claim) => (
+        <li key={claim.id}>
+          <p>{`A source contradicts statement ${claim.number}: “${phrase(claim.text)}”.`}</p>
+          <p>
+            <TextButton
+              onClick={() => {
+                go({ claim: claim.number, check: undefined });
+                open("evidence");
+              }}
+            >
+              See why
+            </TextButton>
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What the result rests on and nobody has confirmed. Each can be put right by itself. */
+function Guesses({ guesses }: { guesses: readonly Guess[] }) {
+  const { mayAct, instruct } = useProof();
+  return (
+    <ul className={styles.gaps} aria-label="What Dobby assumed">
+      {guesses.map((guess) => (
+        <li key={guess.ref}>
+          <p className="pencil">{`Dobby assumed: ${guess.text}`}</p>
+          <p className="quiet">
+            {guess.why}{" "}
+            {mayAct && (
+              <TextButton onClick={() => instruct({ passage: guess.text, ...(guess.clause_id && { clauseId: guess.clause_id }) })}>Correct it</TextButton>
+            )}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={styles.notice} aria-label={title}>
-      <h2>
-        <Hatching /> {title}
-      </h2>
+      <h2>{title}</h2>
       {children}
     </section>
   );
@@ -103,29 +177,13 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 
 function Stalled() {
   const { stall } = useProof().job;
+  const now = useNow();
   if (!stall) return null;
   return (
-    <Notice title={`${numberWord(stall.steps)} ${stall.steps === 1 ? "step" : "steps"} without anything new`}>
+    <Notice title={`Nothing new for ${durationInFull(Math.max(1, Math.round((now - Date.parse(stall.since)) / 60_000)))}`}>
       <p>
         {stall.obstacle} {stall.response}
       </p>
-      <p className="quiet small">
-        Since <When at={stall.since} />. An instruction may help it on, or it can finish with what it has.
-      </p>
-      <FinishButton />
-    </Notice>
-  );
-}
-
-/** The job's own record does not say that it waits for its limit. The desk does. */
-function LimitReached() {
-  const { job } = useProof();
-  const item = useDesk().data?.attention.find((each) => each.job_id === job.id && (each.kind === "limit" || each.kind === "day_limit"));
-  if (!item) return null;
-  return (
-    <Notice title={item.text}>
-      {item.detail && <p>{item.detail}</p>}
-      <p className="quiet small">{item.kind === "limit" && "Raise the limit at the foot of this page. "}{job.gaps > 0 && `${count(job.gaps, "gap")} would remain.`}</p>
       <FinishButton />
     </Notice>
   );

@@ -1,9 +1,11 @@
-"""The template of exported presentations: its slide master, layouts, colours and fonts.
+"""Dobby's own template for presentations: its slide master, layouts, colours and fonts. With
+other colours and fonts it also serves for a look that has too few layouts to fill.
 
 It is made from the empty presentation that comes with python-pptx. Everything is set in the theme
 and the master, so that the recipient can restyle a whole deck in one place.
 """
 
+from dataclasses import dataclass
 from typing import Any
 
 from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
@@ -16,11 +18,12 @@ from pptx.util import Inches
 
 from . import look
 
-WIDTH, HEIGHT = 13.333, 7.5  # inches
-LEFT, INNER = 0.75, 11.833
+HEIGHT = 7.5  # inches, as all lengths here
+LEFT = 0.75
 BODY_TOP, BODY_HEIGHT = 1.65, 4.8
 SOURCES_TOP = 6.5
-FOOTER_TOP = 6.98
+_FOOTER_TOP = 6.98
+_BETWEEN = 0.5
 
 OPENING, CONTENT, SECTION, BESIDE, TITLE_ONLY = (
     "Title Slide",
@@ -35,45 +38,91 @@ _TEXT_LEVELS = ((20, 0.0), (18, 0.35), (16, 0.7), (16, 1.05))  # size, where the
 
 type Box = tuple[float, float, float, float]
 
-_TITLE: Box = (LEFT, 0.55, INNER, 0.95)
-_FOOTERS: dict[str, Box] = {
-    "ftr": (LEFT, FOOTER_TOP, 9.0, 0.3),
-    "sldNum": (LEFT + INNER - 1.0, FOOTER_TOP, 1.0, 0.3),
-}
+
+@dataclass(frozen=True)
+class Grid:
+    """Where things stand across the slide. How high they stand is always the same."""
+
+    width: float = 13.333
+    inner: float = 11.833
+    beside: float = 4.75  # for text next to a chart, table or picture
+
+    @property
+    def text(self) -> Box:
+        return (LEFT, BODY_TOP, self.inner, BODY_HEIGHT)
+
+    @property
+    def text_beside(self) -> Box:
+        return (LEFT, BODY_TOP, self.beside, BODY_HEIGHT)
+
+    @property
+    def visual_beside(self) -> Box:
+        left = LEFT + self.beside + _BETWEEN
+        return (left, BODY_TOP, LEFT + self.inner - left, BODY_HEIGHT)
+
+    @property
+    def footers(self) -> dict[str, Box]:
+        return {
+            "ftr": (LEFT, _FOOTER_TOP, min(9.0, self.inner - 1.5), 0.3),
+            "sldNum": (LEFT + self.inner - 1.0, _FOOTER_TOP, 1.0, 0.3),
+        }
+
+    def opening(self, *, title: bool) -> Box:
+        wide = min(10.6, self.inner)
+        return (LEFT, 1.6, wide, 2.3) if title else (LEFT, 4.15, wide, 1.6)
 
 
-def new_deck() -> Deck:
+def grid_for(ratio: float) -> Grid:
+    """For slides of another shape, such as 4 to 3."""
+    inner = HEIGHT * max(ratio, 1.0) - 2 * LEFT
+    return Grid(inner + 2 * LEFT, inner, inner * 0.4)
+
+
+@dataclass(frozen=True)
+class Theme:
+    heading_font: str = look.TEXT_FONT
+    font: str = look.HEADING_FONT
+    ink: str = look.INK
+    paper: str = "FFFFFF"
+    quiet: str = look.QUIET
+    faint: str = look.FAINT
+    accents: tuple[str, ...] = look.SERIES
+    link: str = look.ACCENT
+    dark: str | None = "accent1"  # which of these is behind the title slide; None: the text colour
+
+
+def new_deck(theme: Theme, grid: Grid) -> Deck:
     deck = Presentation()
-    deck.slide_width, deck.slide_height = Inches(WIDTH), Inches(HEIGHT)
+    deck.slide_width, deck.slide_height = Inches(grid.width), Inches(HEIGHT)
     for layout in list(deck.slide_layouts):
         if layout.name not in _KEPT:
             deck.slide_layouts.remove(layout)
-    _theme(deck)
+    _theme(deck, theme)
     master = deck.slide_master
     _text_styles(master.element)
     for shape in master.placeholders:
-        _place_common(shape)
+        _place_common(shape, grid)
     for layout in deck.slide_layouts:
         for shape in list(layout.placeholders):
-            _place_common(shape)
-        _arrange(layout)
+            _place_common(shape, grid)
+        _arrange(layout, theme, grid)
     return deck
 
 
-def _theme(deck: Deck) -> None:
+def _theme(deck: Deck, theme: Theme) -> None:
     part = deck.slide_master.part.part_related_by(RT.THEME)
     root = etree.fromstring(part.blob)
     colours = root.find(f".//{{{_A}}}clrScheme")
     colours.set("name", "Dobby")
-    chosen = dict(zip((f"accent{n}" for n in range(1, 7)), look.SERIES, strict=True))
-    chosen |= {"dk1": look.INK, "lt1": "FFFFFF", "dk2": look.QUIET, "lt2": look.FAINT}
-    chosen |= {"hlink": look.ACCENT, "folHlink": look.ACCENT}
+    chosen = dict(zip((f"accent{n}" for n in range(1, 7)), theme.accents, strict=True))
+    chosen |= {"dk1": theme.ink, "lt1": theme.paper, "dk2": theme.quiet, "lt2": theme.faint}
+    chosen |= {"hlink": theme.link, "folHlink": theme.link}
     for name, value in chosen.items():
         slot = colours.find(f"{{{_A}}}{name}")
         for old in list(slot):
             slot.remove(old)
         etree.SubElement(slot, f"{{{_A}}}srgbClr").set("val", value)
-    for kind, font in (("majorFont", look.TEXT_FONT), ("minorFont", look.HEADING_FONT)):
+    for kind, font in (("majorFont", theme.heading_font), ("minorFont", theme.font)):
         root.find(f".//{{{_A}}}{kind}/{{{_A}}}latin").set("typeface", font)
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)  # noqa: SLF001
 
@@ -125,54 +174,47 @@ def _kind(shape: Any) -> str:
     return placeholder.get("type", "obj")
 
 
-def _place_common(shape: Any) -> None:
+def _place_common(shape: Any, grid: Grid) -> None:
     kind = _kind(shape)
     if kind == "dt":
         shape._element.getparent().remove(shape._element)  # noqa: SLF001
-    elif kind in _FOOTERS:
-        place(shape, _FOOTERS[kind])
+    elif kind in grid.footers:
+        place(shape, grid.footers[kind])
         _small(shape, right=kind == "sldNum")
     elif kind == "title":
-        place(shape, _TITLE)
+        place(shape, (LEFT, 0.55, grid.inner, 0.95))
         shape.text_frame.vertical_anchor = MSO_ANCHOR.TOP
         no_margins(shape)
     elif kind == "body":
-        place(shape, (LEFT, BODY_TOP, INNER, BODY_HEIGHT))
+        place(shape, grid.text)
         no_margins(shape)
 
 
-def _arrange(layout: Any) -> None:
-    shapes = [each for each in layout.placeholders if _kind(each) not in _FOOTERS]
+def _arrange(layout: Any, theme: Theme, grid: Grid) -> None:
+    shapes = [each for each in layout.placeholders if _kind(each) not in grid.footers]
     for shape in shapes:
         no_margins(shape)
     if layout.name in (OPENING, SECTION):
         dark = layout.name == OPENING
-        _background(layout, "accent1" if dark else "bg2", dark=dark)
+        _background(
+            layout, (theme.dark or "tx1") if dark else "bg2", shaded=dark and theme.dark is not None
+        )
         for shape in shapes:
             is_title = _kind(shape) in ("title", "ctrTitle")
-            place(shape, (LEFT, 1.6, 10.6, 2.3) if is_title else (LEFT, 4.15, 10.6, 1.6))
+            place(shape, grid.opening(title=is_title))
             shape.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM if is_title else MSO_ANCHOR.TOP
             words = "bg1" if dark else "tx1" if is_title else "tx2"
             _own_style(shape, 40 if is_title else 20, words)
         for shape in layout.placeholders:
-            if dark and _kind(shape) in _FOOTERS:
+            if dark and _kind(shape) in grid.footers:
                 _own_style(shape, 10, "bg1")
     elif layout.name == CONTENT:
-        place(shapes[1], (LEFT, BODY_TOP, INNER, BODY_HEIGHT))
+        place(shapes[1], grid.text)
     elif layout.name == BESIDE:
-        place(shapes[1], (LEFT, BODY_TOP, TEXT_BESIDE, BODY_HEIGHT))
-        place(shapes[2], visual_beside())
+        place(shapes[1], grid.text_beside)
+        place(shapes[2], grid.visual_beside)
         for shape in shapes[1:]:
             _drop_own_sizes(shape)
-
-
-TEXT_BESIDE = 4.75
-_BETWEEN = 0.5
-
-
-def visual_beside() -> Box:
-    left = LEFT + TEXT_BESIDE + _BETWEEN
-    return (left, BODY_TOP, LEFT + INNER - left, BODY_HEIGHT)
 
 
 def place(shape: Any, box: Box) -> None:
@@ -185,9 +227,9 @@ def no_margins(shape: Any) -> None:
     frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
 
 
-def _background(layout: Any, colour: str, *, dark: bool) -> None:
+def _background(layout: Any, colour: str, *, shaded: bool) -> None:
     content = layout._element.find(qn("p:cSld"))  # noqa: SLF001
-    shade = '<a:lumMod val="65000"/>' if dark else ""
+    shade = '<a:lumMod val="65000"/>' if shaded else ""
     background = etree.fromstring(
         f'<p:bg xmlns:p="{content.nsmap["p"]}" xmlns:a="{_A}"><p:bgPr><a:solidFill>'
         f'<a:schemeClr val="{colour}">{shade}</a:schemeClr></a:solidFill>'

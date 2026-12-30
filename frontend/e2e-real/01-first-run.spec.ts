@@ -35,8 +35,6 @@ test("the models for the work, the judging and the sorting are chosen in the set
 
 test("every part of the system reports that it works", async ({ page }) => {
   await page.goto("/setup?part=system");
-  for (const part of ["Database", "Worker", "Gateways", "Sandbox"]) {
-    await expect(page.getByRole("main").getByText(part, { exact: true }).first()).toBeVisible();
-  }
+  await expect(page.getByRole("heading", { name: /^Every part is working/ })).toBeVisible();
   await expect(page.getByRole("main")).not.toContainText(/stopped|not running|does not answer/i);
 });

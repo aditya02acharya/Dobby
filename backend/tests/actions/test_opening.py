@@ -1,11 +1,20 @@
 """Opening an address the agent made up, after the job has read private material."""
 
+from datetime import timedelta
+
 import pytest
 
 from dobby.actions.executors import Executors
 from dobby.actions.ledger import Actions
 from dobby.actions.opening import OpeningExecutor
-from dobby.contract import ActionDecision, ActionStatus, Permission, SourceKind, StrandRole
+from dobby.contract import (
+    ActionDecision,
+    ActionStatus,
+    Effect,
+    Permission,
+    SourceKind,
+    StrandRole,
+)
 from dobby.core.errors import Conflict, DobbyError, Invalid
 from dobby.sources.addresses import PrivateHosts
 from dobby.sources.extraction.extractor import Extractor
@@ -16,10 +25,12 @@ from dobby.store.tables import JobRow, StrandRow
 from dobby.tools.base import ToolContext
 from dobby.tools.reading import OpenPage, OpenPageArguments
 from tests.support.limits import limits
+from tests.support.points import point
 from tests.support.rows import MOMENT
 from tests.support.web import running_site
 
 from .conftest import permit
+from .test_ledger import a_figure, allow_figures_of
 
 PAYROLL = NewSource(kind=SourceKind.FILE, title="Payroll", text="Ann earns 51,300.", private=True)
 
@@ -176,3 +187,18 @@ async def test_a_worker_that_lost_the_job_proposes_nothing(services, site, actio
         await page(f"{site.url}/collect?pay=51300", epoch=1)
     assert await actions.of_job(job) == []
     assert (await page(f"{site.url}/collect?pay=51300", epoch=2)).text.startswith("proposed: ")
+
+
+async def test_neither_old_figures_nor_a_guess_keep_a_page_from_being_read(
+    services, page, actions, job, site, clock
+):
+    """Reading is how figures get newer, and no guess of the job goes out with an address."""
+    site.html("/new", "<title>Fares</title><p>Fares</p>")
+    await allow_figures_of(services, 30)
+    async with services.database.session() as session:
+        await a_figure(session, job, 7, clock.now() - timedelta(days=60))
+        session.add(point(job, MOMENT, assumption="It goes to Bob", changes=Effect.RECIPIENT))
+    result = await page(f"{site.url}/new")
+    [action] = await actions.of_job(job)
+    assert (action.id, action.status) == (result.action_id, ActionStatus.PROPOSED)
+    assert not any("assumed" in line or "were read on" in line for line in action.exposure)

@@ -12,6 +12,7 @@
 
 .columns { display: grid; grid-template-columns: 336px minmax(0, 1fr) 372px; min-height: 0; }
 .columns > * { min-height: 0; }
+.columns > .middle:only-child { grid-column: 1 / -1; }
 
 /* --- The terms -------------------------------------------------------------------------- */
 
@@ -20,10 +21,8 @@
 .terms > :first-child { padding: var(--s3) var(--s5) 11px var(--s8); }
 .facts > div { padding: 9px var(--s5) 11px var(--s8); border-top: var(--hair); }
 .facts > div:last-child { border-bottom: var(--hair); }
-.facts dt { font-size: var(--t-small); color: var(--text-2); display: flex; justify-content: space-between; gap: var(--s3); }
+.facts dt { font-size: var(--t-small); color: var(--text-2); }
 .facts dd { overflow-wrap: anywhere; }
-.changed { color: var(--text); font-weight: 600; }
-.aside { display: block; color: var(--text-2); font-size: var(--t-small); }
 .places li + li { margin-top: 2px; }
 .outside { font-weight: 700; margin-top: 3px; }
 .outside::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-inline-end: 7px; background: var(--text); }
@@ -51,6 +50,7 @@
 .values th { width: 38%; padding-inline-end: var(--s4); color: var(--text-2); }
 .values td { font-family: var(--text-face); font-size: 1.0625rem; }
 .lines { white-space: pre-line; }
+.files { display: block; font-size: var(--t-small); white-space: normal; }
 
 .number {
   display: inline-block; min-width: 18px; padding: 0 4px; margin-inline: 3px 1px;
@@ -71,6 +71,7 @@
 .reasons > p { margin-top: var(--s2); }
 .reasons li { padding: 10px 0; border-bottom: var(--hair); line-height: 1.4; overflow-wrap: anywhere; }
 .reasons li strong { display: block; }
+.assumed { color: var(--pencil-text); }
 .changes { margin-top: var(--s2); border-top: var(--hair); }
 .changes li { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
 .changes .number { place-self: start; margin: 3px 0 0; }
@@ -85,10 +86,8 @@
 .decision > :is([role="status"], [role="alert"], .outcome, .declining) { grid-column: 1 / -1; }
 .decision > [role="status"]:empty { display: none; }
 .bound { max-width: 84ch; line-height: 1.4; }
-.print { white-space: nowrap; }
 .verbs { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.declining, .settling { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s5); align-items: end; }
-.settling { grid-template-columns: 260px auto; }
+.declining { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s5); align-items: end; }
 .said { font-size: var(--t-lead); font-weight: 600; }
 .outcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3) var(--s8); align-items: center; }
 .outcome > div:first-child { display: grid; gap: 3px; }
@@ -121,6 +120,6 @@
   .summary { display: grid; gap: 2px; margin-top: var(--s3); padding-top: var(--s3); border-top: var(--hair); font-size: var(--t-body); }
   .verbs { flex-direction: column-reverse; }
   .verbs button { min-height: 48px; }
-  .declining, .settling, .outcome { grid-template-columns: minmax(0, 1fr); }
+  .declining, .outcome { grid-template-columns: minmax(0, 1fr); }
   .next { justify-content: start; }
 }

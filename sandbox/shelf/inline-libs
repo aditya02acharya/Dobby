@@ -1,0 +1,78 @@
+#!/opt/agent/bin/python
+"""Puts libraries from the shelf into a page, so that it is one file and needs no internet.
+
+    inline-libs                 what is on the shelf
+    inline-libs page.html ...   replaces <script src="shelf/chart.js"></script>
+                                and <link rel="stylesheet" href="shelf/katex.css">
+
+It also names what the page would still load from elsewhere.
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+SHELF = Path(__file__).resolve().parent.parent / "shelf"
+_SCRIPT = re.compile(r"<script\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)[^>]*>\s*</script\s*>", re.I)
+_LINK = re.compile(r"<link\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)[^>]*>", re.I)
+_LOADED = re.compile(
+    r"<(?:script|img|iframe|audio|video|source|link|embed|image|use)\b[^>]*?"
+    r"\b(?:src|href)\s*=\s*[\"']?(?!data:|blob:|#)([^\"'\s>]+)",
+    re.I,
+)
+_IMPORTED = re.compile(r"@import\s+(?:url\()?[\"']?([^\"')\s;]+)", re.I)
+
+
+def main(pages: list[str]) -> int:
+    if not pages:
+        for library in _libraries().values():
+            gives = f", as `{library['global']}`" if library["global"] else ""
+            print(f"shelf/{library['file']}  {library['name']} {library['version']}: "
+                  f"{library['use']}{gives}")
+        return 0
+    return max([_inline(Path(page)) for page in pages])
+
+
+def _libraries() -> dict[str, dict[str, str]]:
+    listed = json.loads((SHELF / "libraries.json").read_text(encoding="utf-8"))
+    return {library["file"]: library for library in listed}
+
+
+def _inline(page: Path) -> int:
+    libraries, put_in, unknown = _libraries(), [], []
+
+    def block(found: re.Match[str]) -> str:
+        folder, _, name = found[1].rpartition("/")
+        if folder.rpartition("/")[2] != "shelf":
+            return found[0]
+        if name not in libraries:
+            unknown.append(name)
+            return found[0]
+        put_in.append(name)
+        tag = "style" if name.endswith(".css") else "script"
+        return f"<{tag}>\n{(SHELF / name).read_text(encoding='utf-8')}\n</{tag}>"
+
+    text = page.read_text(encoding="utf-8")
+    text = _LINK.sub(block, _SCRIPT.sub(block, text))
+    page.write_text(text, encoding="utf-8")
+    print(f"{page}: " + (f"put in {', '.join(put_in)}." if put_in else "nothing to put in."))
+    for name in unknown:
+        print(f"{page}: there is no {name} on the shelf. It has {', '.join(libraries)}.")
+    own = _without_blocks(text)
+    elsewhere = dict.fromkeys(_LOADED.findall(own) + _IMPORTED.findall(own))
+    for address in elsewhere:
+        print(f"{page}: it still loads {address[:200]}. Put it into the page.")
+    return 1 if unknown or elsewhere else 0
+
+
+def _without_blocks(text: str) -> str:
+    """Code may mention tags, so only what stands outside of scripts counts; styles do load."""
+    return re.sub(r"(<script\b[^>]*>).*?(</script\s*>)", r"\1\2", text, flags=re.I | re.S)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except OSError as error:
+        sys.exit(f"{error.filename}: {error.strerror}")

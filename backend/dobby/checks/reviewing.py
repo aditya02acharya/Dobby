@@ -7,16 +7,17 @@ can find.
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel
 
-from dobby.contract import CheckStatus, EffectiveLimits, Proof, Settings, SpendPurpose
-from dobby.evidence.review import same_model
+from dobby.contract import CheckStatus, EffectiveLimits, Proof, Rule, Settings, SpendPurpose
 from dobby.gateway.errors import ContextOverflow, InvalidAnswer
+from dobby.gateway.served import is_same_model
 from dobby.gateway.types import ModelCall
 from dobby.prompts.registry import RenderedPrompt
-from dobby.prompts.schemas import ClauseJudgement, Problem, Review
+from dobby.prompts.schemas import ClauseJudgement, Problem, Review, RuleJudgement, RulesReview
 
 from .context import CannotCheck, CheckContext, Reviewer
 from .pointing import Shown
@@ -39,7 +40,12 @@ def choose_reviewer(records: JobRecords, settings: Settings) -> Reviewer:
     wanted = records.job.review_model or settings.review_model or own
     chosen = wanted if _permitted(wanted, records.limits) else own
     # Work begun by a model that was changed meanwhile is that model's own as well.
-    return Reviewer(chosen, any(same_model(chosen, worker) for worker in records.worked_by))
+    return Reviewer(chosen, _worked(records, chosen))
+
+
+def _worked(records: JobRecords, model: str) -> bool:
+    """Whether it is one of those that did the work, also under another name of the same model."""
+    return any(is_same_model(worker, model) for worker in records.worked_by)
 
 
 def _permitted(ref: str, limits: EffectiveLimits) -> bool:
@@ -51,35 +57,32 @@ async def judge_requirement(
 ) -> CheckResult:
     """Met only if some part shows where, and no part shows a place where it is broken."""
 
-    async def one(part: str) -> _Verdict:
-        judgement, pointed = await _ask(
+    async def one(part: str) -> _Said[ClauseJudgement]:
+        return await _ask(
             ctx,
             ask(part),
             ClauseJudgement,
             pictures,
             lambda said: _unfound_quote(said, Shown(part)),
         )
-        return _Verdict(judgement, pointed)
 
     verdicts = await _over_parts(material, one)
+    sign = partial(signed, ctx, own=any(each.own for each in verdicts))
     broken = [v for v in verdicts if v.said.verdict == "not_met" and v.said.quote and v.pointed]
     if broken:
-        return _signed(ctx, _not_met(broken[0].said))
+        return sign(_not_met(broken[0].said))
     met = [each for each in verdicts if each.said.verdict == "met" and each.pointed]
     if met:
         said = met[0].said
-        return _signed(
-            ctx, passed(said.seen, Proof(label="Where", kind="text", content=said.quote))
-        )
+        return sign(passed(said.seen, Proof(label="Where", kind="text", content=said.quote)))
     absent = [v for v in verdicts if v.said.verdict == "not_met" and not v.said.quote]
     if absent:
-        return _signed(ctx, _not_met(absent[0].said))
+        return sign(_not_met(absent[0].said))
     first = verdicts[0].said
     if first.verdict == "cannot_tell":
         needs = first.missing or first.seen
-        return _signed(ctx, could_not_run(f"The reviewer could not tell from the text. {needs}"))
-    return _signed(
-        ctx,
+        return sign(could_not_run(f"The reviewer could not tell from the text. {needs}"))
+    return sign(
         could_not_run(
             f"The reviewer called this “{first.verdict.replace('_', ' ')}” but could not show "
             "where, so its answer does not count.",
@@ -96,17 +99,17 @@ async def find_problems(
     `good` is the summary when nothing serious was found.
     """
 
-    async def one(part: str) -> tuple[Review, Shown]:
+    async def one(part: str) -> tuple[_Said[Review], Shown]:
         shown = Shown(part)
-        review, _ = await _ask(
+        answer = await _ask(
             ctx, ask(part), Review, pictures, lambda said: _unfound_places(said, shown)
         )
-        return review, shown
+        return answer, shown
 
     reviews = await _over_parts(material, one)
-    serious = [(each, shown) for review, shown in reviews for each in review.blocking]
+    serious = [(each, shown) for review, shown in reviews for each in review.said.blocking]
     real = [problem for problem, shown in serious if shown.has(problem.where)]
-    minor = [each for review, _ in reviews for each in review.problems if not each.must_fix]
+    minor = [each for review, _ in reviews for each in review.said.problems if not each.must_fix]
     if real:
         more = f" And {len(real) - 1} more." if len(real) > 1 else ""
         result = failed(
@@ -123,16 +126,82 @@ async def find_problems(
     else:
         notes = f" It suggested {len(minor)} smaller improvements." if minor else ""
         result = passed(good + notes, *[_problem_proof(problem) for problem in minor])
-    return _signed(ctx, result)
+    return signed(ctx, result, own=any(review.own for review, _ in reviews))
+
+
+async def judge_rules(
+    ctx: CheckContext, material: str, ask: Ask, rules: Sequence[Rule]
+) -> dict[int, RuleVerdict]:
+    """A verdict for each rule by its number, from 1. What nobody judged is missing.
+
+    As with a requirement: a breach that can be pointed to counts wherever it is, and something
+    that is absent from one part may stand in another.
+    """
+
+    async def one(part: str) -> tuple[_Said[RulesReview], Shown]:
+        shown = Shown(part)
+
+        def unfound(said: RulesReview) -> list[str]:
+            judged = {each.rule for each in said.judgements}
+            return [
+                *(f"(nothing was said about rule {n})" for n in _numbers(rules) - judged),
+                *(j.quote for j in said.judgements if j.quote and not shown.has(j.quote)),
+            ]
+
+        return await _ask(ctx, ask(part), RulesReview, (), unfound), shown
+
+    verdicts: dict[int, RuleVerdict] = {}
+    for review, shown in await _over_parts(material, one):
+        for each in review.said.judgements:
+            verdict = RuleVerdict(
+                each, pointed=bool(each.quote) and shown.has(each.quote), own=review.own
+            )
+            known = verdicts.get(each.rule)
+            if each.rule in _numbers(rules) and (known is None or verdict.weight > known.weight):
+                verdicts[each.rule] = verdict
+    return verdicts
+
+
+def _numbers(rules: Sequence[Rule]) -> set[int]:
+    return set(range(1, len(rules) + 1))
+
+
+@dataclass(frozen=True)
+class RuleVerdict:
+    said: RuleJudgement
+    pointed: bool
+    own: bool = False
+
+    @property
+    def outcome(self) -> CheckStatus:
+        """A verdict without a place that exists does not count, unless something is absent."""
+        match self.said.verdict:
+            case "kept" if self.pointed:
+                return CheckStatus.PASSED
+            case "broken" if self.pointed or not self.said.quote:
+                return CheckStatus.FAILED
+            case "not_concerned":
+                return CheckStatus.PASSED
+        return CheckStatus.COULD_NOT_RUN
+
+    @property
+    def weight(self) -> int:
+        """Which of several parts of a long work decides."""
+        if self.outcome == CheckStatus.FAILED:
+            return 4 if self.pointed else 2
+        if self.outcome == CheckStatus.PASSED:
+            return 3 if self.pointed else 0
+        return 1
 
 
 # --- One question -------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class _Verdict:
-    said: ClauseJudgement
-    pointed: bool
+class _Said[T: BaseModel]:
+    said: T
+    pointed: bool  # every place it points to exists
+    own: bool  # a model that did the work gave it, whatever name was asked
 
 
 async def _ask[T: BaseModel](
@@ -141,8 +210,8 @@ async def _ask[T: BaseModel](
     schema: type[T],
     pictures: Sequence[str],
     unfound: Callable[[T], Sequence[str]],
-) -> tuple[T, bool]:
-    """The answer, and whether every place it points to exists. It gets one chance to correct."""
+) -> _Said[T]:
+    """It gets one chance to correct places that do not exist."""
     call = ModelCall(
         model_ref=ctx.reviewer.model,
         system=prompt.text,
@@ -150,11 +219,12 @@ async def _ask[T: BaseModel](
         purpose=SpendPurpose.REVIEW,
         job_id=ctx.records.job.id,
     )
-    answer = await ctx.bench.models.structured(call, schema)
+    asked = await ctx.bench.models.structured_answer(call, schema)
+    answer, own = asked.value, _worked(ctx.records, asked.turn.model or ctx.reviewer.model)
     await ctx.bench.prompts.record(ctx.records.job.id, prompt)
     missing = unfound(answer)
     if not missing:
-        return answer, True
+        return _Said(answer, pointed=True, own=own)
     listed = "\n".join(f"- {each}" for each in missing[:5])
     again = [
         *call.messages,
@@ -169,8 +239,8 @@ async def _ask[T: BaseModel](
     try:
         second = await ctx.bench.models.structured(replace(call, messages=again), schema)
     except InvalidAnswer:
-        return answer, False
-    return second, not unfound(second)
+        return _Said(answer, pointed=False, own=own)
+    return _Said(second, pointed=not unfound(second), own=own)
 
 
 def _with_pictures(prompt: RenderedPrompt, pictures: Sequence[str]) -> list[dict[str, Any]]:
@@ -227,10 +297,13 @@ def _split(material: str, size: int) -> list[str]:
 # --- What came of it ----------------------------------------------------------------------
 
 
-def _signed(ctx: CheckContext, result: CheckResult) -> CheckResult:
+def signed(ctx: CheckContext, result: CheckResult, *, own: bool = False) -> CheckResult:
+    """With who judged it. `own` when a model that did the work turned out to have answered."""
     if result.status == CheckStatus.COULD_NOT_RUN and not result.resolution:
         result = replace(result, resolution="a reviewer can say where, or a person accepts it")
-    return replace(result, reviewer=ctx.reviewer.model, same_model_review=ctx.reviewer.same_model)
+    return replace(
+        result, reviewer=ctx.reviewer.model, same_model_review=own or ctx.reviewer.same_model
+    )
 
 
 def _not_met(said: ClauseJudgement) -> CheckResult:

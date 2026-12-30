@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Check, DeliverableContent } from "@/api/contract";
+import { TextButton } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import type { CellPlace } from "@/lib/cells";
 import { cellName, cellsNamed, columnName, formulaFromNeighbour, isTypedAmongFormulas, looksLikeNumber } from "@/lib/cells";
@@ -8,7 +9,6 @@ import styles from "./Workbook.module.css";
 
 export interface WorkbookSheetProps {
   content: DeliverableContent;
-  onSheet: (sheet: HTMLElement | null) => void;
 }
 
 interface BadCell extends CellPlace {
@@ -16,8 +16,8 @@ interface BadCell extends CellPlace {
 }
 
 /** A workbook as a grid, with the formula behind the chosen cell and the cells a failed check names. */
-export function WorkbookSheet({ content, onSheet }: WorkbookSheetProps) {
-  const { job, search, go, open } = useProof();
+export function WorkbookSheet({ content }: WorkbookSheetProps) {
+  const { job, search, go, open, mayAct, instruct } = useProof();
   const failed = job.checks.filter((check) => check.status === "failed" && check.deliverable_id === content.deliverable_id);
   const bad: BadCell[] = [];
   for (const check of failed) for (const place of cellsNamed(check.summary, content.sheet)) bad.push({ ...place, check });
@@ -58,12 +58,22 @@ export function WorkbookSheet({ content, onSheet }: WorkbookSheetProps) {
   };
   const checkAt = (row: number, column: number) => here.find((cell) => cell.row === row && cell.column === column)?.check;
 
+  const named = cellName(chosen.row, chosen.column);
+  const correct = () =>
+    instruct({
+      deliverableId: content.deliverable_id,
+      places: [{ kind: "cells", cells: `${sheet.name}!${named}`.slice(-200), words: `Cell ${named} of ${sheet.name}`.slice(0, 500) }],
+    });
+
   return (
-    <Sheet ref={onSheet} className={styles.workbook}>
+    <Sheet className={styles.workbook}>
+      <div className={styles.head}>
       <p className={styles.formula} aria-live="polite">
-        <b>{cellName(chosen.row, chosen.column)}</b>
+        <b>{named}</b>
         <CellWords content={content} index={index} row={chosen.row} column={chosen.column} failed={checkAt(chosen.row, chosen.column) !== undefined} />
       </p>
+      {mayAct && <TextButton onClick={correct}>Correct it</TextButton>}
+      </div>
       <div className={styles.scroll}>
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- its cells are moved through with the arrow keys */}
         <table ref={grid} role="grid" className={styles.grid} aria-label={`${sheet.name}. Move with the arrow keys.`} onKeyDown={onKeyDown}>
@@ -91,7 +101,6 @@ export function WorkbookSheet({ content, onSheet }: WorkbookSheetProps) {
                       key={columnName(column)}
                       tabIndex={isChosen ? 0 : -1}
                       aria-selected={isChosen}
-                      data-note={check?.id}
                       data-bad={check ? "" : undefined}
                       data-number={looksLikeNumber(row[column]) || undefined}
                       onClick={() => choose(rowIndex, column)}

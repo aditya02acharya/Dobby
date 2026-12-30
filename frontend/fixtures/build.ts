@@ -6,6 +6,7 @@ import type {
   ClaimKind,
   ClaimMark,
   Clause,
+  CodeChanges,
   Command,
   Deliverable,
   DeliverableContent,
@@ -28,6 +29,7 @@ import type {
   SpendSummary,
   Strand,
 } from "../src/api/contract.ts";
+import type { PageContent } from "../src/api/changes.ts";
 import { at } from "./clock.ts";
 
 // Builders that fill in what a fixture does not care about. When the contract gains a field, the
@@ -452,6 +454,11 @@ export interface JobFixture {
   sourceTexts?: Record<string, string>;
   /** Text to send over the event stream as if it were being written. */
   drafting?: { deliverableId: string; text: string };
+  /** What was changed in a program, the files of a project, the page that runs and what it asks, by deliverable. */
+  changes?: Record<string, CodeChanges>;
+  projects?: Record<string, Record<string, string>>;
+  sites?: Record<string, Record<string, { type: string; body: string }>>;
+  questions?: Record<string, PageContent>;
 }
 
 type Given = Pick<JobDetail, "id" | "title" | "request" | "status" | "spend"> & Partial<JobDetail>;

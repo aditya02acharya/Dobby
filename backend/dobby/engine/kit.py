@@ -8,18 +8,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.ledger import Actions
 from dobby.actions.policy import Policy
+from dobby.budget.errors import PriceUnknown
 from dobby.budget.ledger import Budget
 from dobby.checks import Checks, Gate
 from dobby.connections.service import Connections
 from dobby.contract import ModelInfo, Phase
 from dobby.core.clock import Clock
-from dobby.core.errors import DobbyError, NotFound
+from dobby.core.errors import DobbyError, LimitReached, NotFound, Unavailable
 from dobby.deliverables import Deliverables
+from dobby.deliverables.looks.service import Looks
 from dobby.gateway.client import ModelClient
+from dobby.gateway.errors import InvalidAnswer, ModelError, ModelNotAllowed
 from dobby.gateway.registry import ModelRegistry
+from dobby.jobs.rounds import Rounds
 from dobby.learning.recall import Recall
 from dobby.organisation.preferences import Preferences
 from dobby.prompts.registry import Prompts
+from dobby.sources.library import Sources
+from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import JobRow, StrandRow
@@ -55,9 +61,19 @@ class Suspended(Exception):
         self.cause = cause
 
 
+NEEDS_ANOTHER_MODEL = (PriceUnknown, ModelError, ModelNotAllowed, ModelUnfit)
+
+
+def stops_the_job(error: DobbyError) -> bool:
+    if isinstance(error, InvalidAnswer):
+        return False  # a different question may well be answered
+    return isinstance(error, (Unavailable, LimitReached, *NEEDS_ANOTHER_MODEL))
+
+
 @dataclass(frozen=True)
 class Kit:
     database: Database
+    blobs: Blobs
     events: EventLog
     clock: Clock
     leases: Leases
@@ -70,9 +86,12 @@ class Kit:
     actions: Actions
     connections: Connections
     deliverables: Deliverables
+    looks: Looks
     checks: Checks
     gate: Gate
+    rounds: Rounds
     memory: Recall
+    sources: Sources
     tools: tuple[Tool, ...]  # every built-in tool; who may use which is decided for each step
 
 
@@ -133,6 +152,11 @@ class Hold:
         if not info.enabled:
             raise ModelUnfit(f"{info.name} has been switched off.")
         return info
+
+    async def window(self) -> int:
+        """How many tokens the model of the job reads at once."""
+        info = await self.model((await self.read()).model)
+        return info.context_tokens or UNKNOWN_WINDOW
 
     async def enter(self, session: AsyncSession, job: JobRow, phase: Phase) -> None:
         if job.phase != phase:

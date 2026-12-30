@@ -2,7 +2,8 @@ import type { MouseEvent, ReactNode } from "react";
 import { createContext, use } from "react";
 import type { Claim } from "@/api/contract";
 import type { Standing } from "@/lib/evidence";
-import { claimStanding, claimWords } from "@/lib/evidence";
+import { claimStanding } from "@/lib/evidence";
+import { speaks } from "@/lib/speaks";
 import styles from "./Manuscript.module.css";
 
 export interface ClaimContext {
@@ -10,6 +11,7 @@ export interface ClaimContext {
   current: number | null;
   related: ReadonlySet<number>;
   select: ((claim: number) => void) | undefined;
+  says: ((claim: Claim) => string) | undefined;
 }
 
 /** What every underline and number in a manuscript needs to know. */
@@ -18,6 +20,7 @@ export const Claims = createContext<ClaimContext>({
   current: null,
   related: new Set(),
   select: undefined,
+  says: undefined,
 });
 
 /** Words with claims behind them. `claims` holds their numbers, "4 5". */
@@ -57,7 +60,7 @@ function worstStanding(claims: readonly (Claim | undefined)[]): Standing {
 export function ClaimMarker({ claim }: { claim: number }) {
   const { claims, current, select } = use(Claims);
   const record = claims.get(claim);
-  const label = record ? `Claim ${claim}. ${claimWords(record)}` : `Claim ${claim}`;
+  const label = [`Statement ${claim}`, record && speaks(record)].filter(Boolean).join(". ");
   if (!select) {
     return (
       <sup className={styles.marker} data-claim={claim} aria-label={label} role="img">
@@ -72,4 +75,19 @@ export function ClaimMarker({ claim }: { claim: number }) {
       </button>
     </sup>
   );
+}
+
+/** What a reader has to know of the claims in the block above, where no margin says it. Nothing of those that hold. */
+export function ClaimSays({ claims: numbers }: { claims: string }) {
+  const { claims, says } = use(Claims);
+  if (!says) return null;
+  return numbers.split(" ").map((number) => {
+    const claim = claims.get(Number(number));
+    const words = claim && says(claim);
+    return words ? (
+      <p key={number} className={styles.says}>
+        <b>{number}</b> {words}
+      </p>
+    ) : null;
+  });
 }

@@ -60,7 +60,7 @@ def product(services: Services) -> Services:
 async def test_a_spreadsheet(engine: Engine, script: Script) -> None:
     script.triage = substantial(
         deliverables=[{"kind": "spreadsheet", "title": "Cost model"}],
-        clauses=[{"text": "Add up the cost of 104 buses", "origin": "stated", "how_checked": ""}],
+        clauses=[{"text": "Add up the cost of 104 buses", "words": "", "how_checked": ""}],
     )
 
     def work(request):

@@ -7,10 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import StrandRole
 from dobby.store.tables import JobRow, StrandRow, StrandStatus
+from dobby.tools.base import in_one_line
 
 from .calls import abandon
 from .kit import Hold
 from .news import latest_brief
+from .routing import AT_WORK, assistants_at_work
 
 
 async def lead_strand(hold: Hold) -> StrandRow:
@@ -40,23 +42,23 @@ async def lead_strand(hold: Hold) -> StrandRow:
 
 
 async def end_strands(
-    session: AsyncSession, job_id: str, status: StrandStatus, *, at: datetime, but: str = ""
+    session: AsyncSession, job_id: str, status: StrandStatus, *, at: datetime
 ) -> None:
-    """Whoever is still at work stops now, except for the role `but`."""
+    """Whoever is still at work stops now."""
     await session.execute(
         update(StrandRow)
         .where(
             StrandRow.job_id == job_id,
-            StrandRow.status == StrandStatus.RUNNING,
-            StrandRow.role != but,
+            StrandRow.status.in_(AT_WORK),
         )
         .values(status=status, finished_at=at, activity="")
     )
 
 
 async def set_aside(session: AsyncSession, job: JobRow, why: str, *, at: datetime) -> None:
-    """Drop what the last step left unfinished, and tell the lead why."""
-    await end_strands(session, job.id, StrandStatus.STOPPED, at=at, but=StrandRole.LEAD)
+    """Drop what the last step of the lead left unfinished, and tell it why. Assistants go on."""
+    if at_work := await assistants_at_work(session, job.id):
+        why += f" Your assistants go on: {', '.join(in_one_line(each.title) for each in at_work)}."
     lead = await session.scalar(
         select(StrandRow).where(StrandRow.job_id == job.id, StrandRow.role == StrandRole.LEAD)
     )

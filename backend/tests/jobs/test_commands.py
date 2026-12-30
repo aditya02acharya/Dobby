@@ -4,9 +4,17 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
-from dobby.contract import CommandCreate, CommandKind, CommandStatus, JobStatus, Phase
+from dobby.contract import (
+    CommandCreate,
+    CommandKind,
+    CommandStatus,
+    JobStatus,
+    Limits,
+    Phase,
+    StrandRole,
+)
 from dobby.core.errors import Conflict, Forbidden, Invalid, NotFound
-from dobby.store.tables import CommandRow, JobRow
+from dobby.store.tables import CommandRow, JobRow, StrandRow
 from tests.support.company import add_job, read_job
 
 
@@ -119,8 +127,6 @@ async def test_instructions_that_make_no_sense_now_are_refused(services, people,
     ann = people["Ann"]
     with pytest.raises(Conflict, match="not paused"):
         await send(services, running, ann, CommandKind.RESUME)
-    with pytest.raises(Conflict, match="still under way"):
-        await send(services, running, ann, CommandKind.REVISE, "Again.")
     with pytest.raises(Invalid, match="what should change"):
         await send(services, running, ann, CommandKind.STEER, "  ")
     with pytest.raises(Invalid, match="no longer part"):
@@ -178,12 +184,55 @@ async def test_two_who_speak_at_once_get_two_numbers(services, people, running):
 
 
 @pytest.mark.parametrize(
-    "wish",
-    [{"strand_id": "str_x"}, {"keep": "earlier"}, {"model": "a/b"}, {"releases": ["lck_x"]}],
+    ("kind", "wish", "why"),
+    [
+        (CommandKind.FINISH, {"strand_id": "str_x"}, "for one assistant"),
+        (CommandKind.STEER, {"strand_id": "str_x"}, "no such assistant"),
+        (CommandKind.STEER, {"model": "a/b"}, "a new round"),
+        (CommandKind.STEER, {"from_round": 1}, "a new round"),
+        (CommandKind.STEER, {"keep": "earlier"}, "stopping a job"),
+        (CommandKind.CANCEL, {"keep": "both"}, "stopping a job"),
+        (CommandKind.CANCEL, {"keep": "earlier"}, "no earlier result"),
+        (CommandKind.STEER, {"releases": ["lck_x"]}, "not fixed any more"),
+    ],
 )
-async def test_what_dobby_cannot_do_yet_is_refused_and_not_forgotten(
-    services, people, running, wish
+async def test_a_wish_that_does_not_fit_is_refused_and_not_forgotten(
+    services, people, running, kind, wish, why
 ):
-    with pytest.raises(Invalid, match=f"cannot do this yet: {next(iter(wish))}"):
-        await send(services, running, people["Ann"], CommandKind.STEER, "In French", **wish)
+    text = "In French" if kind == CommandKind.STEER else ""
+    with pytest.raises(Invalid, match=why):
+        await send(services, running, people["Ann"], kind, text, **wish)
     assert await statuses(services, running) == []
+
+
+async def test_a_revision_of_a_round_under_way_is_an_instruction(services, people, running):
+    ann = people["Ann"]
+    said = await send(services, running, ann, CommandKind.REVISE, "In French.")
+    assert (said.kind, said.round) == (CommandKind.STEER, 1)
+    with pytest.raises(Conflict, match="Change its limits below"):
+        await send(
+            services, running, ann, CommandKind.REVISE, "More.", limits=Limits(budget_usd="3")
+        )
+
+
+async def test_a_word_to_one_assistant_names_it(services, people, running):
+    async with services.database.session() as session:
+        birch = StrandRow(
+            job_id=running,
+            role=StrandRole.ASSISTANT,
+            title="Birch",
+            model="m",
+            created_at=services.clock.now(),
+        )
+        session.add(birch)
+    said = await send(
+        services, running, people["Ann"], CommandKind.STEER, "Birch Town.", strand_id=birch.id
+    )
+    assert said.strand_id == birch.id
+    async with services.database.session() as session:
+        for kind, step in (("strand.read", {"step": 6}), ("strand.returned", {})):
+            data = {"strand_id": birch.id, "command_id": said.id} | step
+            await services.events.append(session, running, kind, data)
+    [shown] = (await services.jobs.detail(running)).commands
+    assert [(each.name, each.step) for each in shown.read_by] == [("Birch", 6)]
+    assert shown.handed_back == ["Birch"]

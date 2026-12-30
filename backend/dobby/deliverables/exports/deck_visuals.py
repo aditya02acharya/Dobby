@@ -11,11 +11,11 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from . import deck_template as template
-from . import look
-from .deck_plan import SlidePlan, Visual, height, row_heights, stacked, table_columns
+from .deck_plan import Rooms, SlidePlan, Visual, height, row_heights, stacked, table_columns
+from .deck_style import Place
 from .deck_template import Box
 from .deck_words import SlideWords
+from .look import Palette
 from .office_charts import chart_data, chart_type, dress
 from .pictures import measure
 from .tree import (
@@ -35,28 +35,28 @@ _SIDES = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RI
 class Visuals:
     """What one slide shows besides its text."""
 
-    def __init__(self, slide: Any, words: SlideWords, pictures: Mapping[str, bytes]) -> None:
+    def __init__(
+        self,
+        slide: Any,
+        place: Place,
+        rooms: Rooms,
+        words: SlideWords,
+        pictures: Mapping[str, bytes],
+    ) -> None:
         self._slide = slide
+        self._place = place
+        self._rooms = rooms
         self._words = words
         self._pictures = pictures
 
     def place(self, plan: SlidePlan) -> None:
-        spare = next((s for s in self._slide.placeholders if s.placeholder_format.idx == 2), None)
-        if spare is not None:
-            spare._element.getparent().remove(spare._element)  # noqa: SLF001
         if not plan.visuals:
             return
-        left, top, width, tall = (
-            template.LEFT,
-            template.BODY_TOP,
-            template.INNER,
-            template.BODY_HEIGHT,
-        )
+        left, top, width, tall = self._place.visual
         if stacked(plan):
-            taken = height(plan.lines, plan.text_size, template.INNER) + 0.15
+            whole, setting = self._rooms.whole, self._rooms.setting
+            taken = height(plan.lines, plan.text_size, whole.width, setting) + 0.15
             top, tall = top + taken, tall - taken
-        elif plan.lines:
-            left, top, width, tall = template.visual_beside()
         gap = 0.4
         each = (width - gap * (len(plan.visuals) - 1)) / len(plan.visuals)
         for index, visual in enumerate(plan.visuals):
@@ -92,13 +92,13 @@ class Visuals:
             *(Inches(side) for side in (left, top, width, tall)),
             chart_data(chart),
         )
-        dress(frame.chart, chart, points=14)
+        dress(frame.chart, chart, points=14, palette=self._place.palette)
         _describe(frame, describe_chart(block))
 
     def _table(self, block: Table, box: Box, size: int) -> None:
         left, top, width, tall = box
         columns = table_columns(block, width)
-        heights = row_heights(block, size, width)
+        heights = row_heights(block, size, width, self._rooms.setting)
         # Few rows spread out a little, but never over the whole slide.
         spread = min(1.35, max(1.0, tall * 0.8 / sum(heights)))
         frame = self._slide.shapes.add_table(
@@ -115,10 +115,11 @@ class Visuals:
                 spans = row[column] if column < len(row) else []
                 if index == 0:
                     spans = [replace(span, bold=True) for span in spans]
-                self._words.write(cell.text_frame.paragraphs[0], spans, size)
+                self._words.write_free(cell.text_frame.paragraphs[0], spans, size)
                 side = block.align[column] if column < len(block.align) else "left"
                 cell.text_frame.paragraphs[0].alignment = _SIDES.get(side, PP_ALIGN.LEFT)
-                _dress_cell(cell, head=index == 0, last=index == len(block.rows) - 1)
+                last = index == len(block.rows) - 1
+                _dress_cell(cell, self._place.palette, head=index == 0, last=last)
         if block.source:
             bottom = top + sum(heights) * spread + 0.08
             self._words.box(self._slide, (left, bottom, width, 0.28), _sourced(block.source), 11)
@@ -165,7 +166,7 @@ def _plain_style(table: Any) -> None:
     style.text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # "No Style, No Grid"
 
 
-def _dress_cell(cell: Any, *, head: bool, last: bool) -> None:
+def _dress_cell(cell: Any, palette: Palette, *, head: bool, last: bool) -> None:
     cell.margin_left = cell.margin_right = Inches(0.14)
     cell.margin_top = cell.margin_bottom = Inches(0.04)
     cell.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -175,6 +176,6 @@ def _dress_cell(cell: Any, *, head: bool, last: bool) -> None:
     for position, name in enumerate(lines):
         line = etree.Element(qn(name), w=str(Pt(1.25 if strong else 0.5)))
         fill = etree.SubElement(line, qn("a:solidFill"))
-        colour = look.INK if strong else look.RULE
+        colour = palette.ink if strong else palette.rule
         etree.SubElement(fill, qn("a:srgbClr")).set("val", str(RGBColor.from_string(colour)))
         properties.insert(position, line)

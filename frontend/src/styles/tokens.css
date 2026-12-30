@@ -109,6 +109,7 @@
   /* Families */
   --sans: "Rosario", "Gill Sans", "Trebuchet MS", sans-serif;
   --text-face: "Faustina", "Charter", Georgia, serif; /* deliverables and quoted sources only */
+  --code-face: "Chivo Mono", ui-monospace, "Cascadia Mono", "Liberation Mono", monospace; /* code and logs only, where columns carry meaning */
 
   /* Sizes */
   --t-small: 0.875rem;  /* 14 */

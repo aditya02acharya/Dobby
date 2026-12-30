@@ -1,6 +1,7 @@
 """Which limits apply to a job, and what they permit. Code decides this, never a model."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
+from typing import Any, Protocol
 
 from sqlalchemy import select
 
@@ -13,6 +14,19 @@ from dobby.store.tables import ClauseRow, JobRow
 
 from . import addresses
 from .limits import Layer, brief_layer, default_layer, is_stricter, narrow, organisation_layer
+
+
+class Wanted(Protocol):
+    """An action, before or after it has a row."""
+
+    @property
+    def verb(self) -> Verb: ...
+
+    @property
+    def destination(self) -> str: ...
+
+    @property
+    def payload(self) -> Mapping[str, Any]: ...
 
 
 def limits_of(job: JobRow, settings: Settings, withdrawn: Collection[str]) -> EffectiveLimits:
@@ -88,3 +102,25 @@ def refusal(limits: EffectiveLimits, verb: Verb, destination: str) -> str:
         "brief": "The request does",
     }.get(layer, "The limits of this job do")
     return f"{whose} not permit this job to {verb}."
+
+
+_WEB_REQUEST = "web_request"
+
+
+def for_action(limits: EffectiveLimits, tool: str, wanted: Wanted) -> tuple[Permission, str]:
+    """Whether this action may happen, and why not when it may not.
+
+    Only the agent says what a web request does at the other end. So its word never counts for the
+    request: it has to be permitted as sharing, as a change when its method makes one, and as what
+    the agent calls it, and then a person reads it, whatever is permitted without asking.
+    """
+    verbs = [wanted.verb]
+    if tool == _WEB_REQUEST:
+        makes_a_change = wanted.payload.get("method") != "POST"
+        verbs = [Verb.SHARE, *([Verb.CHANGE] if makes_a_change else []), wanted.verb]
+    for verb in verbs:
+        if permission(limits, verb, wanted.destination) == Permission.DENY:
+            return Permission.DENY, refusal(limits, verb, wanted.destination)
+    if tool == _WEB_REQUEST:
+        return Permission.ASK, ""
+    return permission(limits, wanted.verb, wanted.destination), ""

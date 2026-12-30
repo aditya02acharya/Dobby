@@ -7,23 +7,19 @@ import { pictureUrl } from "@/api/deliverables";
 import { Button, TextButton } from "@/components/Button";
 import { Confirm } from "@/components/Dialog";
 import { Choices, SelectField, TextArea, TextField, Tick } from "@/components/Field";
-import { Gauge, Hatching } from "@/components/Gauge";
-import { Leader } from "@/components/Leader";
 import { LimitsSentence } from "@/components/LimitsSentence";
 import { Manuscript } from "@/components/Manuscript";
 import { Page, PageHead, Section } from "@/components/Page";
 import { Panel, PanelBar } from "@/components/Panel";
-import { Patch, PatchStrip, RequirementStrip } from "@/components/Patches";
+import { Patch, PatchFor } from "@/components/Patches";
 import { Popover } from "@/components/Popover";
-import { RegistrationMark } from "@/components/RegistrationMark";
 import { Problem, Said } from "@/components/Said";
 import { Sheet } from "@/components/Sheet";
 import { Stamp, StampButton } from "@/components/Stamp";
 import { Tabs } from "@/components/Tabs";
 import { CHECK_STATUSES, checkWord } from "@/lib/checks";
-import { passageWords } from "@/lib/evidence";
 import "@/styles/index.css";
-import { defaultLimits, passage } from "./build.ts";
+import { defaultLimits } from "./build.ts";
 import { jobs } from "./jobs/index.ts";
 import { depot } from "./jobs/depot.ts";
 import { partial } from "./jobs/finished.ts";
@@ -53,7 +49,13 @@ function Specimen() {
         </Row>
         <Row>
           <Popover trigger={<StampButton job={depot.detail} />} title="Not finished">
-            <PatchStrip checks={depot.detail.checks} />
+            <ul>
+              {depot.detail.checks.map((check) => (
+                <li key={check.id}>
+                  <PatchFor status={check.status} /> {check.name}
+                </li>
+              ))}
+            </ul>
           </Popover>
           <Stamp job={depot.detail} size="small" />
         </Row>
@@ -66,39 +68,6 @@ function Specimen() {
               <Patch status={status} /> {checkWord(status)}
             </span>
           ))}
-        </Row>
-        <Row>
-          <PatchStrip checks={depot.detail.checks} />
-          <RequirementStrip met={3} total={7} failedChecks={1} />
-        </Row>
-      </Section>
-
-      <Section title="Registration marks">
-        <ul className={styles.marks}>
-          {[
-            passage(1, "a"),
-            passage(1, "b", { support: "not_judged" }),
-            passage(1, "c", { support: "partial" }),
-            passage(1, "d", { support: "overstated" }),
-            passage(1, "e", { located: "near" }),
-            passage(1, "f", { located: "not_found", support: "not_judged" }),
-          ].map((each) => (
-            <li key={each.id}>
-              <RegistrationMark passage={each} /> {passageWords(each)}
-            </li>
-          ))}
-          <li>
-            <RegistrationMark calculation="agrees" /> The calculation was done again and agrees
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="Money and time">
-        <Row>
-          <Gauge used={42} held={8} />
-          <span className={styles.pair}>
-            <Hatching /> Work has stopped until you decide
-          </span>
         </Row>
       </Section>
 
@@ -117,9 +86,6 @@ function Specimen() {
             />
             <Manuscript text={depot.drafting!.text} headingLevel={3} drafting />
           </Sheet>
-          <svg width="120" height="120" aria-hidden="true">
-            <Leader name="specimen" from={{ x: 0, y: 20 }} to={{ x: 118, y: 80 }} />
-          </svg>
         </div>
       </Section>
 

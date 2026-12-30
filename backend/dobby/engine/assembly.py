@@ -12,11 +12,14 @@ from dobby.tools.evidence import Cite, RecordConflict, RecordFact
 from dobby.tools.files import ListFiles, ReadFile
 from dobby.tools.finishing import Submit
 from dobby.tools.keeping import OpenPoint, Recall, RecordProgress, TakeNote
+from dobby.tools.looking import LookAt
 from dobby.tools.reading import OpenPage, ReadSource, SearchWeb
 from dobby.tools.registering import RegisterFile
+from dobby.tools.repairing import Reproduce
 from dobby.tools.running import RunCode
+from dobby.tools.workcopy import WorkCopies
 from dobby.tools.workspace import Workspace
-from dobby.tools.writing import EditDeliverable, WriteDeliverable
+from dobby.tools.writing import EditDeliverable, WriteDeliverable, WriteInALook
 
 from .kit import Kit
 from .lease import Leases
@@ -27,6 +30,7 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
     database, clock = services.database, services.clock
     return Kit(
         database=database,
+        blobs=services.blobs,
         events=services.events,
         clock=clock,
         leases=Leases(database, clock, worker, seconds=lease_seconds),
@@ -39,17 +43,28 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
         actions=services.actions,
         connections=services.connections,
         deliverables=services.deliverables,
+        looks=services.looks,
         checks=services.checks,
         gate=services.gate,
+        rounds=services.rounds,
         memory=services.recall,
+        sources=services.sources,
         tools=built_in_tools(services),
     )
 
 
 def built_in_tools(services: Services) -> tuple[Tool, ...]:
-    """All of them except `delegate`, which belongs to one job at a time."""
+    """All of them except those about assistants, which belong to one job at a time."""
     database, events, clock = services.database, services.events, services.clock
-    workspace = Workspace(database, services.blobs, services.sandbox, services.sources)
+    copies = WorkCopies(database, services.blobs, services.sandbox)
+    workspace = Workspace(
+        database,
+        services.blobs,
+        services.sandbox,
+        services.sources,
+        looks=services.looks,
+        copies=copies,
+    )
     return (
         SearchWeb(services.search, services.sources),
         OpenPage(services.sources, services.actions),
@@ -57,11 +72,23 @@ def built_in_tools(services: Services) -> tuple[Tool, ...]:
         ListFiles(database, workspace),
         ReadFile(database, services.sources, services.deliverables, workspace),
         WriteDeliverable(services.deliverables),
+        WriteInALook(services.deliverables, database, services.looks),
         EditDeliverable(services.deliverables),
-        RegisterFile(services.deliverables),
-        RunCode(workspace, services.deliverables),
-        BrowseLocal(workspace),
-        Cite(services.evidences),
+        RegisterFile(database, services.blobs, services.deliverables, copies),
+        Reproduce(database, events, services.blobs, clock, services.sandbox, services.sources),
+        RunCode(workspace, services.deliverables, copies),
+        BrowseLocal(workspace, services.blobs),
+        LookAt(
+            database,
+            services.blobs,
+            services.sources,
+            services.deliverables,
+            workspace,
+            services.model_client,
+            services.models,
+            services.prompts,
+        ),
+        Cite(database, services.evidences),
         RecordFact(services.facts),
         RecordConflict(database, services.conflicts),
         OpenPoint(database, events, clock),

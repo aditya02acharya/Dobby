@@ -20,6 +20,7 @@ from dobby.system.alive import EVERY_SECONDS
 log = logging.getLogger("dobby.worker")
 
 _SCHEDULE_EVERY = 5.0
+_COMPARE_EVERY = 5.0
 _RENDER_EVERY = 5.0
 _HOUSEKEEPING_EVERY = 60.0
 _GARBAGE_EVERY = 3_600.0
@@ -61,6 +62,7 @@ def _chores(services: Services) -> list[tuple[str, float, Chore]]:
         ("heartbeat", EVERY_SECONDS, services.heartbeat.beat),
         ("standing work", _SCHEDULE_EVERY, services.scheduler.run_due),
         ("rendering", _RENDER_EVERY, services.deliverables.render_waiting),
+        ("changes", _COMPARE_EVERY, services.changes.make_waiting),
         ("unsettled costs", _HOUSEKEEPING_EVERY, services.budget.recover),
         ("receipts", _HOUSEKEEPING_EVERY, services.receipts.collect),
         ("old approvals", _HOUSEKEEPING_EVERY, services.actions.expire),

@@ -5,17 +5,22 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import CheckStatus, JobStatus, SpendPurpose
+from dobby.contract import CheckStatus, JobStatus, RoundStatus, SpendPurpose, StrandRole
 from dobby.store.tables import (
     EventRow,
     JobRow,
     MaterialPartRow,
+    OutcomeRow,
     PersonRow,
+    RoundRow,
     SpendEntryRow,
     StandingWorkRow,
+    StrandRow,
+    ToolCallRow,
+    ToolCallState,
 )
 
 _WORK = (SpendPurpose.WORK, SpendPurpose.DELEGATED)
@@ -104,3 +109,53 @@ async def worked_by(session: AsyncSession, job: JobRow) -> frozenset[str]:
         .distinct()
     )
     return frozenset([job.model, *used])
+
+
+async def last_said(session: AsyncSession, job: JobRow, name: str) -> str:
+    """What the lead said at hand-in, in this round. When the result of an earlier round stands
+    again and nobody has handed in since, what it said then."""
+    row = await session.get(RoundRow, (job.id, job.round))
+    if row is None:
+        return await _said_in_round(session, job.id, name, job.round)
+    while row is not None:
+        # What a round said that was set aside is about another result.
+        counts = row.status != RoundStatus.SET_ASIDE
+        if counts and (said := await _said_in_round(session, job.id, name, row.number)):
+            return said
+        row = await went_back_to(session, row)
+    return ""
+
+
+async def went_back_to(session: AsyncSession, row: RoundRow) -> RoundRow | None:
+    """The round whose result stands again in this one."""
+    number = row.number - 1 if row.status == RoundStatus.SET_ASIDE else row.from_round
+    return await session.get(RoundRow, (row.job_id, number)) if number else None
+
+
+async def _said_in_round(session: AsyncSession, job_id: str, name: str, number: int) -> str:
+    """An agent that hands in again after a repair often says nothing more, which does not settle
+    the open points it named before."""
+    text = ToolCallRow.data[name].as_string()
+    of_job = OutcomeRow.job_id == job_id
+    in_an_earlier_round = exists().where(
+        of_job, OutcomeRow.round < number, OutcomeRow.decided_at >= ToolCallRow.finished_at
+    )
+    in_a_later_round = exists().where(
+        of_job, OutcomeRow.round == number, OutcomeRow.decided_at < ToolCallRow.finished_at
+    )
+    said = await session.scalar(
+        select(text)
+        .join(StrandRow, StrandRow.id == ToolCallRow.strand_id)
+        .where(
+            ToolCallRow.job_id == job_id,
+            ToolCallRow.tool == "submit",
+            ToolCallRow.state == ToolCallState.DONE,
+            StrandRow.role == StrandRole.LEAD,
+            func.btrim(text) != "",
+            ~in_an_earlier_round,
+            ~in_a_later_round,
+        )
+        .order_by(ToolCallRow.step.desc(), ToolCallRow.id.desc())
+        .limit(1)
+    )
+    return (said or "").strip()

@@ -63,9 +63,9 @@ async function request<T>(method: string, parts: readonly (string | number)[], o
   throw await readError(response);
 }
 
-const noAnswer = () => new ApiError(0, "no_answer", "Dobby did not answer. Check that it is still running, then try again.");
+export const noAnswer = () => new ApiError(0, "no_answer", "Dobby did not answer. Check that it is still running, then try again.");
 
-async function readError(response: Response): Promise<ApiError> {
+export async function readError(response: Response): Promise<ApiError> {
   try {
     const { error } = (await response.json()) as ErrorBody;
     return new ApiError(response.status, error.code, error.message, error.detail);
@@ -78,8 +78,7 @@ async function readError(response: Response): Promise<ApiError> {
   }
 }
 
-/** A file to save, with the name the server gives it. */
-export async function fetchFile(path: string): Promise<File> {
+async function fetchContent(path: string): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path);
@@ -87,6 +86,14 @@ export async function fetchFile(path: string): Promise<File> {
     throw noAnswer();
   }
   if (!response.ok) throw await readError(response);
+  return response;
+}
+
+export const fetchText = async (path: string): Promise<string> => (await fetchContent(path)).text();
+
+/** A file to save, with the name the server gives it. */
+export async function fetchFile(path: string): Promise<File> {
+  const response = await fetchContent(path);
   return new File([await response.blob()], fileName(response.headers.get("content-disposition") ?? ""));
 }
 

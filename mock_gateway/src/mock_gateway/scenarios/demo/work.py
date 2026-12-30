@@ -133,7 +133,7 @@ def _works_out_the_difference(seen: Seen) -> Reply | None:
         "cite",
         statement=story.DIFFERENCE,
         kind="calculation",
-        follows_from=claims,
+        follows_from=[f"c{number}" for number in claims],
         working=story.DIFFERENCE_WORKING,
     )
 

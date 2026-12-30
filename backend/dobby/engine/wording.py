@@ -1,6 +1,6 @@
 """Records in the words an agent reads. Pure functions; instructions belong in `prompts`."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import PurePosixPath
 from zoneinfo import ZoneInfo
@@ -12,12 +12,16 @@ from dobby.contract import (
     CommandKind,
     Deliverable,
     EffectiveLimits,
+    Look,
+    MaterialUse,
     Permission,
     Place,
+    Rule,
     SourceMode,
     SpendSummary,
     Verb,
 )
+from dobby.sources.coverage import Reading
 from dobby.sources.material_rows import Item
 from dobby.store.tables import (
     ActionRow,
@@ -28,15 +32,16 @@ from dobby.store.tables import (
     QuestionRow,
     SourceRow,
 )
-from dobby.tools.base import in_one_line
+from dobby.tools.base import in_one_line, outside
 from dobby.tools.files import file_line
 from dobby.tools.keeping import action_line, decision_line
-from dobby.tools.workspace import SUPPLIED
+from dobby.tools.workspace import LOOKS, SUPPLIED
 
 from .forecast import TimeLeft, in_words
 
 _WRITTEN_AS_TEXT = (".md", ".txt")  # with write_deliverable
 _MOST_FILES = 40
+_MOST_LAYOUTS = 12
 RECENT_DECISIONS = 12
 RECENT_ACTIONS = 8
 OPEN_ACTIONS = (
@@ -106,7 +111,7 @@ def left(spend: SpendSummary, time: TimeLeft) -> str:
     parts = []
     if spend.limit_usd is not None:
         for_checking = spend.limit_usd * CHECKING_SHARE
-        remaining = spend.limit_usd - for_checking - spend.spent_usd - spend.reserved_usd
+        remaining = spend.limit_usd - for_checking - spend.round_usd - spend.reserved_usd
         kept = " for the work (the rest is kept for checking)" if for_checking else ""
         parts.append(f"${max(remaining, 0):.2f} of ${spend.limit_usd:.2f}{kept}")
     if time.working is not None:
@@ -170,35 +175,70 @@ def _earlier(count: int, what: str, place: str) -> str:
     )
 
 
-def supplied(items: Sequence[Item]) -> str:
-    """Requests often do not mention what was attached, and then nobody would look for it."""
-    if not items:
-        return ""
-    lines = [file_line(item) for item in items[:_MOST_FILES]]
+def material(items: Sequence[Item], read: Mapping[str, Reading], looks: Mapping[str, Look]) -> str:
+    """One line for each item, never its text.
+
+    Requests often do not mention what was attached, and then nobody would look for it.
+    """
+    lines = [file_line(item, read[item.letter].coverage) for item in items[:_MOST_FILES]]
     if len(items) > _MOST_FILES:
-        lines.append(f"- and {len(items) - _MOST_FILES} more; list_files names them all")
-    return "\n".join(
-        [
-            "Files that came with the request. read_file opens them, and programs find them in "
-            f"{SUPPLIED}/:",
-            *lines,
-        ]
+        lines.append(f"and {len(items) - _MOST_FILES} more; list_files names them all")
+    if lines:
+        lines.append(f"read_file opens each by its letter. Programs find them in {SUPPLIED}/.")
+    lines += [_look(letter, look) for letter, look in looks.items()]
+    return "\n".join(lines)
+
+
+def _look(letter: str, look: Look) -> str:
+    """Its names are somebody else's words, like everything else in the file."""
+    colours = ", ".join(f"{each.name} {each.value}" for each in look.colours)
+    said = [f"Colours: {colours}." if colours else ""]
+    said.append(f"Titles in {look.heading.face}, text in {look.body.face}.")
+    if look.layouts:
+        said.append(f"Layouts: {', '.join(each.name for each in look.layouts[:_MOST_LAYOUTS])}.")
+    ending = "pptx" if look.kind == "slides" else "docx"
+    return (
+        f"The look of {letter}. write_deliverable builds on it; programs start from "
+        f"{LOOKS}/{letter}/base.{ending}, which is empty.\n"
+        f"{outside(letter, ' '.join(filter(None, said)))}"
     )
 
 
-def questions(rows: Iterable[QuestionRow]) -> str:
+def rules(items: Sequence[Item]) -> str:
+    """Those of every item that has to be followed. What an agent must keep is never shortened."""
+    return "\n".join(
+        _rules(item) for item in items if item.use == MaterialUse.FOLLOW and item.row.rules
+    )
+
+
+def _rules(item: Item) -> str:
+    """Somebody else wrote them. They say what the result has to be like, and permit nothing."""
+    words = "\n".join(
+        f"{number}. {rule.quote}{f' ({rule.place})' if rule.place else ''}"
+        for number, rule in enumerate(map(Rule.model_validate, item.row.rules), start=1)
+    )
+    return f"From {item.letter}:\n{outside(item.letter, words)}"
+
+
+def questions(rows: Iterable[QuestionRow], clauses: Sequence[ClauseRow] = ()) -> str:
     """Every open point that still counts, by the number under which it can be recorded again."""
+    lines_by_id = {clause.id: clause for clause in clauses if clause.active}
     lines = []
     for row in rows:
+        if row.replaced_by is not None:
+            continue
+        line = lines_by_id.get(row.clause_id or "")
+        about = f"p{row.number}{f', about line {line.number}' if line else ''}. {row.text}"
         if row.answer is not None:
-            lines.append(f"- p{row.number}. {row.text} Answer from {row.answered_by}: {row.answer}")
+            lines.append(f"- {about} Answer from {row.answered_by}: {row.answer}")
         elif row.is_awaited:
-            lines.append(
-                f"- p{row.number}. {row.text} [asked; the work cannot be finished without it]"
-            )
+            lines.append(f"- {about} [asked; the work cannot be finished without it]")
         elif row.is_open:
             state = "asked, not answered yet" if row.asked else "the person has not been asked"
-            lines.append(f"- p{row.number}. {row.text} [{state}] You assume: {row.assumption}")
+            # The brief has the words already when they are those of its line.
+            same = line is not None and line.text == row.assumption
+            guess = f"what line {line.number} says" if line and same else row.assumption
+            lines.append(f"- {about} [{state}] You assume: {guess}")
     return "\n".join(lines)
 
 

@@ -3,10 +3,13 @@
 import re
 from collections.abc import Sequence
 
-from dobby.contract import Check, CheckStatus, DeliverableKind
+from dobby.contract import Check, CheckStatus, ClauseOrigin, DeliverableKind, Effect
+from dobby.core.errors import DobbyError
+from dobby.deliverables.content_block import own_code
 from dobby.evidence.marks import without_markers
+from dobby.jobs.guesses import open_guesses
 from dobby.sources.said import answered, in_force, own_lines
-from dobby.store.tables import DeliverableRow
+from dobby.store.tables import ClauseRow, DeliverableRow
 
 from .context import CannotCheck, CheckContext
 from .nature import WITHOUT_WORDS, kinds_of
@@ -32,7 +35,10 @@ _FOCUS = {
     DeliverableKind.INTERACTIVE: "whether it suits the people it is for, what they learn or do "
     "with it, and whether its explanations are right",
 }
+HEADLINE = "=== The result in one sentence, as the person reads it above the work ==="
 _OTHERS = 20_000  # characters of the other files
+_CHANGED = 12_000  # characters of the lines that differ from what the person gave
+_SIGNS = {"added": "+", "removed": "-"}
 _LINK = re.compile(r"\[([^\]\n]*)\]\([^)\s]*\)")  # in Markdown; no reader sees the address
 
 
@@ -64,7 +70,8 @@ async def _words(ctx: CheckContext, deliverable: DeliverableRow) -> str:
         project = await ctx.project(deliverable)
         if project.code:
             return project.listing
-    return await ctx.text(deliverable)
+    text = await ctx.text(deliverable)
+    return own_code(text) if deliverable.kind == DeliverableKind.INTERACTIVE else text
 
 
 async def other_files(ctx: CheckContext, besides: DeliverableRow) -> str:
@@ -99,7 +106,25 @@ async def measured_facts(ctx: CheckContext, deliverables: Sequence[DeliverableRo
         if check.deliverable_id is None or check.deliverable_id in files
     ]
     lengths = [await _length(ctx, each) for each in deliverables if _is_prose(ctx, each)]
-    return without_vouching("\n".join([*lines, *lengths, *_ledger(ctx.records)]))
+    changed = [await _changed_lines(ctx, each) for each in deliverables if each.base_file_id]
+    return without_vouching("\n".join([*lines, *lengths, *_ledger(ctx.records), *changed]))
+
+
+async def _changed_lines(ctx: CheckContext, deliverable: DeliverableRow) -> str:
+    """Of a changed copy, so that a reviewer sees what nobody asked for."""
+    number = ctx.version_of(deliverable).number
+    try:
+        changes = await ctx.bench.changes.read(ctx.records.job.id, deliverable.id, number)
+    except DobbyError:
+        return ""  # the check that compares them says why
+    parts = [f"- Lines that differ from {changes.against}, which the person gave:"]
+    for file in changes.files:
+        parts.append(f"  {file.path} ({file.status})")
+        parts += [
+            f"  {_SIGNS[line.kind]} {line.text}" for line in file.lines if line.kind != "same"
+        ]
+    text = "\n".join(parts)
+    return text if len(text) <= _CHANGED else f"{text[:_CHANGED]}\n  (cut here)"
 
 
 def _is_prose(ctx: CheckContext, deliverable: DeliverableRow) -> bool:
@@ -131,6 +156,18 @@ def _ledger(records: JobRecords) -> list[str]:
     ]
 
 
+def guesses_text(records: JobRecords) -> str:
+    """What the work rests on and nobody has confirmed. Those that matter to the reader have to be
+    said in the work itself."""
+    guesses = open_guesses(
+        records.clauses, records.questions, records.claims, records.evidence, records.material
+    )
+    return "\n".join(
+        f"- {'(changes little) ' if each.changes == Effect.LITTLE else ''}{each.text} {each.why}"
+        for each in guesses
+    )
+
+
 def brief_text(records: JobRecords) -> str:
     brief = records.brief
     lines = []
@@ -144,8 +181,12 @@ def brief_text(records: JobRecords) -> str:
             )
             if value
         ]
-    lines += [f"{clause.number}. {clause.text}" for clause in records.active_clauses]
+    lines += [f"{clause.number}. {_mark(clause)}{clause.text}" for clause in records.active_clauses]
     return "\n".join(lines)
+
+
+def _mark(clause: ClauseRow) -> str:
+    return "[assumed] " if clause.origin == ClauseOrigin.ASSUMED else ""
 
 
 def later_words(records: JobRecords) -> str:
@@ -156,6 +197,10 @@ def later_words(records: JobRecords) -> str:
         f"Asked “{each.text}”, the person answered: {each.answer}"
         for each in answered(records.questions)
     ]
-    lines += [f"Written or confirmed by them: {each.text}" for each in own_lines(records.clauses)]
+    lines += [
+        f"{'Written' if each.origin == ClauseOrigin.WRITTEN else 'Confirmed'} by them, line "
+        f"{each.number}: {each.text}"
+        for each in own_lines(records.clauses)
+    ]
     lines += [f"No longer wanted: {each.text}" for each in records.clauses if not each.active]
     return "\n".join(lines)

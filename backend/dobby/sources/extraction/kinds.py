@@ -2,9 +2,14 @@
 
 import io
 import math
+import re
 import zipfile
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
+from typing import BinaryIO
+
+_MOST_TEXT_BYTES = 50 * 1024**2
 
 
 class Kind(StrEnum):
@@ -15,10 +20,15 @@ class Kind(StrEnum):
     HTML = "html"
     MARKDOWN = "markdown"
     TABLE = "table"  # csv, tsv
+    NOTEBOOK = "notebook"
+    MAIL = "mail"
+    DATABASE = "database"  # SQLite
+    PROJECT = "project"  # any zip that is not a document
     TEXT = "text"
     IMAGE = "image"
-    OTHER_DOCUMENT = "other_document"  # .doc, .xls, .ppt, .rtf, .odt, .epub or with a password
-    ARCHIVE = "archive"
+    OTHER_DOCUMENT = "other_document"  # .doc, .xls, .ppt, .msg, .rtf, .odt, .epub
+    LOCKED = "locked"  # a document with a password
+    ARCHIVE = "archive"  # of another kind than zip
     MEDIA = "media"  # sound and video
     BINARY = "binary"
 
@@ -27,12 +37,29 @@ class Kind(StrEnum):
 class Given:
     """A file as it reached us."""
 
-    data: bytes
+    data: bytes  # all of it, or the beginning of what is at `path`
     name: str = ""
     media_type: str = ""
     charset: str = ""
     url: str = ""  # where it came from, which links in it are relative to
     until: float = math.inf  # when to stop with what has been read, in processor seconds
+    path: Path | None = None  # of a file that is stored here
+    size: int = 0  # of that file
+
+    @classmethod
+    def stored(cls, path: Path, name: str, until: float = math.inf) -> Given:
+        with path.open("rb") as file:
+            data = file.read(_MOST_TEXT_BYTES)
+        return cls(data, name=name, until=until, path=path, size=path.stat().st_size)
+
+    @property
+    def is_beginning(self) -> bool:
+        """Whether `data` stops before the file does. Readers of text then say so."""
+        return self.size > len(self.data)
+
+    def open(self) -> BinaryIO:
+        """All of it."""
+        return self.path.open("rb") if self.path else io.BytesIO(self.data)
 
     @property
     def ending(self) -> str:
@@ -43,11 +70,26 @@ class Given:
 _IMAGES = (
     b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\x00", b"MM\x00*",
 )  # fmt: skip
-_BOXED_IMAGES = frozenset({b"heic", b"heix", b"mif1", b"msf1", b"avif", b"avis"})
+_BOXED_IMAGES = frozenset({b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif", b"avis"})
 _MEDIA = (b"OggS", b"fLaC", b"\x1aE\xdf\xa3", b"\xff\xfb")
 _ARCHIVES = (b"\x1f\x8b", b"7z\xbc\xaf", b"Rar!", b"\xfd7zXZ", b"\x28\xb5\x2f\xfd")
 _OFFICE_FOLDERS = {"word/": Kind.WORD, "xl/": Kind.WORKBOOK, "ppt/": Kind.SLIDES}
-_OFFICE_ENDINGS = {"docx": Kind.WORD, "xlsx": Kind.WORKBOOK, "pptx": Kind.SLIDES}
+_OFFICE_ENDINGS = {
+    **dict.fromkeys(("docx", "docm", "dotx", "dotm"), Kind.WORD),
+    **dict.fromkeys(("xlsx", "xlsm", "xltx", "xltm"), Kind.WORKBOOK),
+    **dict.fromkeys(("pptx", "pptm", "potx", "potm", "ppsx"), Kind.SLIDES),
+}
+# Zips that are neither a document we read nor a project.
+_PACKED = {
+    **dict.fromkeys(("pages", "numbers", "key"), Kind.OTHER_DOCUMENT),
+    **dict.fromkeys(("npz", "whl", "jar", "apk", "ipa"), Kind.BINARY),
+}
+_SQLITE = b"SQLite format 3\x00"
+_OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # the container of Office files before 2007
+_ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
+_MAIL_STARTS = re.compile(
+    rb"(?:Return-Path|Received|Delivered-To|MIME-Version|Message-ID|X-[\w-]+): \S", re.IGNORECASE
+)
 _HTML_STARTS = (b"<!doctype html", b"<html", b"<head", b"<body")
 
 
@@ -55,10 +97,12 @@ def recognise(given: Given) -> Kind:
     data = given.data
     if b"%PDF-" in data[:1024]:
         return Kind.PDF
-    if data.startswith(b"PK\x03\x04"):
+    if data.startswith((b"PK\x03\x04", b"PK\x05\x06")):  # the second is an empty one
         return _inside_zip(given)
-    if data.startswith((b"{\\rtf", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")):
-        return Kind.OTHER_DOCUMENT
+    if data.startswith((b"{\\rtf", _OLE)):
+        return Kind.LOCKED if _ENCRYPTED in data else Kind.OTHER_DOCUMENT
+    if data.startswith(_SQLITE):
+        return Kind.DATABASE
     if _is_image(data):
         return Kind.IMAGE
     if _is_media(data):
@@ -72,15 +116,17 @@ def recognise(given: Given) -> Kind:
 
 def _inside_zip(given: Given) -> Kind:
     try:
-        with zipfile.ZipFile(io.BytesIO(given.data)) as archive:
+        with given.open() as file, zipfile.ZipFile(file) as archive:
             names = archive.namelist()
     except zipfile.BadZipFile, ValueError, NotImplementedError:
-        return _OFFICE_ENDINGS.get(given.ending, Kind.ARCHIVE)  # its reader will find it damaged
+        return _OFFICE_ENDINGS.get(given.ending, Kind.PROJECT)  # its reader will find it damaged
+    if given.ending in _PACKED:
+        return _PACKED[given.ending]
     if "[Content_Types].xml" in names:
         for folder, kind in _OFFICE_FOLDERS.items():
             if any(name.startswith(folder) for name in names):
                 return kind
-    return Kind.OTHER_DOCUMENT if "mimetype" in names else Kind.ARCHIVE  # OpenDocument and EPUB
+    return Kind.OTHER_DOCUMENT if "mimetype" in names else Kind.PROJECT  # OpenDocument and EPUB
 
 
 def _is_image(data: bytes) -> bool:
@@ -110,6 +156,14 @@ def _kind_of_text(given: Given) -> Kind:
         return Kind.HTML
     if given.ending in {"md", "markdown"} or given.media_type == "text/markdown":
         return Kind.MARKDOWN
+    if given.ending == "ipynb":
+        return Kind.NOTEBOOK
+    if (
+        given.ending == "eml"
+        or given.media_type == "message/rfc822"
+        or _MAIL_STARTS.match(given.data)
+    ):
+        return Kind.MAIL
     if given.ending in {"csv", "tsv"} or given.media_type in {
         "text/csv",
         "application/csv",

@@ -1,8 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import type { Person, StandingWork } from "@/api/contract";
+import type { StandingWork } from "@/api/contract";
 import { When } from "@/components/When";
 import { triggerWords } from "@/lib/schedule";
-import { tellsWords } from "@/lib/standing";
 import { future } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 import styles from "./Timetable.module.css";
@@ -10,8 +9,6 @@ import styles from "./Timetable.module.css";
 export interface TimetableProps {
   works: readonly StandingWork[];
   open: string | undefined;
-  people: readonly Person[];
-  me: Person | null;
 }
 
 const placeOf = ({ active, next_run_at: next }: StandingWork) => (active ? (next === null ? 2 : 1) : 3);
@@ -21,7 +18,7 @@ export function inOrder(works: readonly StandingWork[]): StandingWork[] {
   return works.toSorted((a, b) => placeOf(a) - placeOf(b) || (a.next_run_at ?? "").localeCompare(b.next_run_at ?? "") || a.title.localeCompare(b.title));
 }
 
-export function Timetable({ works, open, people, me }: TimetableProps) {
+export function Timetable({ works, open }: TimetableProps) {
   const now = useNow();
   return (
     <ol className={styles.timetable} aria-label="Standing work, by when it runs next">
@@ -44,7 +41,6 @@ export function Timetable({ works, open, people, me }: TimetableProps) {
               ) : (
                 "It has not run yet."
               )}
-              {work.active && ` Tells ${tellsWords(work, people, me).replace(/^You/, "you")}.`}
             </p>
           </div>
         </li>

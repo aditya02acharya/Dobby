@@ -38,10 +38,7 @@ export function Roles({ settings, models, gateways, onChange }: RolesProps) {
         </span>
         {judge !== settings.default_model && " judges the evidence."}
       </p>
-      <p className="quiet">
-        These are the defaults for new jobs, and any job can use others.{" "}
-        {judge === settings.default_model && "A different model finds more of the mistakes that the first one makes."}
-      </p>
+      {judge === settings.default_model && <p className="quiet">A different model finds more of the mistakes that the first one makes.</p>}
     </div>
   );
 }

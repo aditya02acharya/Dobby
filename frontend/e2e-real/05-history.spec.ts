@@ -12,27 +12,30 @@ test("past jobs are found by a word and by how they ended", async ({ page }) => 
   await expect(page.getByRole("link", { name: BRIEFING_TITLE })).toHaveCount(0);
 });
 
-test("a job is gone through again, knowing at each point only what was known", async ({ page }) => {
+test("how a job went is told by what it turned on, and leads to the work as it was", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
-  await page.getByRole("link", { name: "Replay" }).click();
+  await page.getByRole("link", { name: "How it went" }).click();
   await expect(page).toHaveURL(/\/replay/);
-  const known = page.getByRole("region", { name: "Known by then" });
-  await expect(page.getByRole("region", { name: "This moment" }).getByRole("heading")).toHaveText("The job was asked for");
-  await expect(known).toContainText("Nothing had been read yet.");
-
-  await page.getByRole("button", { name: /Saved version 1 of Briefing/ }).click();
-  const work = page.getByRole("region", { name: "The work at this point" });
-  await expect(work).toContainText("Neither source says when the remaining buses will carry passengers.");
-  await expect(work).not.toContainText("Harrow Lane");
-  await expect(known).toContainText("Audit of the electric bus programme: summary");
-  await page.getByRole("slider").press("End");
-  await expect(work).toContainText("Harrow Lane depot");
+  const happened = page.getByRole("list", { name: "What happened" });
+  await expect(happened.getByRole("listitem").first()).toBeVisible();
+  const turning = await happened.getByRole("listitem").count();
+  await page.getByRole("checkbox", { name: "Everything it read, wrote down, checked and paid" }).check();
+  await expect.poll(() => happened.getByRole("listitem").count()).toBeGreaterThan(turning);
+  await happened.getByRole("button", { name: /version 1 of Briefing/i }).first().click();
+  await page.getByRole("link", { name: "Open this version" }).click();
+  const sheet = page.getByRole("tabpanel", { name: "Briefing" });
+  await expect(sheet).toContainText("Neither source says when the remaining buses will carry passengers.");
+  await expect(sheet).not.toContainText("Harrow Lane");
+  await page.getByRole("button", { name: /^Show the newest/ }).click();
+  await expect(sheet).toContainText("Harrow Lane depot");
 });
 
 test("an old request is asked again with one press, and thrown away with two", async ({ page }) => {
   await page.goto("/archive");
   const job = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: ANSWER_TITLE }) }).first();
-  await job.getByRole("link", { name: "Start another like it" }).click();
+  await job.getByRole("link", { name: ANSWER_TITLE }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("link", { name: "Start another like it" }).click();
   await expect(page.getByLabel("Line 1 of the brief")).toHaveValue(/electric buses/);
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/jobs\/job_/);
@@ -42,23 +45,23 @@ test("an old request is asked again with one press, and thrown away with two", a
 });
 
 test("a job with files is paused, goes on, is finished early and is deleted", async ({ page, refusals }) => {
-  refusals.expect(422, /\/files$/);
+  refusals.expect(422, /\/files(?:\?|$)/);
   await page.goto("/new");
   await line(page, 1).fill(BRIEFING[0]!);
-  await page.locator("input[type=file]").setInputFiles([
+  await page.getByLabel("Add files").setInputFiles([
     { name: "fleet.csv", mimeType: "text/csv", buffer: Buffer.from("number,kind\n4107,electric\n") },
     { name: "disk.img", mimeType: "application/octet-stream", buffer: Buffer.from([0, 255, 1, 254, 0]) },
     { name: "empty.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) },
   ]);
-  const files = page.getByRole("list", { name: "Files" }).getByRole("listitem");
-  await expect(files.filter({ hasText: "fleet.csv" })).toContainText("read");
+  const files = page.getByRole("list", { name: "Material" }).getByRole("listitem");
+  await expect(files.getByRole("button", { name: "A, fleet.csv", exact: true })).toBeVisible();
   await expect(files.filter({ hasText: "disk.img" })).toContainText("no text that can be read");
   await expect(files.filter({ hasText: "empty.txt" })).toContainText("empty.txt is empty");
-  await page.getByRole("button", { name: "Leave out empty.txt" }).click();
-  await page.getByRole("button", { name: "Remove disk.img" }).click();
+  await page.getByRole("button", { name: "Remove C, empty.txt" }).click();
+  await page.getByRole("button", { name: "Remove B, disk.img" }).click();
   await expect(files).toHaveCount(1);
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Your files" }).getByRole("link", { name: "fleet.csv" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Material" }).getByRole("button", { name: /fleet\.csv/ })).toBeVisible();
 
   // Paused, it does nothing, and does not claim to.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(BRIEFING_TITLE);

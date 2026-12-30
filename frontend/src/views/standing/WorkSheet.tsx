@@ -12,6 +12,7 @@ import type { Line } from "@/lib/brief";
 import { countWritten, linesOf, requestOf } from "@/lib/brief";
 import { writeOf } from "@/lib/standing";
 import { LimitTerms, ModelTerms } from "@/views/new-job/Terms";
+import { Answers } from "./Answers";
 import { Hook } from "./Hook";
 import { Runs } from "./Runs";
 import { WorkActions } from "./WorkActions";
@@ -98,6 +99,7 @@ export function WorkSheet({ work, people, me }: WorkSheetProps) {
           )}
           {edits && <TextField label="Name in your lists" value={now.work.title} onChange={(event) => change({ title: event.target.value })} />}
         </fieldset>
+        <Answers work={work} mayChange={mayChange} />
         {(problem !== null || save.error) && <Problem error={save.error ?? new Error(problem ?? "")} />}
         {save.isSuccess && !edits && <Said>Saved. The next run uses it.</Said>}
         {edits && (

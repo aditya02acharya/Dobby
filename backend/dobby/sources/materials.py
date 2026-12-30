@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
     FINAL_STATUSES,
+    Coverage,
     FileInfo,
     Material,
     MaterialChange,
@@ -25,6 +26,7 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import EvidenceRow, FileRow, JobFileRow, JobRow, SourceRow
 
+from .coverage import readings
 from .material_rows import Item, folded, items_of, next_letter, unpacked
 
 _MOST = 500  # items in one job
@@ -98,7 +100,12 @@ class Materials:
             letters = await self.add(session, job, wanted, person)
             await session.flush()
             items = await items_of(session, job_id)
-            return [_as_material(item) for item in items if item.letter in letters]
+            read = await readings(session, job_id, items)
+            return [
+                _as_material(item, read[item.letter].coverage)
+                for item in items
+                if item.letter in letters
+            ]
 
     # --- What it is for ---------------------------------------------------------
 
@@ -124,16 +131,27 @@ class Materials:
                 job.updated_at = self._clock.now()
                 data = {"letter": item.letter, "fields": fields}
                 await self._events.append(session, job_id, "material.changed", data, person.name)
-            return _as_material(item)
+            read = await readings(session, job_id, [item])
+            return _as_material(item, read[item.letter].coverage)
 
     # --- Reading ------------------------------------------------------------------
 
     async def of_job(self, job_id: str) -> list[Material]:
         """Every item with its letter, also those that another one replaces."""
         async with self._database.session() as session:
-            return [
-                _as_material(item) for item in await items_of(session, job_id, also_replaced=True)
-            ]
+            items = await items_of(session, job_id, also_replaced=True)
+            read = await readings(session, job_id, items)
+            return [_as_material(item, read[item.letter].coverage) for item in items]
+
+
+def infer_use(item: Item, use: MaterialUse, *, is_said: bool = False) -> None:
+    """A model reads out of the request what an item is for. It never replaces what a person chose,
+    and counts as an assumption unless their words say it (`is_said`)."""
+    row = item.row
+    if row.use_origin != UseOrigin.CHOSEN:
+        if row.quotable == (row.use not in _NOT_QUOTED):  # otherwise somebody set it by itself
+            row.quotable = use not in _NOT_QUOTED
+        row.use, row.use_origin = use, UseOrigin.GUESSED if is_said else UseOrigin.INFERRED
 
 
 async def require_own(
@@ -227,7 +245,7 @@ async def _require_uncited(session: AsyncSession, item: Item) -> None:
         )
 
 
-def _as_material(item: Item) -> Material:
+def _as_material(item: Item, covered: Coverage) -> Material:
     row = item.row
     return Material(
         **dict(FileInfo.model_validate(item.file)),
@@ -239,6 +257,7 @@ def _as_material(item: Item) -> Material:
         quotable=row.quotable,
         show_secrets=row.show_secrets,
         rules=[Rule.model_validate(rule) for rule in row.rules],
+        covered=covered,
         replaced_by=row.replaced_by,
         added_at=row.added_at,
         command_id=row.command_id,

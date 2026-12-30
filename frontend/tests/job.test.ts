@@ -4,12 +4,12 @@ import { answersIn, claimsOf } from "@/lib/clauses";
 import { searchable } from "@/lib/findWords";
 import { setBy, sourceRuleWords } from "@/lib/limits";
 import { withSources } from "@/views/job/answer/copy";
-import { toConfirm } from "@/views/job/brief/Brief";
-import { differs, readTable } from "@/views/job/evidence/ProofTable";
-import { placeIn } from "@/views/job/evidence/SourceReader";
+import { checkMark, originMark } from "@/views/job/brief/standing";
+import { differs, readTable } from "@/views/job/why/ProofTable";
+import { placeIn } from "@/views/job/why/SourceReader";
 import { closesWhen } from "@/views/job/GapList";
 import { shapesOf, slidesOfClaims } from "@/views/job/sheet/shape";
-import { limits, passage } from "../fixtures/build.ts";
+import { check, limits, passage } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { lease, slides } from "../fixtures/jobs/finished.ts";
 import { handbook } from "../fixtures/jobs/working.ts";
@@ -103,7 +103,9 @@ describe("the ways to show a file", () => {
     expect(shapesOf(file("document", "text/markdown"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["text", "pages"]);
     expect(shapesOf(file("slides", "x"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["pages", "text"]);
     expect(shapesOf(file("document", "x"), { page_count: 0 }, workbook)).toEqual(["workbook"]);
-    expect(shapesOf(file("software", "application/zip"), { page_count: 0 }, none)).toEqual(["site"]);
+    expect(shapesOf(file("software", "application/zip"), { page_count: 0 }, none)).toEqual(["site", "code"]);
+    expect(shapesOf(file("software", "application/zip"), { page_count: 0 }, none, false)).toEqual(["code"]);
+    expect(shapesOf(file("software", "text/x-python"), { page_count: 0 }, { text: "a", sheet: [] })).toEqual(["code"]);
     expect(shapesOf(file("document", "x"), { page_count: 0 }, none)).toEqual(["nothing"]);
   });
 
@@ -126,8 +128,16 @@ describe("words", () => {
     expect(sourceRuleWords(limits({ source_mode: "supplied_only" }))).toBe("only the files you supply");
   });
 
-  it("count what waits for a person", () => {
-    expect(toConfirm(depot.detail.brief.clauses, 1)).toBe(3);
+  it("say of a line only what is unusual, and how it stands only while the job rests", () => {
+    const [line] = depot.detail.brief.clauses;
+    const failing = { checks: [check("a", 1, "It is right", "failed"), check("b", 1, "It is there", "passed")] };
+    expect(checkMark(line!, { ...failing, status: "running" })).toBeNull();
+    expect(checkMark(line!, { ...failing, status: "waiting" })?.words).toBe("Not met");
+    const unmade = { checks: [check("a", 1, "It is right", "not_run")] };
+    expect(checkMark(line!, { ...unmade, status: "paused" })).toBeNull();
+    expect(checkMark(line!, { ...unmade, status: "partial" })?.words).toBe("Not checked");
+    expect(originMark({ ...line!, origin: "written" })).toBeNull();
+    expect(originMark({ ...line!, origin: "read", command_id: "cmd_1" })?.words).toBe("Read from your words");
   });
 
   it("copy an answer with the source it rests on", () => {

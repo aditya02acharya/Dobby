@@ -4,7 +4,7 @@ import { readHeaders, writeHeaders } from "@/views/setup/gateways/address";
 import { narrower } from "@/lib/limits";
 import { readAmount, readWhole, within } from "@/views/setup/limits/bounds";
 import { parameterChanges, parametersOf } from "@/views/setup/connections/schema";
-import { evidence, inOrder, standingOf } from "@/views/setup/models/ability";
+import { evidence, inOrder, isKnown, standingOf } from "@/views/setup/models/ability";
 import { models, settings } from "../fixtures/setup.ts";
 
 describe("limits", () => {
@@ -95,5 +95,17 @@ describe("what a tool is given", () => {
   it("leaves a difference it cannot put in words to the texts themselves", () => {
     expect(parameterChanges(JSON.stringify(schema), JSON.stringify({ ...schema, additionalProperties: false }))).toEqual([]);
     expect(parameterChanges("{", "[]")).toEqual([]);
+  });
+});
+
+describe("isKnown", () => {
+  const [model] = models;
+  const none = { ...settings, default_model: null, review_model: null };
+
+  it("is a model somebody uses, or tested and left on", () => {
+    expect(isKnown({ ...model!, probed_at: null }, none)).toBe(false);
+    expect(isKnown({ ...model!, probed_at: null, enabled: false }, { ...none, review_model: model!.ref })).toBe(true);
+    expect(isKnown({ ...model!, enabled: true, probed_at: "2026-12-30T10:00:00Z" }, none)).toBe(true);
+    expect(isKnown({ ...model!, enabled: false, probed_at: "2026-12-30T10:00:00Z" }, none)).toBe(false);
   });
 });

@@ -4,11 +4,14 @@ An outline is kept beside the text it describes, as `[{"start": 0, "label": "pag
 order of the text. Offsets count characters.
 """
 
+import re
 from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
+
+_NUMBERED = re.compile(r"(?:page|slide) (\d+)(?::.*)?", re.DOTALL)
 
 
 class Section(BaseModel):
@@ -49,3 +52,13 @@ def span(sections: Sequence[Section], wanted: str, length: int) -> tuple[int, in
     after = position + 1
     end = sections[after].start if after < len(sections) else length
     return sections[position].start, end
+
+
+def numbered(sections: Sequence[Section], length: int) -> dict[int, tuple[int, int]]:
+    """Where each page or slide starts and ends, by its number. Empty for a text without any."""
+    ends = [*(section.start for section in sections[1:]), length][: len(sections)]
+    return {
+        int(match[1]): (section.start, max(section.start, end))
+        for section, end in zip(sections, ends, strict=True)
+        if (match := _NUMBERED.fullmatch(section.label))
+    }

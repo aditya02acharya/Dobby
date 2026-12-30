@@ -31,7 +31,8 @@ approval allows one execution. If Dobby stops while an action is under way, the 
 **Exposure.** A job remembers whether it has read private material, and whether it has read material
 from outside. In a job that has done both, every action with an effect outside asks, whatever the
 permissions say. This is the main defence against an instruction hidden
-in a web page that tries to send your files somewhere.
+in a web page that tries to send your files somewhere. An action also asks while the job rests on a
+guess that nobody has confirmed, and a raw web request always asks.
 
 **Limits.** The organisation's limits are the outer bound. A job, a brief, a document or a
 remembered lesson can narrow them and cannot widen them. Money is reserved before each model call,
@@ -58,6 +59,19 @@ database with AES-256-GCM. Each is bound to its row and its host, so one that is
 does not open and is never sent to another host. The API returns no key, only the last four
 characters. Passcodes are stored as scrypt hashes, and wrong ones lock a name for a growing time.
 Credentials are filtered out of the logs.
+
+**Secrets in what you hand over.** Dobby looks for private keys, passwords in settings and the
+tokens of common services in the request, in instructions, in answers and in files, also inside a
+project. What it finds is kept from the models: in everything that is sent to a gateway, the value
+is replaced by `[hidden 1]`, also where a program printed it, with line numbers or as part of a
+diff. The database notes kind and place, never the value. The files themselves are not changed, and
+programs in the sandbox, which has no way out, see the real values. You can let the models see the
+secrets of one file. Before a job ends, a check looks for the same values in what it made and in
+what it proposes to send.
+
+**Archives.** A project comes as a zip. Dobby looks through its list of contents and refuses one
+with paths or links that lead out of it, with more than 5,000 files, with more than 1 GB, or that
+unpacks to far more than it seems. It is unpacked only in the sandbox.
 
 **Containers.** The API, the worker, the web server and the sandbox run without root, without
 Linux capabilities, with a read-only file system, and may not gain privileges. The search service
@@ -110,6 +124,11 @@ What it does not protect against:
   only while the port is bound to `127.0.0.1` and you trust everybody who uses this computer.
 - **A network you do not trust.** Dobby speaks plain HTTP. To use it across a network, put a
   reverse proxy with TLS in front of it; see [OPERATIONS.md](OPERATIONS.md#letting-other-people-in).
+- **Every secret.** Dobby looks for common kinds by their form and can miss some: a password in the
+  middle of a sentence, one that is an ordinary word or has fewer than eight characters, or one in
+  the part of a very long file that Dobby did not read itself. It hides what it found, and the
+  larger piece of a long value that was cut in two. A program that turns a value into another form,
+  such as base64, uncovers it. Take out what no job needs before you hand it over.
 - **Hidden instructions, completely.** Marking outside text, the exposure rule and approvals limit
   what an instruction hidden in a page can cause. They do not stop a model from being misled about
   what to write. Statements must quote their sources, and a second look judges whether the quote

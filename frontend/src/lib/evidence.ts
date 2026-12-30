@@ -1,4 +1,4 @@
-import type { Claim, Evidence, Located, Support } from "@/api/contract";
+import type { Claim, Evidence, Support } from "@/api/contract";
 
 /**
  * How a claim stands, worst news first. Decides how its underline is drawn:
@@ -24,23 +24,6 @@ export function claimStanding(claim: Pick<Claim, "evidence">): Standing {
   return "unjudged";
 }
 
-export const locatedWords: Record<Located, string> = {
-  exact: "Exact",
-  normalised: "Exact, apart from spacing or punctuation",
-  near: "Near match only",
-  not_found: "Not found in the source",
-};
-
-export const supportWords: Record<Support, string> = {
-  not_judged: "Not judged yet",
-  supported: "Yes",
-  partial: "Only in part",
-  overstated: "Overstated",
-  insufficient: "Not enough to say",
-  contradicted: "Contradicted",
-  error: "Could not be judged",
-};
-
 /** One line for a note: "Located, and supports the claim". */
 export function passageWords({ located, support }: Pick<Evidence, "located" | "support">): string {
   if (located === "not_found") return "Not found in the source";
@@ -55,20 +38,4 @@ export function passageWords({ located, support }: Pick<Evidence, "located" | "s
     error: "but support could not be judged",
   };
   return `${where}, ${verdict[support]}`;
-}
-
-export function claimWords(claim: Pick<Claim, "evidence" | "kind">): string {
-  if (claim.evidence.length > 0) {
-    const standing = claimStanding(claim);
-    const telling = claim.evidence.find((passage) => passageStanding(passage) === standing);
-    return passageWords(telling ?? claim.evidence[0]!);
-  }
-  const own: Record<Claim["kind"], string> = {
-    finding: "No passage attached",
-    estimate: "An estimate, with no source",
-    interpretation: "Dobby’s own conclusion",
-    calculation: "Worked out from other figures",
-    unknown: "Not known",
-  };
-  return own[claim.kind];
 }

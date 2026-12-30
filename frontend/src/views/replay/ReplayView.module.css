@@ -1,89 +1,24 @@
-/* The same room as the job itself: the margin, the sheet, what is known, and a strip along the foot */
-.view { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s5); padding: var(--s3) var(--s8); border-bottom: var(--heavy); }
-.head h1 { font-size: var(--t-head); }
-.empty { padding: var(--s8); }
-.body { display: grid; grid-template-columns: 336px minmax(0, 1fr) 328px; min-height: 0; }
-.body > * { min-height: 0; overflow-y: auto; scrollbar-width: thin; position: relative; }
+.page { max-width: 1312px; padding: var(--s8) var(--s8) var(--s16); }
+.page h1 { font-size: var(--t-display); margin-top: var(--s1); }
+.body { display: grid; grid-template-columns: minmax(0, 1fr) 388px; gap: 64px; padding-top: var(--s5); }
+.body > aside { position: sticky; top: var(--s5); align-self: start; }
 
-.list { border-inline-end: var(--hair); padding-bottom: var(--s6); }
-.list > :first-child { position: sticky; top: 0; z-index: 2; background: var(--booth); padding: 12px var(--s5) 11px var(--s8); border-bottom: var(--hair); font-size: var(--t-small); }
-.list li { content-visibility: auto; contain-intrinsic-block-size: auto 38px; }
-.list button {
-  display: grid; grid-template-columns: 48px minmax(0, 1fr); width: 100%; padding: 8px var(--s5) 8px var(--s8); border: 0; background: none;
-  text-align: start; font-size: var(--t-small); line-height: 1.35; cursor: pointer; overflow-wrap: anywhere;
+.moments { border-top: var(--heavy); margin-bottom: var(--s4); }
+.moments li { border-bottom: var(--hair); content-visibility: auto; contain-intrinsic-block-size: auto 45px; }
+.moments h2 { font-size: var(--t-body); font-weight: 700; padding: var(--s4) 0 var(--s1); }
+.moments button {
+  display: grid; grid-template-columns: 66px minmax(0, 1fr); width: 100%; min-height: 44px; align-items: center; padding: 8px 0; border: 0; background: none;
+  text-align: start; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere;
 }
-.list button:hover { background: var(--booth-deep); }
-.list button:focus-visible { outline-offset: -3px; }
-.list time { color: var(--text-2); }
-.list [data-person] { color: var(--ink); font-weight: 600; }
-.list [data-failed] { color: var(--fail); }
-.list [data-later] span:not([data-person], [data-failed]) { color: var(--text-2); }
-.list [aria-current] { background: var(--booth-lift); box-shadow: inset 4px 0 0 var(--text); font-weight: 600; }
+.moments button:hover span { text-decoration: underline; text-underline-offset: 4px; }
+.moments button:focus-visible { outline-offset: -3px; }
+.moments button[aria-pressed="true"] { background: var(--booth-lift); font-weight: 600; }
+.moments time { color: var(--text-2); font-weight: 400; }
 
-.then { padding: var(--s5) var(--s10) var(--s16); }
-.then > * { max-width: 760px; margin-inline: auto; }
-.moment { min-height: 104px; padding-bottom: var(--s5); }
-.moment h2 { font-size: var(--t-head); line-height: 1.25; margin-block: 2px 4px; text-wrap: balance; overflow-wrap: anywhere; }
-.moment p { overflow-wrap: anywhere; }
-.which { display: flex; justify-content: space-between; gap: var(--s4); font-size: var(--t-small); padding: var(--s3) 0; border-top: var(--hair); }
-.paper { padding: 44px 52px 52px; }
-.cells { overflow-x: auto; }
-.cells table { width: 100%; font-size: var(--t-small); }
-.cells :is(td, th) { padding: 5px 10px; border: 1px solid var(--rule); white-space: nowrap; }
-.cells th { background: var(--sheet-tint); font-weight: 400; color: var(--text-2); }
-.cells td[data-number] { text-align: end; }
-.page { display: block; width: 100%; height: auto; }
-.nothing { border-top: var(--hair); padding-top: var(--s3); }
+.why { display: grid; gap: var(--s3); justify-items: start; padding-bottom: var(--s5); }
+.why > dl { width: 100%; }
+.why h2 { font-size: var(--t-lead); line-height: 1.25; overflow-wrap: anywhere; }
+.why > p { color: var(--text-2); font-size: var(--t-small); white-space: pre-line; overflow-wrap: anywhere; }
 
-.known { padding: 0 var(--s8) var(--s8) 0; font-size: var(--t-small); line-height: 1.4; }
-.known > section { padding: var(--s4) 0; border-bottom: var(--hair); }
-.known > section:last-child { border-bottom: 0; }
-.known h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: 6px; }
-.known h3 span { font-weight: 400; }
-.known li { padding: 4px 0; overflow-wrap: anywhere; }
-.known li:has(> b) { display: grid; grid-template-columns: minmax(20px, auto) minmax(0, 1fr); gap: 4px; }
-.known [data-new] { background: var(--booth-lift); box-shadow: 0 0 0 4px var(--booth-lift); font-weight: 600; }
-
-.scrubber {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) 288px; align-items: center; gap: var(--s6); padding: 10px var(--s8) 11px;
-  background: var(--booth-deep); border-top: var(--heavy); font-size: var(--t-small); --booth: var(--booth-deep);
-}
-.steps { display: flex; gap: var(--s2); }
-.track { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s4); --thumb: 14px; }
-.track input {
-  grid-area: 1 / 1; width: 100%; height: 44px; margin: 0; background: none; appearance: none; cursor: pointer; position: relative;
-}
-.track input::-webkit-slider-runnable-track { height: 2px; background: var(--text-2); }
-.track input::-moz-range-track { height: 2px; background: var(--text-2); }
-.track input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 30px; margin-top: -14px; background: var(--text); border: 2px solid var(--booth-deep); border-radius: 0; }
-.track input::-moz-range-thumb { width: var(--thumb); height: 30px; background: var(--text); border: 2px solid var(--booth-deep); border-radius: 0; box-sizing: border-box; }
-/* The thumb's middle never reaches the ends, so neither do the marks */
-.marks { grid-area: 1 / 1; position: relative; height: 18px; margin-inline: calc(var(--thumb) / 2); }
-.marks i { position: absolute; top: 0; width: 2px; height: 18px; margin-inline-start: -1px; background: var(--text-2); }
-.marks [data-person] { background: var(--ink); width: 4px; margin-inline-start: -2px; }
-.marks [data-failed] { background: var(--fail); }
-.spent > :first-child:not(p) { margin-bottom: 7px; }
-
-@media (max-width: 1240px) {
-  .body { grid-template-columns: 280px minmax(0, 1fr) 272px; }
-  .then { padding-inline: var(--s6); }
-  .paper { padding: 36px 32px 40px; }
-  .known { padding-inline-end: var(--s6); }
-  .scrubber { grid-template-columns: auto minmax(0, 1fr) 220px; }
-}
-@media (max-width: 960px) {
-  .view { display: block; height: auto; padding-bottom: 124px; }
-  .head { padding: var(--s3) var(--s4); }
-  .body { display: block; }
-  .body > * { overflow: visible; }
-  .then { padding: var(--s4) 14px var(--s6); }
-  .moment { min-height: 132px; }
-  .paper { padding: var(--s6) var(--s5); }
-  .known { padding: 0 var(--s4) var(--s8); }
-  .cells table { font-size: 0.8125rem; }
-  .cells :is(td, th) { padding: 5px 6px; }
-  .cells td:not([data-number]) { white-space: normal; line-height: 1.2; }
-  .scrubber { position: fixed; inset: auto 0 0; z-index: 20; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--s4); padding: 4px var(--s4) var(--s3); }
-  .track { grid-column: 1 / -1; order: -1; }
-}
+@media (max-width: 1240px) { .body { grid-template-columns: minmax(0, 1fr); } .moments .why { padding-top: var(--s3); } .moments .why h2 { display: none; } }
+@media (max-width: 960px) { .page { padding: var(--s5) var(--s4) var(--s12); } .page h1 { font-size: var(--t-title); } .moments button { grid-template-columns: 54px minmax(0, 1fr); } }

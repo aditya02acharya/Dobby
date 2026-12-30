@@ -1,17 +1,19 @@
 """Running programs in the sandbox."""
 
+from contextlib import suppress
 from typing import Literal
 
 from pydantic import Field
 
 from dobby.contract import Verb
 from dobby.deliverables import Deliverables
-from dobby.sandbox.errors import SandboxUnavailable
+from dobby.sandbox.errors import SandboxRefused, SandboxUnavailable
 from dobby.sandbox.models import ExecResult
 
 from .base import ToolContext, ToolFailed, ToolResult, middle_out, outside
 from .builtin import Arguments, BuiltIn
 from .delivering import named
+from .workcopy import WORK, WorkCopies
 from .workspace import DELIVERABLES, Workspace
 
 _MOST_FILES = 50  # named to the agent and in the record; a program can write hundreds of thousands
@@ -36,8 +38,11 @@ class RunCode(BuiltIn):
     verb = Verb.DRAFT
     effect = True
 
-    def __init__(self, workspace: Workspace, deliverables: Deliverables) -> None:
+    def __init__(
+        self, workspace: Workspace, deliverables: Deliverables, copies: WorkCopies
+    ) -> None:
         self._workspace = workspace
+        self._copies = copies
         self._deliverables = deliverables
 
     async def __call__(self, ctx: ToolContext, args: RunCodeArguments) -> ToolResult:
@@ -58,6 +63,8 @@ class RunCode(BuiltIn):
                 f"{error.message} The program may have run in part. Files it wrote before that "
                 "are still there: look with list_files, then run it again if it is needed."
             ) from error
+        if ctx.to_change:
+            await self._keep(ctx, result)
         data = {
             "exit_code": result.exit_code,
             "seconds": round(result.duration_ms / 1000, 1),
@@ -73,6 +80,16 @@ class RunCode(BuiltIn):
             )
         return ToolResult(report, data, failed=not result.ok)
 
+    async def _keep(self, ctx: ToolContext, result: ExecResult) -> None:
+        """What the program changed in the copies of the person's files, for when the sandbox has
+        forgotten them. The next run tries again when it is away now."""
+        changed = [file.path for file in result.changed_files]
+        # Not every change is listed, and those in caches never are.
+        known = None if result.changes_left_out else changed
+        if known is None or any(path.startswith(f"{WORK}/") for path in known):
+            with suppress(SandboxUnavailable, SandboxRefused):
+                await self._copies.keep(ctx.job_id, known, epoch=ctx.epoch)
+
     async def _changed_deliverables(self, job_id: str, result: ExecResult) -> list[str]:
         """Files this run wrote that are deliverables, which only `register_file` makes current."""
         known = await self._deliverables.of_job(job_id)
@@ -81,7 +98,7 @@ class RunCode(BuiltIn):
             for file in result.changed_files
             if file.change != "deleted"
             and not file.path.startswith(f"{DELIVERABLES}/")
-            and named(known, file.path)
+            and (named(known, file.path) or file.path.startswith(f"{WORK}/"))
         ]
         return paths[:10]
 

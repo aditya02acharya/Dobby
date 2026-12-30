@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections import defaultdict
+from collections.abc import Mapping
 
 from dobby.checks.context import CheckContext
 from dobby.checks.nature import WITHOUT_WORDS
@@ -26,6 +27,14 @@ def named(claim: Claim) -> str:
     return f"[^c{claim.number}] {quoted(claim.text, most=100)}"
 
 
+def without_barred(claim: Claim, barred: Mapping[str, str]) -> Claim:
+    """Without the passages of material that may not be quoted, which `not_quoted` is about."""
+    kept = [each for each in claim.evidence if each.source_id not in barred]
+    return (
+        claim if len(kept) == len(claim.evidence) else claim.model_copy(update={"evidence": kept})
+    )
+
+
 class CitationsLocated(Checker):
     key = "citations_located"
     name = "Every citation can be found"
@@ -36,7 +45,10 @@ class CitationsLocated(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         claims = await ctx.claims()
-        problems = [f"{named(claim)}: {why}" for claim in claims if (why := self._why_not(claim))]
+        barred = ctx.records.barred
+        problems = [
+            f"{named(claim)}: {why}" for claim in claims if (why := self._why_not(claim, barred))
+        ]
         used = {each.source_id for claim in claims for each in claim.evidence}
         problems += [
             f"Source {source.number} has no link or file to open."
@@ -55,9 +67,13 @@ class CitationsLocated(Checker):
         return passed(f"All {count(len(claims), 'cited claim')} lead to a passage.{note}")
 
     @staticmethod
-    def _why_not(claim: Claim) -> str:
+    def _why_not(claim: Claim, barred: Mapping[str, str]) -> str:
         if claim.kind == ClaimKind.UNKNOWN:
             return ""
+        if claim.evidence:
+            claim = without_barred(claim, barred)
+            if not claim.evidence:
+                return ""
         if not claim.evidence:
             if claim.kind in _ON_ITS_OWN:
                 return "no passage is given."

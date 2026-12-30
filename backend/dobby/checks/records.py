@@ -4,7 +4,7 @@ The plan, the staleness of a result and the outcome are all computed from this s
 them can therefore depend on what an agent says, or on somebody remembering to call something.
 """
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -22,8 +22,13 @@ from dobby.contract import (
     Settings,
 )
 from dobby.core.errors import NotFound
+from dobby.deliverables.locks import released_locks
+from dobby.deliverables.present import present
 from dobby.evidence.records import ClaimRecord, claims_behind
+from dobby.jobs.state import is_final
+from dobby.sources.coverage import Reading, readings
 from dobby.sources.material_rows import Item, items_of
+from dobby.sources.quotable import not_quotable
 from dobby.store.tables import (
     ActionRow,
     Base,
@@ -42,6 +47,7 @@ from dobby.store.tables import (
     LockedPassageRow,
     QuestionRow,
     ReproductionRow,
+    RoundRow,
     SourceRow,
     StandingWorkRow,
 )
@@ -56,6 +62,8 @@ _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
 @dataclass(frozen=True)
 class JobRecords:
     job: JobRow
+    round: RoundRow | None
+    went_back_to: RoundRow | None  # whose result stands again, instead of what came after it
     brief: BriefRow | None  # the newest version
     limits: EffectiveLimits
     clauses: Sequence[ClauseRow]
@@ -66,14 +74,17 @@ class JobRecords:
     locks: Sequence[LockedPassageRow]
     facts: Sequence[FactRow]
     claims: Sequence[ClaimRow]
-    evidence: dict[str, Sequence[EvidenceRow]]  # by claim
+    evidence: dict[str, Sequence[EvidenceRow]]  # by claim, without what may not be quoted
     sources: Sequence[SourceRow]
     conflicts: Sequence[ConflictRow]
-    actions: Sequence[ActionRow]
+    every_action: Sequence[ActionRow]
     material: Sequence[Item]  # what people handed over and did not take away or replace
     parts: Sequence[history.Part]  # of it, that an agent or a program had
+    read: Mapping[str, Reading]  # how much of each item that makes, by its letter
     reproductions: Sequence[ReproductionRow]
     opened: frozenset[str]  # ids of the files that were read
+    barred: Mapping[str, str]  # ids of the sources that support nothing, with the reason
+    headline: str  # the result in a sentence of the lead, as it last handed it in
     standing: StandingWorkRow | None
     told: Sequence[str]  # names of those who hear about the results of standing work
     spending: history.Spending
@@ -92,8 +103,18 @@ class JobRecords:
 
     @property
     def waiting_instructions(self) -> list[CommandRow]:
-        """Said by a person and not yet taken into account."""
-        return [each for each in self.instructions if each.status == CommandStatus.RECEIVED]
+        """Said by a person and not yet taken into account: no agent has answered with it."""
+        return [each for each in self.instructions if each.seen_at_step is None]
+
+    @property
+    def waiting_answers(self) -> list[QuestionRow]:
+        """The same for answers. A yes to the guess changes nothing, so nobody has to read it."""
+        return [
+            each
+            for each in self.questions
+            if each.answer and not each.agreed and not each.replaced_by
+            if each.seen_at_step is None
+        ]
 
     @property
     def abandoned_actions(self) -> list[ActionRow]:
@@ -104,6 +125,30 @@ class JobRecords:
     def refused_actions(self) -> list[ActionRow]:
         """Those that a person or the limits said no to, and that nothing replaced."""
         return self._left_undone({ActionStatus.DENIED})
+
+    @property
+    def actions(self) -> list[ActionRow]:
+        """What the result has to answer for."""
+        behind = {each.id for each in self.done_behind}
+        return [each for each in self.every_action if each.id not in behind]
+
+    @property
+    def done_behind(self) -> list[ActionRow]:
+        """What happened in rounds that somebody went back behind. That cannot be taken back."""
+        return [
+            each
+            for each in self.every_action
+            if each.status == ActionStatus.CONFIRMED and self.is_left_behind(each.finished_at)
+        ]
+
+    def is_left_behind(self, at: datetime | None) -> bool:
+        """Whether something of that moment belongs to a round that somebody went back behind. It
+        stays in the record, and takes nothing from what stands again."""
+        then = self.went_back_to
+        if at is None or then is None or then.closed_at is None or self.round is None:
+            return False
+        until = self.round.opened_at if self.round.from_round else self.round.closed_at
+        return at > then.closed_at and (until is None or at <= until)
 
     def _left_undone(self, statuses: Collection[ActionStatus]) -> list[ActionRow]:
         replaced = {each.replaces_id for each in self.actions}
@@ -211,10 +256,12 @@ async def load(
     passages = (
         select(EvidenceRow).where(EvidenceRow.claim_id.in_(evidence)).order_by(EvidenceRow.id)
     )
+    barred = await not_quotable(session, job_id)
     for row in await session.scalars(passages):
-        evidence[row.claim_id].append(row)
+        if row.source_id not in barred:
+            evidence[row.claim_id].append(row)
 
-    deliverables = await all_of(DeliverableRow, DeliverableRow.created_at, DeliverableRow.id)
+    deliverables = await present(session, job_id)
     ids = [each.id for each in deliverables]
     current = (
         select(DeliverableVersionRow)
@@ -226,13 +273,20 @@ async def load(
     )
     locks = (
         select(LockedPassageRow)
-        .where(LockedPassageRow.deliverable_id.in_(ids))
+        .where(
+            LockedPassageRow.deliverable_id.in_(ids),
+            LockedPassageRow.id.not_in(await released_locks(session, job_id)),
+        )
         .order_by(LockedPassageRow.id)
     )
+    ended_at = await history.ended_at(session, job)
+    in_force = CommandRow.withdrawn_at.is_(None)
+    if is_final(job) and ended_at:  # what is taken back after the end counts for the next round
+        in_force |= CommandRow.withdrawn_at > ended_at
     said = (
         select(CommandRow)
         .where(CommandRow.job_id == job_id, CommandRow.kind.in_(_INSTRUCTIONS))
-        .where(CommandRow.status != CommandStatus.SUPERSEDED)
+        .where(CommandRow.status != CommandStatus.SUPERSEDED, in_force)
         .order_by(CommandRow.at, CommandRow.id)
     )
     newest_brief = (
@@ -240,9 +294,12 @@ async def load(
     )
     sources = await all_of(SourceRow, SourceRow.number)
     material = await items_of(session, job_id)
+    parts = await history.parts(session, job_id)
     standing = await session.get(StandingWorkRow, job.standing_id) if job.standing_id else None
     return JobRecords(
         job=job,
+        round=(present_round := await session.get(RoundRow, (job_id, job.round))),
+        went_back_to=await history.went_back_to(session, present_round) if present_round else None,
         brief=await session.scalar(newest_brief),
         limits=limits_of(job, settings, {each.id for each in clauses if not each.active}),
         clauses=clauses,
@@ -256,16 +313,19 @@ async def load(
         evidence={claim_id: tuple(rows) for claim_id, rows in evidence.items()},
         sources=sources,
         conflicts=await all_of(ConflictRow, ConflictRow.created_at, ConflictRow.id),
-        actions=await all_of(ActionRow, ActionRow.proposed_at, ActionRow.id),
+        every_action=await all_of(ActionRow, ActionRow.proposed_at, ActionRow.id),
         material=material,
-        parts=await history.parts(session, job_id),
+        parts=parts,
+        read=await readings(session, job_id, material),
         reproductions=await all_of(ReproductionRow, ReproductionRow.created_at, ReproductionRow.id),
-        opened=await opened_files(session, job_id, material, sources),
+        opened=await opened_files(session, job_id, material, sources, parts),
+        barred=barred,
+        headline=await history.last_said(session, job, "headline"),
         standing=standing,
         told=await history.told(session, standing) if standing else (),
         spending=await history.spending(session, job_id),
         checks=await all_of(CheckRow, CheckRow.created_at, CheckRow.id),
         failed_versions=await history.failed_versions(session, job_id),
-        ended_at=await history.ended_at(session, job),
+        ended_at=ended_at,
         worked_by=await history.worked_by(session, job),
     )

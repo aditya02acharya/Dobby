@@ -1,6 +1,10 @@
 """Changing the limits or the model of a job that has started."""
 
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.ledger import Actions
 from dobby.actions.policy import Policy
@@ -57,23 +61,11 @@ class Terms:
                     f"This job works with {job.model}, which these limits would not permit. Choose "
                     "another model for it first, or add this one to the list."
                 )
-            before = job.limits
-            job.limits = with_change(before, change)
-            job.updated_at = now
-            replaced = _replace_those_of_the_brief(job, change)
-            if replaced:
-                text = "The limits set here replace those in the brief."
-                why = f"{person.name} changed: {', '.join(replaced)}."
-                session.add(
-                    DecisionRow(job_id=job_id, text=text, rationale=why, by=person.name, at=now)
-                )
-            if (changed := _changed(before, job.limits)) or replaced:
-                data = {"changes": changed, "replaced": replaced}
-                await self._events.append(session, job_id, "limits.changed", data, person.name)
-                if job.waiting_for == "limit":
-                    to = JobStatus.QUEUED
-                    await move(session, self._events, job, to, at=now, actor=person.name)
-        if changed or replaced:
+            changed = await apply_limits(session, self._events, job, change, person.name, now)
+            if changed and job.waiting_for == "limit":
+                to = JobStatus.QUEUED
+                await move(session, self._events, job, to, at=now, actor=person.name)
+        if changed:
             await self._actions.reconsider(job_id)  # an approval may no longer be permitted
             await self._checks.plan(job_id)
         return await self._policy.effective(job_id)
@@ -98,34 +90,65 @@ class Terms:
         now = self._clock.now()
         async with self._database.session() as session:
             job = await require_job(session, person, job_id, Authority.CHANGE, lock=True)
-            data: dict[str, Any] = {}
-            if model and model != job.model:
-                data |= {"from": job.model, "to": model, "meaning": meaning}
-                text = f"Use {model} instead of {job.model}."
-                session.add(
-                    DecisionRow(
-                        job_id=job_id,
-                        text=text,
-                        rationale=" ".join(meaning),
-                        by=person.name,
-                        at=now,
-                    )
-                )
-                job.model = model
-            if review_model and review_model != job.review_model:
-                data |= {"review_from": job.review_model, "review_to": review_model}
-                job.review_model = review_model
-            job.updated_at = now
-            if data:
-                await self._events.append(session, job_id, "model.changed", data, person.name)
+            by, meant_for = person.name, (job.model, job.review_model)
+            await apply_models(session, self._events, job, model, review_model, meaning, by, now)
             if job.waiting_for == "model":
                 await move(session, self._events, job, JobStatus.QUEUED, at=now, actor=person.name)
+            if job.outages and job.status == JobStatus.QUEUED:
+                job.wake_at = None  # a person looks at it, so the next attempt is now
+            if job.outages and meant_for != (job.model, job.review_model):
+                job.outages, job.trouble_since = 0, None  # that was the other model
         return meaning
 
     async def _limits(self, job_id: str, person: Person) -> EffectiveLimits:
         async with self._database.session() as session:
             await require_job(session, person, job_id, Authority.CHANGE)
         return await self._policy.effective(job_id)
+
+
+async def apply_limits(
+    session: AsyncSession, events: EventLog, job: JobRow, change: Limits, by: str, at: datetime
+) -> bool:
+    """Set what `change` states, in the caller's transaction. False when nothing is different."""
+    before = job.limits
+    job.limits = with_change(before, change)
+    job.updated_at = at
+    replaced = _replace_those_of_the_brief(job, change)
+    if replaced:
+        text = "The limits set here replace those in the brief."
+        why = f"{by} changed: {', '.join(replaced)}."
+        session.add(DecisionRow(job_id=job.id, text=text, rationale=why, by=by, at=at))
+    changed = _changed(before, job.limits)
+    if not (changed or replaced):
+        return False
+    data = {"changes": changed, "replaced": replaced}
+    await events.append(session, job.id, "limits.changed", data, by)
+    return True
+
+
+async def apply_models(
+    session: AsyncSession,
+    events: EventLog,
+    job: JobRow,
+    model: str | None,
+    review_model: str | None,
+    meaning: Sequence[str],
+    by: str,
+    at: datetime,
+) -> None:
+    """The same for the models. None leaves that one as it is."""
+    data: dict[str, Any] = {}
+    if model and model != job.model:
+        data |= {"from": job.model, "to": model, "meaning": list(meaning)}
+        text, why = f"Use {model} instead of {job.model}.", " ".join(meaning)
+        session.add(DecisionRow(job_id=job.id, text=text, rationale=why, by=by, at=at))
+        job.model = model
+    if review_model and review_model != job.review_model:
+        data |= {"review_from": job.review_model, "review_to": review_model}
+        job.review_model = review_model
+    job.updated_at = at
+    if data:
+        await events.append(session, job.id, "model.changed", data, by)
 
 
 def _replace_those_of_the_brief(job: JobRow, change: Limits) -> list[str]:

@@ -4,32 +4,45 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.records import BY_LIMITS
-from dobby.contract import ActionStatus, CheckStatus, Guess, StrandRole, Verb
+from dobby.contract import (
+    ActionStatus,
+    CheckStatus,
+    Guess,
+    Limits,
+    Support,
+    Verb,
+)
 from dobby.jobs.guesses import told
 from dobby.store.tables import (
     ActionRow,
     EvidenceRow,
     JobRow,
-    OutcomeRow,
-    StrandRow,
     ToolCallRow,
     ToolCallState,
 )
 
+from .history import last_said
 from .plan import PlannedCheck
 from .records import JobRecords
 from .words import count, effect, ended, listed, quoted
 
 _SEARCH, _OPEN = "search_web", "open_page"
 _LOOKING = (_SEARCH, _OPEN)
-_HAND_IN = "submit"
 _MOST_NAMED = 3
 _LONGEST_NAMED = 80
 _LONGEST_REPORT = 600
+_LIMITS = {
+    "source_mode": "whether anything but your files may be used",
+    "as_of": "the date up to which sources count",
+    "freshness_days": "how old a source may be",
+    "allowed_domains": "the permitted sites",
+    "blocked_domains": "the forbidden sites",
+    "permissions": "what may be done outside",
+}
 
 
 @dataclass(frozen=True)
@@ -45,12 +58,12 @@ class Looked:
     report: str = ""  # with which the work was handed in: open points, or doubts about a check
 
 
-async def looked(session: AsyncSession, job_id: str) -> Looked:
+async def looked(session: AsyncSession, job: JobRow) -> Looked:
     """From the record of what the tools did. A search or a page that worked at a later attempt
     is not counted."""
     calls = await session.execute(
         select(ToolCallRow.tool, ToolCallRow.state, ToolCallRow.arguments, ToolCallRow.data)
-        .where(ToolCallRow.job_id == job_id, ToolCallRow.tool.in_(_LOOKING))
+        .where(ToolCallRow.job_id == job.id, ToolCallRow.tool.in_(_LOOKING))
         .order_by(ToolCallRow.step, ToolCallRow.id)
     )
     left_out, failed, unopened = 0, dict[str, None](), dict[str, None]()
@@ -63,40 +76,15 @@ async def looked(session: AsyncSession, job_id: str) -> Looked:
             missed[wanted] = None
         elif state == ToolCallState.DONE:
             missed.pop(wanted, None)
-    return Looked(left_out, tuple(failed), tuple(unopened), await _last_report(session, job_id))
-
-
-async def _last_report(session: AsyncSession, job_id: str) -> str:
-    """What the lead said at hand-in, in this round. An agent that hands in again after a repair
-    often says nothing more, which does not settle the open points it named before."""
-    text = ToolCallRow.data["report"].as_string()
-    in_an_earlier_round = exists().where(
-        JobRow.id == job_id,
-        OutcomeRow.job_id == job_id,
-        OutcomeRow.round < JobRow.round,
-        OutcomeRow.decided_at >= ToolCallRow.finished_at,
-    )
-    report = await session.scalar(
-        select(text)
-        .join(StrandRow, StrandRow.id == ToolCallRow.strand_id)
-        .where(
-            ToolCallRow.job_id == job_id,
-            ToolCallRow.tool == _HAND_IN,
-            ToolCallRow.state == ToolCallState.DONE,
-            StrandRow.role == StrandRole.LEAD,
-            func.btrim(text) != "",
-            ~in_an_earlier_round,
-        )
-        .order_by(ToolCallRow.step.desc(), ToolCallRow.id.desc())
-        .limit(1)
-    )
-    return (report or "").strip()
+    report = await last_said(session, job, "report")
+    return Looked(left_out, tuple(failed), tuple(unopened), report)
 
 
 def disclosures(
     records: JobRecords, planned: list[PlannedCheck], seen: Looked, guesses: Sequence[Guess]
 ) -> list[str]:
     return [
+        *went_back(records),
         *_waivers(planned),
         *_found(planned),
         *_actions(records),
@@ -107,6 +95,26 @@ def disclosures(
         *_not_looked_at(seen),
         *_reported(seen.report),
     ]
+
+
+def went_back(records: JobRecords) -> list[str]:
+    """What going back to an earlier round could not take back, and what is no longer as it was."""
+    then = records.went_back_to
+    if then is None or then.closed_at is None:
+        return []
+    said = [
+        ended(f"This was done after round {then.number} and stays done: {effect(action)}")
+        for action in records.done_behind
+    ]
+    before = Limits.model_validate(then.limits)
+    changed = [
+        words
+        for field, words in _LIMITS.items()
+        if getattr(before, field) != getattr(records.limits, field)
+    ]
+    if changed:
+        said.append(f"Changed since round {then.number}, and it holds now: {listed(changed)}.")
+    return said
 
 
 def _waivers(planned: list[PlannedCheck]) -> list[str]:
@@ -144,8 +152,6 @@ def _actions(records: JobRecords) -> list[str]:
     for action in records.actions:
         where = effect(action)
         match action.status:
-            case ActionStatus.CONFIRMED if not action.reversible:
-                said.append(ended(f"This was done and cannot be undone: {where}"))
             case ActionStatus.UNKNOWN:
                 unknown = ended(f"This may or may not have happened: {where}")
                 said.append(f"{unknown} It was not repeated.")
@@ -171,16 +177,17 @@ def _assumptions(guesses: Sequence[Guess]) -> list[str]:
 
 
 def _reviews(records: JobRecords, planned: list[PlannedCheck]) -> list[str]:
-    own = {
-        each.checker.key
-        for each in planned
-        if each.row and each.row.same_model_review and each.status == CheckStatus.PASSED
-    }
-    if not own and not any(row.same_model_review for row in _judged(records)):
+    """Only where nothing else speaks for the result: no source, no program, no other model."""
+    done = [each.row for each in planned if each.row and each.status == CheckStatus.PASSED]
+    # A review that found nothing to judge has no reviewer, and proves nothing.
+    proofs = [each for each in done if each.reviewer or each.shows]
+    judged = [row for row in _judged(records) if row.support == Support.SUPPORTED]
+    own = [each.same_model_review for each in (*proofs, *judged)]
+    if not own or not all(own):
         return []
     return [
-        "The reviews were made by the same model that did the work, so it may share its own "
-        "mistakes. Choose another review model for an independent opinion."
+        "Only the model that did the work has judged it, so it may share its own mistakes. Choose "
+        "another review model for an independent opinion."
     ]
 
 

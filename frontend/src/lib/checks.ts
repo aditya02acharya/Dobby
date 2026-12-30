@@ -20,22 +20,8 @@ const words: Record<CheckStatus, string> = {
   not_run: "not yet run",
 };
 
-export type Tally = Record<CheckStatus, number>;
-
-export function tally(checks: readonly Pick<Check, "status">[]): Tally {
-  const counts = Object.fromEntries(CHECK_STATUSES.map((status) => [status, 0])) as Tally;
-  for (const check of checks) counts[check.status] += 1;
-  return counts;
-}
-
 export function checkWord(status: CheckStatus): string {
   return words[status];
-}
-
-/** "1 failed, 6 passed, 2 running now, 3 not yet run", with the worst first. After the job has ended, "3 not run". */
-export function tallyWords(counts: Tally, ended = false): string {
-  const parts = CHECK_STATUSES.filter((status) => counts[status] > 0).map((status) => `${counts[status]} ${ended && status === "not_run" ? "not run" : words[status]}`);
-  return parts.length > 0 ? parts.join(", ") : "none planned yet";
 }
 
 /** Checks that still stand between the job and completion. */

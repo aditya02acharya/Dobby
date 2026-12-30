@@ -27,11 +27,3 @@ export function readMoney(text: string): string | null {
   const plain = text.trim().replace(/^\$/, "").replaceAll(",", "").trim();
   return /^\d+(\.\d{1,6})?$/.test(plain) ? plain : null;
 }
-
-/** A part of a limit as a percentage from 0 to 100, for bars. */
-export function percentOf(part: string | number, whole: string | number | null): number {
-  const limit = Number(whole ?? 0);
-  // A limit of nothing is full as soon as anything is spent.
-  if (limit <= 0) return whole !== null && Number(part) > 0 ? 100 : 0;
-  return Math.min(100, Math.max(0, (Number(part) / limit) * 100));
-}

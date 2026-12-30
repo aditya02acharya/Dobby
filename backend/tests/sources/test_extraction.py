@@ -164,13 +164,24 @@ async def test_a_pdf_is_read_page_by_page(extractor):
 
 
 async def test_scanned_pages_are_reported_and_not_passed_off_as_empty(extractor):
-    scan = await extractor.extract(documents.pdf("", "", ""), name="scan.pdf")
+    scan = await extractor.extract(documents.scanned("", "", ""), name="scan.pdf")
     assert not scan.readable
-    assert "looks like a scan" in scan.note
-    assert "OCR" in scan.note
-    mixed = await extractor.extract(documents.pdf("The first page has words in it", "", ""))
+    assert (scan.note, scan.receipt.what) == (
+        "All 3 pages are scans, so its words cannot be quoted.",
+        "3 pages",
+    )
+    assert (
+        await extractor.extract(documents.scanned(""))
+    ).note == "It is a scan, so its words cannot be quoted."
+
+    words = "This page has words in it"
+    pages = [words if number < 40 or number > 55 else "" for number in range(1, 61)]
+    mixed = await extractor.extract(documents.scanned(*pages))
     assert mixed.readable
-    assert "Pages 2, 3 have no readable text" in mixed.note
+    assert (mixed.receipt.what, mixed.receipt.total) == ("60 pages", 60)
+    assert mixed.note == "Pages 40 to 55 are scans."
+    empty = await extractor.extract(documents.pdf(words, "", words, "", ""))
+    assert (empty.note, empty.receipt.what) == ("", "5 pages, 3 without text")
 
 
 async def test_a_word_document_keeps_what_was_inserted_and_drops_what_was_deleted(extractor):
@@ -189,6 +200,7 @@ async def test_a_workbook_shows_cells_by_row_and_column(extractor):
     assert labels(read) == ["Costs", "Notes (hidden)"]
     assert "row | A | B | C\n1 | Item | Euros | On\n2 | Bus | 0.3 | 2026-01-02\n" in read.text
     assert "\n5 | Total | =B2*2\n" in read.text
+    assert (read.receipt.what, read.receipt.total) == ("3 sheets, 1 hidden, 1 formula", 4)
     assert "never been calculated" in read.note
     assert "Picture is a chart" in read.note
 
@@ -197,7 +209,8 @@ async def test_slides_give_text_notes_tables_and_chart_data(extractor):
     read = await extractor.extract(documents.slides(), name="deck.pptx")
     assert labels(read) == ["slide 1: Costs rise", "slide 2"]
     assert "Chargers\nGrid\nChart\n | 2025 | 2026\nEuros | 1.5 | \nNotes: Pause here" in read.text
-    assert read.note == "Slides without text: 2."
+    assert read.receipt.what == "2 slides, 11 layouts"
+    assert read.note == "Slide 2 has no text."
 
 
 async def test_text_formats_are_kept_as_written(extractor):
@@ -219,14 +232,18 @@ async def test_text_formats_are_kept_as_written(extractor):
 @pytest.mark.parametrize(
     ("name", "data", "reason"),
     [
-        ("locked.pdf", documents.pdf("secret", password="x"), "protected with a password"),
+        ("locked.pdf", documents.pdf("secret", password="x"), "It has a password."),
         ("broken.pdf", b"%PDF-1.7 nothing more", "damaged"),
         ("broken.docx", documents.word()[:2000], "damaged"),
-        ("old.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600), "old, password-protected"),
+        (
+            "old.doc",
+            b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600),
+            "opens .doc files. Save it",
+        ),
         ("photo.jpg", b"\xff\xd8\xff\xe0" + bytes(100), "picture"),
-        ("song.mp3", b"ID3" + bytes(100), "sound or video"),
-        ("things.zip", b"PK\x05\x06" + bytes(18), "no text that can be read"),
-        ("program", bytes(range(256)) * 4, "no text that can be read"),
+        ("song.mp3", b"ID3" + bytes(100), "cannot listen to sound yet"),
+        ("things.zip", b"PK\x05\x06" + bytes(18), "no file in this zip"),
+        ("program", bytes(range(256)) * 4, "Nothing here opens files of this kind"),
         ("blank.txt", b" \n ", "no text in it"),
     ],
 )

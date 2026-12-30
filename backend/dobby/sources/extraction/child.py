@@ -1,51 +1,55 @@
-"""Reads one file from standard input and writes an `Extracted` as JSON to standard output.
+"""Reads one file and writes an `Extracted` as JSON to standard output.
 
 Started by `extractor.py` through `core.limited`. The first line of the request says what is known
-about the file; the rest is the file.
+about the file. The rest is the file, unless the first line has its path.
 """
 
 import json
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
-from dobby.core.limited_child import begin
+from dobby.core.errors import Invalid
+from dobby.core.limited_child import Task, begin
 
 from .document import Extracted
+from .hidden import with_secrets
 from .kinds import Given, Kind, recognise
-
-_WITHOUT_TEXT = {
-    Kind.IMAGE: "This is a picture. It has no text to quote; a model that sees pictures can "
-    "describe it.",
-    Kind.OTHER_DOCUMENT: "This document is old, password-protected or in a format that is not read "
-    "here. Save it as PDF, .docx, .xlsx or .pptx without a password and add that.",
-    Kind.ARCHIVE: "This is an archive. Unpack it and add the files that matter.",
-    Kind.MEDIA: "This is sound or video, which cannot be read as text. Add a transcript.",
-    Kind.BINARY: "This kind of file has no text that can be read.",
-}
+from .opaque import read_opaque
 
 
 def main() -> None:
     task = begin()
+    given = given_by(task)
+    read_text = read(given)
+    if given.path:  # handed over by a person, and not a page from the web
+        read_text = with_secrets(read_text, given)
+    sys.stdout.buffer.write(read_text.model_dump_json().encode())
+
+
+def given_by(task: Task) -> Given:
     about, _, data = task.request.partition(b"\n")
-    given = Given(data, **json.loads(about), until=task.until)
-    sys.stdout.buffer.write(read(given).model_dump_json().encode())
+    known = json.loads(about)
+    if path := known.pop("path", ""):
+        return Given.stored(Path(path), known["name"], task.until)
+    return Given(data, **known, until=task.until)
 
 
 def read(given: Given) -> Extracted:
     kind = recognise(given)
-    if note := _WITHOUT_TEXT.get(kind):
-        return Extracted.unreadable(note)
     reader = _reader(kind)
     try:
-        return reader(given)
+        return reader(given) if reader else read_opaque(given, kind)
     except MemoryError:
         raise
+    except Invalid as refusal:
+        return Extracted.unreadable(refusal.message).model_copy(update={"refused": True})
     except Exception as error:  # noqa: BLE001 (parsers of damaged files raise anything)
         print(f"{kind}: {type(error).__name__}: {error}", file=sys.stderr)  # noqa: T201
         return Extracted.unreadable(f"This {kind} file is damaged and could not be read.")
 
 
-def _reader(kind: Kind) -> Callable[[Given], Extracted]:
+def _reader(kind: Kind) -> Callable[[Given], Extracted] | None:  # noqa: C901 (one line a kind)
     """Loads only the one parser that is needed, which is most of the time a small file takes."""
     match kind:
         case Kind.PDF:
@@ -61,9 +65,19 @@ def _reader(kind: Kind) -> Callable[[Given], Extracted]:
         case Kind.MARKDOWN:
             from .plain import read_markdown as reader
         case Kind.TABLE:
-            from .plain import read_table as reader
-        case _:
+            from .table import read_table as reader
+        case Kind.NOTEBOOK:
+            from .notebook import read_notebook as reader
+        case Kind.MAIL:
+            from .mail import read_mail as reader
+        case Kind.DATABASE:
+            from .database import read_database as reader
+        case Kind.PROJECT:
+            from .project import read_project as reader
+        case Kind.TEXT:
             from .plain import read_text as reader
+        case _:
+            return None
     return reader
 
 

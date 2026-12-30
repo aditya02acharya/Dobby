@@ -12,7 +12,7 @@ import { newWorld, SCENARIOS } from "./world.ts";
 // tests can run side by side. `/__scenario/<name>` starts a new one.
 
 const COOKIE = "dobby-fixture";
-const SIZE_LIMIT = 30_000_000;
+const SIZE_LIMIT = 260_000_000;
 
 interface Run {
   world: World;
@@ -59,6 +59,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
     chunks.push(chunk);
   }
   const body = Buffer.concat(chunks);
+  if (request.headers["content-type"] === "application/octet-stream") return body;
   if (request.headers["content-type"]?.startsWith("multipart/")) {
     const name = /filename="([^"]*)"/.exec(body.toString("latin1", 0, 2_000))?.[1] ?? "file";
     return { name: Buffer.from(name, "latin1").toString("utf8"), size };
@@ -100,6 +101,8 @@ function isRaw(answer: unknown): answer is Raw {
   return typeof answer === "object" && answer !== null && "raw" in answer;
 }
 
+const storyBody = (body: unknown, shift: number) => (Buffer.isBuffer(body) ? body : moved(body, shift));
+
 async function reply(run: Run, url: URL, request: IncomingMessage, response: ServerResponse): Promise<void> {
   const path = url.pathname.slice("/api".length);
   const method = request.method ?? "GET";
@@ -119,7 +122,7 @@ async function reply(run: Run, url: URL, request: IncomingMessage, response: Ser
       world: run.world,
       params,
       query: url.searchParams,
-      body: moved(await readBody(request), -run.shift),
+      body: storyBody(await readBody(request), -run.shift),
       now: run.shift === 0 ? STORY_NOW : now().toISOString(),
       tell,
       later: (milliseconds, act) => setTimeout(act, milliseconds),

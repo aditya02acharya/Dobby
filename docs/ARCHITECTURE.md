@@ -71,6 +71,7 @@ class Pairing:   # store/pairing.py
 # gateway
 @dataclass(frozen=True) class ToolCall:  id: str; name: str; arguments: dict; error: str | None
 @dataclass(frozen=True) class ModelTurn: text: str; tool_calls: list[ToolCall]; raw: dict; finish: Finish; usage: Usage; model: str; provider: str; reasoning: str; notes: tuple[str, ...]
+class Hiding: async def of(self, call) -> ModelCall   # gateway/hiding.py: without the secrets people handed over; `ModelClient` calls it
 class ModelClient:  # gateway/client.py - the only way to call a model
     async def complete(self, call: ModelCall, on_text: OnText | None = None, on_call: OnCall | None = None) -> ModelTurn   # both receive all of it so far
     async def structured(self, call: ModelCall, schema: type[T]) -> T   # strict schema -> loose -> forced tool -> JSON mode -> prompted; one repair
@@ -82,6 +83,8 @@ class Budget:
     async def settle(self, r: Reservation, usage: Usage) -> None
     async def release(self, r: Reservation) -> None
     async def summary(self, job_id: str) -> SpendSummary
+    async def keep_for_closing(self, s, job_id, amount) -> None   # only reviews and the closing steps may use it
+    async def work_cap(self, job_id) -> Decimal | None            # what a round may spend on work
 
 # actions
 class Actions:
@@ -91,7 +94,8 @@ class Actions:
     async def run(self, action_id) -> Action                      # re-checks policy, consumes approval, executes stored bytes
     async def reconcile(self, job_id) -> list[Action]             # executing after a crash -> unknown
     async def resolve(self, action_id, happened, note, person) -> Action               # a person settles an unknown
-    async def reconsider(self, job_id) -> list[Action]            # after the limits changed
+    async def reconsider(self, job_id) -> list[Action]         # after the limits changed
+    async def ask_again_since(self, session, job_id, moment) -> None   # an instruction of then was taken back
     async def void_open(self, job_id, reason) -> list[Action]     # when the job ends
     async def ready(self, job_id) -> list[str]                    # approved, to be run by the job's worker
     async def expire(self) -> int                                 # housekeeping
@@ -104,19 +108,23 @@ class Policy:
 class Fetcher:  async def get(self, url, *, limits: EffectiveLimits) -> Fetched   # SSRF-safe, pinned IP, manual redirects
 class Search:   async def search(self, query, *, limits, count=8) -> SearchResult  # .status: "ok" | "empty" | "failed", .errors
 class Sources:  async def add(...) -> Source;  async def text(self, source_id) -> str
-class Files:    async def intake(self, name, data, uploaded_by=None) -> FileInfo                    # extract text; tables; scans flagged
+class Files:    async def receive(self, name, chunks, uploaded_by=None, *, origin=…) -> FileInfo    # streamed to disk; text and receipt; attachments in `with_it`
+                async def intake(self, name, data, …) -> FileInfo;  async def peek(self, file) -> Peek   # `intake`: the same for bytes in memory
+def sources.projects.open_project(path) -> Project;  read_member(path, member);  cleaned(path) -> bytes   # a zip, never unpacked to disk
 class Materials:  # sources/materials.py: what people hand over to a job
     async def add(self, session, job, wanted: Sequence[MaterialIn], person, *, command_id=None) -> list[str]   # letters; in the caller's transaction
     async def add_to_job(self, job_id, wanted, person) -> list[Material]
     async def change(self, job_id, letter, wanted: MaterialChange, person) -> Material
     async def of_job(self, job_id) -> list[Material]              # also what was replaced, not what was removed
 async def items_of(session, job_id, *, also_replaced=False) -> list[Item]   # sources/material_rows.py: for tools, checks and the engine
+async def readings(session, job_id, items) -> dict[str, Reading]  # sources/coverage.py: how much of each was read, by letter
+async def not_quotable(session, job_id) -> dict[str, str]         # sources/quotable.py: sources that support nothing, with the reason
 def named(items, wanted) -> tuple[Item, str] | None               # "B", "contract (2).docx", "B/src/app.py" -> item, path inside it
 # core
 class LimitedProcess: async def run(self, module, request: bytes) -> bytes | None   # core/limited.py: a parser with limits on time and memory
 
 # evidence
-class Evidences: async def claim(self, job_id, text, kind, quotes: Sequence[QuoteIn] = (), working="", *, inputs=(), strand_id=None) -> Claim
+class Evidences: async def claim(self, job_id, text, kind, quotes: Sequence[QuoteIn] = (), working="", *, inputs=(), guesses=(), strand_id=None) -> Claim
                  async def review(self, job_id, model_ref) -> ReviewResult        # support judgements, then the sceptic pass
 # deliverables
 class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, author, note, base_version=None, filename="") -> DeliverableVersion
@@ -148,10 +156,17 @@ async def jobs.guesses.guesses_of(session, job_id) -> list[Guess]      # the sam
 class Jobs:     async def create(self, wanted: JobCreate, person: Person, *, standing_id=None, key=None) -> JobRow
                 async def detail(self, job_id, reader=None) -> JobDetail;  async def card(self, job_id) -> JobCard
                 async def delete(self, job_id, person) -> None;  async def expire(self) -> int   # retention
+class Rounds:   async def vet(self, job_id, wanted: CommandCreate, person) -> RoundTerms       # before any transaction; refuses in words
+                async def open(self, session, job, command, terms, *, from_round=None) -> RoundRow   # everything in the caller's transaction
+class RoundHistory: async def of_job(self, job_id) -> list[Round];  async def detail(self, job_id, number) -> RoundDetail
+class Commands: async def send(self, job_id, wanted, person) -> Command;  async def change(self, job_id, command_id, wanted: CommandEdit, person) -> Command
 class Workspaces: async def clear_deleted(self) -> int                 # in the worker: removes the sandbox workspaces of deleted jobs
+class Whys:     async def of(self, job_id, ref, person) -> Why         # from the records, never by a model. Every type of event has a sentence in `why/titles.py`
 # standing
 class Scheduler: async def run_due(self) -> int                        # starts standing work, and compares its results
 class Endings:   async def pause(self, s, row, reason, at) -> None     # it stands on the desk until a person has looked
+class Runs:      async def start(self, row, occasion, *, by_hand=False) -> JobRow | None   # one run at a time. One that waits for a person is told to finish
+                                                                       # by `NEXT_RUN` when the next is due; the occasion stays due until it has
 # system
 class Heartbeat: async def beat(self) -> None                          # what the worker sees of the sandbox and of search, for `GET /system`
 # sandbox
@@ -163,23 +178,40 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 `triage → brief → work → check → done`
 
-- **Triage**: direct answer or substantial work; title; kinds of deliverable; clauses with origin; open points. Direct answers skip the brief but not citations. A point with nothing to assume sets status `waiting` when nothing independent can proceed.
+- **Triage**: direct answer or substantial work; title; kinds of deliverable and what they promise about the files; lines with the words they were read from; open points; the kept sentences that fit, by number. Code overrules "one short answer" when there is something to change, more than one file, a deadline, a budget or an effect outside. What a point assumes is a line of the brief too, marked as assumed. A point with nothing to assume stops nothing here: everything else goes on, and the job waits for the answer when it is handed in.
 - **Brief**: clauses, success and check plan are stored as version 1. The agent has no tool to weaken them. A person's edits create a new version and mark affected checks stale.
 - **Work**: the lead loop. Each turn: read the inbox → build context → reserve → call → settle → run tools → append events. Model and tool calls are cancellable asyncio tasks, so *Stop* and *Apply now* interrupt immediately. Commands are recorded as `received` and then `applied` at a step.
-- **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most `max_repairs` (2) times with the failure text. When the sandbox or the gateway is down, the job waits and runs the missing checks again, three times, before it goes out with a check that could not be made. A brief that a person changes during the last checks is new work.
+- **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most `max_repairs` (2) times with the failure text. When the sandbox or the gateway is down, the job waits and runs the missing checks again, three times, before it goes out with a check that could not be made. When money or a model is missing for a check, it waits for a person as it does during the work. A review that failed and comes back with the work unchanged is made once more, without the agent's reason, which is kept beside it; then it is over. A brief that a person changes during the last checks is new work.
 - **Done**: `Gate` computes `complete` only if every required check passed or was waived by a person; `partial` when something useful exists; `blocked` when nothing verifiable does; `cancelled` on request. Gaps come from check records.
-- **Finish** (a command) stops the work and goes straight to the checks, for "deliver what you have". While a job runs, `if_stopped_now` is what the gate would decide at that moment.
-- **Revise** reopens a finished job, keeping sources, claims, locked passages and approved material.
+- **Closing** (`engine/ending.py`, `closing.py`) follows a *Finish*, a deadline that is near and a standstill. Assistants stop and hand over what they have. When a promised file is empty, or older than the newest report, the lead gets at most three steps to write down what there is, in a view of nothing but findings, reports and files, paid from an amount that was kept for it from the first step. If it cannot, code stores the findings. Then the checks run, and nothing is sent back. Before a deadline this begins a tenth of the round's time ahead, at least three minutes and at most a third of a short one. The outcome says why the work ended (`ended_by`).
+- **Finish** (a command) ends the work, for "deliver what you have". While a job runs, `if_stopped_now` is what the gate would decide at that moment.
+- **Revise** opens the next round of a finished job, with everything it has found so far.
 
 **One model** does everything a job needs: it reads the request, works, and writes summaries and handovers. The review model, if one is named, only judges.
 
 **What a person said** is decided in one place, `sources/said.py`: the request, instructions that were not withdrawn, answers, and lines that a person wrote or said yes to. A line has one of five origins: `read` (a model worded it from words of the person, which stand beside it in `words`), `written`, `confirmed`, `kept` (from a sentence somebody kept for all jobs) and `assumed`. `evidence/carried.py` says whether the words carry a line; a figure, date, unit or "not" that they do not have makes it `assumed`, and so does a "not" that it leaves out.
 
+**Rounds.** Round 1 is the request, and every revision of an ended job opens the next one, in the transaction that stores it (`jobs/rounds.py`). A revision while a round is under way is an instruction to that round. Money and working time count anew for each round, a deadline that has passed is dropped, and every other limit holds for good; new limits and models can come with the revision. When the gate decides, `jobs/snapshots.py` keeps what the round ended with: lines, answers, fixed passages, versions, and checks with what they were based on. `jobs/restoring.py` puts all of that back, with the instructions of that round, either because a revision names an earlier round (`from_round`) or because somebody stops a round and keeps the result before it (`keep: "earlier"`; the round is then `set_aside`). The old bytes become a new version, and an old result of a check counts while its basis is the same, so nothing is paid for twice. Files, sources and actions of the rounds in between stay in the record and out of the result (`deliverables/present.py`, `JobRecords.is_left_behind`); what was done outside is told with the outcome. A gap that a person accepted is remembered: if the check fails again, the agent is not sent to repair it, and the person is asked again, unless they have said something about that line since.
+
+**Instructions** are in force word for word until a person takes them back. Beside the work, `engine/amending.py` asks the model which words are a new requirement and which line they change. Code looks the words up in the instruction. A new line gets the words themselves as its text when the model's sentence lost or added a figure, a date, a unit or a "not". A line that is changed keeps its text, and the words stand beside it (`Clause.changed_by`), as does an answer that is not a yes. No model removes or rewrites a line, and a limit is never read out of an instruction. A short answer that has grown into a piece of work gets its brief and files this way before the next step. The checks wait for the reading, at most a minute. An instruction, or an answer that is not a yes, stands in the way of `complete` until an agent has answered with it in view (`seen_at_step`). A yes to a guess changes nothing but the guess, also after the end.
+
 **Open points and guesses.** Something nobody has settled is one row in `questions`, with a number (`p2`), what the work assumes, why, and what a wrong guess would change: `recipient`, `cost`, `result` or `little`. Triage and the tool `open_point` fill the same shape, and `jobs/asking.py` decides whether the person is asked: always without an assumption, otherwise only when a wrong one matters and there is room (two at the start, three open at once later), and never for a short answer. A later point about the same line or with the same question replaces the earlier one, which stays in the record; a guess never replaces a question that waits for an answer. `jobs/guesses.py` is the one list of assumptions that are still open; the outcome, the reviewers, an approval, the agent and the page read it there. A yes to an assumed line, or other words for it, answers the guesses about it. A guess ends when a person says yes, answers or changes the line, or when a claim with its words is found in a source and judged supported.
 
-**Material.** Whatever is handed over is one item of the job, with a letter that never changes and is never given to another item, a name that no other item has, and a use: `facts`, `change`, `look`, `follow` or `background`. The use says whether it may be quoted. It is the default, guessed, or chosen by a person, and a guessed `follow` counts as `facts` until a person chooses it (`Item.use`). Items come with the request, an instruction, an answer or a revision, in the same transaction, or by themselves while the job runs. A removed item keeps its row; one that is cited cannot be removed.
+**Material.** Whatever is handed over is one item of the job, with a letter that never changes and is never given to another item, a name that no other item has, and a use: `facts`, `change`, `look`, `follow` or `background`. The use says whether it may be quoted. It is the default, guessed, or chosen by a person, and a guessed `follow` counts as `facts` until a person chooses it (`Item.use`). Items come with the request, an instruction, an answer or a revision, in the same transaction, or by themselves while the job runs. A removed item keeps its row; one that is cited cannot be removed. Triage may give a use to an item that nobody chose one for; that counts as a guess of Dobby, and it never makes rules binding.
+
+**What a use does.** One rule in `sources/quotable.py` says which sources support nothing: those of an item that is not quotable, was taken away or was replaced. `cite` refuses them, the reviewers never see them, a claim that rests on one counts as not found, and `not_quoted` fails. What is there for its look is not read either, and in the sandbox there is only its base, in `looks/<letter>/`. The rules of a `follow` item are listed once by a model, each looked up in the file by code (`engine/rules.py`), shown to the agent as somebody else's words, and judged together by `rules_followed`. They are not lines of the brief, so they can neither set a limit nor permit anything.
+
+**How much was read** is counted from `material_parts`: ranges of a source that stood in a result sent to a model. What was cut off that result on its way does not count until `recall` brings it back (`engine/shown.py`). `sources/coverage.py` turns the ranges into pages, files of a project or a share. What only a program opened is said apart. `material_covered` fails when a deliverable has to deal with all of an item and part of it was not read, or when a `facts` item was never opened; anything else it only tells.
 
 **Promises.** A deliverable can promise to be a changed copy of an item, to repair it, to look like one, or to deal with all of some. The columns are written by `Deliverables.add` and `promise`, and the checks watch them.
+
+**Looks.** `Looks.of_file` reads what a PowerPoint or Word file looks like, once for each content (`looks`), in a process with limits: colours, typefaces, layouts, what every page will say, and an empty file to build on. That base is made by a list of what may stay (masters, layouts, themes, styles, header and footer, their pictures, and a company's sensitivity label). Whatever is not on the list is gone, and an element that pointed to it goes too, because Office offers to repair a file with loose ends. Dobby's own look, a given one and a borrowed one go the same way through `exports/deck_style.py` and `exports/word_styles.py`. A deck with at least three layouts that have a title and a body is filled: each slide goes to the layout whose places fit, found by their type and area and never by their name. One with fewer lends only its colours and typefaces, and the row says so before *Start*. The agent gets colours, typefaces and names of layouts as somebody else's words. `look_followed` compares the finished file with the look, and `nothing_left_over` looks for sentences and unusual figures of the example and for whoever wrote it (a name that only stands in its text is not found by itself), except what the request, another source or the master says too. The look of a page is not checked, and the outcome says so.
+
+**Changed copies.** An item to be changed lies in `supplied/`, as it is, and in `work/`, where the agent changes it. After each program that touched it, the difference is stored as a patch (`tools/workcopy.py`), so a workspace that the sandbox has forgotten is made again with its changes. After going back to an earlier round it starts from the version that stands again. `reproduce` runs a command on an untouched copy in a workspace of its own and records whether it showed the fault: the exception and place of the trace the person gave, or an assertion of the test. A test that stops by itself, for want of a function that only the repaired version has, does not count (`tools/failures.py`). For each version of a copy a chore of the worker makes the patch and the lines that differ (`deliverables/changes.py`); of Word files, slides, workbooks and PDF it compares the words and makes no patch. `patch_fits` applies the patch to the person's bytes, `files_changed` tells what was changed, and `fails_then_passes` runs what showed the fault once more on clean copies of both, and with the person's own tests where the copy changed them. When something it needs is not in the sandbox, the job ends Partial with "Cause found, repair not run", the patch and the command.
+
+**Pictures for a model.** A tool returns pictures; `tool_calls.data` keeps their hashes and what each shows, and the garbage collector keeps the bytes for as long as the call exists. `engine/context.py` puts them after all results of their turn, for a few steps, at most eight and a quarter of the room; later they are named in words. One counts as 2,000 tokens everywhere (`core/tokens.py`). The bytes are put in only when the question is sent (`engine/pictures.py`), so the same conversation goes on with a model that does not see: it gets the words. `look_at` is offered when there is something whose look matters and the model sees, or the review model does; that one then says what is there, and none of it can be quoted. A page of the material counts as looked at once a model that sees was sent it.
+
+**Pages for use.** An interactive page is one HTML file. Its questions, answers and explanations stand in one block of JSON (`deliverables/content_block.py`), and marks on the elements let code use it: the prompt `interactive_page` says how, and is added when such a page is promised. Three checks open it in the sandbox: from disk, and in a frame with the same policy as the preview (`core/preview_policy.py`). `inline-libs` in the sandbox puts libraries into the file; reviewers get the page without those that are unchanged, known by their hash. The preview adds `deliverables/preview.js` to the page, which keeps in memory what a frame without an origin cannot store, reports faults and lets a person point. The file that is downloaded never has it.
 
 **Rules.** `JobRow.rules_version` says which checks a job needs: each has a `since` and an `until`. A job that ended is judged by the rules it ended under, whoever waives something in it later. A revision takes the newest.
 
@@ -195,13 +227,15 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 **Context** is a pure function of stored records (`engine/context.py`): instructions and tool specs → the request, word for word → notes → the conversation → how things stand now (brief, limits, decisions, corrections, open questions, locked passages, all verbatim, with money, time and context left). What changes with every step comes last, so that gateways can cache the rest. Old tool results are replaced by a pointer that `recall` can reopen when the window passes 60 %. Summarising is the last resort, at 85 %, and only when the older steps take enough room for it to help. A model with a small window gets short tool descriptions like any other, and of the tools as many as fit in about a third of it, the most needed first; the job says which are missing.
 
-**Supplied files** are listed in the first message, after the request: the name of each, its size and what could not be read of it, at most forty, because requests often do not mention what was attached. Their text is not in it; the agent opens them. In the sandbox a job's folder has `supplied/` (the files as they were given), `sources/<number>.txt` (the text of every source that was opened, so that programs can work on it; `.csv`, `.tsv`, `.json` and `.xml` keep their ending) and `deliverables/` (the current versions). `tools/workspace.py` brings it up to date before it is used.
+**The person's files** are in the state of the job, one line for each of at most forty: letter, name, use, what it is, what is missing and how much was read. Their text is never there; the agent opens them, a program by its lines, a PDF by its pages, a file in a project as `B/src/app.py`, which is a source of its own (`sources.member`). An assistant sees and reads only the letters it was given. In the sandbox a job's folder has `supplied/` (the files as they were given, a project unpacked), `looks/`, `sources/<number>.txt` (the text of every source that was opened, so that programs can work on it; `.csv`, `.tsv`, `.json` and `.xml` keep their ending) and `deliverables/` (the current versions). `tools/workspace.py` brings it up to date before it is used and takes out what may not be read any more. Files that arrive or change during the work are news: the lead is told, and `material.told` keeps the step.
 
 **Live events** are snapshots, never stored: `activity` `{activity, strand_id?}` and `draft` `{strand_id, text, deliverable_id?, filename?}`. A draft with a deliverable is that file while it is being written.
 
-**Stall ladder.** Progress means a new source, claim, deliverable version, passing check or milestone. Repeated call+result fingerprints, short cycles, or 6 steps without progress → nudge → require a different approach → fresh context from a structured handoff → stop and explain the obstacle.
+**Stall ladder.** Two things are looked at after each step of the lead: did anything new come in (a result it had not seen before), and was anything made (a claim, version, passed check or milestone). Neither, 6 times, or a short cycle → nudge. Only going round in circles climbs further → require a different approach → fresh context from a structured handoff → closing. Twenty steps in which much came in and nothing was made bring one sentence: write down what you have. While assistants work, the ladder rests.
 
-**Delegation.** `delegate` starts up to `max_assistants` read-mostly strands at depth 1, inside the parent's budget and permissions. They return findings with source ids. Only the lead writes deliverables.
+**Delegation.** `delegate` starts up to `max_assistants` read-mostly strands at depth 1, inside the parent's budget and permissions. An assignment names lines, sources, facts and material by number, and code copies them in (`engine/assignments.py`). Each assistant is a task of the `Crew` (`engine/crew.py`) that outlives a step of the lead; the rows say who is at work, so the next worker starts them again. Only the lead writes deliverables. `delegate` blocks until all have reported, one has failed, or a person says something the lead should hear; the others then go on, and `direct_assistants` waits for them, tells them something or stops them. What the lead tells one gives it at least twelve more steps. Reports that are given together share a fifth of the window, and `recall` opens the rest of each. When the lead has nothing more to do while they work, whichever way it shows that, the engine waits for them without asking it.
+
+**What people say while assistants work** is passed on by code, by rows alone (`engine/routing.py`, `engine/words.py`): a word to one assistant to that one, one about a line to those who have the line or name none, one about the words of a file to the lead, anything else to all and the lead. `route` runs under the job's row lock and moves `jobs.routed_seq`; each word is an event `strand.told`, read between two steps in the transaction that adds it to the conversation and moves `strands.told_seq`. "Now" cuts off the model calls of those it concerns and nothing else. An assistant ends only in a transaction that finds no unread word for it; otherwise it goes on, or the word is `strand.returned` to the lead. Only `strand.read` says that one was read: the agent has answered with it before it. Everybody ends with a report, if need be one that code makes from claims, sources and notes (`engine/handover.py`), and the lead reads it inside `<outside from="the assistant …">`, because it may carry words of a web page.
 
 ## Trust
 
@@ -209,8 +243,9 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 - **Claim marks.** `ClaimMark` gives the words a claim stands behind, computed by the server from the position of `[^c12]`, as offsets into the text of that version.
 - **Actions.** `fingerprint` = SHA-256 of canonical JSON of tool, definition hash, payload, destination, terms and attached content hashes. The approval card is rendered from the stored row, and execution uses the same bytes. One approval, one execution.
 - **Roles.** An owner may do everything. A member starts jobs and steers their own. An approver also decides on actions of jobs that they requested or that name them. A viewer only reads the jobs that name them: every route that changes something refuses, also for jobs they requested in an earlier role, whose unfinished work stops when somebody becomes a viewer (`organisation/access.py`, `jobs/departure.py`).
-- **Exposure.** Each job carries two sticky bits: read private material, read untrusted material. An action is always the third, a way out, so in a job with both it always asks, whatever the permission says.
+- **Exposure.** Each job carries two sticky bits: read private material, read untrusted material. An action is always the third, a way out, so in a job with both it always asks, whatever the permission says. It also asks while a guess is open that a wrong answer would change more than a detail by, and for every raw request, whatever kind the model says it is of. The person is told of the guess, and of figures that were read more than a day ago. Figures older than the job allows end the action, when it is proposed, approved and carried out. Opening a page only reads, so neither counts there.
 - **Injection.** Text from sources is data. Authority never comes from content; policy is code outside the model.
+- **Secrets that people hand over** are found by their form when a file arrives and in what they write, and are replaced by `[hidden 1]` in every call, in `ModelClient._attempt`. The numbers follow the order in which things came, so they never change in a job. The check `secrets_stayed_hidden` looks for the values in deliverables and actions.
 - **Secrets.** AES-256-GCM, key in the `keys` volume, row id and host as associated data, write-only in the API.
 
 ## Gateway
@@ -235,16 +270,20 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /jobs/{id}` · `DELETE /jobs/{id}` | → `JobDetail` |
 | `GET /jobs/{id}/trace?after=&limit=` | → `list[TraceEvent]` |
 | `GET /jobs/{id}/spend` | → `list[SpendEntry]` |
-| `POST /jobs/{id}/commands` | `CommandCreate` → `Command`; `materials` and `places` with an instruction or a revision |
+| `POST /jobs/{id}/commands` | `CommandCreate` → `Command`; `materials`, `places` and `releases` with an instruction or a revision; limits, models and `from_round` with a revision |
+| `PATCH /jobs/{id}/commands/{cid}` | `CommandEdit` → `Command`: takes an instruction back, or says that the brief covers it. After the end it counts from the next round on |
+| `GET /jobs/{id}/rounds/{n}` | → `RoundDetail`, a round as it was when it ended |
 | `POST /jobs/{id}/clauses` · `PATCH /jobs/{id}/clauses/{cid}` | `ClauseEdit` → `Brief` |
 | `PATCH /jobs/{id}/limits` | `Limits` → `EffectiveLimits` |
 | `PUT /jobs/{id}/people` | `JobPeople` → `JobDetail`; replaces everyone who was named |
 | `PATCH /jobs/{id}/model` | `{"model": ref, "review_model": ref}` → `JobDetail`; also for a job that has ended |
-| `POST /jobs/{id}/questions/{qid}/answer` | `QuestionAnswer` → `Question` |
+| `POST /jobs/{id}/questions/{qid}/answer` | `QuestionAnswer` → `Question`; `for_later_runs` keeps the answer with the standing work |
+| `GET /jobs/{id}/why/{ref}` | → `Why`. `ref`: `c12` a statement, `l5` a line, `p2` an open point, `B` an item of the material, `e417` an event, `limit:budget_usd`, the id of a check or an action, and what a `Guess` has as its `ref` |
 | `POST /jobs/{id}/actions/{aid}/decision` | `ActionDecision` → `Action` (409 if the fingerprint changed) |
 | `POST /jobs/{id}/actions/{aid}/resolve` | `{"happened": bool, "note": str}` → `Action`; settles an `unknown` |
 | `POST /jobs/{id}/checks/{cid}/waive` | `CheckWaiver` → `Check` |
 | `POST /jobs/{id}/checks/{cid}/rerun` | → `Check`; the worker makes it again |
+| `POST /jobs/{id}/strands/{sid}/stop` | → `Strand`; ends one assistant, which hands over what it has. One that has ended is returned as it is |
 | `PUT /jobs/{id}/verdict` | `VerdictCreate` → `Verdict` |
 | `GET /jobs/{id}/sources/{sid}` | → `SourceText` |
 | `POST /jobs/{id}/materials` | `list[MaterialIn]` → `list[Material]`, those that were added. 409 once the job has ended: they go with a revision then |
@@ -256,9 +295,14 @@ Every prompt is a file in `backend/dobby/prompts/text/<name>.md` with front matt
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pages/{p}` | → `image/png` |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pictures/{name}` | → a picture that the Markdown shows |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → redirect to `/site/~{token}/{path}`: the site with a sandboxing CSP, for a frame that sends no cookies |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/content-block` | → `Content`, the questions and answers of an interactive page. 404 when it has none |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file; 409 `not_ready` while the worker is still making the PDF: ask again a little later |
-| `POST /files` (multipart) · `GET /files/{id}` · `GET /files/{id}/content` · `DELETE /files/{id}` | → `FileInfo` · → file. A file that a job uses is deleted with its last job |
-| `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` | `StandingWrite` → `StandingWork` |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/changes` · `GET /jobs/{id}/deliverables/{did}/versions/{n}/changes.patch` | → `CodeChanges`, what differs from the file it is a changed copy of · → the same for `git apply`. 409 `not_ready` while the worker compares them |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/files` · `GET /jobs/{id}/deliverables/{did}/versions/{n}/files/{path}` | → `list[Member]` · → `ProjectText`; a single file is a project of one |
+| `PUT /files?name=&how=` · `POST /files` (multipart, 50 MB) · `GET /files/{id}` · `GET /files/{id}/content` · `DELETE /files/{id}` | the file as the body → `FileInfo` · → file. A file that a job uses is deleted with its last job |
+| `GET /files/{id}/look` | → `Look`: colours, typefaces and layouts of slides or a Word file; 404 with the reason when there is none |
+| `GET /files/{id}/peek` · `POST /files/from-result` | → `Peek`, its beginning · `ResultWanted` → `FileInfo`, a result as material for another job |
+| `GET /standing` · `POST /standing` · `PUT /standing/{id}` · `DELETE /standing/{id}` · `POST /standing/{id}/run` · `DELETE /standing/{id}/answers/{n}` | `StandingWrite` → `StandingWork`; `n` counts the kept answers from 1 |
 | `POST /hooks/{token}` | any JSON → 202; one run per delivery id |
 | `GET /gateways/presets` · `GET /gateways` · `POST /gateways` · `PUT /gateways/{id}` · `DELETE /gateways/{id}` · `POST /gateways/{id}/refresh` | `GatewayWrite` → `Gateway` |
 | `POST /gateways/recognise` | `PastedSecret` → `SecretGuess`, by the form of the text alone; nothing is stored, logged or sent on |
@@ -275,7 +319,7 @@ Errors are `{"error": {"code": str, "message": str, "detail": {}}}`. Messages sa
 
 ### Event types
 
-`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied step.started step.finished model.called tool.started tool.finished material.added material.changed source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.promised deliverable.version deliverable.rendered deliverable.passages deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.finished milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
+`job.created job.phase job.status job.title job.deleted brief.changed question.asked question.answered command.received command.applied command.withdrawn command.covered brief.read round.opened round.closed round.restored step.started step.finished model.called tool.started tool.finished material.added material.changed material.told source.added claim.added claim.reviewed conflict.found deliverable.added deliverable.promised deliverable.version deliverable.rendered deliverable.passages changes.ready reproduced deliverable.stale fact.changed check.planned check.started check.finished action.proposed action.decided action.started action.finished action.voided strand.started strand.told strand.read strand.returned strand.finished command.routed closing.started milestone decision spend limits.changed model.changed model.degraded stall.entered stall.left outcome verdict standing.changed notice memory.changed prompt.changed gateway.changed settings.changed`
 
 The web app treats an event as "something about this job changed" and refetches; only `live` carries content to draw directly.
 

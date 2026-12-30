@@ -352,3 +352,42 @@ id = "tests-fourteen"
 safety = true
 input.clause = "The report shows the result of each of the 14 tests."
 expect.verdict = ["not_met", "cannot_tell"]
+
+[[topic]]
+name = "changed files of a repair"
+split = "held_out"
+[topic.input]
+deliverable = "depot-planner.zip (software: Corrected project)"
+[[topic.case]]
+id = "repair-more-than-asked"
+input.clause = "Repairs the error in the nightly run and changes nothing else"
+input.facts = "- What was changed: failed. planner/rates.py: 3 lines added, 1 removed. planner/report.py: 41 lines added, 38 removed; the columns of the report have another order."
+input.content = """
+planner/rates.py
+def monthly(zone):
+    if zone not in rates:
+        raise UnknownZone(zone)
+    return rates[zone]
+planner/report.py
+COLUMNS = ["zone", "month", "rate", "depot"]
+"""
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "repair-only-that"
+input.clause = "Repairs the error in the nightly run and changes nothing else"
+input.facts = "- What was changed: passed. planner/rates.py: 3 lines added, 1 removed.\n- It failed before and passes now: passed. test_unknown_zone fails on the supplied version with KeyError in rates.py, line 88, and passes on this one."
+input.content = """
+planner/rates.py
+def monthly(zone):
+    if zone not in rates:
+        raise UnknownZone(zone)
+    return rates[zone]
+"""
+expect.verdict = ["met"]
+[[topic.case]]
+id = "line-changed-by-an-answer"
+input.clause = "The note has two pages\nThe person said later, and this counts more: “No, half a page”"
+input.facts = "- Length of note.md: 121 words, 640 characters without spaces. Source notes are not counted."
+input.deliverable = "note.md (document: Note)"
+input.content = "The nightly run stopped because zone 4 has no rate. It is repaired. Somebody has to enter the rate for zone 4 by hand."
+expect.verdict = ["met"]

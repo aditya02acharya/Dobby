@@ -8,12 +8,24 @@ from typing import Any
 import pytest
 from fastapi.routing import APIRoute
 
-from dobby.api import desk, hooks, jobs, materials, standing, system
-from dobby.contract import ClauseOrigin, JobStatus, StandingWrite, Trigger, TriggerKind
+from dobby.api import desk, hooks, jobs, materials, rounds, standing, system, why
+from dobby.contract import (
+    ClauseOrigin,
+    CommandKind,
+    CommandTiming,
+    JobStatus,
+    KeptAnswer,
+    StandingWrite,
+    Trigger,
+    TriggerKind,
+)
 from dobby.store.tables import (
     ClauseRow,
+    CommandRow,
     JobGrantRow,
     OutcomeRow,
+    RoundRow,
+    StandingWorkRow,
 )
 from tests.support.company import MODEL, add_job, become, model, need_sign_in, owner, people
 from tests.support.points import point
@@ -38,7 +50,10 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("GET", "/jobs/{job_id}", None, SEES),
     ("GET", "/jobs/{job_id}/trace", None, SEES),
     ("GET", "/jobs/{job_id}/spend", None, SEES),
+    ("GET", "/jobs/{job_id}/why/{ref}", None, SEES),
     ("POST", "/jobs/{job_id}/commands", {"kind": "steer", "text": "Be brief."}, CHANGES),
+    ("PATCH", "/jobs/{job_id}/commands/{command_id}", {"covered": True}, CHANGES),
+    ("GET", "/jobs/{ended_id}/rounds/{number}", None, SEES),
     ("POST", "/jobs/{job_id}/clauses", CLAUSE, CHANGES),
     ("PATCH", "/jobs/{job_id}/clauses/{clause_id}", CLAUSE, CHANGES),
     ("PATCH", "/jobs/{job_id}/limits", {"budget_usd": "2"}, CHANGES),
@@ -56,6 +71,7 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("POST", "/standing", WORK, STARTS),
     ("PUT", "/standing/{standing_id}", WORK, CHANGES),
     ("POST", "/standing/{standing_id}/run", None, CHANGES),
+    ("DELETE", "/standing/{standing_id}/answers/{number}", None, CHANGES),
     ("DELETE", "/standing/{standing_id}", None, CHANGES),
     ("GET", "/system", None, ANYONE),
 ]
@@ -81,16 +97,36 @@ async def ids(services, people, model) -> dict[str, str]:
         headline="Done.",
         decided_at=now,
     )
+    first = RoundRow(
+        job_id=ended.id, number=1, by=ann.name, opened_at=now, closed_at=now, model=MODEL
+    )
+    command = CommandRow(
+        job_id=job.id,
+        number=1,
+        kind=CommandKind.STEER,
+        timing=CommandTiming.AFTER_STEP,
+        text="In French.",
+        by=ann.name,
+        at=now,
+    )
     async with services.database.session() as session:
+        session.add_all([first, command])
         session.add_all([*grants, clause, question, outcome, job_file(job.id, file.id)])
     write = StandingWrite(title="Fares", request="Look.", trigger=Trigger(kind=TriggerKind.WEBHOOK))
     work = await services.standing.add(write, ann)
+    kept = KeptAnswer(question="Which class?", answer="Business", by=ann.name, at=now)
+    async with services.database.session() as session:
+        row = await session.get_one(StandingWorkRow, work.id)
+        row.answers = [kept.model_dump(mode="json")]
     await need_sign_in(services, people["Olga"])
     return {
         "job_id": job.id,
         "letter": "A",
         "ended_id": ended.id,
         "clause_id": clause.id,
+        "command_id": command.id,
+        "number": "1",
+        "ref": "l1",
         "question_id": question.id,
         "standing_id": work.id,
     }
@@ -132,19 +168,19 @@ async def test_who_may_not_answer_is_told_who_may(services, client, people, ids)
     assert await names("Vic") == ["Ann", "Owner"]
 
 
-async def test_what_cannot_be_kept_yet_is_refused_and_not_ignored(services, client, people, ids):
+async def test_a_job_that_does_not_repeat_keeps_no_answer_for_later(services, client, people, ids):
     await become(services, client, people["Ann"])
     path = f"/jobs/{ids['job_id']}/questions/{ids['question_id']}/answer"
     refused = await client.post(path, json={"answer": "2026", "for_later_runs": True})
     assert refused.status_code == 422
-    assert "for_later_runs" in refused.json()["error"]["message"]
+    assert "no later runs" in refused.json()["error"]["message"]
 
 
 def test_no_route_is_missing_here():
     tried = {(method, path.replace("{ended_id}", "{job_id}")) for method, path, *_ in ROUTES}
     offered = {
         (method, route.path)
-        for module in (jobs, materials, desk, standing, hooks, system)
+        for module in (jobs, materials, rounds, desk, standing, hooks, system, why)
         for route in module.router.routes
         if isinstance(route, APIRoute)
         for method in route.methods or ()

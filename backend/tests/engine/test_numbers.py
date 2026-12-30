@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from dobby.contract import CommandKind, CommandStatus, CommandTiming, JobStatus, StrandRole
 from dobby.engine.agents import lead_strand
 from dobby.engine.assembly import build_kit
+from dobby.engine.crew import Crew
 from dobby.engine.inbox import apply
 from dobby.engine.kit import Hold
 from dobby.engine.records import load_strand
@@ -17,7 +18,7 @@ from dobby.tools.finishing import Assignment
 
 from .harness import Engine
 from .script import Script, submits, use
-from .test_whole_jobs import writes_then_submits
+from .test_whole_jobs import substantial, writes_then_submits
 
 
 async def test_assistants_that_call_tools_at_the_same_moment(
@@ -34,17 +35,17 @@ async def test_assistants_that_call_tools_at_the_same_moment(
             ]
             return use(request, "delegate", assignments=assignments)
         assert re.findall("## (.+)", reports[0].text) == list(names)
-        return writes_then_submits()(request)
+        return writes_then_submits(filename="Bus report.md")(request)
 
     def assistant(request):
         told = str(request.messages)
-        assert "Report: A table" in told
-        assert "Lines of the brief it is about: 1" in told
+        assert "The report should look like this:" in told
         if not request.results("list_files"):
             twice = use(request, "list_files").calls + use(request, "list_files").calls
             return Reply(calls=twice).delivered(seconds=0.2)
         return submits(request)
 
+    script.triage = substantial()
     script.work, script.assistant = work, assistant
     engine.start()
     job_id = await engine.add_job()
@@ -111,7 +112,7 @@ async def test_instructions_that_reopen_a_job_together_are_of_the_round_they_ope
         await engine.tell(job_id, CommandKind.STEER, text)
     async with hold.write() as (_, job):
         job.status = JobStatus.COMPLETE
-    assert await apply(hold)
+    assert await apply(hold, Crew(hold))
     async with hold.write() as (_, job):
         assert job.round == 2
     commands = await engine.rows(CommandRow, job_id)

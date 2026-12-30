@@ -51,11 +51,16 @@ class Writer:
             self.section(text)
             self.paragraph(f"{'#' * level} {text}")
 
+    @property
+    def is_late(self) -> bool:
+        """Whether a reader should stop, for one that has nothing to write at the moment."""
+        return time.process_time() > self._until
+
     def _add(self, text: str) -> None:
         room = LONGEST_TEXT - self._length
         self._parts.append(text[:room])
         self._length += min(len(text), room)
-        if len(text) > room or time.process_time() > self._until:
+        if len(text) > room or self.is_late:
             raise TextFull
 
 

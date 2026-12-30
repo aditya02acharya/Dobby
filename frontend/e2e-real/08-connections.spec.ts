@@ -26,7 +26,7 @@ test("a system is connected, and a tool of it is used only after somebody has re
 test("a tool that changed is held back until somebody has read what is new", async ({ page }) => {
   await page.goto("/setup?part=connections");
   await page.getByRole("button", { name: "Ask it again" }).click();
-  await expect(tool(page, "book_repair")).toContainText("It changed since it was accepted, so Dobby stopped using it.");
+  await expect(page.getByRole("heading", { name: "Changed since it was accepted, so Dobby stopped using it" })).toBeVisible();
   await expect(tool(page, "book_repair").locator("ins").first()).toContainText("tells its depot by text message");
 
   // The desk asks for the same decision.

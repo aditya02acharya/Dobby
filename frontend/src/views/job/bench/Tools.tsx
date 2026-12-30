@@ -1,13 +1,20 @@
+import { useNavigate } from "@tanstack/react-router";
 import type { Deliverable, DeliverableVersion } from "@/api/contract";
-import { downloadUrl, useUnlockPassage } from "@/api/deliverables";
+import { downloadUrl, useTakeResult, useUnlockPassage } from "@/api/deliverables";
+import type { JobSearch } from "@/app/search";
+import { useSession } from "@/api/session";
 import { TextButton } from "@/components/Button";
 import { DownloadLink } from "@/components/DownloadLink";
 import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
-import { count } from "@/lib/time";
+import { count, past } from "@/lib/time";
+import { useIsPhone } from "@/lib/useMediaQuery";
+import { useNow } from "@/lib/useNow";
+import { startWith } from "@/views/new-job/draft";
 import { useProof } from "../proof";
 import type { Shape } from "../sheet/shape";
 import styles from "./Bench.module.css";
+import { GiveIt } from "./GiveIt";
 
 export interface ToolsProps {
   deliverable: Deliverable;
@@ -22,35 +29,140 @@ const shapeWords: Record<Shape, string> = {
   text: "Show the text",
   pages: "Show the pages",
   workbook: "Show the cells",
-  site: "Show the website",
+  site: "Show the page",
+  code: "Show the code",
   nothing: "",
 };
 
-/** What can be done with the file on the sheet, printed just above it. */
-export function Tools({ deliverable, version, shape, shapes, canEdit, onEdit }: ToolsProps) {
-  const { search, go } = useProof();
-  const other = shapes.find((each) => each !== shape);
-  const before = deliverable.versions.findLast((each) => each.number < version.number);
-  const comparing = search.compare !== undefined;
-  const locked = deliverable.locked;
+/** A workbook is shown as one unless something else is asked for. */
+const viewOf = (shape: Shape): JobSearch["view"] => (shape === "workbook" || shape === "nothing" ? undefined : shape);
+
+/** Beside the tabs: which version this is, with all that can be done with it, and the way to take it along. */
+export function Tools(props: ToolsProps) {
+  const { deliverable, version } = props;
+  const { job } = useProof();
+  const isPhone = useIsPhone();
+  // On a phone the names of several files need the whole line.
+  if (isPhone && job.deliverables.length > 1) {
+    return (
+      <Popover trigger={<TextButton>More</TextButton>} title={deliverable.title} align="end">
+        {(close) => (
+          <div className={styles.version}>
+            <Formats deliverable={deliverable} version={version.number} />
+            <Version {...props} onDone={close} />
+          </div>
+        )}
+      </Popover>
+    );
+  }
   return (
-    <div className={styles.tools}>
-      {comparing ? (
-        <TextButton onClick={() => go({ compare: undefined })}>Stop comparing</TextButton>
-      ) : (
-        <>
-          {before && <TextButton onClick={() => go({ compare: before.number })}>{`Changes since version ${before.number}`}</TextButton>}
-          {other && <TextButton onClick={() => go({ view: other === "pages" ? "pages" : "text", page: undefined })}>{shapeWords[other]}</TextButton>}
-          {canEdit && <TextButton onClick={onEdit}>Edit the text</TextButton>}
-        </>
-      )}
-      {locked.length > 0 && (
-        <Popover trigger={<TextButton className="ink">{count(locked.length, "settled passage")}</TextButton>} title="Dobby does not change these">
-          <Locked deliverable={deliverable} />
-        </Popover>
-      )}
+    <span className={styles.tools}>
+      <Popover trigger={<TextButton>{`Version ${version.number}`}</TextButton>} title={deliverable.title} align="end">
+        {(close) => <Version {...props} onDone={close} />}
+      </Popover>
       <Download deliverable={deliverable} version={version.number} />
+    </span>
+  );
+}
+
+function Version({ deliverable, version, shape, shapes, canEdit, onEdit, onDone }: ToolsProps & { onDone: () => void }) {
+  const { search, go } = useProof();
+  const now = useNow();
+  const { versions, locked } = deliverable;
+  // A program is compared with what the person handed over, and a text with the version before.
+  const base = shapes.includes("code") ? deliverable.base : null;
+  const before = versions.findLast((each) => each.number < version.number);
+  const comparing = search.compare !== undefined;
+  const show = (patch: Parameters<typeof go>[0]) => () => {
+    go(patch);
+    onDone();
+  };
+  return (
+    <div className={styles.version}>
+      <ol className={styles.versions}>
+        {versions.toReversed().map((each) => (
+          <li key={each.number} aria-current={each.number === version.number || undefined}>
+            <TextButton onClick={show({ version: each.number === deliverable.current_version ? undefined : each.number, compare: undefined })}>
+              {`Version ${each.number}`}
+            </TextButton>
+            <span className="quiet small">
+              {[past(each.created_at, now), each.author !== "agent" && `by ${each.author}`].filter(Boolean).join(", ")}
+              {each.note && `. ${each.note}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <ul className={styles.verbs}>
+        {comparing ? (
+          <li>
+            <TextButton onClick={show({ compare: undefined })}>Stop comparing</TextButton>
+          </li>
+        ) : (
+          (before ?? base) && (
+            <li>
+              <TextButton onClick={show({ compare: base ? 0 : before!.number })}>
+                {base ? `What changed in ${base}` : `What changed since version ${before!.number}`}
+              </TextButton>
+            </li>
+          )
+        )}
+        {shapes
+          .filter((each) => each !== shape)
+          .map((each) => (
+            <li key={each}>
+              <TextButton onClick={show({ view: viewOf(each), compare: undefined, page: undefined, file: undefined })}>{shapeWords[each]}</TextButton>
+            </li>
+          ))}
+        {canEdit && (
+          <li>
+            <TextButton
+              onClick={() => {
+                onEdit();
+                onDone();
+              }}
+            >
+              Edit the text
+            </TextButton>
+          </li>
+        )}
+        <li>
+          <GoOn deliverable={deliverable} version={version.number} />
+        </li>
+      </ul>
+      {locked.length > 0 && (
+        <details>
+          <summary>{`Dobby does not change ${count(locked.length, "passage")}`}</summary>
+          <Locked deliverable={deliverable} />
+        </details>
+      )}
     </div>
+  );
+}
+
+/** A blank sheet for a new job, with this result on it and nothing else. */
+function GoOn({ deliverable, version }: { deliverable: Deliverable; version: number }) {
+  const { job, mayAct } = useProof();
+  const navigate = useNavigate();
+  const take = useTakeResult();
+  const me = useSession().data?.person?.id ?? "";
+  if (!mayAct) return null;
+  const start = () =>
+    take.mutate(
+      { job_id: job.id, deliverable_id: deliverable.id, version },
+      {
+        onSuccess: (file) => {
+          startWith(file, me);
+          void navigate({ to: "/new" });
+        },
+      },
+    );
+  return (
+    <>
+      <TextButton aria-disabled={take.isPending || undefined} onClick={() => !take.isPending && start()}>
+        Go on from this in a new job
+      </TextButton>
+      {take.error && <Problem error={take.error} />}
+    </>
   );
 }
 
@@ -68,19 +180,33 @@ const formatWords: Record<string, string> = {
 function Download({ deliverable, version }: { deliverable: Deliverable; version: number }) {
   const { job } = useProof();
   const { formats } = deliverable;
-  if (formats.length < 2) {
+  if (deliverable.kind !== "interactive" && formats.length < 2) {
     return <DownloadLink href={downloadUrl(job.id, deliverable.id, version, formats[0])}>Download</DownloadLink>;
   }
   return (
     <Popover trigger={<TextButton>Download</TextButton>} title={`Download version ${version}`} align="end">
+      <Formats deliverable={deliverable} version={version} />
+    </Popover>
+  );
+}
+
+function Formats({ deliverable, version }: { deliverable: Deliverable; version: number }) {
+  const { job } = useProof();
+  const { formats } = deliverable;
+  const isPage = deliverable.kind === "interactive";
+  return (
+    <>
       <ul className={styles.formats}>
-        {formats.map((format) => (
-          <li key={format}>
-            <DownloadLink href={downloadUrl(job.id, deliverable.id, version, format)}>{formatWords[format] ?? format}</DownloadLink>
+        {(formats.length > 0 ? formats : [undefined]).map((format) => (
+          <li key={format ?? "file"}>
+            <DownloadLink href={downloadUrl(job.id, deliverable.id, version, format)}>
+              {format === "html" && isPage ? "Download the page" : format ? (formatWords[format] ?? format) : "Download"}
+            </DownloadLink>
           </li>
         ))}
       </ul>
-    </Popover>
+      {isPage && <GiveIt printed={formats.includes("pdf")} />}
+    </>
   );
 }
 

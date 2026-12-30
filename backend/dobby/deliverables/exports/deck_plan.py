@@ -26,14 +26,26 @@ from .tree import (
 type Visual = Table | ChartBlock | Picture
 
 SPEAKER_NOTES = re.compile(r"\s*(?:speaker )?notes\s*:\s*", re.IGNORECASE)
-_TEXT_SIZES = (22, 20, 18, 16, 14)
 _TABLE_SIZES = (16, 14, 12, 11)
-_SPLIT_TEXT, _SPLIT_TABLE = 18, 12  # when one slide is not enough anyway, stay readable
+_SPLIT_TABLE = 12
 _SHARES = (0.5, 0.6, 0.7, 0.8, 0.9)
-_LINE = 1.2  # height of a line, in letter sizes
-_LETTER = 0.5  # average width of a letter, in letter sizes, on the safe side for Calibri
-_GAP = 0.45  # space after a paragraph
+_TABLE_LINE = 1.2  # height, in letter sizes
 _INDENT = 0.35  # inches for each level of a list
+
+
+@dataclass(frozen=True)
+class Setting:
+    """How words are set, which decides how much room they need. The rest is in letter sizes."""
+
+    sizes: Sequence[int] = (22, 20, 18, 16, 14)
+    letter: float = 0.5  # average width, on the safe side for Calibri
+    line: float = 1.2  # height
+    gap: float = 0.45  # space after a paragraph
+
+    @property
+    def split(self) -> int:
+        """When one slide is not enough anyway, stay readable."""
+        return min(18, self.sizes[0])
 
 
 class LineKind(Enum):
@@ -62,7 +74,7 @@ class SlidePlan:
     visuals: list[Visual] = field(default_factory=list)
     notes: list[Block] = field(default_factory=list)  # what the speaker says
     is_opening: bool = False
-    text_size: int = _TEXT_SIZES[0]
+    text_size: int = 0  # points; 0 leaves it to the layout
     table_size: int = _TABLE_SIZES[0]
 
 
@@ -74,12 +86,19 @@ class Room:
     height: float
 
 
-def plan_slides(blocks: Sequence[Block], room: Room, half: Room) -> list[SlidePlan]:
-    """`half` is the room for text that shares its slide with a chart, table or picture."""
+@dataclass(frozen=True)
+class Rooms:
+    whole: Room
+    half: Room  # for text that shares its slide with a chart, table or picture
+    visual_width: float  # for what stands beside that text
+    setting: Setting = field(default_factory=Setting)
+
+
+def plan_slides(blocks: Sequence[Block], rooms: Rooms) -> list[SlidePlan]:
     planned: list[SlidePlan] = []
     for number, part in enumerate(_parts(blocks)):
         plan = _plan(part, opening=number == 0)
-        planned += _fitted(plan, room, half)
+        planned += _fitted(plan, rooms)
     return planned
 
 
@@ -162,32 +181,38 @@ def _code(text: str) -> Spans:
     return spans[:-1]
 
 
-def _fitted(plan: SlidePlan, room: Room, half: Room) -> list[SlidePlan]:
+def _fitted(plan: SlidePlan, rooms: Rooms) -> list[SlidePlan]:
     """One slide, or several with the same title when the text cannot be made small enough."""
     if plan.is_opening:
         return [plan]
-    first = half if plan.visuals and plan.lines else room
-    fits = (s for s in _TEXT_SIZES if height(plan.lines, s, first.width) <= first.height)
-    if size := next(fits, None):
+    setting = rooms.setting
+    first = rooms.half if plan.visuals and plan.lines else rooms.whole
+    if size := fitting(plan.lines, first, setting):
         slides = [replace(plan, text_size=size)]
     else:
         # The chart stays with the first part of the text; what the speaker says too.
         rest = replace(plan, visuals=[], notes=[])
         slides = [
-            replace(rest if number else plan, lines=lines, text_size=_SPLIT_TEXT)
-            for number, lines in enumerate(_split_lines(plan.lines, first, room))
+            replace(rest if number else plan, lines=lines, text_size=setting.split)
+            for number, lines in enumerate(_split_lines(plan.lines, first, rooms))
         ]
-    return [each for slide in slides for each in _with_tables_split(slide, room)]
+    return [each for slide in slides for each in _with_tables_split(slide, rooms)]
 
 
-def _split_lines(lines: list[Line], first: Room, rest: Room) -> list[list[Line]]:
+def fitting(lines: Sequence[Line], room: Room, setting: Setting) -> int | None:
+    """The largest size at which these paragraphs have room."""
+    sizes = (s for s in setting.sizes if height(lines, s, room.width, setting) <= room.height)
+    return next(sizes, None)
+
+
+def _split_lines(lines: list[Line], first: Room, rooms: Rooms) -> list[list[Line]]:
     def filled(share: float) -> list[list[Line]]:
         pieces, left, place = [], lines, first
         while left:
             limited = replace(place, height=place.height * share)
-            count = _that_fit(left, _SPLIT_TEXT, limited)
+            count = _that_fit(left, limited, rooms.setting)
             pieces.append(left[:count])
-            left, place = left[count:], rest
+            left, place = left[count:], rooms.whole
         return pieces
 
     return _evenly(filled)
@@ -203,36 +228,40 @@ def _evenly[T](filled: Callable[[float], list[T]]) -> list[T]:
     return fewest
 
 
-def _that_fit(lines: list[Line], size: int, room: Room) -> int:
+def _that_fit(lines: list[Line], room: Room, setting: Setting) -> int:
+    def needed(count: int) -> float:
+        return height(lines[:count], setting.split, room.width, setting)
+
     count = 1
-    while count < len(lines) and height(lines[: count + 1], size, room.width) <= room.height:
+    while count < len(lines) and needed(count + 1) <= room.height:
         count += 1
     # A heading at the bottom belongs to what follows.
     return count - 1 if count > 1 and lines[count - 1].kind is LineKind.HEADING else count
 
 
-def height(lines: Sequence[Line], size: int, width: float) -> float:
+def height(lines: Sequence[Line], size: int, width: float, setting: Setting) -> float:
     """Inches these paragraphs need, estimated from the number of letters."""
     total = 0.0
     for line in lines:
         room = width - _INDENT * (line.level + (line.kind in (LineKind.BULLET, LineKind.NUMBER)))
-        letter = size * (0.62 if line.kind is LineKind.CODE else _LETTER) / 72
+        letter = size * (0.62 if line.kind is LineKind.CODE else setting.letter) / 72
         rows = sum(
             max(1, math.ceil(len(part) * letter / room)) for part in words(line.spans).split("\n")
         )
-        total += (rows * _LINE + _GAP) * size / 72
+        total += (rows * setting.line + setting.gap) * size / 72
     return total
 
 
-def _with_tables_split(plan: SlidePlan, room: Room) -> list[SlidePlan]:
+def _with_tables_split(plan: SlidePlan, rooms: Rooms) -> list[SlidePlan]:
     """A table with more rows than a slide can hold goes on, with its header, on the next."""
     if len(plan.visuals) != 1 or not isinstance(table := plan.visuals[0], Table):
         return [plan]
+    room, setting = rooms.whole, rooms.setting
     available = room.height
     if stacked(plan):
-        available -= height(plan.lines, plan.text_size, room.width) + 0.15
-    width = room.width if stacked(plan) or not plan.lines else room.width * 0.56
-    heights = {size: row_heights(table, size, width) for size in _TABLE_SIZES}
+        available -= height(plan.lines, plan.text_size, room.width, setting) + 0.15
+    width = room.width if stacked(plan) or not plan.lines else rooms.visual_width
+    heights = {size: row_heights(table, size, width, setting) for size in _TABLE_SIZES}
     for size in _TABLE_SIZES:
         if sum(heights[size]) <= available:
             return [replace(plan, table_size=size)]
@@ -276,16 +305,16 @@ def table_columns(table: Table, width: float) -> list[float]:
     return [width * amount / sum(amounts) for amount in amounts]
 
 
-def row_heights(table: Table, size: int, width: float) -> list[float]:
+def row_heights(table: Table, size: int, width: float, setting: Setting) -> list[float]:
     columns = table_columns(table, width)
-    letter = size * _LETTER / 72
+    letter = size * setting.letter / 72
     return [
         max(
             math.ceil(max(1, len(words(cell))) * letter / max(0.3, column - 0.2))
             for cell, column in zip(row, columns, strict=False)
         )
         * size
-        * _LINE
+        * _TABLE_LINE
         / 72
         + size * 0.75 / 72
         for row in table.rows

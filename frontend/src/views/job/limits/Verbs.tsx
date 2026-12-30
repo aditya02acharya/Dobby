@@ -1,25 +1,20 @@
 import type { CommandKind } from "@/api/contract";
 import { useSendCommand } from "@/api/commands";
 import { useGiveVerdict } from "@/api/jobs";
-import { Button, ButtonLink, TextButton } from "@/components/Button";
-import { TextArea } from "@/components/Field";
+import { Button, TextButton } from "@/components/Button";
 import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
-import { useDraft } from "@/lib/useDraft";
 import { useState } from "react";
 import { useProof } from "../proof";
 import styles from "./Limits.module.css";
 
-/**
- * Pause, Stop and Finish while it works. Afterwards, whether it was right. Always on the page.
- * `again` is false where the page has its own way to start from this job.
- */
-export function Verbs({ again = true }: { again?: boolean }) {
+/** Pause and Stop while it works. Afterwards, whether it was right. Always on the page. */
+export function Verbs() {
   const { job, ended, mayAct } = useProof();
   if (!mayAct) return null;
   if (!ended) return <Controls />;
   // Nobody can say whether work that was never finished is right.
-  return job.status === "cancelled" ? again && <Again /> : <Verdict again={again} />;
+  return job.status === "cancelled" ? null : <Verdict />;
 }
 
 function useControl(kind: CommandKind) {
@@ -88,9 +83,12 @@ export function FinishButton({ onDone }: { onDone?: () => void }) {
   );
 }
 
-/** The person's judgement, which outranks every check. */
-function Verdict({ again }: { again: boolean }) {
-  const { job } = useProof();
+/**
+ * The person's judgement, which outranks every check. After *No* the next thing is to say what
+ * should be different, so that is where the cursor goes.
+ */
+function Verdict() {
+  const { job, instruct } = useProof();
   const verdict = useGiveVerdict(job.id);
   const [asking, setAsking] = useState(false);
   const given = job.verdict;
@@ -102,17 +100,16 @@ function Verdict({ again }: { again: boolean }) {
           {given.note && ` ${given.note}`}
         </p>
         <TextButton onClick={() => setAsking(true)}>Change that</TextButton>
-        {again && <Again />}
       </div>
     );
   }
-  const say = (correct: boolean, note = "", onSaid?: () => void) =>
+  const say = (correct: boolean) =>
     verdict.mutate(
-      { correct, note },
+      { correct },
       {
         onSuccess: () => {
-          onSaid?.();
           setAsking(false);
+          if (!correct) instruct({});
         },
       },
     );
@@ -122,47 +119,11 @@ function Verdict({ again }: { again: boolean }) {
       <Button busy={verdict.isPending} onClick={() => say(true)}>
         Yes
       </Button>
-      <Popover trigger={<Button>No</Button>} title="What was wrong?" align="end">
-        <Wrong busy={verdict.isPending} error={verdict.error} onSay={(note, onSaid) => say(false, note, onSaid)} />
-      </Popover>
-      {given && <TextButton onClick={() => setAsking(false)}>Leave it as it was</TextButton>}
-      {verdict.error && verdict.variables?.correct && <Problem error={verdict.error} />}
-    </div>
-  );
-}
-
-function Again() {
-  const { job } = useProof();
-  return (
-    <ButtonLink to="/new" search={{ from: job.id }}>
-      Start another like it
-    </ButtonLink>
-  );
-}
-
-function Wrong({ busy, error, onSay }: { busy: boolean; error: Error | null; onSay: (note: string, onSaid: () => void) => void }) {
-  const { job } = useProof();
-  const [note, setNote, clear] = useDraft(`wrong ${job.id}`);
-  return (
-    <form
-      className={styles.wrong}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSay(note.trim(), clear);
-      }}
-    >
-      <TextArea
-        label={<span className="visually-hidden">What was wrong</span>}
-        placeholder="Leave empty if you would rather not say"
-        value={note}
-        readOnly={busy}
-        onChange={(event) => setNote(event.target.value)}
-      />
-      <p className="quiet small">Dobby learns from this. It does not reopen the job: ask for a revision to have it put right.</p>
-      {error && <Problem error={error} />}
-      <Button type="submit" busy={busy}>
-        This was wrong
+      <Button busy={verdict.isPending} onClick={() => say(false)}>
+        No
       </Button>
-    </form>
+      {given && <TextButton onClick={() => setAsking(false)}>Leave it as it was</TextButton>}
+      {verdict.error && <Problem error={verdict.error} />}
+    </div>
   );
 }

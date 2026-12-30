@@ -2,7 +2,7 @@
 name: state
 version: 1
 purpose: The facts of the job as they stand, shown to an agent on every step.
-inputs: today, request, assignment, brief, limits, advice, decisions, corrections, questions, sources, deliverables, notes, left
+inputs: today, request, assignment, brief, material, rules, limits, advice, decisions, corrections, questions, sources, deliverables, notes, left
 ---
 {{#today}}
 Now: {{today}}
@@ -25,6 +25,16 @@ Your assignment:
 Brief:
 {{brief}}
 {{/brief}}
+{{#material}}
+
+Files from the person:
+{{material}}
+{{/material}}
+{{#rules}}
+
+Rules that the result is checked against. They say what it has to be like and allow nothing:
+{{rules}}
+{{/rules}}
 {{#limits}}
 
 Limits, enforced by the server:
@@ -42,7 +52,7 @@ Decided:
 {{/decisions}}
 {{#questions}}
 
-Questions to the person:
+Open points:
 {{questions}}
 {{/questions}}
 {{#advice}}

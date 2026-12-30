@@ -31,6 +31,8 @@ from .context import beginning
 from .kit import DatabaseGone, Hold, Suspended
 from .lease import LeaseLost
 from .log import OPEN_CALLS, answer_calls, open_calls
+from .pictures import stored
+from .shown import note_shown
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +115,9 @@ async def _answer(hold: Hold, turn: Turn, calls: Sequence[ToolCallRow]) -> None:
     async with hold.write() as (session, _):
         now = hold.kit.clock.now()
         await answer_calls(session, turn.strand, answers, step=turn.step, at=now)
+        letters = await note_shown(session, turn.strand, answers, at=now)
+    if letters:
+        await hold.kit.events.live(hold.job_id, "material.covered", {"letters": letters})
 
 
 async def _run(hold: Hold, turn: Turn, call: ToolCallRow) -> None:
@@ -190,7 +195,7 @@ async def _finish(hold: Hold, call: ToolCallRow, state: ToolCallState, result: T
     async with hold.write() as (session, _):
         call.state = state
         call.result = outside(result.origin, result.text) if result.origin else result.text
-        call.data = result.data
+        call.data = result.data | stored(result.pictures)
         call.error = result.text if result.failed else ""
         call.action_id = result.action_id
         call.fingerprint = fingerprint([call.tool, call.arguments, call.result])

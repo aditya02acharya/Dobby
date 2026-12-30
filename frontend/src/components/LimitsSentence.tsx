@@ -14,7 +14,7 @@ export interface LimitsSentenceProps {
   value: LimitsInput;
   onChange: (limits: LimitsInput) => void;
   defaults: Limits;
-  /** The organisation's outer bound, stated under the sentence. */
+  /** The organisation's outer bound. An amount above it is refused with words. */
   organisation: Pick<OrganisationPolicy, "max_job_usd" | "permissions">;
   /** Work that repeats has no deadline: a fixed one would only suit the first run. */
   repeats?: boolean;
@@ -32,10 +32,9 @@ export function LimitsSentence({ value, onChange, defaults, organisation, repeat
   };
   const isSet = (field: keyof Limits) => value[field] !== undefined;
   const ceiling = organisation.max_job_usd;
-  const changed = Object.keys(value).length > 0;
 
   return (
-    <div className={styles.limits}>
+    <div>
       <p className={styles.sentence}>
         Spend up to{" "}
         <MoneyBlank
@@ -65,10 +64,6 @@ export function LimitsSentence({ value, onChange, defaults, organisation, repeat
         <SourcesBlank value={value} defaults={defaults} onChange={onChange} />. Before it shares, publishes or spends,
         Dobby must{" "}
         <OutsideBlank value={value} defaults={defaults} usually={usuallyAllowed(organisation, defaults)} onChange={(permissions) => change("permissions", permissions)} />.
-      </p>
-      <p className="quiet small">
-        {changed ? `What is in ink is for this ${repeats ? "work" : "job"} only. The rest are your defaults.` : "These are your defaults."}
-        {ceiling !== null && ` Your organisation allows up to ${formatMoney(ceiling)} a job.`}
       </p>
     </div>
   );

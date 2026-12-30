@@ -8,9 +8,9 @@ from sqlalchemy import select
 
 from dobby.contract import StrandRole, Verb
 from dobby.store.session import Database
-from dobby.store.tables import ToolCallRow
+from dobby.store.tables import StrandRow, ToolCallRow
 
-from .base import ToolContext, ToolFailed, ToolResult
+from .base import ToolContext, ToolFailed, ToolResult, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
 _LONGEST_HEADLINE = 160  # characters
@@ -81,6 +81,9 @@ class Assignment(Arguments):
     lines: list[LineNumber] = Field(default=[], description="Of the brief. Empty: all.")
     sources: list[str] = Field(default=[], description="Such as “7” or “7: Costs”.")
     facts: list[str] = Field(default=[], description="“c12”, or the name of a shared fact.")
+    materials: list[str] = Field(
+        default=[], description="Letters of the person's files it may read. Empty: all."
+    )
 
 
 @dataclass(frozen=True)
@@ -91,10 +94,25 @@ class CrewNews:
     reported: list[str]  # ids of those whose reports are in the text
 
 
+def report_of(strand: StrandRow) -> str:
+    """Marked as somebody else's words, because it may carry those of a web page."""
+    return outside(f"the assistant {strand.title}", strand.result)
+
+
 class AssistantTeam(Protocol):
     """The engine, which alone can start other agents."""
 
-    async def work_on(self, ctx: ToolContext, assignments: list[Assignment]) -> CrewNews: ...
+    async def work_on(self, ctx: ToolContext, assignments: list[Assignment]) -> CrewNews:
+        """Returns when all have reported, or earlier when the lead has to hear something."""
+        ...
+
+    async def wait(self) -> CrewNews: ...
+
+    async def tell(self, ctx: ToolContext, names: list[str], text: str) -> str:
+        """Also sets one to work again that has reported."""
+        ...
+
+    async def stop(self, names: list[str]) -> CrewNews: ...
 
 
 class DelegateArguments(Arguments):

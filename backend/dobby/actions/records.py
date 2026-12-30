@@ -20,6 +20,9 @@ APPROVAL_LASTS = timedelta(hours=24)
 BY_LIMITS = "your limits"  # who decided, when no person had to
 
 WIDER_LIMITS_ENDED = "This was allowed without asking until the limits changed."
+INSTRUCTION_TAKEN_BACK = (
+    "This was approved before an instruction that it may rest on was taken back."
+)
 
 
 def is_by_limits(row: ActionRow) -> bool:
@@ -54,12 +57,12 @@ async def lock_action(session: AsyncSession, action_id: str) -> ActionRow:
     return row
 
 
-async def view(session: AsyncSession, row: ActionRow) -> Action:
+async def view(session: AsyncSession, row: ActionRow, now: datetime) -> Action:
     """As people see it. What the job has read is up to date until somebody has decided."""
     replaced = await session.get(ActionRow, row.replaces_id) if row.replaces_id else None
     exposure = list(row.exposure)
     if row.status == ActionStatus.PROPOSED:
-        exposure += (await exposure_of(session, row)).lines()
+        exposure += (await exposure_of(session, row)).lines(now)
     return Action(
         id=row.id,
         tool=row.tool,

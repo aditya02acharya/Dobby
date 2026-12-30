@@ -378,7 +378,7 @@ async def test_gaps_in_the_data_are_mentioned(world: World) -> None:
 
 
 async def test_supplied_files_are_counted_by_code(world: World) -> None:
-    await world.job(clauses=["Totals the sales"])
+    await world.job(clauses=["Totals the sales"], rules_version=1)
     await _supply(world, "sales.csv", SALES)
     await _supply(world, "costs.csv", SALES, letter="B")
     await world.deliver("I read every file completely.\n")

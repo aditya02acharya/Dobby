@@ -10,8 +10,8 @@ import { Button } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { Page, PageHead } from "@/components/Page";
 import styles from "./ArchiveView.module.css";
-import { byMonth } from "./months";
-import { PastJob } from "./PastJob";
+import { byMonth, runsTogether } from "./months";
+import { PastJob, PastRuns } from "./PastJob";
 import { SearchLine } from "./SearchLine";
 
 const route = getRouteApi("/shell/archive");
@@ -65,7 +65,7 @@ export function ArchiveView() {
         {({ pages }) => {
           const found = pages.flat();
           if (found.length === 0) return <Nothing narrowed={narrowed} words={q} />;
-          return <Found jobs={found} />;
+          return <Found jobs={found} search={search} more={jobs.hasNextPage} />;
         }}
       </Loaded>
       {jobs.hasNextPage && (
@@ -98,15 +98,21 @@ function Nothing({ narrowed, words }: { narrowed: boolean; words: string }) {
   return <p className={styles.nothing}>{narrowed ? "No past job is like this." : "No job has ended yet. Each one stays here when it does."}</p>;
 }
 
-function Found({ jobs }: { jobs: readonly JobCard[] }) {
+function Found({ jobs, search, more }: { jobs: readonly JobCard[]; search: ArchiveSearch; more: boolean }) {
   const me = useSession().data?.person ?? null;
-  return byMonth(jobs).map(({ month, jobs: those }) => (
+  const months = byMonth(jobs);
+  return months.map(({ month, jobs: those }, index) => (
     <section key={month} className={styles.month} aria-label={month}>
       <h2>{month}</h2>
       <ul>
-        {those.map((job) => (
-          <PastJob key={job.id} job={job} me={me} />
-        ))}
+        {(search.standing === undefined ? runsTogether(those) : those.map((job): [JobCard] => [job])).map((entry) =>
+          entry.length === 1 ? (
+            <PastJob key={entry[0].id} job={entry[0]} me={me} />
+          ) : (
+            // The earliest month on the page may go on in what has not been asked for yet.
+            <PastRuns key={entry[0].id} runs={entry} search={search} counted={!more || index < months.length - 1} />
+          ),
+        )}
       </ul>
     </section>
   ));

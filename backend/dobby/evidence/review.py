@@ -16,9 +16,12 @@ from dobby.contract import ClaimKind, Located, SpendPurpose, Support
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError, Forbidden, LimitReached, NotFound, Unavailable
 from dobby.gateway.client import ModelClient
+from dobby.gateway.served import is_same_model
+from dobby.gateway.structured import StructuredAnswer
 from dobby.gateway.types import ModelCall
 from dobby.prompts.registry import Prompts
 from dobby.prompts.schemas import SupportJudgement
+from dobby.sources.quotable import not_quotable
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
@@ -136,6 +139,7 @@ class SupportReview:
             if job is None:
                 raise NotFound("There is no such job.")
             claims = await load_claims(session, job_id)
+            barred = await not_quotable(session, job_id)
             sources = (
                 await session.scalars(
                     select(SourceRow).where(SourceRow.job_id == job_id).order_by(SourceRow.number)
@@ -156,16 +160,21 @@ class SupportReview:
                 if statement.start < _OPENING:
                     prominent.add(statement.claim_number)
         prominent |= {number for number, files in used_in.items() if len(files) > 1}
-        texts = {row.id: (row, await self._blobs.get_text(row.text_sha256)) for row in sources}
+        texts = {  # what may not be quoted neither supports a claim nor speaks against one
+            row.id: (row, await self._blobs.get_text(row.text_sha256))
+            for row in sources
+            if row.id not in barred
+        }
         return _Material(job.model, claims, texts, written, prominent)
 
     async def _judge(
         self, job_id: str, model_ref: str, pair: _Pair, material: _Material, progress: _Progress
     ) -> None:
-        verdict, note = Support.ERROR, ""
+        verdict, note, reviewer = Support.ERROR, "", model_ref
         try:
-            answer = await self._ask(job_id, model_ref, pair, material)
-            verdict, note = Support(answer.verdict), _note(answer)
+            asked = await self._ask(job_id, model_ref, pair, material)
+            verdict, note = Support(asked.value.verdict), _note(asked.value)
+            reviewer = asked.turn.model or model_ref
             progress.failures_in_a_row = 0
         except (LimitReached, Forbidden) as error:  # the same for every other passage
             progress.stopped_by = error.message
@@ -179,12 +188,12 @@ class SupportReview:
             progress.errors += 1
         else:
             progress.judged.append(pair)
-        same = same_model(model_ref, material.job_model)
+        same = is_same_model(material.job_model, reviewer)
         await self._save(job_id, pair, verdict, note, reviewer=model_ref, same_model=same)
 
     async def _ask(
         self, job_id: str, model_ref: str, pair: _Pair, material: _Material
-    ) -> SupportJudgement:
+    ) -> StructuredAnswer[SupportJudgement]:
         evidence, claim = pair.evidence, pair.claim.row
         source, text = material.sources[evidence.source_id]
         start, end = evidence.start or 0, evidence.end or 0
@@ -208,7 +217,7 @@ class SupportReview:
             purpose=SpendPurpose.REVIEW,
             job_id=job_id,
         )
-        return await self._models.structured(call, SupportJudgement)
+        return await self._models.structured_answer(call, SupportJudgement)
 
     async def _challenge(
         self,
@@ -230,7 +239,7 @@ class SupportReview:
         progress.errors += found.errors
         for pair in pairs:
             if weaker := found.weaker.get(pair.evidence.id):
-                same = same_model(model_ref, material.job_model)
+                same = is_same_model(material.job_model, model_ref)
                 await self._save(job_id, pair, *weaker, reviewer=model_ref, same_model=same)
         challenged = [
             each.id
@@ -281,7 +290,7 @@ def _pairs(material: _Material) -> list[_Pair]:
         for claim in material.claims
         if claim.row.number in needed and claim.row.kind is not ClaimKind.UNKNOWN
         for evidence in claim.evidence
-        if evidence.located is not Located.NOT_FOUND
+        if evidence.located is not Located.NOT_FOUND and evidence.source_id in material.sources
     ]
 
 
@@ -331,12 +340,3 @@ def _borderline(pair: _Pair) -> bool:
         or pair.claim.row.warnings
         or pair.claim.row.kind in (ClaimKind.INTERPRETATION, ClaimKind.ESTIMATE)
     )
-
-
-def same_model(reviewer: str, worker: str) -> bool:
-    """The same model behind another gateway makes the same mistakes."""
-    return _model_name(reviewer) == _model_name(worker)
-
-
-def _model_name(ref: str) -> str:
-    return ref.rsplit("/", 1)[-1].partition(":")[0].casefold()

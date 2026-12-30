@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Desk } from "@/api/contract";
 import { useMarkDeskSeen } from "@/api/desk";
 import { Section } from "@/components/Page";
@@ -17,6 +17,10 @@ export function Finished({ desk: { finished, at } }: { desk: Desk }) {
   const jobs = finished.filter((job, index, all) => job.standing_id === null || all.findIndex((each) => each.standing_id === job.standing_id) === index).slice(0, FEW);
   const hasNews = finished.some((job) => job.unread);
   const { mutate: markSeen } = useMarkDeskSeen();
+  // The desk is read again every half minute, and what was new when it was opened stays so until it is left.
+  const [news, setNews] = useState<ReadonlySet<string>>(new Set());
+  const more = finished.filter((job) => job.unread && !news.has(job.id));
+  if (more.length > 0) setNews(new Set([...news, ...more.map((job) => job.id)]));
   useEffect(() => {
     if (!hasNews) return;
     const timer = setTimeout(() => markSeen(at), LOOKED_MS);
@@ -24,19 +28,25 @@ export function Finished({ desk: { finished, at } }: { desk: Desk }) {
   }, [hasNews, at, markSeen]);
   if (jobs.length === 0) return null;
   return (
-    <Section title="Finished" className={styles.across} aside={<Link className="small" to="/archive">All past jobs</Link>}>
+    <Section title="Finished">
       <ul>
         {jobs.map((job) => (
-          <li key={job.id} className={styles.row} data-unread={job.unread || undefined}>
+          <li key={job.id} className={styles.row} data-unread={news.has(job.id) || undefined}>
             <h3>
               <Link to="/jobs/$id" params={{ id: job.id }}>
-                {job.unread && <span className="visually-hidden">New: </span>}
+                {news.has(job.id) && <span className="visually-hidden">New: </span>}
                 {job.title}
               </Link>
             </h3>
-            <p>{job.headline}</p>
-            <span className="quiet small">{job.finished_at && <When at={job.finished_at} />}</span>
-            {job.status !== "complete" && <Stamp job={job} size="small" />}
+            <p className="quiet">{job.headline}</p>
+            <div className={styles.end}>
+              {job.finished_at && (
+                <span className="quiet small">
+                  <When at={job.finished_at} as="day" />
+                </span>
+              )}
+              {job.status !== "complete" && <Stamp job={job} size="small" />}
+            </div>
           </li>
         ))}
       </ul>

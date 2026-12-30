@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .label import Label
+from .look import Pattern
 from .notes import SourceNotes
 from .tree import (
     Block,
@@ -20,6 +21,7 @@ class Manuscript:
     written_at: datetime
     label: Label | None = None
     pictures: Mapping[str, bytes] = field(default_factory=dict)  # by the name used in the text
+    pattern: Pattern | None = None  # what it should look like, when somebody said so
 
     @property
     def heading_shift(self) -> int:

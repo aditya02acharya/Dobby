@@ -53,9 +53,9 @@ test("a new version does not take the text away from whoever is reading it", asy
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
   await tellJob(page);
-  await expect(page.getByLabel("Version").first()).toHaveValue("99");
+  if (!isPhone(page)) await expect(page.getByRole("button", { name: "Version 99" })).toBeVisible();
+  else await expect(page.getByText("Go on.").first()).toBeAttached();
   await expect(page.getByRole("tabpanel").getByRole("heading").first()).toHaveText(heading!);
-  await expect(page.getByRole("button", { name: "Edit the text" })).toBeHidden();
   held.resolve();
   await expect(page.getByRole("heading", { name: "The new version" })).toBeVisible();
   expect(await page.evaluate(() => (globalThis as unknown as { gone: number }).gone)).toBe(0);

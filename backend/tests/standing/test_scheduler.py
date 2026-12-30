@@ -107,14 +107,14 @@ async def test_it_stops_when_its_person_may_no_longer_start_jobs(office, people)
     assert await office.tick(HOUR) == 0
     work = await office.read(work.id)
     assert (work.active, work.end_reason) == (False, "Paused: Ann may no longer start jobs.")
-    assert await office.paused() == ["Fares is paused. Paused: Ann may no longer start jobs."]
+    assert await office.paused() == ["Fares was paused. Ann may no longer start jobs."]
 
 
 async def test_it_stops_when_its_person_is_gone(office, people):
     work = await office.add(every_day_at_ten(), recipients=[people["Vic"].id])
     await office.services.people.remove(people["Ann"].id, people["Olga"])
     assert await office.tick(HOUR) == 0
-    said = "Fares is paused. Paused: Ann, who set it up, was removed."
+    said = "Fares was paused. Ann, who set it up, was removed."
     assert await office.paused(people["Vic"]) == await office.paused(people["Olga"]) == [said]
     [seen] = await office.services.standing.visible(people["Vic"])
     assert (seen.id, seen.active) == (work.id, False)

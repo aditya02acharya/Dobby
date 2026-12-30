@@ -8,8 +8,8 @@ import { breakLine, countWritten, joinAbove, linesOf, pasteInto, requestOf } fro
 const texts = (lines: readonly Line[]) => lines.map((line) => line.text);
 
 describe("the lines of a brief", () => {
-  it("rules at least three lines and keeps what was written", () => {
-    expect(texts(linesOf(""))).toEqual(["", "", ""]);
+  it("starts with one line and keeps what was written", () => {
+    expect(texts(linesOf(""))).toEqual([""]);
     expect(requestOf(linesOf("One\nTwo\nThree\nFour"))).toBe("One\nTwo\nThree\nFour");
     expect(countWritten(linesOf("One\nTwo"))).toBe(2);
   });
@@ -67,6 +67,6 @@ describe("BriefLines", () => {
     render(<Holder start="One" />);
     fireEvent.keyDown(line(1), { key: "Enter", isComposing: true });
     expect(line(1).value).toBe("One");
-    expect(document.activeElement).not.toBe(line(2));
+    expect(screen.queryByLabelText("Line 2 of the brief")).toBeNull();
   });
 });

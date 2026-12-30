@@ -26,7 +26,7 @@ test("the browser's tab counts what is waiting", async ({ page }) => {
 
 test("every place can be reached from the top line", async ({ page }) => {
   await open(page, "/");
-  for (const [name, path] of [["Past jobs", "/archive"], ["Standing work", "/standing"], ["Learning", "/learning"], ["Setup", "/setup"]] as const) {
+  for (const [name, path] of [["Past jobs", "/archive"], ["Standing work", "/standing"], ["Setup", "/setup"]] as const) {
     if (isPhone(page)) await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -68,9 +68,24 @@ test("nobody signed in is asked to sign in, and goes on to where they were going
   await expect(page).toHaveURL(/\/setup\?part=models$/);
 });
 
+test("New job is offered wherever the blank sheet is not in view already", async ({ page }) => {
+  const link = page.getByRole("banner").getByRole("link", { name: "New job" });
+  await open(page, "/archive");
+  await link.click();
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(page.getByLabel("Line 1 of the brief")).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await open(page, "/");
+  await expect(page.getByRole("form", { name: "New job" })).toBeVisible();
+  await expect(link).toHaveCount(0);
+});
+
 test("the first run leads to setting up", async ({ page }) => {
   await open(page, "/", { scenario: "first-run" });
   await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole("banner").getByRole("link", { name: "New job" })).toHaveCount(0);
+  if (isPhone(page)) await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^(Desk|Past jobs|Standing work|Setup)$/ })).toHaveText(["Setup"]);
 });
 
 test("a demonstration says that it is one", async ({ page }) => {

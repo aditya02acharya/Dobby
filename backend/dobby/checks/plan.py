@@ -42,7 +42,10 @@ class PlannedCheck:
 
     @property
     def is_due(self) -> bool:
-        """Failures of unchanged work are not looked at again; what could not be looked at is."""
+        """Failures of unchanged work are not looked at again; what could not be looked at is,
+        unless that is because two readings of the same work differed."""
+        if self.status == CheckStatus.COULD_NOT_RUN and self.row and self.row.judged_again:
+            return False
         return not self.is_closed and self.status != CheckStatus.FAILED
 
     @property

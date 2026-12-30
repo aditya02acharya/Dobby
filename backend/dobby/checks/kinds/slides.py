@@ -14,6 +14,8 @@ from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, failed, passed
 from dobby.checks.words import count, quoted
 from dobby.contract import DeliverableKind, Proof
+from dobby.deliverables.exports.shades import light, ratio
+from dobby.deliverables.looks.service import Given
 
 from .every_file import text_proof
 
@@ -110,6 +112,7 @@ class SlidesLegible(Checker):
     closes_when = f"text is at least {_SMALLEST:.0f} points and stands out from its background"
     stage = Stage.SANDBOX
     kinds = frozenset({DeliverableKind.SLIDES})
+    watches = frozenset({Watch.FILE, Watch.PROMISES})
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         slides = await _deck(ctx)
@@ -123,10 +126,28 @@ class SlidesLegible(Checker):
                 "contrast could not be measured.",
                 resolution="every slide has been rendered and looked at",
             )
+        given = await self._look(ctx)
+        as_given = []
         for slide, image in zip(slides, images, strict=False):
-            faint = await asyncio.to_thread(_faint, slide, image)
-            problems += [(slide.number, each) for each in faint]
-        return _result(problems, "Text is large enough and stands out on every slide.", ctx)
+            for box, problem in await asyncio.to_thread(_faint, slide, image):
+                is_theirs = given is not None and box.in_layout_colour
+                (as_given if is_theirs else problems).append((slide.number, problem))
+        if problems or given is None or not as_given:
+            return _result(problems, "Text is large enough and stands out on every slide.", ctx)
+        number, problem = as_given[0]
+        letter = given.item.letter
+        return passed(
+            f"Text is large enough. On slide {number}, {problem} That is how {letter} has it.",
+            text_proof(f"As in {letter}", [f"Slide {n}: {each}" for n, each in as_given]),
+        )
+
+    @staticmethod
+    async def _look(ctx: CheckContext) -> Given | None:
+        """The template that the slides fill, if somebody gave one. Its colours are not ours."""
+        file_id = ctx.deliverable.look_file_id
+        given = await ctx.bench.looks.given(ctx.records.job.id, file_id) if file_id else None
+        fills = given is not None and given.pattern is not None and given.pattern.fills
+        return given if fills else None
 
 
 def _too_small(slide: Slide) -> list[str]:
@@ -139,11 +160,15 @@ def _too_small(slide: Slide) -> list[str]:
     return problems
 
 
-def _faint(slide: Slide, png: bytes) -> list[str]:
+def _faint(slide: Slide, png: bytes) -> list[tuple[Box, str]]:
     with Image.open(io.BytesIO(png)) as image:
         page = image.convert("RGB")
         return [
-            f"{box.label} hardly stands out from its background (contrast {contrast:.1f} to 1)."
+            (
+                box,
+                f"{box.label} hardly stands out from its background "
+                f"(contrast {contrast:.1f} to 1).",
+            )
             for box in slide.boxes
             if box.kind == BoxKind.TEXT and (contrast := _contrast(page, box)) < _LEAST_CONTRAST
         ]
@@ -163,25 +188,18 @@ def _contrast(page: Image.Image, box: Box) -> float:
     ground = _light(max(colours)[1])
     enough = crop.width * crop.height * 0.0005
     kept, strongest = 0, 1.0
-    for number, colour in sorted(colours, key=lambda each: -_ratio(_light(each[1]), ground)):
-        strongest = _ratio(_light(colour), ground)
+    for number, colour in sorted(colours, key=lambda each: -ratio(_light(each[1]), ground)):
+        strongest = ratio(_light(colour), ground)
         kept += number
         if kept >= enough:
             break
     return strongest
 
 
-def _ratio(one: float, other: float) -> float:
-    return (max(one, other) + 0.05) / (min(one, other) + 0.05)
-
-
 def _light(colour: object) -> float:
-    """Relative luminance, as WCAG defines it."""
     if not isinstance(colour, tuple):
         raise TypeError("An RGB colour was expected.")
-    shares = [level / 255 for level in colour]
-    red, green, blue = (s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4 for s in shares)
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return light((colour[0], colour[1], colour[2]))
 
 
 class SlidesComplete(Checker):

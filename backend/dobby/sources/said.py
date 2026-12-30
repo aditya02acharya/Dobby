@@ -38,7 +38,8 @@ def in_force(commands: Iterable[CommandRow]) -> list[CommandRow]:
 
 
 def answered(questions: Iterable[QuestionRow]) -> list[QuestionRow]:
-    return [each for each in questions if each.answer]
+    """Without those of a round that somebody went back behind."""
+    return [each for each in questions if each.answer and each.replaced_by is None]
 
 
 def own_lines(clauses: Iterable[ClauseRow], *, confirmed: bool = True) -> list[ClauseRow]:

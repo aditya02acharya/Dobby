@@ -4,10 +4,19 @@ from pathlib import Path
 
 import pytest
 
-from dobby.contract import DeliverableKind
+from dobby.contract import DeliverableKind, StrandRole
 from dobby.core.errors import NotFound, Unavailable
 from dobby.store.blobs import Blobs
-from dobby.store.tables import DeliverableRow, DeliverableVersionRow, FileRow, LookRow
+from dobby.store.tables import (
+    DeliverableRow,
+    DeliverableVersionRow,
+    FileRow,
+    LookRow,
+    MessageKind,
+    MessageRow,
+    StrandRow,
+    ToolCallRow,
+)
 from tests.support.rows import MOMENT, job_row
 
 
@@ -72,6 +81,46 @@ async def test_only_old_contents_that_nothing_uses_are_removed(database, service
         await session.delete(await session.get_one(type(job), job.id))
     assert await collector.run() == 2
     assert _stored(blobs) == {recent}
+
+
+async def test_a_picture_that_an_agent_looked_at_stays_with_its_job(database, services, clock):
+    blobs = services.blobs
+    pictures = [await blobs.put(data) for data in (b"page 1", b"page 2")]
+    async with database.session() as session:
+        job = job_row()
+        session.add(job)
+        await session.flush()
+        strand = StrandRow(
+            job_id=job.id, role=StrandRole.LEAD, title="Lead", model="m", created_at=clock.now()
+        )
+        session.add(strand)
+        await session.flush()
+        message = MessageRow(
+            job_id=job.id,
+            strand_id=strand.id,
+            position=1,
+            role="assistant",
+            kind=MessageKind.SAID,
+            raw={},
+            created_at=clock.now(),
+        )
+        session.add(message)
+        await session.flush()
+        for number, data in enumerate(({"pictures": [{"sha256": s} for s in pictures]}, {})):
+            session.add(
+                ToolCallRow(
+                    job_id=job.id, number=number, strand_id=strand.id, message_id=message.id,
+                    call_id=f"c{number}", step=1, tool="look_at", arguments={}, effect=False,
+                    data=data,
+                )
+            )  # fmt: skip
+    old = (clock.now() - timedelta(days=2)).timestamp()
+    for sha in pictures:
+        os.utime(blobs.path(sha), (old, old))
+    assert await services.garbage.run() == 0
+    async with database.session() as session:
+        await session.delete(await session.get_one(type(job), job.id))
+    assert await services.garbage.run() == 2
 
 
 async def test_a_look_goes_with_the_last_file_of_its_content(database, services, clock):

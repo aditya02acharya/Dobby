@@ -7,6 +7,7 @@ import shutil
 import time
 from pathlib import Path
 
+from .archives import Unpacked, unpack
 from .errors import NoSpace, NotAllowed, NotFound, TooLarge
 from .models import ChangedFile, FileInfo, FileList, ResultFile
 from .settings import Settings
@@ -14,12 +15,20 @@ from .tree import Stamp, Tree, has_room, new_name, remove, reopen
 
 _MAX_LISTED = 5000
 _MAX_CHANGES = 20_000
+_SETTLED_NS = 2_000_000_000  # a file changed twice within one tick of the clock looks the same
 _log = logging.getLogger("dobby.sandbox")
 
 
+type Hashes = dict[Stamp, str]
+
+
 class Workspace:
-    def __init__(self, root: Path) -> None:
+    """`hashes` are those of an earlier listing. No program can set the time of a change back, so
+    a file with the same stamp is the same file."""
+
+    def __init__(self, root: Path, hashes: Hashes | None = None) -> None:
         self.root = root
+        self._hashes = {} if hashes is None else hashes
         self.files = Tree(root / "files")
         self.results = Tree(root / "results")
 
@@ -48,17 +57,24 @@ class Workspace:
         files: list[FileInfo] = []
         total = 0
         truncated = False
+        hashes: Hashes = {}
         for entry in self.files.entries():
             total += entry.size
             if len(files) >= _MAX_LISTED:
                 truncated = True
                 continue
-            try:
-                digest = self.files.sha256(entry.path)
-            except NotFound, NotAllowed:
-                truncated = True  # unreadable, or a name that is not UTF-8
-                continue
+            stamp, digest = entry.stamp, self._hashes.get(entry.stamp)
+            if digest is None:
+                try:
+                    stamp, digest = self.files.stamped_sha256(entry.path)
+                except NotFound, NotAllowed:
+                    truncated = True  # unreadable, or a name that is not UTF-8
+                    continue
+            if time.time_ns() - stamp[-1] > _SETTLED_NS:
+                hashes[stamp] = digest
             files.append(FileInfo(path=entry.path, size=entry.size, sha256=digest))
+        self._hashes.clear()
+        self._hashes.update(hashes)
         return FileList(files=files, total_bytes=total, truncated=truncated)
 
     def new_result(self) -> str:
@@ -78,6 +94,7 @@ class Workspaces:
         self._settings = settings
         self._root = settings.workspaces / "jobs"
         self._incoming = settings.workspaces / "incoming"
+        self._hashes: dict[str, Hashes] = {}  # by job
 
     def prepare(self) -> None:
         self._reopen()
@@ -98,7 +115,7 @@ class Workspaces:
         for folder in folders:
             folder.mkdir(exist_ok=True, mode=0o700)
         os.utime(root)
-        return Workspace(root)
+        return Workspace(root, self._hashes.setdefault(job, {}))
 
     def existing(self, job: str) -> Workspace:
         """The job's workspace, or NotFound. It may be removed at any moment, also during this, and
@@ -110,10 +127,27 @@ class Workspaces:
             self._reopen(root, root / "files", root / "results")
         except FileNotFoundError:
             raise NotFound(f"There is no workspace for job {job!r}.", job=job) from None
-        return Workspace(root)
+        return Workspace(root, self._hashes.setdefault(job, {}))
 
     def upload_path(self) -> Path:
         return self._incoming / new_name()
+
+    def unpack_in(self, workspace: Workspace, archive: Path, path: str) -> Unpacked:
+        """Unpack a zip and put the result in the place of a folder. When it is refused, or there
+        is no room for it, that folder stays as it was."""
+        folder, old = self.upload_path(), self.upload_path()
+        try:
+            unpacked = unpack(
+                archive,
+                folder,
+                largest_file=self._settings.max_file_bytes,
+                check_room=lambda size: self.check_space(workspace, size),
+            )
+            workspace.files.swap_in(folder, path, old)
+        finally:
+            remove(folder)
+            remove(old)
+        return unpacked
 
     def check_space(self, workspace: Workspace, adding: int = 0) -> None:
         limit = self._settings.max_job_bytes
@@ -141,6 +175,7 @@ class Workspaces:
 
     def remove(self, job: str) -> bool:
         root = self._root / job
+        self._hashes.pop(job, None)
         self._reopen(root)
         if not root.is_dir():
             return False

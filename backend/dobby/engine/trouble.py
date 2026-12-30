@@ -4,17 +4,16 @@ import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from dobby.budget.errors import BudgetExceeded, PriceUnknown
+from dobby.budget.errors import BudgetExceeded
 from dobby.contract import JobStatus
-from dobby.core.errors import DobbyError, LimitReached, Unavailable
-from dobby.gateway.errors import InvalidAnswer, ModelError, ModelNotAllowed
+from dobby.core.errors import DobbyError, Unavailable
 from dobby.jobs.state import move
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 
 from .context import ContextTooSmall
 from .forecast import in_words, next_day
-from .kit import DatabaseGone, Hold, ModelUnfit, Suspended
+from .kit import NEEDS_ANOTHER_MODEL, DatabaseGone, Hold, Suspended
 from .timekeeping import wait_for_person
 
 log = logging.getLogger(__name__)
@@ -22,14 +21,6 @@ log = logging.getLogger(__name__)
 _FIRST_WAIT = 30.0  # seconds
 _LONGEST_WAIT = 900.0
 _ATTEMPTS = 3
-
-_NEEDS_ANOTHER_MODEL = (PriceUnknown, ModelError, ModelNotAllowed, ModelUnfit)
-
-
-def stops_the_job(error: DobbyError) -> bool:
-    if isinstance(error, InvalidAnswer):
-        return False  # a different question may well be answered
-    return isinstance(error, (Unavailable, LimitReached, *_NEEDS_ANOTHER_MODEL))
 
 
 async def handle(hold: Hold, error: Exception) -> None:
@@ -53,7 +44,7 @@ async def handle(hold: Hold, error: Exception) -> None:
             shorter = ", or shorten the brief" if error.largest == "brief" else ""
             text = f"{error} Choose a model that can read more{shorter}."
             await wait_for_person(hold, "model", text)
-        case DobbyError() if isinstance(error, _NEEDS_ANOTHER_MODEL):
+        case DobbyError() if isinstance(error, NEEDS_ANOTHER_MODEL):
             await wait_for_person(hold, "model", error.message)
         case Unavailable():
             stated = getattr(error, "retry_after", None)
@@ -72,6 +63,7 @@ async def _tomorrow(hold: Hold) -> datetime:
 async def _try_later(hold: Hold, why: str, stated: float | None) -> None:
     async with hold.write() as (session, job):
         now = hold.kit.clock.now()
+        job.trouble_since = job.trouble_since or now
         job.outages += 1  # counted apart, because an outage may last and is nobody's mistake
         wait = max(stated or 0.0, _backoff(job.outages))
         job.activity = f"{why} Trying again {_after(wait)}."
@@ -83,6 +75,7 @@ async def _unexpected(hold: Hold, error: Exception) -> None:
     what = error.message if isinstance(error, DobbyError) else "Something went wrong inside Dobby."
     async with hold.write() as (session, job):
         now = hold.kit.clock.now()
+        job.trouble_since = job.trouble_since or now
         job.failures += 1
         if job.failures >= _ATTEMPTS:
             job.activity = (
@@ -107,6 +100,7 @@ def _after(seconds: float) -> str:
 
 async def recovered(hold: Hold, job: JobRow) -> None:
     """A step went well, so the next failure starts counting from the beginning."""
-    if job.failures or job.outages:
+    if job.failures or job.outages or job.trouble_since:
         async with hold.write() as (_, row):
             row.failures = row.outages = 0
+            row.trouble_since = None

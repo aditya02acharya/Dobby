@@ -18,7 +18,7 @@ _UNIT = re.compile(
 _WORD = re.compile(r"\[\^c\d+\]|\w+|\s+|[^\w\s]")
 _LETTER = re.compile(r"\w")
 _MANY_UNITS = 2_000  # from here on, units that occur everywhere no longer start a match
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _WORDS_WORTH_KEEPING_OUT = 4  # a shorter deletion is a matter of style
 
 
@@ -210,4 +210,4 @@ def holds(text: str, passage: str) -> bool:
 
 
 def _bare(text: str) -> str:
-    return " ".join(without_markers(_COMMENT.sub("", text)).split())
+    return " ".join(without_markers(COMMENT.sub("", text)).split())

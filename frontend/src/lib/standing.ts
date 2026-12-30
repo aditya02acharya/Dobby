@@ -1,6 +1,4 @@
-import type { Limits, LimitsInput, NotifyWhen, Person, StandingWork, StandingWrite, TriggerInput } from "@/api/contract";
-import { day } from "./time";
-import { list, notifyWords } from "./words";
+import type { Limits, LimitsInput, NotifyWhen, StandingWork, StandingWrite, TriggerInput } from "@/api/contract";
 import { localZone } from "./zones";
 
 /** When standing work runs, who hears of it and when it ends. The rest is a brief like any other. */
@@ -55,23 +53,4 @@ export function writeOf(work: StandingWork): StandingWrite {
   const { title, request, model, notify, recipients, run_if_missed, ends_at, max_runs, active } = work;
   const { hook_path: _, ...trigger } = work.trigger;
   return { title, request, trigger, limits: statedLimits(work.limits), model, notify, recipients, run_if_missed, ends_at, max_runs, active };
-}
-
-/** Whoever is named hears of it, or else the person who set it up. */
-function toldWords(recipients: readonly string[], people: readonly Person[], me: Person | null): string {
-  if (recipients.length === 0) return "you";
-  const names = recipients.map((id) => (id === me?.id ? "you" : (people.find((each) => each.id === id)?.name ?? "someone who has left")));
-  return list(names.toSorted((a, b) => Number(b === "you") - Number(a === "you")));
-}
-
-/** "You, only when something changes" */
-export function tellsWords(work: Pick<StandingWork, "recipients" | "notify">, people: readonly Person[], me: Person | null): string {
-  const told = toldWords(work.recipients, people, me);
-  return `${told.charAt(0).toUpperCase()}${told.slice(1)}, ${notifyWords[work.notify]}`;
-}
-
-export function endWords(work: Pick<StandingWork, "ends_at" | "max_runs">): string {
-  const ends = [work.ends_at && `on ${day(work.ends_at)}`, work.max_runs !== null && `after ${work.max_runs} ${work.max_runs === 1 ? "run" : "runs"}`];
-  const words = ends.filter(Boolean).join(" or ");
-  return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : "When you stop it";
 }

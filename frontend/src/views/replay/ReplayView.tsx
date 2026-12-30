@@ -1,23 +1,27 @@
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import type { JobDetail, TraceEvent } from "@/api/contract";
 import { useTrace } from "@/api/jobs";
 import { useModels } from "@/api/setup";
+import { useWhy } from "@/api/why";
+import type { JobSearch } from "@/app/search";
 import { useTitle } from "@/app/title";
 import { Tick } from "@/components/Field";
 import { Loaded } from "@/components/Loaded";
 import { LoadedJob } from "@/components/LoadedJob";
-import { clock, past } from "@/lib/time";
+import { clock, day } from "@/lib/time";
+import { useIsNarrow } from "@/lib/useMediaQuery";
 import { useNow } from "@/lib/useNow";
-import { useIsPhone } from "@/lib/useMediaQuery";
-import { Known } from "./Known";
-import { Moments } from "./Moments";
+import type { ProofValue } from "../job/proof";
+import { Proof } from "../job/proof";
+import { OpenRef, Rows } from "../job/why/Why";
 import styles from "./ReplayView.module.css";
-import { Scrubber } from "./Scrubber";
-import { momentOf, standingAt } from "./story";
-import { WorkThen } from "./WorkThen";
+import type { Moment } from "./story";
+import { storyOf } from "./story";
 
 const route = getRouteApi("/shell/jobs/$id/replay");
+const nothing = () => undefined;
 
 export function ReplayView() {
   const { id } = route.useParams();
@@ -26,70 +30,104 @@ export function ReplayView() {
     <LoadedJob id={id} reading="Reading the job">
       {(detail) => (
         <Loaded query={trace} reading="Reading what happened">
-          {(events) => (events.length === 0 ? <p className={styles.empty}>Nothing has happened yet.</p> : <Replay job={detail} events={events} />)}
+          {(events) => (
+            <InJob job={detail}>
+              <Story job={detail} events={events} />
+            </InJob>
+          )}
         </Loaded>
       )}
     </LoadedJob>
   );
 }
 
-/** The whole job again, one event at a time: what it knew, what it had spent and what the work looked like. */
-function Replay({ job, events }: { job: JobDetail; events: readonly TraceEvent[] }) {
-  useTitle(`How ${job.title} went`);
+/** What is said here in the words of a job leads into it. */
+function InJob({ job, children }: { job: JobDetail; children: ReactNode }) {
+  const navigate = useNavigate();
+  const value = useMemo<ProofValue>(
+    () => ({
+      job,
+      search: {},
+      go: (search: JobSearch) => void navigate({ to: "/jobs/$id", params: { id: job.id }, search }),
+      open: nothing,
+      mayAct: false,
+      ended: true,
+      about: null,
+      instruct: nothing,
+    }),
+    [job, navigate],
+  );
+  return <Proof value={value}>{children}</Proof>;
+}
+
+/** What the job turned on, in order, and why each of it was so. */
+function Story({ job, events }: { job: JobDetail; events: readonly TraceEvent[] }) {
+  useTitle(`How it went: ${job.title}`);
   const { at } = route.useSearch();
   const navigate = route.useNavigate();
   const models = useModels().data;
   const now = useNow();
-  const isPhone = useIsPhone();
+  const isNarrow = useIsNarrow();
   const [everything, setEverything] = useState(false);
-  const all = useMemo(() => events.map((event) => momentOf(event, job, models)), [events, job, models]);
+  const all = useMemo(() => storyOf(events, job, models), [events, job, models]);
   // One that the address names stays in the list, even when it is a small one.
-  const moments = useMemo(() => all.filter((moment) => everything || !moment.small || moment.seq === at), [all, everything, at]);
-  const index = Math.max(0, moments.findLastIndex((moment) => moment.seq <= (at ?? 0)));
-  const moment = moments[index]!;
-  const standing = useMemo(() => standingAt(events, moment.seq), [events, moment.seq]);
-  const go = (next: number) => {
-    const target = moments[next];
-    if (target) void navigate({ search: { at: target.seq }, replace: true, resetScroll: false });
-  };
+  const moments = useMemo(() => all.filter((moment) => everything || moment.turning || moment.seq === at), [all, everything, at]);
+  const chosen = moments.find((moment) => moment.seq === at);
+  const choose = (seq: number) => void navigate({ search: { at: seq === at ? undefined : seq }, replace: true, resetScroll: false });
+  const answer = chosen && <WhyThen key={chosen.seq} job={job} moment={chosen} />;
 
   return (
-    <div className={styles.view}>
-      <header className={styles.head}>
-        <h1>How this job went</h1>
-        <p>
-          <Link to="/jobs/$id" params={{ id: job.id }}>
-            {job.title}
-          </Link>
-        </p>
+    <div className={styles.page}>
+      <header>
+        <Link to="/jobs/$id" params={{ id: job.id }}>
+          {job.title}
+        </Link>
+        <h1>How it went</h1>
       </header>
       <div className={styles.body}>
-        {!isPhone && (
-          <section className={styles.list} aria-label="What happened">
-            <Tick label="Every payment, step and call" checked={everything} onChange={(event) => setEverything(event.target.checked)} />
-            <Moments moments={moments} current={index} onGo={go} />
-          </section>
-        )}
-        <div className={styles.then}>
-          <section className={styles.moment} aria-label="This moment" aria-live="polite">
-            <p className="quiet">
-              {[past(moment.at, now), standing.step > 0 && `step ${standing.step}`, moment.by].filter(Boolean).join(", ")}
-            </p>
-            <h2>{moment.title}</h2>
-            {moment.detail && <p>{moment.detail}</p>}
-          </section>
-          <WorkThen job={job} standing={standing} />
+        <div>
+          <ol className={styles.moments} aria-label="What happened">
+            {moments.map((moment, index) => {
+              const date = day(moment.at, now);
+              return (
+                <li key={moment.seq}>
+                  {/* The day is said where it is not today, and once for all that happened on it. */}
+                  {date !== "" && date !== day(moments[index - 1]?.at ?? now, now) && <h2>{date}</h2>}
+                  <button type="button" aria-pressed={moment === chosen} onClick={() => choose(moment.seq)}>
+                    <time dateTime={moment.at}>{clock(moment.at)}</time>
+                    <span className={moment.guess ? "pencil" : undefined}>{moment.title}</span>
+                  </button>
+                  {isNarrow && moment === chosen && answer}
+                </li>
+              );
+            })}
+          </ol>
+          {moments.length === 0 && <p>Nothing has happened yet.</p>}
+          <Tick label="Everything it read, wrote down, checked and paid" checked={everything} onChange={(event) => setEverything(event.target.checked)} />
         </div>
-        <Known job={job} standing={standing} moment={events.find((event) => event.seq === moment.seq)!} />
+        {!isNarrow && <aside aria-label="Why">{answer}</aside>}
       </div>
-      <Scrubber
-        moments={moments}
-        current={index}
-        words={`${clock(moment.at)}, ${moment.title}`}
-        spent={standing.spentUsd}
-        limit={job.spend.limit_usd}
-        onGo={go}
-      />
     </div>
+  );
+}
+
+function WhyThen({ job, moment }: { job: JobDetail; moment: Moment }) {
+  const why = useWhy(job.id, `e${moment.seq}`);
+  const openRef = why.data?.open_ref ?? "";
+  return (
+    <section className={styles.why} aria-label="Why it is so">
+      <h2>{moment.title}</h2>
+      {moment.detail && !why.data?.rests_on.some(({ text }) => text === moment.detail) && <p>{moment.detail}</p>}
+      <Loaded query={why} reading="Reading the record">
+        {(record) => <Rows why={record} assumed={moment.guess} />}
+      </Loaded>
+      {moment.version ? (
+        <Link to="/jobs/$id" params={{ id: job.id }} search={{ deliverable: moment.version.deliverable, version: moment.version.number }}>
+          Open this version
+        </Link>
+      ) : (
+        openRef !== `e${moment.seq}` && <OpenRef to={openRef} />
+      )}
+    </section>
   );
 }

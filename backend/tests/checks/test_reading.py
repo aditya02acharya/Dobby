@@ -9,9 +9,9 @@ from dobby.checks.kinds.confidence import unfounded_confidence
 from dobby.checks.kinds.documents import headings
 from dobby.checks.kinds.links import _written
 from dobby.checks.pointing import Shown
-from dobby.checks.reading import _reads
 from dobby.checks.vouching import vouching_lines, without_vouching
 from dobby.checks.words import count, listed
+from dobby.sources.programs import reads
 
 
 @pytest.mark.parametrize(
@@ -89,10 +89,13 @@ def test_what_code_wrote_proves_nothing() -> None:
         ("for f in Path('supplied').iterdir():\n    print(f.read_text())", True),
         ("for f in os.listdir('supplied'):\n    pd.read_csv(f'supplied/{f}')", True),
         ("cat supplied/*.csv", True),
+        ("rows = json.load(f)\nfor each in rows:\n    print(each * 2)", False),
+        ("total = 0\nfor r in csv.reader(open(f)): total += r[1] * r[2]", False),
+        ("cd supplied; for f in *; do cat $f; done", True),
     ],
 )
 def test_listing_a_folder_is_not_reading_it(code: str, read: bool) -> None:
-    assert _reads(code, "sales.csv") == read
+    assert reads(code, "sales.csv") == read
 
 
 @pytest.mark.parametrize(
@@ -111,11 +114,14 @@ def test_listing_a_folder_is_not_reading_it(code: str, read: bool) -> None:
         ),
         ("df = pd.read_csv('supplied/sales.csv')  # the sales", True),
         ("wc -l supplied/sales.csv", True),
+        ("print(open('supplied/sales.csv').read())", True),
         ("python analyse.py < supplied/sales.csv", True),
+        ("rows = json.load(open(path))\nfor i in rows:\n    print(i * 2)", False),
+        ("cd supplied\ncat *", True),
     ],
 )
 def test_naming_a_file_is_not_reading_it(code: str, read: bool) -> None:
-    assert _reads(code, "sales.csv") == read
+    assert reads(code, "sales.csv") == read
 
 
 @pytest.mark.parametrize(
@@ -129,6 +135,7 @@ def test_naming_a_file_is_not_reading_it(code: str, read: bool) -> None:
         "[a](" * 10_000,
         "every day " * 4_000,
         "ignore " * 6_000,
+        "in " * 13_000,
     ],
 )
 def test_strange_text_does_not_hold_everything_up(text: str) -> None:
@@ -137,6 +144,7 @@ def test_strange_text_does_not_hold_everything_up(text: str) -> None:
     headings(text)
     _written(text)
     vouching_lines(text)
+    reads(f"open(path)\n{text}", "sales.csv")
     assert time.process_time() - started < 3
 
 
@@ -187,3 +195,15 @@ def test_a_percentage_of_confidence_without_a_basis(sentence: str) -> None:
 )
 def test_figures_that_are_cited_measured_or_about_something_else(sentence: str) -> None:
     assert unfounded_confidence(f"The offers differ.\n\n{sentence}\n") == []
+
+
+@pytest.mark.parametrize(
+    ("code", "read"),
+    [
+        ("for path in Path('supplied/shop').rglob('*.py'):\n    print(path.read_text())", True),
+        ("cd work/shop && pytest -q", True),
+        ("shop = open('other.txt').read()", False),
+    ],
+)
+def test_a_project_is_read_by_its_folder(code: str, read: bool) -> None:
+    assert (reads(code, "supplied/shop") or reads(code, "work/shop")) == read

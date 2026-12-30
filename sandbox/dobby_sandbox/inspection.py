@@ -23,6 +23,7 @@ from .tree import split
 from .workspace import Workspace
 
 _OFFICE_PYTHON = "/usr/bin/python3"  # the one that LibreOffice's `uno` module belongs to
+_MOST_BROWSERS = 2  # at once: a third finds no threads left under `Settings.max_processes`
 _MAX_REPORT_BYTES = 32 * 1024 * 1024
 
 type Report = dict[str, Any]
@@ -33,6 +34,7 @@ type Describe = Callable[[str], dict[str, Any]]
 class Inspector:
     def __init__(self, runner: Runner) -> None:
         self._runner = runner
+        self._browsers = asyncio.Semaphore(_MOST_BROWSERS)
 
     async def render(self, job: str, workspace: Workspace, request: RenderRequest) -> RenderResult:
         def complete(report: Report, describe: Describe) -> Report:
@@ -43,6 +45,7 @@ class Inspector:
             "source": _checked(workspace, request.path),
             "root": str(workspace.files.root),
             "dpi": request.dpi,
+            "first_page": request.first_page,
             "max_pages": request.max_pages,
         }
         argv = [AGENT_PYTHON, str(WORKERS / "render.py")]
@@ -79,7 +82,8 @@ class Inspector:
             "page": "/".join(page[len(root) :]),
         }
         argv = [AGENT_PYTHON, str(WORKERS / "browse.py")]
-        report = await self._work(job, workspace, argv, task, request.timeout_s, complete)
+        async with self._browsers:
+            report = await self._work(job, workspace, argv, task, request.timeout_s, complete)
         return BrowseResult.model_validate(report)
 
     async def _work(

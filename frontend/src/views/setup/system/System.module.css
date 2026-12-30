@@ -1,7 +1,7 @@
 .parts > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s4); padding: 11px 0; border-bottom: var(--hair); }
 .parts dt { font-weight: 600; }
-.isolation { padding: var(--s3) 0; display: grid; gap: var(--s2); max-width: 76ch; }
-.holds { font-size: var(--t-lead); }
+.unset { margin-top: var(--s8); }
+.unset summary { cursor: pointer; width: fit-content; }
 .version { margin-top: var(--s10); }
 
 @media (max-width: 960px) {

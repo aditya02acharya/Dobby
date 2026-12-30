@@ -5,9 +5,11 @@ from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import event, select
 
 from dobby.contract import (
+    FINAL_STATUSES,
     ActionStatus,
     CheckMethod,
     CheckStatus,
@@ -17,11 +19,13 @@ from dobby.contract import (
     JobStatus,
     MemoryKind,
     MemoryStatus,
+    Phase,
     StandingWrite,
     Trigger,
     TriggerKind,
     Verb,
 )
+from dobby.jobs.attention import needs_somebody
 from dobby.jobs.state import move
 from dobby.standing.ending import Endings
 from dobby.store.tables import (
@@ -36,10 +40,13 @@ from dobby.store.tables import (
     MemoryRow,
     OutcomeRow,
     QuestionRow,
+    RoundRow,
     StandingWorkRow,
     TrialRow,
+    TriggerDeliveryRow,
+    WorkerRow,
 )
-from tests.support.company import add_job
+from tests.support.company import MODEL, OTHER_MODEL, add_job, read_job
 from tests.support.points import point
 
 HOUR = 3600
@@ -274,11 +281,187 @@ async def test_paused_standing_work_is_on_the_desk_until_somebody_has_looked(
         [item] = (await services.desks.read(person)).attention
         assert (item.kind, item.id, item.may_answer) == ("standing", work.id, may_answer)
         assert (item.text, item.detail) == (
-            "Fares is paused.",
-            "Paused: Three runs in a row waited.",
+            "Fares was paused.",
+            "Three runs in a row waited.",
         )
     await services.standing.change(work.id, write.model_copy(update={"active": False}), ann)
     assert (await services.desks.read(olga)).attention == []
+
+
+def said(desk) -> list[tuple[str, str, str]]:
+    return [(item.kind, item.text, item.detail) for item in desk.attention]
+
+
+async def test_a_job_that_dobby_gave_up_on_is_on_the_desk_and_one_a_person_paused_is_not(
+    services, people, model
+):
+    ann, now = people["Ann"], services.clock.now()
+    why = "Something went wrong inside Dobby. It was tried 3 times."
+    for number, (actor, activity) in enumerate(
+        [("engine", why), ("Ann", "Paused by Ann.")], start=1
+    ):
+        job = await add_job(services, ann, title=f"Job {number}", failures=3, activity=activity)
+        async with services.database.session() as session:
+            row = await session.get_one(JobRow, job.id)
+            await move(session, services.events, row, JobStatus.RUNNING, at=now)
+            await move(session, services.events, row, JobStatus.PAUSED, at=now, actor=actor)
+    desk = await services.desks.read(ann)
+    assert said(desk) == [("fault", "Dobby stopped this job after three faults.", why)]
+    assert desk.attention[0].job_title == "Job 1"
+    assert (await services.desks.read(people["Max"])).attention == []
+
+
+async def test_a_model_that_does_not_answer_is_said_after_half_an_hour(services, people, model):
+    ann, began = people["Ann"], services.clock.now()
+    why = "Dobby cannot reach Gateway A. Trying again in 8 minutes."
+    wake_at = began + timedelta(days=1)
+    more = {"trouble_since": began, "outages": 5, "wake_at": wake_at, "activity": why}
+    job = await add_job(services, ann, **more)
+    services.clock.advance(29 * 60)
+    assert (await services.desks.read(ann)).attention == []
+    services.clock.advance(60)
+    desk = await services.desks.read(ann)
+    text = f"First has not answered since {began:%H:%M}. Dobby goes on trying."
+    assert said(desk) == [("outage", text, why)]
+    assert desk.attention[0].since == began
+    services.clock.advance(24 * HOUR)
+    [(_, text, _)] = said(await services.desks.read(ann))
+    assert f"since {began:%-d %B, %H:%M}." in text
+    # The same model again: at once, and whatever is wrong with it is still so.
+    await services.terms.change_model(job.id, MODEL, None, ann)
+    assert (await read_job(services, job.id)).wake_at is None
+    assert (await services.desks.read(ann)).attention != []
+    await services.terms.change_model(job.id, OTHER_MODEL, None, ann)
+    assert (await services.desks.read(ann)).attention == []
+
+
+async def test_a_model_is_not_blamed_when_the_checks_miss_something(services, people, model):
+    """It may be the sandbox, and only the reason says so."""
+    ann, began = people["Ann"], services.clock.now()
+    why = "The sandbox took too long to answer. Trying again in 8 minutes."
+    more = {"trouble_since": began, "outages": 2, "activity": why, "phase": Phase.CHECK}
+    await add_job(services, ann, review_model=OTHER_MODEL, **more)
+    services.clock.advance(HOUR)
+    text = f"Something that the checks need has not answered since {began:%H:%M}."
+    [(_, found, detail)] = said(await services.desks.read(ann))
+    assert (found, detail) == (f"{text} Dobby goes on trying.", why)
+
+
+async def test_it_says_since_when_no_worker_moves_anything(services, people, model):
+    ann, now = people["Ann"], services.clock.now()
+
+    async def stopped_since():
+        return (await services.desks.read(ann)).stopped_since
+
+    services.clock.advance(HOUR)
+    assert await stopped_since() is None  # nothing waits for one
+    await add_job(services, ann, wake_at=services.clock.now() + timedelta(hours=1))
+    began = services.clock.now()
+    await add_job(services, ann)
+    assert await stopped_since() is None  # one may be starting just now
+    services.clock.advance(41)
+    assert await stopped_since() == began
+    seen_at = services.clock.now()
+    await put(services, WorkerRow(id="w", version="1", started_at=now, seen_at=seen_at))
+    services.clock.advance(40)
+    assert await stopped_since() is None
+    services.clock.advance(1)
+    assert await stopped_since() == seen_at
+
+
+@pytest.mark.parametrize("lives", [True, False], ids=["a worker lives", "no worker"])
+async def test_nothing_stands_still_unseen(services, people, model, lives):
+    """Every state a job can be in: it moves by itself, a person paused it, or the desk says so."""
+    olga, clock = people["Olga"], services.clock
+    waits = ("question", "approval", "limit", "day_limit", "model")
+    states = [(status, "", "engine") for status in JobStatus if status != JobStatus.WAITING]
+    states += [(JobStatus.WAITING, waiting_for, "engine") for waiting_for in waits]
+    states += [(JobStatus.PAUSED, "", "Ann")]
+    jobs = []
+    for status, waiting_for, actor in states:
+        job = await add_job(services, people["Ann"], failures=3 * (status == JobStatus.PAUSED))
+        async with services.database.session() as session:
+            row = await session.get_one(JobRow, job.id)
+            if status not in (JobStatus.QUEUED, JobStatus.RUNNING):
+                await move(session, services.events, row, JobStatus.RUNNING, at=clock.now())
+            if status != JobStatus.QUEUED:
+                more = {"waiting_for": waiting_for} if waiting_for else {}
+                await move(
+                    session, services.events, row, status, at=clock.now(), actor=actor, **more
+                )
+        if waiting_for == "question":
+            await put(services, question(services, job))
+        elif waiting_for == "approval":
+            await put(services, action(services, job))
+        jobs.append((job.id, status, waiting_for, actor))
+    services.clock.advance(HOUR)
+    if lives:
+        now = clock.now()
+        await put(services, WorkerRow(id="w", version="1", started_at=now, seen_at=now))
+    desk = await services.desks.read(olga)
+    items = {item.job_id: item.kind for item in desk.attention}
+    for job_id, status, waiting_for, actor in jobs:
+        if status in FINAL_STATUSES or actor == "Ann":
+            assert job_id not in items
+        elif status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            assert (desk.stopped_since is None) == lives
+        else:
+            assert items[job_id] == (waiting_for or "fault")
+        shown_as = items.get(job_id, "")
+        async with services.database.session() as session:
+            row = await session.get_one(JobRow, job_id)
+            assert needs_somebody(row, clock.now(), actor) == shown_as
+
+
+async def test_runs_without_news_are_not_among_what_ended(services, people, model):
+    ann, now = people["Ann"], services.clock.now()
+    write = StandingWrite(
+        title="Fares",
+        request="Look up the fares.",
+        trigger=Trigger(kind=TriggerKind.CRON, cron="0 7 * * *"),
+    )
+    work = await services.standing.add(write, ann)
+    ended = {"status": JobStatus.COMPLETE, "finished_at": now, "standing_id": work.id}
+    for told in (True, False):
+        job = await add_job(services, ann, title=str(told), **ended)
+        await put(
+            services,
+            TriggerDeliveryRow(
+                standing_id=work.id, delivery_key=job.id, job_id=job.id, at=now, told=told
+            ),
+        )
+    assert [card.title for card in (await services.desks.read(ann)).finished] == ["True"]
+    for number in range(6):
+        await add_job(services, ann, title=str(number), **ended | {"standing_id": None})
+    assert len((await services.desks.read(ann)).finished) == 5
+
+
+async def test_a_card_leaves_out_files_that_only_a_set_aside_round_had(services, people, model):
+    job = await add_job(services, people["Ann"])
+    now = services.clock.now()
+    kinds = (DeliverableKind.DOCUMENT, DeliverableKind.SLIDES)
+    first, second = (
+        DeliverableRow(
+            job_id=job.id,
+            kind=kind,
+            title=kind.value,
+            filename=kind.value,
+            media_type="text/plain",
+            created_at=now + timedelta(hours=hours),
+        )
+        for hours, kind in enumerate(kinds)
+    )
+    back = RoundRow(
+        job_id=job.id,
+        number=3,
+        by="Ann",
+        opened_at=now + timedelta(hours=2),
+        model=MODEL,
+        from_round=1,
+    )
+    back.versions_before = {first.id: 1}
+    await put(services, first, second, back)
+    assert (await services.jobs.card(job.id)).deliverable_kinds == [DeliverableKind.DOCUMENT]
 
 
 async def test_typical_cost_needs_five_finished_jobs(services, people, model):

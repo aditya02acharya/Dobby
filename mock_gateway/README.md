@@ -55,7 +55,8 @@ No model runs behind them. They play one rehearsed job about the electric buses 
 three behave alike: each answers whichever part it is asked to play.
 
 - **Reading a request.** A short question is answered directly. Anything else becomes a job with a
-  briefing and a workbook, stated and assumed requirements, and one question that does not block.
+  briefing and a workbook, lines with the words they come from, and open points with a guess, one
+  of which is asked.
 - **The work.** Searches the fixture web, opens five pages, records the disagreement between the
   city and its auditor, cites exact quotes, works out a difference in the sandbox, builds the
   workbook from the opened dataset and writes the briefing. The first draft leaves one line
@@ -88,11 +89,17 @@ long as no mail server is set.
 | Model | What it does |
 |---|---|
 | `mock/plain` | Behaves well. Fills any schema; calls the tools named in the last user message |
+| `mock/documents` | Reads the files of a job to the end and sums them up in their own words, with citations. Keeps the uses of the files: lists the rules of one, cites nothing from a background |
+| `mock/deck` | Makes the slides asked for, such as “eight slides”, from the sentences of a file, in the look of another one that was handed over for its look |
 | `mock/reasoning` | The same, and returns its reasoning |
 | `mock/router` | Publishes a price of `-1`; reports a real cost |
 | `mock/unpriced` | Publishes no price and reports no cost |
 | `mock/free` | A real price of zero |
 | `mock/small-context` | Rejects requests over 8,192 tokens |
+| `mock/code` | Repairs a Python program that stops with a KeyError because of spaces around a key: hand it over with its traceback. Changes words in a Word file, a deck or a page when asked to change “this” to “that” |
+| `mock/crew` | Shares a request such as “Compare the fleet, the depots and the costs” out to assistants, slowly enough to correct one of them |
+| `mock/rounds` | Writes a letter that says back the request and every instruction in force, to try rounds, taking back and going back |
+| `mock/lesson` | Makes a page to learn percentages from, with six questions, opens it, looks at it and hands it in. It sees pictures. As a reviewer it answers the questions of its page |
 | `mock/faulty-index` | Streams parallel tool calls all at index 0 |
 | `mock/missing-index` | Streams tool calls without an index |
 | `mock/repeated-ids` | Repeats id and name in every fragment of a tool call |

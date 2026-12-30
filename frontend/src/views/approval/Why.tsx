@@ -26,10 +26,17 @@ export function Changes({ title, since, changes, onShow }: ChangesProps) {
               {change.number}
             </span>
             <div>
-              <TextButton className={styles.place} onClick={() => onShow(change.number)}>
-                <span className="visually-hidden">{`Change ${change.number}: `}</span>
-                {change.where}
-              </TextButton>
+              {change.beside ? (
+                <strong>
+                  <span className="visually-hidden">{`Change ${change.number}: `}</span>
+                  {change.where}
+                </strong>
+              ) : (
+                <TextButton className={styles.place} onClick={() => onShow(change.number)}>
+                  <span className="visually-hidden">{`Change ${change.number}: `}</span>
+                  {change.where}
+                </TextButton>
+              )}
               <p className={styles.lines}>{change.note ?? <Differences stretches={change.stretches} />}</p>
             </div>
           </li>
@@ -69,13 +76,12 @@ export function Why({ action, job, stage }: { action: Action; job: JobDetail; st
         <h3 id="why-title">{stage.whyHeading}</h3>
         <ul>
           {action.exposure.map((line) => (
-            <li key={line}>
+            <li key={line} className={isAssumed(line) ? styles.assumed : undefined}>
               <Reason line={line} />
             </li>
           ))}
           {rule && <li>{rule}</li>}
         </ul>
-        {action.exposure.length > 0 && <p className="quiet small">Worked out by code from what the job has read, not by a model.</p>}
       </section>
       {action.reason && (
         <section className={styles.agent} aria-labelledby="agent-title">
@@ -86,6 +92,9 @@ export function Why({ action, job, stage }: { action: Action; job: JobDetail; st
     </>
   );
 }
+
+/** What Dobby supplied and nobody has confirmed is blue here as everywhere. */
+const isAssumed = (line: string) => /^(Dobby|It) assumed\b/.test(line);
 
 /** The fact in bold, and the names or the detail that come after it. */
 function Reason({ line }: { line: string }) {

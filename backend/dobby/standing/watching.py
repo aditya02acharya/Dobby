@@ -51,7 +51,7 @@ class PageWatch:
 
     async def look(self, row: StandingWorkRow) -> Occasion | None:
         """An occasion to run when the page has changed since the last run about it."""
-        if await self._runs.is_under_way(row.id) or not await self._claim(row):
+        if await self._runs.is_busy(row.id) or not await self._claim(row):
             return None
         trigger = Trigger.model_validate(row.trigger)
         before, changes = row.last_fingerprint, ""

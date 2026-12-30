@@ -95,7 +95,7 @@ async def test_the_same_page_is_one_source_and_equal_words_elsewhere_are_not(sit
 
 
 async def test_a_page_that_cannot_be_opened_adds_nothing(database, site, sources, job):
-    site.pages["/scan.pdf"] = Response(documents.pdf("", ""), media_type="application/pdf")
+    site.pages["/scan.pdf"] = Response(documents.scanned("", ""), media_type="application/pdf")
     missing = await sources.open_web(job, f"{site.url}/none", limits=limits())
     assert (missing.source, missing.outcome) == (None, FetchOutcome.NOT_FOUND)
     scan = await sources.open_web(job, f"{site.url}/scan.pdf", limits=limits())
@@ -211,11 +211,11 @@ async def test_a_file_of_the_job_becomes_a_private_source(database, services, so
 
 
 async def test_a_file_without_text_is_explained_and_not_added(database, services, sources, job):
-    file = await services.files.intake("scan.pdf", documents.pdf("", ""))
+    file = await services.files.intake("scan.pdf", documents.scanned("", ""))
     await attach(database, job, file.id)
     opened = await sources.add_file(job, file.id)
     assert (opened.source, opened.message) == (None, file.note)
-    assert "OCR" in opened.message
+    assert "scans, so its words cannot be quoted" in opened.message
 
 
 # --- Reading ----------------------------------------------------------------------------

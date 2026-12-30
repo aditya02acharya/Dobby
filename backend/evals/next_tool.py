@@ -14,13 +14,16 @@ from dobby.contract import StrandRole
 from dobby.prompts.files import PromptFile
 from dobby.prompts.registry import render
 from dobby.tools import (
+    assistants,
     browsing,
     evidence,
     files,
     finishing,
     keeping,
+    looking,
     reading,
     registering,
+    repairing,
     running,
     writing,
 )
@@ -29,8 +32,10 @@ from dobby.tools.builtin import LEAD
 from .cases import Case, load
 
 _MODULES: tuple[ModuleType, ...] = (
-    browsing, effects, evidence, files, finishing, keeping, reading, registering, running, writing,
+    assistants, browsing, effects, evidence, files, finishing, keeping, looking, reading,
+    registering, repairing, running, writing,
 )  # fmt: skip
+CASES = ("next_tool", "repair_first_step", "looks_first_step", "assistant")
 _ROLES = {
     "lead": StrandRole.LEAD,
     "direct_answer": StrandRole.LEAD,
@@ -48,14 +53,17 @@ def toolset() -> dict[str, Any]:
         each.name: each
         for module in _MODULES
         for each in vars(module).values()
-        if isinstance(each, type) and hasattr(each, "schema") and hasattr(each, "name")
+        if isinstance(each, type)
+        and hasattr(each, "schema")
+        and hasattr(each, "name")
+        and each is not writing.WriteInALook  # the same tool, see `_described`
     }
     return dict(sorted(found.items()))
 
 
 def cases_for(prompt: str) -> tuple[Case, ...]:
     """The cases that say something about this prompt. Empty when none do."""
-    cases = load("next_tool")
+    cases = tuple(case for file in CASES for case in load(file))
     if role := _AGENTS.get(prompt):
         return tuple(case for case in cases if case.input["role"] == role)
     if prompt == "stall":
@@ -72,7 +80,12 @@ def offered(case: Case) -> list[str]:
     return [
         name
         for name, tool in toolset().items()
-        if role in getattr(tool, "roles", LEAD) and name not in without
+        if role in getattr(tool, "roles", LEAD)
+        and name not in without
+        # It is only there when something was handed over to be changed.
+        and (name != "reproduce" or ", change (" in case.text("material"))
+        # It is only there for a model that sees, or that has one that sees beside it.
+        and (name != "look_at" or case.input.get("sees", False))
     ]
 
 
@@ -82,16 +95,22 @@ def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[s
     state = prompts["state"]
     shown = render(state, {name: case.text(name) for name in state.inputs}).text
     parts = [
-        "Your tools:\n" + "\n".join(_described(prompts, name) for name in offered(case)),
+        "Your tools:\n" + "\n".join(_described(prompts, name, case) for name in offered(case)),
         f"The last steps:\n{case.text('recent')}",
         shown,
     ]
     if stall := case.input.get("stall"):
         parts.append(render(prompts["stall"], stall).text)
     parts.append("Which one tool do you call next, and with what as its main argument?")
-    return prompts[agent].system, "\n\n".join(parts)
+    system = prompts[agent].system
+    if "(interactive" in case.text("deliverables"):
+        system += f"\n\n{prompts['interactive_page'].system}"
+    return system, "\n\n".join(parts)
 
 
-def _described(prompts: Mapping[str, PromptFile], name: str) -> str:
-    fields = ", ".join(toolset()[name].schema.model_fields)
+def _described(prompts: Mapping[str, PromptFile], name: str, case: Case) -> str:
+    has_look = ", look (" in case.text("material")
+    is_writing = name == writing.WriteInALook.name
+    tool = writing.WriteInALook if has_look and is_writing else toolset()[name]
+    fields = ", ".join(tool.schema.model_fields)
     return f"- {name}({fields}): {prompts[f'tool.{name}'].system}"

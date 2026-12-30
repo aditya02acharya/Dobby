@@ -4,8 +4,11 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import ClassVar
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from dobby.core.errors import Invalid
-from dobby.store.tables import DeliverableRow, LockedPassageRow
+from dobby.store.tables import CommandRow, DeliverableRow, JobRow, LockedPassageRow
 
 from .passages import Changes, holds, paragraphs
 
@@ -17,6 +20,20 @@ class LockedPassageMissing(Invalid):
     """An agent's version dropped or restored wording that a person had settled."""
 
     code: ClassVar[str] = "locked_passage_missing"
+
+
+async def released_locks(session: AsyncSession, job_id: str) -> set[str]:
+    """Ids of passages that a person allowed the agent to change, for this round."""
+    releases = await session.scalars(
+        select(CommandRow.releases)
+        .join(JobRow, JobRow.id == CommandRow.job_id)
+        .where(
+            JobRow.id == job_id,
+            CommandRow.round == JobRow.round,
+            CommandRow.withdrawn_at.is_(None),
+        )
+    )
+    return {lock_id for each in releases for lock_id in each}
 
 
 def require_locked(text: str, locks: Sequence[LockedPassageRow], filename: str) -> None:

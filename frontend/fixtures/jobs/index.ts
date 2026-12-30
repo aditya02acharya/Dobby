@@ -3,6 +3,7 @@ import { depot } from "./depot.ts";
 import { blocked, cancelled, lease, partial, slides, website } from "./finished.ts";
 import { longReport } from "./long.ts";
 import { fares } from "./material.ts";
+import { boardDeck, lesson, offer, repair } from "./results.ts";
 import { chargers } from "./rounds.ts";
 import { runs } from "./runs.ts";
 import { letters, stocktake, unconfirmed } from "./waiting.ts";
@@ -28,4 +29,8 @@ export const jobs: readonly JobFixture[] = [
   longReport,
   fares,
   chargers,
+  repair,
+  lesson,
+  boardDeck,
+  offer,
 ];

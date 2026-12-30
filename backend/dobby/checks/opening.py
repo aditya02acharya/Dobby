@@ -13,6 +13,8 @@ import pypdf
 from PIL import Image
 
 from dobby.contract import DeliverableKind
+from dobby.deliverables.exports.packages import read_package
+from dobby.deliverables.looks.parts import loose_ends
 
 _MEDIA = (".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a")
 _OLD_OFFICE = b"\xd0\xcf\x11\xe0"
@@ -63,14 +65,20 @@ def _document(data: bytes) -> str | None:
     if problem := _package(data):
         return problem
     docx.Document(io.BytesIO(data))
-    return None
+    return _loose_end(data)
 
 
 def _presentation(data: bytes) -> str | None:
     if problem := _package(data):
         return problem
     slides = pptx.Presentation(io.BytesIO(data)).slides
-    return None if len(slides) else "The presentation has no slides."
+    return _loose_end(data) if len(slides) else "The presentation has no slides."
+
+
+def _loose_end(data: bytes) -> str | None:
+    """Our libraries do not mind it. Word and PowerPoint say that the file is damaged."""
+    missing = loose_ends(read_package(data))
+    return f"The file refers to a part that is not in it: {missing[0]}." if missing else None
 
 
 def _workbook(data: bytes) -> str | None:

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import ClauseOrigin, Effect, Guess, Located, MaterialUse, Support, UseOrigin
 from dobby.evidence.normalise import normalise
 from dobby.sources.material_rows import Item, items_of
+from dobby.sources.quotable import not_quotable
 from dobby.store.tables import ClaimRow, ClauseRow, EvidenceRow, QuestionRow
 
 from .asking import WEIGHT
@@ -51,7 +52,9 @@ def open_guesses(
         if point.is_open and point.assumption and point.clause_id not in taken_out
     ]
     in_a_point = {guess.clause_id for guess in guesses}
-    in_a_point |= {point.clause_id for point in questions if point.answer is not None}
+    in_a_point |= {
+        point.clause_id for point in questions if point.answer and point.replaced_by is None
+    }
     guesses += [
         Guess(
             ref=f"line {line.number}",
@@ -92,8 +95,10 @@ async def guesses_of(session: AsyncSession, job_id: str) -> list[Guess]:
     )
     claims = (await session.scalars(select(ClaimRow).where(ClaimRow.job_id == job_id))).all()
     evidence: dict[str, list[EvidenceRow]] = {claim.id: [] for claim in claims}
+    barred = await not_quotable(session, job_id)
     for row in await session.scalars(select(EvidenceRow).where(EvidenceRow.claim_id.in_(evidence))):
-        evidence[row.claim_id].append(row)
+        if row.source_id not in barred:
+            evidence[row.claim_id].append(row)
     materials = await items_of(session, job_id)
     return open_guesses(clauses.all(), questions.all(), claims, evidence, materials)
 

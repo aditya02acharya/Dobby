@@ -7,9 +7,11 @@ from dataclasses import replace
 from dobby.checks.context import CheckContext
 from dobby.checks.later import requirement_words
 from dobby.checks.material import (
+    HEADLINE,
     brief_text,
     described,
     focus,
+    guesses_text,
     later_words,
     measured_facts,
     other_files,
@@ -18,6 +20,7 @@ from dobby.checks.material import (
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Stage, Watch
 from dobby.checks.reviewing import find_problems, judge_requirement
+from dobby.checks.vouching import without_vouching
 from dobby.contract import CheckMethod, CheckStatus, DeliverableKind
 from dobby.core.errors import DobbyError
 from dobby.gateway.errors import ImagesUnsupported
@@ -86,7 +89,7 @@ class RequirementMet(Checker):
         clause = ctx.subject.clause
         if clause is None:
             raise ValueError("This check needs a clause.")
-        words = requirement_words(clause, ctx.records)
+        words = requirement_words(clause)
         return await _requirement(ctx, ctx.subject.deliverables, words, clause.how_checked)
 
 
@@ -128,7 +131,7 @@ class ReadsWell(Checker):
     closes_when = "nothing in it would mislead its reader"
     method = CheckMethod.REVIEW
     stage = Stage.REVIEW
-    watches = frozenset({Watch.FILE, Watch.PURPOSE})
+    watches = frozenset({Watch.FILE, Watch.PURPOSE, Watch.HEADLINE})
 
     def applies(self, subject: Subject) -> bool:
         return subject.deliverable is not None and not subject.records.is_direct
@@ -137,6 +140,7 @@ class ReadsWell(Checker):
         deliverable, records = ctx.deliverable, ctx.records
         checks = await measured_facts(ctx, [deliverable])
         others = await other_files(ctx, deliverable)
+        guesses = guesses_text(records)
         named = f"{described(deliverable)}. Look above all at {focus(deliverable.kind)}."
 
         def ask(part: str) -> RenderedPrompt:
@@ -145,6 +149,7 @@ class ReadsWell(Checker):
                 model=ctx.reviewer.model,
                 request=f"{records.job.request}\n{later_words(records)}".strip(),
                 brief=brief_text(records),
+                guesses=guesses,
                 deliverable=named,
                 content=part,
                 checks=checks,
@@ -153,11 +158,15 @@ class ReadsWell(Checker):
 
         content = await shown_text(ctx, [deliverable])
         pictures = []
+        # Of an interactive page the words are judged here. How it looks and works is for the checks
+        # that use it, so a reviewer that cannot see does not make it fail.
         if deliverable.kind == DeliverableKind.DESIGN:
             pictures = await _pictures(ctx, [deliverable])
             content += "".join(
                 f"\npage {n} is attached as a picture" for n in range(1, len(pictures) + 1)
             )
+        if records.headline:  # a part of what is judged, so that a problem can point to it
+            content += f"\n\n{HEADLINE}\n{without_vouching(records.headline)}"
         return await find_problems(
             ctx,
             content,

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import psycopg
 from sqlalchemy.exc import SQLAlchemyError
 
+from dobby.contract import TraceEvent
+
 from .kit import Kit
 from .lease import UNBLOCKING, UNBLOCKING_FOR_ALL, Lease, LeaseLost
 from .leftovers import close_ended_jobs
@@ -22,6 +24,7 @@ _GRACE = 8.0  # seconds that a step may take to end when the worker stops
 _TIDY_EVERY = 30.0  # seconds between looks for what a killed worker left of an ended job
 _REST = 15.0  # seconds before a job whose work broke off is tried again
 _MAY_FREE_WORK = {"job.created", "job.status", "command.received", *UNBLOCKING, *UNBLOCKING_FOR_ALL}
+_WORKERS = ("engine", "agent")
 
 
 @dataclass
@@ -145,7 +148,7 @@ class Supervisor:
                 after = await self._kit.events.head()
                 async with aclosing(self._kit.events.follow(after)) as events:
                     async for event in events:
-                        self._notice(event.job_id, event.type)
+                        self._notice(event)
             except _DATABASE_TROUBLE as error:
                 log.warning("Lost sight of the event log: %s", error)
             except Exception:  # without this, every job would still go on, only more slowly
@@ -163,12 +166,12 @@ class Supervisor:
                 log.exception("Closing what ended jobs left open failed")
             await asyncio.sleep(_TIDY_EVERY)
 
-    def _notice(self, job_id: str | None, kind: str) -> None:
-        running = self._running.get(job_id or "")
+    def _notice(self, event: TraceEvent) -> None:
+        running = self._running.get(event.job_id or "")
         if running is None:
-            if kind in _MAY_FREE_WORK:
+            if event.type in _MAY_FREE_WORK:
                 self._look.set()
-        elif kind == "command.received":
+        elif event.actor not in _WORKERS:  # whatever a person does may concern an agent at work
             running.run.wake.set()
 
     async def _drain(self) -> None:

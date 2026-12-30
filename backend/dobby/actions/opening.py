@@ -21,6 +21,7 @@ from dobby.tools.base import ToolContext, ToolFailed, ToolResult
 
 from .addresses import remarks
 from .executors import CANNOT_TELL, EffectFailed, Order, Prepared, Verification
+from .figures import OPENS_A_PAGE
 from .ledger import Actions
 from .policy import Policy
 from .requests import read_request
@@ -40,7 +41,7 @@ class Opening(BaseModel):
 
 
 class OpeningExecutor:
-    tool = "open_page"
+    tool = OPENS_A_PAGE
 
     def __init__(self, sources: Sources, policy: Policy, settings: Settings) -> None:
         self._sources = sources

@@ -1,74 +1,91 @@
-import type { ActionStatus, CheckStatus, ClaimKind, CommandKind, JobDetail, JobStatus, ModelInfo, Phase, Support, TraceEvent } from "@/api/contract";
-import { checkWord } from "@/lib/checks";
+import type { ActionStatus, CheckStatus, ClaimKind, CommandKind, DeliverableKind, JobDetail, JobStatus, ModelInfo, Phase, Support, TraceEvent } from "@/api/contract";
 import { modelName } from "@/lib/models";
 import { formatMoney } from "@/lib/money";
-import { count } from "@/lib/time";
-import { actionStatusWords, commandWords, jobStatusWords, purposeWords } from "@/lib/words";
+import { clock, count, duration, fullMoment } from "@/lib/time";
+import { actionStatusWords, commandWords, jobStatusWords, list, phrase, purposeWords } from "@/lib/words";
 
-/** One thing that happened, told in words. */
+/** One thing that happened, told in a sentence. */
 export interface Moment {
   seq: number;
   at: string;
-  /** Who did it, when that was a person. */
-  by: string | null;
   title: string;
+  /** What else the record has of it. */
   detail: string;
-  /** Left out until somebody asks for every event: single payments, steps and calls. */
-  small: boolean;
-  /** Marked along the scrubber: a person's word, a decision, a version, an end. */
+  /** What the job turned on: a person's word, a decision, a guess, a failed check, an end. The rest is there for whoever asks. */
   turning: boolean;
-  /** A check failed. The only thing here that is ever red. */
-  failed: boolean;
+  /** Dobby supplied something nobody had said. */
+  guess: boolean;
+  /** The version that was saved, to be opened. */
+  version: { deliverable: string; number: number } | null;
 }
 
+type Told = Partial<Omit<Moment, "seq" | "at">> & { title: string };
+
 /** Words for what the record holds only by id come from the job itself, which may have changed since. */
-export function momentOf(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | undefined): Moment {
-  const told = tell(event, job, models);
-  return {
-    seq: event.seq,
-    at: event.at,
-    by: NOT_A_PERSON.has(event.actor) ? null : event.actor,
-    title: told.title,
-    detail: told.detail ?? "",
-    small: told.small ?? false,
-    turning: told.turning ?? false,
-    failed: event.type === "check.finished" && event.data["status"] === "failed",
-  };
+export function storyOf(events: readonly TraceEvent[], job: JobDetail, models: readonly ModelInfo[] | undefined): Moment[] {
+  const passed = new Map<string, string>();
+  const failing = new Set<string>();
+  const begun = new Set<string>();
+  // From the end, so that a check that failed knows when it was put right.
+  const repaired = new Map<number, string>();
+  for (const { seq, type, data, at } of events.toReversed()) {
+    if (type !== "check.finished") continue;
+    const id = String(data["check_id"]);
+    if (data["status"] === "passed") passed.set(id, at);
+    else if (data["status"] === "failed" && passed.has(id)) repaired.set(seq, passed.get(id)!);
+  }
+  return events.map((event) => {
+    const { seq, type, data, at } = event;
+    const told: Told = tell(event, job, models);
+    if (type === "check.finished") {
+      const id = String(data["check_id"]);
+      // Failing again after a repair that did not help is one trouble and not two.
+      if (data["status"] === "failed") {
+        told.turning = !failing.has(id);
+        failing.add(id);
+        if (repaired.has(seq)) told.title += ` Repaired at ${clock(repaired.get(seq)!)}.`;
+      } else if (data["status"] === "passed") failing.delete(id);
+    }
+    if (type === "deliverable.version") {
+      const id = String(data["deliverable_id"]);
+      told.turning = !begun.has(id) || isPerson(event);
+      begun.add(id);
+    }
+    return { seq, at, detail: "", turning: false, guess: false, version: null, ...told };
+  });
 }
 
 const NOT_A_PERSON = new Set(["agent", "engine", "system", "reviewer", "worker", "gateway", ""]);
-
-type Told = { title: string; detail?: string | undefined; small?: boolean; turning?: boolean };
+const isPerson = ({ actor }: Pick<TraceEvent, "actor">): boolean => !NOT_A_PERSON.has(actor);
 
 const phaseWords: Record<Phase, string> = {
-  triage: "Reading the request",
-  brief: "Agreeing the brief",
-  work: "Doing the work",
-  check: "Checking the work",
-  done: "Finished",
+  triage: "Dobby began to read the request.",
+  brief: "Dobby began with the brief.",
+  work: "Dobby began the work.",
+  check: "Dobby began to check the work.",
+  done: "The work ended.",
 };
 
-/** Moments, where the job itself says how things are. */
-const startedWords: Partial<Record<JobStatus, string>> = { running: "Started work", waiting: "Waited" };
+const statusWords: Partial<Record<JobStatus, string>> = { queued: "The job was ready to go on.", running: "Dobby was at work.", waiting: "The job waited.", paused: "The job was paused." };
 
 const waitingWords: Record<string, string> = {
   question: "for an answer",
   approval: "for a decision",
-  limit: "because a limit is reached",
-  day_limit: "because today's limit for all jobs is reached",
+  limit: "because a limit was reached",
+  day_limit: "because the limit of the day for all jobs was reached",
   model: "for a model that works",
 };
 
 const claimKindWords: Record<ClaimKind, string> = {
-  finding: "Wrote down",
-  calculation: "Worked out",
-  estimate: "Estimated",
-  interpretation: "Concluded",
-  unknown: "Does not know",
+  finding: "wrote down",
+  calculation: "worked out",
+  estimate: "estimated",
+  interpretation: "concluded",
+  unknown: "noted as unknown",
 };
 
 const judgedWords: Record<Support, string> = {
-  not_judged: "not judged",
+  not_judged: "nobody could judge it",
   supported: "its source supports it",
   partial: "its source supports only part of it",
   overstated: "it says more than its source",
@@ -77,221 +94,224 @@ const judgedWords: Record<Support, string> = {
   error: "it could not be judged",
 };
 
-function tell({ type, data }: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | undefined): Told {
+const checkWords: Partial<Record<CheckStatus, string>> = {
+  passed: "A check passed",
+  failed: "A check failed",
+  could_not_run: "A check could not be run",
+  waived: "A check was given up",
+  stale: "A check has to be run again",
+};
+
+const fileWords: Partial<Record<DeliverableKind, string>> = { slides: "the slides", spreadsheet: "the workbook", interactive: "the page" };
+
+function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | undefined): Told {
+  const { type, data } = event;
+  const who = isPerson(event) ? event.actor : "Dobby";
   const text = (key: string) => (typeof data[key] === "string" ? data[key] : "");
   const number = (key: string) => (typeof data[key] === "number" ? data[key] : 0);
+  const letters = (Array.isArray(data["letters"]) ? data["letters"].map(String) : [text("letter")]).filter(Boolean);
+  const materials = list(letters.map((letter) => [letter, job.materials.find((each) => each.letter === letter)?.name].filter(Boolean).join(", ")));
+  const command = job.commands.find((each) => each.id === data["command_id"]);
+  const words = command?.text ? `“${phrase(command.text).replaceAll("“", "‘").replaceAll("”", "’")}”` : `“${commandWords[text("kind") as CommandKind] ?? "Instruction"}”`;
+  const strand = text("title") || job.strands.find((each) => each.id === data["strand_id"])?.title || "";
   switch (type) {
     case "job.created":
-      return { title: "The job was asked for", detail: job.request, turning: true };
+      return { title: `${who} asked for this.`, detail: job.request, turning: true };
+    case "job.deleted":
+      return { title: `${who} deleted the job.` };
     case "job.phase":
-      return { title: phaseWords[text("phase") as Phase] ?? "A new phase" };
+      return { title: phaseWords[text("phase") as Phase] ?? "The work went on." };
     case "job.title":
-      return { title: `Named it “${text("title")}”`, small: true };
+      return { title: `The job was called “${text("title")}”.` };
     case "job.status": {
       const status = text("status") as JobStatus;
       const why = waitingWords[text("waiting_for")];
-      return { title: status === "waiting" && why ? `Waited ${why}` : startedWords[status] ?? jobStatusWords[status] ?? status };
+      return { title: status === "waiting" && why ? `The job waited ${why}.` : (statusWords[status] ?? `${jobStatusWords[status] ?? "Finished"}.`) };
     }
-    case "brief.changed":
-      return number("version") === 1
-        ? { title: "Wrote the brief", detail: job.brief.purpose, turning: true }
-        : { title: `The brief became version ${number("version")}` };
-    case "question.asked":
+    case "brief.changed": {
+      const line = job.brief.clauses.find((each) => each.id === data["clause_id"]);
+      if (number("version") === 1) return { title: "Dobby wrote the brief.", detail: job.brief.purpose };
+      const confirmed = Array.isArray(data["changes"]) && data["changes"].includes("confirmed");
+      const title = line ? `${who} ${confirmed ? "confirmed" : line.active ? "changed" : "took out"} line ${line.number}.` : `${who} changed the brief.`;
+      return { title, detail: line?.text ?? "", turning: isPerson(event) };
+    }
+    case "brief.read":
+      return { title: `Dobby read what ${words} means for the brief.` };
+    case "question.asked": {
+      const question = job.questions.find((each) => each.id === data["question_id"]);
+      if (data["asked"]) return { title: `Dobby asked: ${text("text")}`, detail: question?.why ?? "", turning: true };
+      return { title: `Dobby assumed: ${question?.assumption || text("text")}`, detail: question?.why ?? "", turning: true, guess: true };
+    }
     case "question.answered": {
       const question = job.questions.find((each) => each.id === data["question_id"]);
-      return type === "question.asked"
-        ? { title: `${data["asked"] ? "Asked" : "Dobby assumed something about"}: ${text("text")}`, detail: question?.why }
-        : { title: `Answered: ${question?.answer ?? ""}`, detail: question?.text, turning: true };
+      return { title: `${who} answered: ${question?.answer ?? ""}`, detail: question?.text ?? "", turning: true };
     }
-    case "limits.changed":
-      return { title: "The limits changed" };
-    case "model.changed":
-      return { title: "Another model was chosen" };
+    case "limits.changed": {
+      const changes = (Array.isArray(data["changes"]) ? (data["changes"] as { field: string; before: unknown; after: unknown }[]) : []).map(changeWords);
+      const what = data["part"] === "people" ? "who may see or approve this" : changes.length > 0 ? list(changes) : "the limits";
+      return { title: `${who} changed ${what}.`, turning: true };
+    }
+    case "model.changed": {
+      const change = (from: string, to: string) => (text(to) ? [`from ${modelName(text(from), models)} to ${modelName(text(to), models)}`] : []);
+      const work = change("from", "to").map((each) => `the model ${each}`);
+      const review = change("review_from", "review_to").map((each) => `the model that judges ${each}`);
+      return { title: `${who} changed ${list([...work, ...review]) || "the model"}.`, turning: true };
+    }
     case "command.received":
-    case "command.applied": {
-      const command = job.commands.find((each) => each.id === data["command_id"]);
-      const words = command?.text || commandWords[text("kind") as CommandKind] || "An instruction";
-      return type === "command.received"
-        ? { title: `Told Dobby: ${words}`, detail: command?.passage ?? "", turning: true }
-        : { title: `Applied at step ${number("step")}: ${words}` };
-    }
+      return { title: `${who} said: ${words}`, detail: command?.passage ?? "", turning: true };
+    case "command.applied":
+      return { title: `Dobby took in ${words}.` };
+    case "command.withdrawn":
+      return { title: data["withdrawn"] === false ? `${who} let ${words} hold again.` : `${who} took back ${words}.`, turning: true };
+    case "command.covered":
+      return { title: `${who} said which lines of the brief cover ${words}.` };
+    case "command.routed":
+      return { title: `Those at work heard ${words}.` };
+    case "material.added":
+      return { title: `${who} added ${materials || "a file"}.`, turning: isPerson(event) };
+    case "material.changed":
+      return { title: `${who} changed what ${materials || "a file"} is for.`, turning: isPerson(event) };
+    case "material.told":
+      return { title: `Dobby looked at ${materials || "what was added"}.` };
     case "step.started":
-      return { title: `Step ${number("step")} began`, small: true };
+      return { title: `Step ${number("step")} began.` };
     case "step.finished":
-      return { title: data["new"] === false ? "The step brought nothing new" : "The step brought something new", small: true };
+      return { title: `Step ${number("step")} brought ${data["new"] === false ? "nothing new" : "something new"}.` };
     case "tool.started":
-      return { title: `Started ${toolWords(text("tool"))}`, small: true };
+      return { title: `Dobby began to ${toolWords(text("tool"))}.` };
     case "tool.finished":
-      return { title: `${data["ok"] === false ? "Could not finish" : "Finished"} ${toolWords(text("tool"))}`, detail: text("problem"), small: data["ok"] !== false };
+      return { title: data["ok"] === false ? `Dobby could not ${toolWords(text("tool"))}.` : `Dobby finished: ${toolWords(text("tool"))}.`, detail: text("problem") };
     case "source.added":
-      return { title: `Read “${text("title")}”`, detail: text("url") };
+      return { title: `Dobby read “${text("title")}”.`, detail: text("url") };
     case "claim.added": {
       const claim = job.claims.find((each) => each.id === data["claim_id"]);
-      const made = claimKindWords[text("kind") as ClaimKind] ?? "Wrote down";
-      return { title: claim ? `${made}: ${claim.text}` : `${made} something it dropped later`, detail: `Claim ${number("number")}` };
+      return { title: `Dobby ${claimKindWords[text("kind") as ClaimKind] ?? "wrote down"}: ${claim?.text ?? "something it dropped later"}`, detail: `Statement ${number("number")}` };
     }
     case "claim.reviewed": {
       const claim = job.claims.find((each) => each.id === data["claim_id"]);
-      return { title: `Judged claim ${number("number")}: ${judgedWords[text("support") as Support] ?? ""}`, detail: claim?.text };
+      return { title: `Statement ${number("number")} was judged: ${judgedWords[text("support") as Support] ?? "it was read"}.`, detail: claim?.text ?? "" };
     }
     case "conflict.found": {
       const conflict = job.conflicts.find((each) => each.id === data["conflict_id"]);
-      return { title: data["resolved"] ? "Settled a disagreement" : "Found sources that disagree", detail: conflict?.summary };
+      return { title: data["resolved"] ? "Dobby settled a disagreement between sources." : "Dobby found sources that disagree.", detail: conflict?.summary ?? "" };
     }
     case "fact.changed":
-      return { title: `Changed a shared figure from ${String(data["from"])} to ${String(data["to"])}`, detail: text("key") };
+      return { title: `${who} changed ${text("key") ? `“${text("key").replaceAll(/[._]/g, " ")}” from ${text("from")} to ${text("to")}` : "a figure"}.`, turning: isPerson(event) };
     case "deliverable.added":
-      return { title: `Planned ${text("title")}` };
-    case "deliverable.version":
-      return { title: `Saved version ${number("version")} of ${text("title")}`, detail: text("note"), turning: true };
-    case "deliverable.passages":
-      return { title: text("note"), detail: text("title") };
-    case "deliverable.rendered":
-      return { title: "Drew its pages", detail: count(number("pages"), "page"), small: true };
-    case "deliverable.stale":
-      return { title: `${text("title")} no longer agrees with the rest`, detail: text("reason") };
-    case "check.planned":
-      return { title: "Planned the checks", small: true };
-    case "check.started":
-      return { title: `Started a check: ${checkName(job, text("check_id"))}`, small: true };
-    case "check.finished": {
-      const status = text("status") as CheckStatus;
-      const name = text("name") || checkName(job, text("check_id"));
-      return { title: `${capital(checkWord(status) ?? status)}: ${name}`, detail: text("summary") || text("reason"), turning: status === "failed" };
+    case "deliverable.promised":
+      return { title: `Dobby planned “${text("title")}”.` };
+    case "deliverable.version": {
+      const file = job.deliverables.find((each) => each.id === data["deliverable_id"]);
+      const title = file && fileWords[file.kind] && job.deliverables.length === 1 ? fileWords[file.kind]! : `“${text("title")}”`;
+      const version = number("version");
+      return { title: version === 1 ? `${who} wrote ${title}.` : `${who} saved version ${version} of ${title}.`, detail: text("note"), version: file ? { deliverable: file.id, number: version } : null };
     }
+    case "deliverable.passages":
+      return { title: text("note") || `${who} said what stays as it is.`, detail: text("title"), turning: isPerson(event) };
+    case "deliverable.rendered":
+      return { title: `The pages of “${text("title") || job.deliverables.find((each) => each.id === data["deliverable_id"])?.title || "a file"}” were drawn.`, detail: number("pages") > 0 ? count(number("pages"), "page") : "" };
+    case "deliverable.stale":
+      return { title: `“${text("title")}” no longer agreed with the rest.`, detail: text("reason") };
+    case "changes.ready":
+      return { title: "The changed lines were compared with what was given." };
+    case "reproduced":
+      return { title: data["ok"] === false ? "Dobby could not bring about the fault." : "Dobby brought about the fault.", detail: text("text") };
+    case "check.planned":
+      return { title: "Dobby planned the checks." };
+    case "check.started":
+      return { title: `A check began: ${checkName(job, text("check_id"))}.` };
+    case "check.finished":
+      return { title: `${checkWords[text("status") as CheckStatus] ?? "A check ended"}: ${phrase(text("name") || checkName(job, text("check_id")))}.`, detail: text("summary") || text("reason") };
     case "action.proposed":
+      return { title: `Dobby asked to do this: ${text("title")}.` };
     case "action.decided":
+      return { title: `${who} ${text("status") === "denied" ? "refused" : "approved"}: ${text("title")}.`, turning: true };
     case "action.started":
+      return { title: `Dobby began: ${text("title")}.` };
     case "action.finished":
     case "action.voided":
-      return {
-        title: text("title"),
-        detail: actionStatusWords[text("status") as ActionStatus] ?? "",
-        turning: type === "action.decided" || type === "action.finished",
-      };
+      return { title: `${text("title")}: ${lower(actionStatusWords[text("status") as ActionStatus] ?? "no longer valid")}.`, turning: type === "action.finished" };
     case "strand.started":
-      return { title: `${data["role"] === "assistant" ? "An assistant began" : "Began"}: ${text("title")}` };
+      return { title: `${data["role"] === "assistant" ? "An assistant" : "Dobby"} began: ${strand}.` };
+    case "strand.told":
+      return { title: `The assistant for “${strand}” was told something.`, detail: command?.text ?? text("text") };
+    case "strand.read":
+      return { title: `The assistant for “${strand}” read what it was told.`, detail: command?.text ?? "" };
+    case "strand.returned":
+      return { title: `${words} came too late for the assistant, and went to Dobby.` };
     case "strand.finished":
-      return { title: `Ended: ${text("title")}`, detail: text("status") === "failed" ? "It failed" : "" };
+      return { title: `${text("status") === "failed" ? "An assistant gave up" : "An assistant ended"}: ${strand}.` };
+    case "round.opened":
+      return { title: `${who} went on with this job.`, detail: command?.text ?? "", turning: true };
+    case "round.closed":
+      return { title: `Round ${number("number")} ended.` };
+    case "round.restored":
+      return { title: `${who} went back to how it was after round ${number("number")}.`, turning: true };
+    case "closing.started":
+      return { title: "Dobby began to finish, before time or money ran out.", turning: true };
     case "milestone":
-      return { title: text("text"), turning: true };
     case "decision":
-      return { title: text("text"), detail: job.decisions.find((each) => each.id === data["id"] || each.text === data["text"])?.rationale, turning: true };
+      return {
+        title: sentence(text("text")),
+        detail: job.decisions.find((each) => each.id === data["id"] || each.text === data["text"])?.rationale ?? "",
+        turning: true,
+      };
     case "notice":
-      return { title: text("text") || "Sent a notice" };
+      return { title: sentence(text("text")) || "Dobby sent a notice." };
     case "stall.entered":
-      return { title: `${count(number("steps"), "step")} without anything new`, detail: text("obstacle"), turning: true };
+      return { title: `${count(number("steps"), "step")} brought nothing new.`, detail: text("obstacle"), turning: true };
     case "stall.left":
-      return { title: "Found something new again" };
+      return { title: "Dobby found something new again." };
     case "spend":
       return {
-        title: typeof data["usd"] === "string" ? `Paid ${formatMoney(data["usd"])}` : "Paid an amount nobody reported",
+        title: typeof data["usd"] === "string" ? `Dobby paid ${formatMoney(data["usd"])}.` : "Dobby paid an amount nobody reported.",
         detail: [purposeWords[text("purpose") as keyof typeof purposeWords], text("model") && modelName(text("model"), models)].filter(Boolean).join(", "),
-        small: true,
       };
     case "model.called":
-      return { title: `Asked ${modelName(text("model"), models)}`, small: true };
+      return { title: `Dobby asked ${modelName(text("model"), models)}.` };
     case "model.degraded":
-      return { title: text("note") || "Went on without something the model cannot do" };
+      return { title: sentence(text("note")) || "Dobby went on without something the model cannot do.", detail: text("reason") };
+    case "gateway.changed":
+    case "settings.changed":
+      return { title: `${who} changed the setup.` };
+    case "memory.changed":
+      return { title: `${who} changed what Dobby keeps in mind.` };
+    case "prompt.changed":
+      return { title: `${who} changed how Dobby is instructed.` };
+    case "standing.changed":
+      return { title: `${who} changed the standing work this belongs to.` };
     case "outcome":
-      return { title: text("headline"), detail: jobStatusWords[text("status") as JobStatus] ?? "", turning: true };
+      return { title: `${jobStatusWords[text("status") as JobStatus] ?? "Finished"}. ${sentence(text("headline"))}`.trim(), turning: true };
     case "verdict":
-      return { title: data["correct"] ? "Said that this was right" : "Said that this was wrong", turning: true };
+      return { title: `${who} said that this was ${data["correct"] ? "right" : "wrong"}.`, turning: true };
     default:
-      return { title: capital(type.replaceAll(/[._]/g, " ")), small: true };
+      return { title: sentence(type.replaceAll(/[._]/g, " ").replace(/^./, (first) => first.toUpperCase())) };
   }
 }
 
-const toolWords = (tool: string) => tool.replaceAll("_", " ") || "a tool";
+const fieldWords: Record<string, { name: string; value?: (value: string) => string }> = {
+  budget_usd: { name: "the money", value: formatMoney },
+  working_minutes: { name: "the working time", value: (minutes) => duration(Number(minutes) * 60) },
+  deadline_at: { name: "the deadline", value: fullMoment },
+  as_of: { name: "the day the sources may go up to" },
+  freshness_days: { name: "how old a source may be" },
+  source_mode: { name: "which sources may be used" },
+  allowed_domains: { name: "which sites may be used" },
+  blocked_domains: { name: "which sites may not be used" },
+  permissions: { name: "what Dobby may do" },
+  allowed_models: { name: "which models may be used" },
+};
+
+/** One limit: "the money from $8.00 to $12.00". */
+function changeWords({ field, before, after }: { field: string; before: unknown; after: unknown }): string {
+  const { name, value } = fieldWords[field] ?? { name: "the limits" };
+  if (!value) return name;
+  const said = (one: unknown) => (typeof one === "string" || typeof one === "number" ? value(String(one)) : "");
+  if (said(before) && said(after)) return `${name} from ${said(before)} to ${said(after)}`;
+  return said(after) ? `${name} to ${said(after)}` : `${name}, which has no limit of its own now`;
+}
+
+const toolWords = (tool: string) => tool.replaceAll("_", " ") || "use a tool";
 const checkName = (job: JobDetail, id: string) => job.checks.find((check) => check.id === id)?.name ?? "one that is no longer needed";
-const capital = (words: string) => words.replace(/^./, (first) => first.toUpperCase());
-
-/** Everything that was so at one point, and nothing that came later. */
-export interface Standing {
-  step: number;
-  status: JobStatus;
-  spentUsd: number;
-  briefVersion: number;
-  /** Ids, in the order they came. */
-  sources: readonly string[];
-  claims: readonly string[];
-  /** The newest verdict on each passage, by its id. */
-  verdicts: ReadonlyMap<string, Support>;
-  decisions: readonly { at: string; text: string }[];
-  openQuestions: readonly string[];
-  checks: ReadonlyMap<string, CheckStatus>;
-  /** Number of the version that was current, by the id of the file. The one saved last is last. */
-  versions: ReadonlyMap<string, number>;
-}
-
-/** Reads the record up to and including one event. */
-export function standingAt(events: readonly TraceEvent[], seq: number): Standing {
-  const paid = new Map<string, number>();
-  const sources = new Set<string>();
-  const claims = new Set<string>();
-  const verdicts = new Map<string, Support>();
-  const decisions: { at: string; text: string }[] = [];
-  const questions = new Set<string>();
-  const checks = new Map<string, CheckStatus>();
-  const versions = new Map<string, number>();
-  let [step, briefVersion] = [0, 0];
-  let status: JobStatus = "queued";
-
-  for (const { seq: number, type, data, at } of events) {
-    if (number > seq) break;
-    const id = (key: string) => String(data[key]);
-    switch (type) {
-      case "step.started":
-        step = Number(data["step"]);
-        break;
-      case "job.status":
-        status = data["status"] as JobStatus;
-        break;
-      case "brief.changed":
-        briefVersion = Number(data["version"]);
-        break;
-      case "spend":
-        // A better figure for the same call can arrive later, and replaces the first.
-        paid.set(id("entry_id"), Number(data["usd"] ?? 0));
-        break;
-      case "source.added":
-        sources.add(id("source_id"));
-        break;
-      case "claim.added":
-        claims.add(id("claim_id"));
-        break;
-      case "claim.reviewed":
-        verdicts.set(id("evidence_id"), data["support"] as Support);
-        break;
-      case "decision":
-      case "milestone":
-        decisions.push({ at, text: id("text") });
-        break;
-      case "question.asked":
-        questions.add(id("question_id"));
-        break;
-      case "question.answered":
-        questions.delete(id("question_id"));
-        break;
-      case "check.planned":
-        for (const added of listed(data["added"])) checks.set(added, "not_run");
-        for (const stale of listed(data["stale"])) checks.set(stale, "stale");
-        for (const removed of listed(data["removed"])) checks.delete(removed);
-        break;
-      case "check.started":
-        checks.set(id("check_id"), "running");
-        break;
-      case "check.finished":
-        checks.set(id("check_id"), data["status"] as CheckStatus);
-        break;
-      case "deliverable.version":
-        versions.delete(id("deliverable_id"));
-        versions.set(id("deliverable_id"), Number(data["version"]));
-        break;
-    }
-  }
-  const spentUsd = [...paid.values()].reduce((sum, usd) => sum + usd, 0);
-  return { step, status, spentUsd, briefVersion, sources: [...sources], claims: [...claims], verdicts, decisions, openQuestions: [...questions], checks, versions };
-}
-
-const listed = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+const lower = (words: string) => words.replace(/^./, (first) => first.toLowerCase());
+const sentence = (words: string) => (words === "" || /[.?!”]$/.test(words) ? words : `${words}.`);

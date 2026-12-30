@@ -18,8 +18,8 @@ describe("the draft of a job", () => {
   });
 
   it("sends no limits when none were set", () => {
-    expect(jobFrom({ ...blank(), lines: linesOf("One\n\nTwo") })).toMatchObject({ limits: null, model: null, file_ids: [] });
-    expect(jobFrom({ ...blank(), limits: { budget_usd: "3.00" } }).limits).toEqual({ budget_usd: "3.00" });
+    expect(jobFrom({ ...blank(), lines: linesOf("One\n\nTwo") }, [])).toMatchObject({ limits: null, model: null, materials: [] });
+    expect(jobFrom({ ...blank(), limits: { budget_usd: "3.00" } }, []).limits).toEqual({ budget_usd: "3.00" });
   });
 
   it("keeps a deadline only for work that runs once", () => {

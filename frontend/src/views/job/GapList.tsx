@@ -1,7 +1,8 @@
 import type { Gap } from "@/api/contract";
 import { TextButton } from "@/components/Button";
-import { useProof } from "./proof";
 import styles from "./Outcome.module.css";
+import { useProof } from "./proof";
+import { CheckActs } from "./why/CheckActs";
 
 /** "Closes when the check has run." Some records start with these words already. */
 export function closesWhen(resolution: string): string {
@@ -11,13 +12,21 @@ export function closesWhen(resolution: string): string {
   return /[.!?…]$/.test(whole) ? whole : `${whole}.`;
 }
 
-/** What keeps a job from being complete, and what would close each gap. */
-export function GapList({ gaps, onGo }: { gaps: readonly Gap[]; onGo?: () => void }) {
-  const { job, go, open } = useProof();
+export interface GapListProps {
+  gaps: readonly Gap[];
+  /** False where one button does it for all of them. */
+  acts?: boolean;
+  onGo?: () => void;
+}
+
+/** What keeps a job from being complete, what would close each gap, and what a person can do about it there. */
+export function GapList({ gaps, acts = true, onGo }: GapListProps) {
+  const { job, ended, go, open } = useProof();
   return (
     <ul className={styles.gaps}>
       {gaps.map((gap) => {
         const line = job.brief.clauses.find((clause) => clause.id === gap.clause_id);
+        const check = job.checks.find((each) => each.id === gap.check_id);
         return (
           <li key={`${gap.check_id} ${gap.text}`}>
             <p>{gap.text}</p>
@@ -26,7 +35,7 @@ export function GapList({ gaps, onGo }: { gaps: readonly Gap[]; onGo?: () => voi
               {line && (
                 <TextButton
                   onClick={() => {
-                    go({ clause: line.id });
+                    go({ clause: line.id, check: gap.check_id ?? undefined, claim: undefined });
                     open("brief");
                     onGo?.();
                   }}
@@ -35,6 +44,8 @@ export function GapList({ gaps, onGo }: { gaps: readonly Gap[]; onGo?: () => voi
                 </TextButton>
               )}
             </p>
+            {/* While it works, Dobby sees to it. */}
+            {acts && ended && check && <CheckActs check={check} />}
           </li>
         );
       })}

@@ -40,7 +40,8 @@ class Suite:
 
 @dataclass(frozen=True)
 class Recorded:
-    passed: int = 0
+    passed: frozenset[str] = frozenset()  # by name
+    failed: frozenset[str] = frozenset()
     skipped: int = 0
 
 
@@ -81,17 +82,23 @@ def other_runner(project: Project) -> str:
 
 
 def recorded(report: bytes) -> Recorded:
-    """How many tests ran and passed, and how many did not run, as the runner wrote it down."""
+    """Which tests ran and passed or not, and how many did not run, as the runner wrote it down."""
     parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
     try:
         cases = list(etree.fromstring(report, parser).iter("testcase"))
     except etree.XMLSyntaxError:
         return Recorded()
-    skipped = sum(case.find("skipped") is not None for case in cases)
-    wrong = sum(
-        case.find("failure") is not None or case.find("error") is not None for case in cases
-    )
-    return Recorded(max(0, len(cases) - skipped - wrong), skipped)
+    passed, failed, skipped = set[str](), set[str](), 0
+    for case in cases:
+        name = "::".join(filter(None, (case.get("classname"), case.get("name"))))
+        if case.find("skipped") is not None:
+            skipped += 1
+        elif case.find("failure") is not None or case.find("error") is not None:
+            failed.add(name)
+        else:
+            passed.add(name)
+    # One that went well and broke while it was cleared away is there twice.
+    return Recorded(frozenset(passed - failed), frozenset(failed), skipped)
 
 
 def _pytest(paths: Sequence[str], options: str = "") -> Suite:

@@ -1,13 +1,14 @@
 import { useCallback, useState } from "react";
 
-const PREFIX = "dobby draft ";
+/** Everything kept under it is forgotten when the person signs out. */
+export const DRAFT_PREFIX = "dobby draft ";
 
 /**
  * Text a person is writing. It is kept in this tab until it is sent, so that opening another page
  * or reading the page again does not lose it.
  */
 export function useDraft(name: string, initial = ""): [string, (words: string) => void, () => void] {
-  const key = `${PREFIX}${name}`;
+  const key = `${DRAFT_PREFIX}${name}`;
   const [draft, setDraft] = useState(() => ({ key, words: read(key) ?? initial }));
   if (draft.key !== key) setDraft({ key, words: read(key) ?? initial });
   const write = useCallback(
@@ -34,10 +35,15 @@ function read(key: string): string | null {
   }
 }
 
+const alsoForgotten = new Set<() => void>();
+/** For what belongs to the words and is kept elsewhere, such as the files that go with them. */
+export const whenForgotten = (forget: () => void): void => void alsoForgotten.add(forget);
+
 /** For signing out: the next person at this computer does not find what the last one was writing. */
 export function forgetDrafts(): void {
+  for (const forget of alsoForgotten) forget();
   try {
-    for (const key of Object.keys(sessionStorage)) if (key.startsWith(PREFIX)) sessionStorage.removeItem(key);
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(DRAFT_PREFIX)) sessionStorage.removeItem(key);
   } catch {
     // Storage is off, so nothing was kept.
   }

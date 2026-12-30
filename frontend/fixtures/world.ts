@@ -1,6 +1,7 @@
 import type { Desk, Gateway, Memory, ModelInfo, Session } from "../src/api/contract.ts";
 import type { JobFixture } from "./build.ts";
 import { card } from "./build.ts";
+import { at } from "./clock.ts";
 import { deskOf, emptyDesk } from "./desk.ts";
 import { decisionJobs } from "./jobs/decisions.ts";
 import { approvals } from "./jobs/approvals.ts";
@@ -75,6 +76,7 @@ export function deskIn(world: World): Desk {
     ready: model !== undefined,
     demo: world.gateways.some((each) => each.is_demo && each.id === model?.gateway_id),
     day_limit_usd: world.settings.organisation.max_day_usd,
+    stopped_since: world.scenario === "broken" ? at("10:26") : null,
   };
   const viewer = world.session.person?.role === "viewer";
   if (!BLANK.has(world.scenario)) return { ...deskOf(world), ...setUp, ...(viewer && { attention: [] }) };

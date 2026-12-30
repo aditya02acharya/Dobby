@@ -76,6 +76,8 @@ services:
   api:
     <<: *backend
     networks: [edge, data, egress]
+    # Files are read in processes of their own. One that wants more ends, and the API goes on.
+    mem_limit: 2g
     volumes: [blobs:/data/blobs, keys:/data/keys]
     depends_on:
       db: {condition: service_healthy}
@@ -153,7 +155,7 @@ services:
 
   # Web search without a key.
   searxng:
-    image: searxng/searxng:latest
+    image: searxng/searxng:2026.12.29-66aa12c6f
     restart: unless-stopped
     networks: [data, egress]
     # Its secret signs nothing that has to outlive a restart, so every start makes a new one and

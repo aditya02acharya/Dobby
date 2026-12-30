@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import PurePosixPath
 
 from dobby.deliverables.charts import SETTING
+from dobby.deliverables.passages import COMMENT
 from dobby.evidence.marks import MARKER, markers
 
 from .deck_plan import SPEAKER_NOTES
@@ -35,7 +36,6 @@ from .tree import (
 _C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _TAG = re.compile(r"<(style|script)\b.*?</\1\s*>|<[^>]*>", re.IGNORECASE | re.DOTALL)
 _REFER = re.compile(r"\bNOTEREF _RefNote(\d+)")
 
@@ -73,7 +73,7 @@ def losses(
 def lost_citations(data: bytes, fmt: str, written: str, notes: Sequence[Note]) -> list[str]:
     """Markers that got no number, unless the file shows them as they are, as part of code."""
     known = {note.claim_number for note in notes}
-    absent = [n for n in markers(_COMMENT.sub("", written)) if n not in known]
+    absent = [n for n in markers(COMMENT.sub("", written)) if n not in known]
     if not absent:
         return []
     text, _ = _reopened(data, fmt)

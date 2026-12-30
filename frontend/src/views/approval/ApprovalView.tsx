@@ -15,7 +15,7 @@ import { useNow } from "@/lib/useNow";
 import { askWords, jobStatusWords } from "@/lib/words";
 import styles from "./Approval.module.css";
 import { compareActions } from "./compare";
-import { readContent } from "./content";
+import { attachedFiles, readContent } from "./content";
 import { Decision } from "./Decision";
 import { effectOf } from "./effect";
 import { AsChanged, AsSent } from "./Letter";
@@ -70,8 +70,11 @@ function Approval({ job, action }: { job: JobDetail; action: Action }) {
   const effect = effectOf(action);
   const stage = stageOf(action, { effect, me: person?.name, now, successor, job });
   const content = useMemo(() => readContent(action), [action]);
+  const files = attachedFiles(job.id, action);
   const comparison = useMemo(() => compareActions(action, replaced), [action, replaced]);
   const { changes } = comparison;
+  // Whether something arrived is a question of fact. Its terms and its reasons were settled before.
+  const settling = stage.asks === "settling";
 
   const view = changes.length === 0 ? "sent" : (search.view ?? (stage.asks === "decision" ? "changes" : "sent"));
   const title = stage.asks === "decision" ? askWords(action) : action.title;
@@ -88,18 +91,7 @@ function Approval({ job, action }: { job: JobDetail; action: Action }) {
   const panel = (id: ApprovalPanel) => ({ open: search.panel === id, onClose: () => change({ panel: undefined }) });
   const since = sinceWords(replaced, person?.name, now);
 
-  const terms = (
-    <Terms
-      job={job}
-      action={action}
-      content={content}
-      effect={effect}
-      changed={comparison.byField}
-      open={stage.asks === "decision"}
-      now={now}
-    />
-  );
-  const sheet = view === "sent" ? <AsSent content={content} crop={stage.crop} /> : <AsChanged content={content} comparison={comparison} />;
+  const sheet = view === "sent" ? <AsSent content={content} files={files} crop={stage.crop} /> : <AsChanged content={content} files={files} comparison={comparison} />;
 
   return (
     <div className={styles.view} data-asks={stage.asks}>
@@ -114,13 +106,15 @@ function Approval({ job, action }: { job: JobDetail; action: Action }) {
             , {jobWords(job, stage.asks !== "nothing")}
           </p>
         </div>
-        <p className={styles.now}>{stage.now}</p>
+        {stage.now && <p className={styles.now}>{stage.now}</p>}
       </header>
 
       <div className={styles.columns}>
-        <Panel title={stage.termsHeading} className={styles.terms} {...panel("terms")}>
-          {terms}
-        </Panel>
+        {!settling && (
+          <Panel title={stage.termsHeading} className={styles.terms} {...panel("terms")}>
+            <Terms action={action} content={content} effect={effect} open={stage.asks === "decision"} now={now} />
+          </Panel>
+        )}
 
         <div className={styles.middle}>
           {changes.length > 0 ? (
@@ -150,15 +144,12 @@ function Approval({ job, action }: { job: JobDetail; action: Action }) {
           )}
         </div>
 
-        <Panel
-          title={changes.length > 0 ? "Changes and reasons" : "Reasons"}
-          quietTitle
-          className={styles.why}
-          {...panel("changes")}
-        >
-          {changes.length > 0 && <Changes title={since.title} since={since.more} changes={changes} onShow={show} />}
-          <Why action={action} job={job} stage={stage} />
-        </Panel>
+        {!settling && (
+          <Panel title={changes.length > 0 ? "Changes and reasons" : "Reasons"} quietTitle className={styles.why} {...panel("changes")}>
+            {changes.length > 0 && <Changes title={since.title} since={since.more} changes={changes} onShow={show} />}
+            <Why action={action} job={job} stage={stage} />
+          </Panel>
+        )}
       </div>
 
       <Panel title={stage.asks === "nothing" ? "What became of it" : "Decide"} quietTitle className={styles.strip} {...panel("decide")}>
@@ -184,11 +175,15 @@ function Approval({ job, action }: { job: JobDetail; action: Action }) {
         open={search.panel ?? null}
         onOpen={(id) => change({ panel: id ?? undefined })}
         items={[
-          { id: "terms", label: "Terms" },
-          changes.length > 0
-            ? { id: "changes", label: count(changes.length, "change"), note: "and reasons" }
-            : { id: "changes", label: "Reasons" },
-          stage.asks === "nothing" ? { id: "decide", label: "Result" } : { id: "decide", label: "Decide", ink: true },
+          ...(settling
+            ? []
+            : [
+                { id: "terms" as const, label: "Terms" },
+                changes.length > 0
+                  ? { id: "changes" as const, label: count(changes.length, "change"), note: "and reasons" }
+                  : { id: "changes" as const, label: "Reasons" },
+              ]),
+          stage.asks === "nothing" ? { id: "decide", label: "Result" } : { id: "decide", label: settling ? effect.question : "Decide", ink: true },
         ]}
       />
     </div>

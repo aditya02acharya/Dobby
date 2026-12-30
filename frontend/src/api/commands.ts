@@ -6,11 +6,14 @@ import { keys } from "./keys";
 /** One line of the ledger under the brief: something the person told Dobby, and what became of it. */
 export interface LedgerEntry {
   id: string;
-  command: Pick<CommandCreate, "kind" | "timing" | "text" | "clause_id" | "deliverable_id" | "passage">;
+  command: Pick<CommandCreate, "kind" | "timing" | "text" | "clause_id" | "deliverable_id" | "passage" | "places">;
+  /** Letters of what came with it. Empty while it is on its way. */
+  materials: readonly string[];
   /** `sending` and `not_sent` are this page's own; the others are the server's. */
   state: "sending" | "not_sent" | Command["status"];
   at: string | number;
-  appliedAtStep: number | null;
+  /** When the job took it into account. */
+  appliedAt: string | null;
   problem: string | null;
 }
 
@@ -61,7 +64,8 @@ export function useLedger(job: string, stored: readonly Command[]): LedgerEntry[
       command,
       state: result?.status ?? (failed === null ? "sending" : "not_sent"),
       at,
-      appliedAtStep: null,
+      materials: result?.materials ?? [],
+      appliedAt: null,
       problem: failed,
     }));
   const settled = stored.map((command): LedgerEntry => ({
@@ -69,7 +73,8 @@ export function useLedger(job: string, stored: readonly Command[]): LedgerEntry[
     command,
     state: command.status,
     at: command.at,
-    appliedAtStep: command.applied_at_step,
+    materials: command.materials,
+    appliedAt: command.applied_at,
     problem: null,
   }));
   return [...settled, ...pending];

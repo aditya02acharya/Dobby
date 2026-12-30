@@ -128,7 +128,7 @@ def test_the_count_comes_from_the_runners_record() -> None:
         b"<testcase name='c'><failure>no</failure></testcase><testcase name='d'/>"
         b"<testcase name='e'><error/></testcase></testsuite></testsuites>"
     )
-    assert recorded(record) == Recorded(passed=2, skipped=1)
+    assert recorded(record) == Recorded(frozenset("ad"), frozenset("ce"), 1)
     assert recorded(b"5 passed") == Recorded()
     assert recorded(b"") == Recorded()
 

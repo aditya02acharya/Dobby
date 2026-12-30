@@ -1,0 +1,505 @@
+"""Slides and documents in the look of a file that somebody gave, and nothing else from it."""
+
+import asyncio
+import base64
+import io
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import docx
+import pptx
+import pytest
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls, qn
+from sqlalchemy import func, select
+
+from dobby.contract import DeliverableKind, Look, MaterialIn, MaterialUse
+from dobby.core.canonical import sha256
+from dobby.core.errors import Invalid
+from dobby.core.limited import LimitedProcess
+from dobby.deliverables.exports.look import Pattern
+from dobby.deliverables.exports.packages import read_package, settled, write_package
+from dobby.deliverables.exports.shades import contrast
+from dobby.deliverables.looks.child import read, words_in
+from dobby.deliverables.looks.colours import Scheme
+from dobby.deliverables.looks.parts import loose_ends
+from dobby.deliverables.looks.pictures import plain_picture
+from dobby.store.tables import DeliverableVersionRow, FileRow, JobRow, LookRow
+from tests.support import documents, looks
+from tests.support.buses import Desk
+from tests.support.clock import FakeClock
+
+EIGHT = "\n\n---\n\n".join(
+    [
+        "# Where the money goes\n\nDecember 2026",
+        "## Only 104 of 120 buses run\n\n- 120 were delivered[^c1]\n- 104 are in service[^c2]\n\n"
+        "Notes: Explain why the two figures differ.",
+        "## Next steps",
+        "## Costs by depot\n\n```chart\ntype: column\ntitle: Cost\nunit: million euros\n"
+        "Depot, 2025, 2026\nQuayside, 4.5, 4.4\nEastgate, 3.1, 3.3\n```",
+        "## Every depot\n\n| Depot | Buses |\n|---|---:|\n| Quayside | 45 |\n| Eastgate | 34 |",
+        "## Two things to do\n\n1. Build the roof\n2. Buy the chargers",
+        "## What the drivers say\n\n> Nobody can charge in the rain.",
+        "## We ask for the second stage\n\nApprove it now.",
+    ]
+)
+REPORT = "# Buses\n\n120 were delivered[^c1].\n\n## By depot\n\n- One\n- Two\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"  # noqa: E501
+NOON = datetime(2026, 12, 30, 12, tzinfo=UTC)
+WORD, SLIDES = DeliverableKind.DOCUMENT, DeliverableKind.SLIDES
+TEMPLATE = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
+MACROS = "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml"
+
+
+def look_of(data: bytes) -> tuple[Look, bytes]:
+    answer: dict[str, Any] = read(data)
+    return Look.model_validate(answer["look"]), base64.b64decode(answer["base"])
+
+
+async def give(desk: Desk, name: str, data: bytes, use: MaterialUse | None = None) -> FileRow:
+    services = desk.services
+    owner = (await services.people.everyone())[0]
+    file = await services.files.intake(name, data, owner.id)
+    async with services.database.session() as session:
+        job = await session.get_one(JobRow, desk.job.id)
+        wanted = [MaterialIn(file_id=file.id, use=use or MaterialUse.LOOK)]
+        await services.materials.add(session, job, wanted, owner)
+        return await session.get_one(FileRow, file.id)
+
+
+async def built(desk: Desk, given: FileRow | None, text: str, kind: DeliverableKind) -> bytes:
+    """What the recipient gets, written in the look of this file."""
+    deliverables, job = desk.services.deliverables, desk.job.id
+    made = await deliverables.create(job, kind, "Buses", "buses.md")
+    if given:
+        await deliverables.promise(job, made.id, look_file_id=given.id)
+    await deliverables.write(job, made.id, text.encode())
+    return await deliverables.finished(made.id, 1, "pptx" if kind == SLIDES else "docx")
+
+
+# --- the base ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("main_type", ["", TEMPLATE, MACROS])
+def test_nothing_planted_in_a_deck_is_in_its_base(main_type: str) -> None:
+    data = looks.deck(main_type=main_type)
+    assert looks.found_in(data) == list(looks.PLANTED)  # each is really there at first
+
+    look, base = look_of(data)
+
+    assert looks.found_in(base) == []
+    assert loose_ends(read_package(base)) == []
+    assert not pptx.Presentation(io.BytesIO(base)).slides  # it opens as an ordinary presentation
+    assert (look.way, look.heading.face, look.body.face) == ("fill", "Georgia", "Verdana")
+    assert "#E4572E" in {each.value for each in look.colours}
+    assert any(looks.EVERY_SLIDE in note for note in look.notes)
+
+
+def test_nothing_planted_in_a_word_file_is_in_its_base() -> None:
+    data = looks.letter()
+    planted = set(looks.found_in(data))
+    assert {"sentence", "name", "comment", "comment author", "author", "keyword"} <= planted
+
+    look, base = look_of(data)
+
+    assert looks.found_in(base) == []
+    assert loose_ends(read_package(base)) == []
+    header = docx.Document(io.BytesIO(base)).sections[0].header
+    assert looks.LETTERHEAD in header.paragraphs[0].text
+    assert look.heading.face == "Arial"
+
+
+def test_what_word_fills_in_leaves_its_paragraph_behind() -> None:
+    """Word calls a file damaged that has a cell without one."""
+    made = docx.Document(io.BytesIO(looks.letter()))
+    header = made.sections[0].header
+    header._element.append(
+        parse_xml(
+            f"<w:tbl {nsdecls('w')}><w:tr><w:tc><w:sdt><w:sdtPr><w:dataBinding w:xpath='x'/>"
+            f"</w:sdtPr><w:sdtContent><w:p><w:r><w:t>{looks.PLANTED['document title']}</w:t></w:r>"
+            "</w:p></w:sdtContent></w:sdt></w:tc></w:tr></w:tbl>"
+        )
+    )
+    header.paragraphs[0]._p.append(
+        parse_xml(
+            f"<w:r {nsdecls('w')}><w:pict><v:shape xmlns:v='urn:schemas-microsoft-com:vml'>"
+            "<v:textpath string='DRAFT'/></v:shape></w:pict></w:r>"
+        )
+    )
+    look, base = look_of(_saved(made))
+    [cell] = docx.Document(io.BytesIO(base)).sections[0].header._element.iter(qn("w:tc"))
+    assert [node.tag for node in cell if node.tag != qn("w:tcPr")] == [qn("w:p")]
+    assert looks.found_in(base) == []
+    assert "DRAFT" in look.notes[0]  # it is on every page, so the person is told
+
+
+def _saved(made: Any) -> bytes:
+    out = io.BytesIO()
+    made.save(out)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("path", ["C:\\Users\\tessa\\logo.png", "/Users/tessa/logo.png"])
+def test_the_path_that_a_picture_came_from_stays_behind(path: str) -> None:
+    made = pptx.Presentation(io.BytesIO(looks.deck()))
+    for node in made.slide_master._element.iter(f"{{{looks.P}}}cNvPr"):
+        node.set("descr", path)
+    _, base = look_of(_saved(made))
+    assert not [each for each in read_package(base).values() if b"tessa" in each]
+
+
+def test_a_file_with_a_password_says_so() -> None:
+    with pytest.raises(Invalid, match="password"):
+        read(b"\xd0\xcf\x11\xe0" + bytes(600))
+
+
+def test_what_powerpoint_writes_for_a_lost_picture_is_no_loose_end() -> None:
+    package = read_package(looks.deck())
+    [path] = [each for each in package if each.endswith("slideMaster1.xml.rels")]
+    broken = package | {path: package[path].replace(b"../theme/theme1.xml", b"../theme/none.xml")}
+    assert loose_ends(broken) == ["ppt/theme/none.xml"]
+    lost = package | {path: package[path].replace(b"../theme/theme1.xml", b"../NULL")}
+    assert loose_ends(lost) == []
+
+
+def test_the_label_that_a_company_puts_on_every_file_stays() -> None:
+    _, base = look_of(looks.deck())
+    custom = read_package(base)["docProps/custom.xml"].decode()
+    assert "MSIP_Label_1_Name" in custom
+    assert "Client" not in custom
+
+
+def test_every_planted_word_is_known_as_belonging_to_the_example() -> None:
+    """The check looks for these afterwards."""
+    said = words_in(looks.deck())
+    everything = "\n".join([*said.passages, *said.names])
+    absent = {what for what, words in looks.PLANTED.items() if words not in everything}
+    # No words for a reader: a picture, a program, an address, and what stands in the master. And
+    # whose template it is: work built on it may well name them.
+    assert absent == {
+        "thumbnail", "macro", "outside picture", "text in the logo", "old footer", "tag", "company",
+    }  # fmt: skip
+
+
+def test_words_of_somebody_elses_picture_do_not_come_along() -> None:
+    data = looks.deck()
+    media = [content for path, content in read_package(data).items() if "/media/" in path]
+    assert any(looks.PLANTED["text in the logo"].encode() in each for each in media)
+    _, base = look_of(data)
+    [mark] = [content for path, content in read_package(base).items() if "/media/" in path]
+    assert mark.startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize(
+    ("change", "seen"), [("tint", "898989"), ("lumMod", "000000"), ("shade", "000000")]
+)
+def test_a_colour_is_worked_out_as_powerpoint_shows_it(change: str, seen: str) -> None:
+    """Its own empty presentation has this grey for the date and the number of a slide."""
+    node = parse_xml(
+        f'<a:srgbClr xmlns:a="{looks.A}" val="000000"><a:{change} val="75000"/></a:srgbClr>'
+    )
+    assert Scheme({}).colour(node) == seen
+
+
+async def test_a_partial_result_says_so_where_it_can_be_read(desk: Desk) -> None:
+    given = await give(desk, "client.pptx", looks.deck())
+    deliverables, job = desk.services.deliverables, desk.job.id
+    made = await deliverables.create(job, SLIDES, "Buses", "buses.md")
+    await deliverables.promise(job, made.id, look_file_id=given.id)
+    await deliverables.write(job, made.id, EIGHT.encode())
+    file = await deliverables.export(made.id, 1, "pptx")  # the job is still running
+    deck = pptx.Presentation(io.BytesIO(await desk.services.blobs.get(file.sha256)))
+    for slide in deck.slides:
+        [footer] = [each for each in slide.placeholders if "Footer" in each.name]
+        [run] = footer.text_frame.paragraphs[0].runs
+        assert contrast(str(run.font.color.rgb), "FFFFFF") > 4.5
+
+
+# --- slides -----------------------------------------------------------------------------------
+
+
+async def test_eight_slides_stand_in_the_places_of_the_given_deck(desk: Desk) -> None:
+    given = await give(desk, "client.pptx", looks.deck())
+    data = await built(desk, given, EIGHT, SLIDES)
+
+    assert looks.found_in(data) == []
+    assert loose_ends(read_package(data)) == []
+    deck = pptx.Presentation(io.BytesIO(data))
+    assert len(deck.slides) == 8
+    base = pptx.Presentation(io.BytesIO((await desk.services.looks.base(given.id) or ("", b""))[1]))
+    assert [each.name for each in deck.slide_layouts] == [each.name for each in base.slide_layouts]
+    for path, content in read_package(data).items():
+        if "/theme/" in path and path.endswith("theme1.xml"):
+            assert looks.HEADING.encode() in content
+    for slide in deck.slides:
+        assert slide.shapes.title is not None
+        assert slide.shapes.title.text_frame.text
+    bodies = {
+        number: [each.text_frame.text for each in slide.placeholders if each.has_text_frame]
+        for number, slide in enumerate(deck.slides, start=1)
+    }
+    assert any("104 are in service" in text for text in bodies[2])
+    assert any("Buy the chargers" in text for text in bodies[6])
+    assert "Explain why" in deck.slides[1].notes_slide.notes_text_frame.text
+
+
+async def test_a_text_does_not_go_into_the_title_when_both_have_one_number(desk: Desk) -> None:
+    """LibreOffice writes no number for either, and leaves out the styles of tables."""
+    package = read_package(looks.deck())
+    numbers = re.compile(rb'(<p:ph(?: type="\w+")?(?: sz="\w+")?) idx="1"')
+    plain = {
+        path: numbers.sub(rb"\1", content)
+        for path, content in package.items()
+        if path.startswith("ppt/slideLayouts/slide")
+    }
+    assert any(plain[path] != package[path] for path in plain)
+    path = "ppt/_rels/presentation.xml.rels"
+    plain[path] = re.sub(rb"<Relationship [^>]*tableStyles[^>]*/>", b"", package[path])
+    assert plain[path] != package[path]
+    given = await give(desk, "client.pptx", write_package(package | plain))
+    data = await built(desk, given, EIGHT, SLIDES)
+    second = pptx.Presentation(io.BytesIO(data)).slides[1]
+    title, text = (each for each in second.placeholders if each.placeholder_format.idx < 10)
+    assert title.text_frame.text == "Only 104 of 120 buses run"
+    assert "120 were delivered" in text.text_frame.text
+    assert "ppt/tableStyles.xml" in read_package(data)  # else there is a grid on every table
+
+
+def test_the_typeface_is_that_of_the_layout_when_the_theme_has_another() -> None:
+    package = read_package(looks.deck())
+    layouts = {
+        path: content.replace(
+            b"<a:lstStyle/>",
+            b'<a:lstStyle><a:lvl1pPr><a:defRPr><a:latin typeface="Futura"/></a:defRPr></a:lvl1pPr>'
+            b"</a:lstStyle>",
+        )
+        for path, content in package.items()
+        if path.startswith("ppt/slideLayouts/slide")
+    }
+    look, _ = look_of(write_package(package | layouts))
+    assert (look.heading.face, look.body.face) == ("Futura", "Futura")
+
+
+def test_names_and_colours_that_are_none_do_no_harm() -> None:
+    """An agent reads the names at every step, and charts are painted with the colours."""
+    package = read_package(looks.deck())
+    [theme] = [path for path in package if path.startswith("ppt/theme/theme")][:1]
+    spoiled = {
+        theme: package[theme].replace(b'"E4572E"', b'"ZZZZZZ"').replace(b"Georgia", b"G" * 9_000)
+    }
+    for path, content in package.items():
+        if path.startswith("ppt/slideLayouts/slide"):
+            spoiled[path] = content.replace(b'<p:cSld name="', b'<p:cSld name="' + b"x" * 9_000)
+    look, _ = look_of(write_package(package | spoiled))
+    assert "accent1" not in {each.name for each in look.colours}
+    assert max(len(look.heading.face), *(len(each.name) for each in look.layouts)) == 80
+
+
+async def test_a_table_does_not_take_the_colour_of_a_text_that_has_its_own_ground(
+    desk: Desk,
+) -> None:
+    """White slides are not implied by a white box for the text: the table stands beside it."""
+    package = read_package(looks.deck(dark=True))
+    white, black = (
+        f'<a:solidFill><a:srgbClr val="{c}"/></a:solidFill>' for c in ("FFFFFF", "111111")
+    )
+    boxed = re.compile(
+        rb'(<p:ph(?: sz="half")? idx="1"/></p:nvPr></p:nvSpPr>)<p:spPr/>(.*?)<a:lstStyle/>',
+        re.DOTALL,
+    )
+    own = f"<a:lstStyle><a:lvl1pPr><a:defRPr>{black}</a:defRPr></a:lvl1pPr></a:lstStyle>"
+    layouts = {
+        path: boxed.sub(rb"\1<p:spPr>" + white.encode() + rb"</p:spPr>\2" + own.encode(), content)
+        for path, content in package.items()
+        if path.startswith("ppt/slideLayouts/slide")
+    }
+    assert any(layouts[path] != package[path] for path in layouts)
+    given = await give(desk, "client.pptx", write_package(package | layouts))
+    slides = pptx.Presentation(io.BytesIO(await built(desk, given, EIGHT, SLIDES))).slides
+    [table] = [shape for shape in slides[4].shapes if shape.has_table]
+    assert "111111" not in table._element.xml
+
+
+def test_a_picture_brings_nothing_that_nobody_sees_and_fetches_nothing() -> None:
+    logo = looks.logo()
+    assert plain_picture(logo + b"written by Tessa") == plain_picture(logo)
+    for fill in ("url(//x.example/a)", "url('ftp://x.example')", "url( /a.svg )"):
+        assert plain_picture(f'<svg fill="{fill}"/>'.encode()) is None
+    for fill in ("url(#a)", "url( '#a' )"):
+        assert plain_picture(f'<svg fill="{fill}"/>'.encode())
+
+
+async def test_without_a_look_the_files_are_what_they_always_were(desk: Desk) -> None:
+    """Apart from dates. A change to Dobby's own look changes this on purpose, one to the looks
+    that people give must not."""
+    found = []
+    for kind, text in ((SLIDES, EIGHT), (WORD, REPORT)):
+        files = read_package(settled(await built(desk, None, text, kind), NOON))
+        found.append(sha256(b"".join(path.encode() + files[path] for path in sorted(files)))[:16])
+    assert found == ["f9ce7fb827118aef", "6348f48b465522f8"]
+
+
+async def test_a_chart_has_the_colours_of_the_look(desk: Desk) -> None:
+    given = await give(desk, "client.pptx", looks.deck())
+    own = read_package(await built(desk, None, EIGHT, SLIDES))
+    data = read_package(await built(desk, given, EIGHT, SLIDES))
+
+    def colours(package: dict[str, bytes]) -> set[str]:
+        [chart] = [
+            content
+            for path, content in package.items()
+            if path.startswith("ppt/charts/chart") and path.endswith(".xml")
+        ]
+        return {colour for colour in looks.COLOURS.values() if colour.encode() in chart}
+
+    assert colours(own) <= {"FFFFFF"}
+    assert looks.COLOURS["accent1"] in colours(data)
+
+
+async def test_a_template_with_one_empty_layout_lends_only_its_colours(desk: Desk) -> None:
+    given = await give(desk, "blank.pptx", looks.deck(only="Blank"))
+    row = await desk.services.looks.of_file(given)
+    assert row is not None
+    assert row.look["way"] == "borrow"
+    assert any("not taken over" in note for note in row.look["notes"])
+
+    data = await built(desk, given, EIGHT, SLIDES)
+
+    assert looks.found_in(data) == []
+    look, _ = look_of(data)
+    assert (look.heading.face, look.body.face) == (looks.HEADING, looks.BODY)
+    assert {f"#{looks.COLOURS['accent1']}"} <= {each.value for each in look.colours}
+    assert all(slide.shapes.title for slide in pptx.Presentation(io.BytesIO(data)).slides)
+
+
+async def test_text_can_be_read_on_a_dark_background(desk: Desk) -> None:
+    look, base = look_of(looks.deck(dark=True))
+    assert Pattern(look, base).fills
+    given = await give(desk, "dark.pptx", looks.deck(dark=True))
+    data = await built(desk, given, EIGHT, SLIDES)
+    table = next(
+        shape
+        for slide in pptx.Presentation(io.BytesIO(data)).slides
+        for shape in slide.shapes
+        if shape.has_table
+    )
+    written = [
+        run.font.color.rgb
+        for paragraph in table.table.cell(1, 0).text_frame.paragraphs
+        for run in paragraph.runs
+    ]
+    assert [str(each) for each in written] == ["FFFFFF"]
+
+
+# --- Word -------------------------------------------------------------------------------------
+
+
+async def test_a_report_in_a_word_template_keeps_its_citations(desk: Desk) -> None:
+    given = await give(desk, "letter.docx", looks.letter())
+    data = await built(desk, given, REPORT, WORD)
+
+    assert looks.found_in(data) == []
+    assert loose_ends(read_package(data)) == []
+    made = docx.Document(io.BytesIO(data))
+    section = made.sections[0]
+    assert looks.LETTERHEAD in section.header.paragraphs[0].text
+    assert section.header.paragraphs[0]._p.findall(f".//{qn('w:drawing')}")
+    assert looks.FOOTER in "".join(each.text for each in section.footer.paragraphs)
+    [cited] = [each for each in made.paragraphs if each.text.startswith("120 were delivered")]
+    assert cited._p.findall(f".//{qn('w:endnoteReference')}")
+    [heading] = [each for each in made.paragraphs if each.text == "By depot"]
+    assert heading.style is not None
+    assert (heading.style.name, heading.style.font.name) == ("Heading 1", "Arial")
+
+
+# --- keeping what was read --------------------------------------------------------------------
+
+
+async def test_a_look_is_read_once_for_each_content(desk: Desk) -> None:
+    data = looks.deck()
+    files = [await give(desk, name, data) for name in ("one.pptx", "two.pptx")]
+    reading = desk.services.looks
+    rows = await asyncio.gather(*(reading.of_file(each) for each in [*files, *files]))
+    assert len({row.id for row in rows if row}) == 1
+    async with desk.services.database.session() as session:
+        assert await session.scalar(select(func.count()).select_from(LookRow)) == 1
+
+
+async def test_a_reading_that_was_cut_off_is_tried_again_later(
+    desk: Desk, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The machine may just have been busy, and the same file handed over again is known."""
+    file, reading = await give(desk, "client.pptx", looks.deck()), desk.services.looks
+
+    async def cut_off(process: LimitedProcess, module: str, request: bytes) -> None:
+        return None
+
+    with monkeypatch.context() as busy:
+        busy.setattr(LimitedProcess, "run", cut_off)
+        row = await reading.of_file(file)
+        assert row is not None
+        assert "too much time" in row.problem
+    again = await reading.of_file(file)  # not at every step of the work
+    assert again is not None
+    assert again.problem
+    clock.advance(3_601)
+    rows = await asyncio.gather(*(reading.of_file(file) for _ in range(3)))
+    assert [(row.problem, row.base_name) for row in rows if row] == [("", "base.pptx")] * 3
+
+
+async def test_a_file_that_does_not_open_says_so_and_the_work_goes_on(desk: Desk) -> None:
+    broken = await give(desk, "broken.pptx", b"not a presentation")
+    row = await desk.services.looks.of_file(broken)
+    assert row is not None
+    assert row.problem
+    data = await built(desk, broken, EIGHT, SLIDES)
+    assert pptx.Presentation(io.BytesIO(data)).slides
+
+
+async def test_a_replaced_file_gives_its_place_to_the_new_one(desk: Desk) -> None:
+    old = await give(desk, "client.pptx", looks.deck())
+    deliverables, job = desk.services.deliverables, desk.job.id
+    made = await deliverables.create(job, SLIDES, "Buses", "buses.md")
+    await deliverables.promise(job, made.id, look_file_id=old.id)
+    owner = (await desk.services.people.everyone())[0]
+    file = await desk.services.files.intake("new.pptx", looks.deck(dark=True), owner.id)
+    async with desk.services.database.session() as session:
+        row = await session.get_one(JobRow, job)
+        await desk.services.materials.add(
+            session, row, [MaterialIn(file_id=file.id, use=MaterialUse.LOOK, replaces="A")], owner
+        )
+    given = await desk.services.looks.promised(job, made.id)
+    assert given is not None
+    assert given.item.file.id == file.id
+
+
+async def test_pages_are_drawn_again_when_the_look_changes(desk: Desk) -> None:
+    given = await give(desk, "client.pptx", looks.deck())
+    deliverables, job = desk.services.deliverables, desk.job.id
+    made = await deliverables.create(job, SLIDES, "Buses", "buses.md")
+    await deliverables.promise(job, made.id, look_file_id=None)  # nothing is written yet
+    await deliverables.write(job, made.id, EIGHT.encode())
+    await _set_rendered(desk, made.id)
+    await deliverables.promise(job, made.id, look_file_id=given.id)
+    async with desk.services.database.session() as session:
+        assert (await session.get_one(DeliverableVersionRow, (made.id, 1))).rendered_at is None
+    await _set_rendered(desk, made.id)
+    await deliverables.promise(job, made.id, look_file_id=given.id)  # nothing new
+    async with desk.services.database.session() as session:
+        assert (await session.get_one(DeliverableVersionRow, (made.id, 1))).rendered_at
+
+
+async def _set_rendered(desk: Desk, deliverable_id: str) -> None:
+    async with desk.services.database.session() as session:
+        row = await session.get_one(DeliverableVersionRow, (deliverable_id, 1))
+        row.rendered_at = desk.services.clock.now()
+
+
+async def test_programs_get_the_empty_file_and_nothing_for_a_text(desk: Desk) -> None:
+    deck = await give(desk, "client.pptx", looks.deck())
+    text = await give(desk, "notes.txt", documents.private_key().encode(), MaterialUse.FACTS)
+    base: Any = await desk.services.looks.base(deck.id)
+    assert base[0].endswith(".pptx")
+    assert looks.found_in(base[1]) == []
+    assert await desk.services.looks.base(text.id) is None
+    assert await desk.services.looks.base("fil_none") is None

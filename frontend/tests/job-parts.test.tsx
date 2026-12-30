@@ -1,26 +1,31 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { Gap, JobDetail, Outcome } from "@/api/contract";
+import type { Gap, JobDetail, Outcome, Why } from "@/api/contract";
+import { keys } from "@/api/keys";
 import type { JobSearch } from "@/app/search";
-import { Answered } from "@/views/job/brief/Answered";
 import { Brief } from "@/views/job/brief/Brief";
+import { Limits } from "@/views/job/limits/Limits";
 import { OutcomeOrNotice } from "@/views/job/Outcome";
-import { ClaimNote } from "@/views/job/evidence/ClaimNote";
 import { WorkbookSheet } from "@/views/job/sheet/WorkbookSheet";
+import { Rows } from "@/views/job/why/Why";
 import type { ProofValue } from "@/views/job/proof";
 import { Proof } from "@/views/job/proof";
 import { check } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
+import { fares } from "../fixtures/jobs/material.ts";
+import { settings } from "../fixtures/setup.ts";
 
 function draw(children: ReactNode, more: Partial<ProofValue> = {}) {
   const go = vi.fn<(patch: JobSearch) => void>();
   const instruct = vi.fn<ProofValue["instruct"]>();
   const job: JobDetail = depot.detail;
   const value: ProofValue = { job, search: {}, go, open: () => undefined, mayAct: true, ended: false, about: null, instruct, ...more };
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  client.setQueryData(keys.settings, settings);
   const { container } = render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <Proof value={value}>{children}</Proof>
     </QueryClientProvider>,
   );
@@ -29,36 +34,30 @@ function draw(children: ReactNode, more: Partial<ProofValue> = {}) {
 
 const claim = (number: number) => depot.detail.claims.find((each) => each.number === number)!;
 const chosen = () => document.querySelector<HTMLElement>("td[aria-selected='true']")!;
-const nothing = () => undefined;
 
-describe("ClaimNote", () => {
-  it("asks two questions of each passage, and answers them separately", () => {
-    draw(<ClaimNote claim={claim(4)} current onSelect={nothing} />);
-    expect(screen.getAllByText("Located")).toHaveLength(2);
-    expect(screen.getAllByText("Supports the claim").map((term) => term.nextElementSibling?.textContent)).toEqual(["Yes", "Only in part"]);
-    expect(screen.getAllByText(/not the writer/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/^Sources disagree/)).toBeTruthy();
+const why = (rests_on: Why["rests_on"]): Why => ({ title: "", by: "Heron large", at: null, event_seq: null, rests_on, checked: "Quarry 2 compared it with the passage.", if_wrong: "Option B misses the first buses.", open_ref: "" });
+const rest = (more: Partial<Why["rests_on"][number]>) => ({ text: "", source_id: null, evidence_id: null, ref: "", guess: false, ...more });
+
+describe("Why", () => {
+  it("has the same four rows for everything, and leaves out one with nothing in it", () => {
+    const { container } = draw(<Rows why={why([rest({ text: "Two rows of the table" })])} />);
+    expect([...container.querySelectorAll("dt")].map((term) => term.textContent)).toEqual(["By", "Rests on", "Checked", "If wrong"]);
+    const bare = draw(<Rows why={{ ...why([]), if_wrong: "" }} />);
+    expect([...bare.container.querySelectorAll("dt")].map((term) => term.textContent)).toEqual(["By", "Checked"]);
   });
 
-  it("shows the working of a calculation, and leads to what it rests on", () => {
-    const { go } = draw(<ClaimNote claim={claim(2)} current onSelect={nothing} />);
-    expect(screen.getByText("9,778,076 − 7,423,634 = 2,354,442")).toBeTruthy();
-    expect(screen.getByText("The working adds up.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^8\. Option A/ }));
-    expect(go).toHaveBeenCalledWith({ claim: 8, check: undefined });
+  it("quotes a passage in its place, and leads from a figure to the ones it was worked out from", () => {
+    const [passage] = claim(1).evidence;
+    const { go, container } = draw(<Rows why={why([rest({ evidence_id: passage!.id }), rest({ text: "Option A costs more", ref: "c8" })])} />);
+    expect(container.textContent).toContain(passage!.quote);
+    fireEvent.click(screen.getByRole("button", { name: "Option A costs more" }));
+    expect(go).toHaveBeenCalledWith(expect.objectContaining({ claim: 8, check: undefined }));
   });
 
-  it("offers no change to someone who may only read", () => {
-    draw(<ClaimNote claim={claim(1)} current onSelect={nothing} />, { mayAct: false });
-    expect(screen.queryByRole("button", { name: "Change this" })).toBeNull();
-  });
-});
-
-describe("Brief", () => {
-  it("counts only what somebody was asked", () => {
-    const questions = depot.detail.questions.map((each) => ({ ...each, asked: false }));
-    draw(<Brief />, { job: { ...depot.detail, questions } });
-    expect(screen.getByRole("button", { name: "2 to confirm" })).toBeTruthy();
+  it("writes in blue what Dobby supplied", () => {
+    draw(<Rows why={why([rest({ text: "Your list has no year.", guess: true })])} assumed />);
+    expect(screen.getByText("Heron large").className).toBe("pencil");
+    expect(screen.getByText("Your list has no year.").className).toBe("pencil");
   });
 });
 
@@ -66,13 +65,13 @@ describe("WorkbookSheet", () => {
   const content = depot.contents.find((each) => each.deliverable_id === "del_workbook" && each.version === 4)!;
 
   it("opens at the cell that fails, and says what is wrong with it", () => {
-    draw(<WorkbookSheet content={content} onSheet={nothing} />);
+    draw(<WorkbookSheet content={content} />);
     expect(screen.getByText(/a typed number/).textContent).toContain("=D2*D3/100");
     expect(chosen().textContent).toContain("562,061");
   });
 
   it("moves with the arrow keys and shows the formula behind each cell", () => {
-    draw(<WorkbookSheet content={content} onSheet={nothing} />);
+    draw(<WorkbookSheet content={content} />);
     fireEvent.keyDown(screen.getByRole("grid"), { key: "ArrowLeft" });
     expect(chosen().textContent).toBe("412,763");
     expect(document.activeElement?.textContent).toBe("412,763");
@@ -80,23 +79,30 @@ describe("WorkbookSheet", () => {
   });
 
   it("opens the proof of the check from its cell", () => {
-    const { go } = draw(<WorkbookSheet content={content} onSheet={nothing} />);
+    const { go } = draw(<WorkbookSheet content={content} />);
     fireEvent.click(chosen());
     expect(go).toHaveBeenCalledWith({ check: "ck_inputs", claim: undefined });
   });
 });
 
 describe("Brief", () => {
-  const checks = ["The file opens", "Links lead somewhere"].map((name) => check(name, null, name, "not_run"));
-  const pending: JobDetail = { ...depot.detail, checks };
+  it("shows lines and marks what Dobby assumed, and leaves out what is as it should be", () => {
+    const { container } = draw(<Brief />);
+    expect(screen.getAllByText("Dobby assumed").length).toBe(2);
+    expect(container.textContent).not.toMatch(/passed|to confirm|Your files|still to run/);
+  });
 
-  it("folds checks that have yet to run while the job works, and lists them as gaps once it has ended", () => {
-    draw(<Brief />, { job: pending });
-    expect(screen.getByText("The file opens").closest("details")?.open).toBe(false);
-    expect(screen.getByText("The 2 still to run")).toBeTruthy();
-    cleanup();
-    draw(<Brief />, { job: pending, ended: true });
-    expect(screen.getByText("The file opens").closest("details")).toBeNull();
+  it("puts what was not read above the lines, and leaves the rest of the material below", () => {
+    const { container } = draw(<Brief />, { job: fares.detail });
+    const words = container.textContent;
+    expect(words.indexOf("Pages 40 to 55 are scans.")).toBeLessThan(words.indexOf("The program runs on the June figures."));
+    expect(screen.getByRole("button", { name: "C, Zone study.pdf" })).toBeTruthy();
+    expect(screen.queryByText(/Shown to the model/)).toBeNull();
+  });
+
+  it("says at the end what nobody read", () => {
+    draw(<Brief />, { job: { ...fares.detail, status: "partial" }, ended: true });
+    expect(screen.getByText("Read: Pages 1 to 140 of 312")).toBeTruthy();
   });
 });
 
@@ -111,18 +117,6 @@ describe("OutcomeOrNotice", () => {
     expect(screen.getByText("Something changed after 2 checks had been made, so they no longer count.")).toBeTruthy();
     expect(screen.getByText("The file opens: open").closest("details")?.open).toBe(false);
     expect(screen.getAllByRole("button", { name: "Check it again" })).toHaveLength(1);
-  });
-});
-
-describe("Answered", () => {
-  it("keeps what the person was asked and said", () => {
-    const job = depot.detail;
-    const asked = job.questions[0]!;
-    const { container } = draw(<Answered />);
-    expect(container.textContent).toBe("");
-    draw(<Answered />, { job: { ...job, questions: [{ ...asked, answer: "Yes, 9 hours", answered_at: "2026-12-30T10:00:00Z" }] } });
-    expect(screen.getByText("1 question answered")).toBeTruthy();
-    expect(screen.getByText(asked.text).nextElementSibling?.textContent).toContain("Yes, 9 hours");
   });
 });
 
@@ -143,5 +137,21 @@ describe("the gaps of a job in which nothing was written", () => {
     draw(<OutcomeOrNotice />, { ended: true, job: { ...depot.detail, status: "partial", outcome, checks } });
     expect(screen.queryByText(/nothing to look at/)).toBeNull();
     expect(screen.getByText(/^two could not/).closest("details")).toBeNull();
+  });
+});
+
+describe("the foot of a job", () => {
+  it("says in one sentence who set what it may not do", () => {
+    const [first, second] = depot.detail.brief.clauses;
+    const limits: JobDetail["limits"] = {
+      ...depot.detail.limits,
+      permissions: { ...depot.detail.limits.permissions, share: "deny", publish: "deny" },
+      sources: [
+        { field: "permissions.share", layer: "brief", clause_id: first!.id },
+        { field: "permissions.publish", layer: "brief", clause_id: second!.id },
+      ],
+    };
+    draw(<Limits />, { job: { ...depot.detail, limits } });
+    expect(screen.getByText(/^May not/).textContent).toMatch(/Set by line 1 and set by line 2\.$/);
   });
 });

@@ -1,13 +1,15 @@
 import { Link, useMatches, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
-import type { Person } from "@/api/contract";
+import type { Desk, Person } from "@/api/contract";
 import { useDesk } from "@/api/desk";
 import { TextButton } from "@/components/Button";
 import { Popover } from "@/components/Popover";
+import { When } from "@/components/When";
 import { useConnection } from "@/events/EventsProvider";
 import { PersonMenu } from "./PersonMenu";
 import styles from "./Shell.module.css";
+import type { SetupSearch } from "./search";
 import { useNewJobKeyChoice } from "./shortcut";
 import { usePageTitle, useWaitingCount } from "./title";
 
@@ -15,18 +17,23 @@ const PLACES = [
   { to: "/", label: "Desk" },
   { to: "/archive", label: "Past jobs" },
   { to: "/standing", label: "Standing work" },
-  { to: "/learning", label: "Learning" },
   { to: "/setup", label: "Setup" },
 ] as const;
+
+/** Where the blank sheet is in view already. */
+const HAS_SHEET = new Set(["/", "/new"]);
 
 /** What stays round every page: the top line, notices about the whole of Dobby, and the main region. */
 export function Shell({ person, children }: { person: Person | null; children: ReactNode }) {
   const desk = useDesk();
   const fillsWindow = useMatches({ select: (matches) => matches.some((match) => match.staticData.fillsWindow) });
+  const path = useRouterState({ select: (state) => state.location.pathname });
   const main = useRef<HTMLElement>(null);
   useWaitingCount(desk.data?.attention.length ?? 0);
-  useFocusOnArrival(main);
+  useFocusOnArrival(main, path);
   const mayStart = person?.role !== "viewer";
+  // Before the first model there is nothing anywhere else, and every other place leads back.
+  const ready = desk.data?.ready ?? true;
   useNewJobKey(useNewJobKeyChoice() && mayStart);
 
   return (
@@ -39,10 +46,10 @@ export function Shell({ person, children }: { person: Person | null; children: R
           Dobby
         </Link>
         <nav className={`${styles.places} wide-only`} aria-label="Main">
-          <Places />
+          <Places ready={ready} />
         </nav>
         <div className={styles.side}>
-          {mayStart && (
+          {mayStart && ready && !HAS_SHEET.has(path) && (
             <Link to="/new" className={styles.new}>
               New job
             </Link>
@@ -55,7 +62,7 @@ export function Shell({ person, children }: { person: Person | null; children: R
               {(close) => (
                 <>
                   <nav className={styles.phonePlaces} aria-label="Main">
-                    <Places onGo={close} />
+                    <Places ready={ready} onGo={close} />
                   </nav>
                   <PersonMenu person={person} inline />
                 </>
@@ -64,7 +71,7 @@ export function Shell({ person, children }: { person: Person | null; children: R
           </span>
         </div>
       </header>
-      <Notices demo={desk.data?.demo ?? false} />
+      <Notices desk={desk.data} mayAnswer={mayStart} />
       <main id="main" ref={main} tabIndex={-1} className={styles.main}>
         {children}
       </main>
@@ -72,8 +79,8 @@ export function Shell({ person, children }: { person: Person | null; children: R
   );
 }
 
-function Places({ onGo }: { onGo?: () => void }) {
-  return PLACES.map(({ to, label }) => (
+function Places({ ready, onGo }: { ready: boolean; onGo?: () => void }) {
+  return PLACES.filter(({ to }) => ready || to === "/setup").map(({ to, label }) => (
     <Link key={to} to={to} {...(onGo && { onClick: onGo })} activeOptions={{ exact: to === "/", includeSearch: false }}>
       {label}
     </Link>
@@ -81,8 +88,9 @@ function Places({ onGo }: { onGo?: () => void }) {
 }
 
 /** True of every page, so it is said once, under the top line. */
-function Notices({ demo }: { demo: boolean }) {
+function Notices({ desk, mayAnswer }: { desk: Desk | undefined; mayAnswer: boolean }) {
   const connection = useConnection();
+  const onHealth = useRouterState({ select: ({ location }) => location.pathname === "/setup" && (location.search as SetupSearch).part === "system" });
   return (
     <div role="status" className={styles.notices}>
       {connection === "lost" && (
@@ -91,7 +99,20 @@ function Notices({ demo }: { demo: boolean }) {
           catch up by itself.
         </p>
       )}
-      {demo && (
+      {desk?.stopped_since && (
+        <p className={styles.stopped}>
+          <strong>
+            Dobby stopped working <When at={desk.stopped_since} as="afterVerb" />.
+          </strong>{" "}
+          Nothing is lost. {mayAnswer ? "You can still answer, but no job goes on until it is back." : "No job goes on until it is back."}{" "}
+          {!onHealth && (
+            <Link to="/setup" search={{ part: "system" }}>
+              See what is wrong
+            </Link>
+          )}
+        </p>
+      )}
+      {desk?.demo && (
         <p className={styles.demo}>
           <strong>Demonstration.</strong> The answers come from a script, not from a model.{" "}
           <Link to="/setup" search={{ part: "gateways" }}>
@@ -104,8 +125,7 @@ function Notices({ demo }: { demo: boolean }) {
 }
 
 /** Moves the keyboard to the new page and lets a screen reader say its name. */
-function useFocusOnArrival(main: React.RefObject<HTMLElement | null>): void {
-  const path = useRouterState({ select: (state) => state.location.pathname });
+function useFocusOnArrival(main: React.RefObject<HTMLElement | null>, path: string): void {
   const title = usePageTitle();
   const arrivedAt = useRef(path);
   useEffect(() => {

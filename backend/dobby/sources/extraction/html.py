@@ -8,11 +8,14 @@ from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 from lxml.html import HtmlElement, HTMLParser, document_fromstring
 from trafilatura.settings import Document
 
+from dobby.contract import Receipt
+
 from .dates import stated_date, write_date
-from .document import Extracted, Link
+from .document import Extracted, Link, lacking
 from .kinds import Given
 from .page_facts import read_facts
-from .plain import decode
+from .plain import decode, read_text
+from .words import count
 from .writer import TextFull, Writer, row, tidy
 
 _CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([a-zA-Z0-9_-]+)", re.IGNORECASE)
@@ -32,6 +35,8 @@ def read_html(given: Given) -> Extracted:
     has_scripts = page.find(".//script") is not None
     _prepare(page)
     writer, is_whole = _main_content(page, given.until)
+    if not writer.text and has_scripts and given.path:
+        return read_text(given)  # a program that somebody hands over, to be read as one
     if not writer.text:
         reason = " without running its scripts" if has_scripts else ""
         return Extracted.unreadable(f"This page shows no text{reason}.")
@@ -48,7 +53,9 @@ def read_html(given: Given) -> Extracted:
         updated_at=facts.updated_at,
         version=f"Updated {write_date(facts.updated_at)}" if facts.updated_at else "",
         links=_most_useful(links, writer.text),
-        note=note,
+        receipt=Receipt(
+            what=f"Web page, {count(len(writer.text.split()), 'word')}", missing=lacking(note)
+        ),
     )
 
 

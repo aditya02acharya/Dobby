@@ -1,24 +1,22 @@
-/* The blank sheet. On a page of its own the terms stand in its margin, as they do beside a proof. */
+/* The blank sheet: what is wanted, what goes with it, and on which terms */
 
 .form { min-width: 0; }
-.form[data-layout="page"] { display: grid; grid-template-columns: minmax(0, 1fr) 400px; column-gap: var(--s12); align-items: start; }
+.form[data-layout="page"] { max-width: 900px; }
 .sheet { display: grid; gap: var(--s4); padding: var(--s5) var(--s6) var(--s6); }
 .sheet[data-size="large"] { padding: var(--s8) var(--s10) var(--s10); }
-.head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); }
-.head h2 { font-size: var(--t-head); }
-.count { font-size: var(--t-small); color: var(--text-2); margin-top: calc(-1 * var(--s1)); }
+.head { font-size: var(--t-head); }
 
-.term { display: grid; gap: var(--s1); padding-top: var(--s3); border-top: var(--hair); }
-.term > div { margin-top: var(--s2); }
-.term :is(h2, h3) { font-size: var(--t-body); font-weight: 700; }
+.terms { display: grid; gap: var(--s2); }
 .sentence { line-height: 1.85; }
-.margin { display: grid; gap: var(--s5); }
-.margin .term:first-child { border-top: var(--heavy); }
-.margin .term { padding-top: var(--s3); }
 
-.start { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-top: var(--s1); }
+.start { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s3); }
 .go { min-width: 108px; min-height: 40px; }
 .later { margin-inline-start: auto; }
+
+.offer { display: grid; gap: var(--s2); }
+.answers { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+.problem { scroll-margin-block: var(--s8) 80px; }
 
 .drop { display: none; }
 .sheet[data-over] .drop {
@@ -27,15 +25,11 @@
   font-size: var(--t-title); font-weight: 600;
 }
 
-@media (max-width: 1160px) {
-  .form[data-layout="page"] { grid-template-columns: minmax(0, 1fr) 320px; column-gap: var(--s8); }
-  .sheet[data-size="large"] { padding: var(--s6); }
-}
 @media (max-width: 960px) {
   .form { margin-inline: calc(-1 * var(--s4)); }
-  .form[data-layout="page"] { grid-template-columns: minmax(0, 1fr); row-gap: var(--s6); }
-  .margin { padding-inline: var(--s4); }
   .sheet, .sheet[data-size="large"] { padding: var(--s5) var(--s4) var(--s6); }
-  .go { min-height: 48px; flex: 1 1 100%; }
-  .later { margin: 0; padding: var(--s2) 0; }
+  /* At the thumb, however much stands above it */
+  .start { position: sticky; bottom: 0; z-index: 1; background: var(--sheet); padding-block: var(--s2); flex-wrap: nowrap; }
+  .go { min-height: 48px; flex: 1; }
+  .later > * { min-height: 44px; display: inline-flex; align-items: center; }
 }

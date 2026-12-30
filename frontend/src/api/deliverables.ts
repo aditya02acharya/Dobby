@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Deliverable, DeliverableContent, PassageLock, VersionCreate, VersionDiff } from "./contract";
+import type { Deliverable, DeliverableContent, FileInfo, PassageLock, VersionCreate, VersionDiff } from "./contract";
 import { ApiError, api, apiPath, fetchFile } from "./http";
 import { keys } from "./keys";
 
@@ -42,14 +42,15 @@ export function pictureUrl(job: string, deliverable: string, version: number, na
   return apiPath([...base(job, deliverable, version), "pictures", ...parts]);
 }
 
-/** Address of a website deliverable, for an `<iframe sandbox="allow-scripts">`. */
+/** Address of a website deliverable, for an `<iframe sandbox="allow-scripts allow-forms allow-modals">`. */
 export function siteUrl(job: string, deliverable: string, version: number, path = "index.html"): string {
   return apiPath([...base(job, deliverable, version), "site", ...path.split("/")]);
 }
 
 /** Whether a zip has a page to open. One with a program in it, or a set of files, has none. */
-export function useHasSite(job: string, deliverable: string, version: number) {
+export function useHasSite(job: string, deliverable: string, version: number, enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: [...keys.content(job, deliverable, version), "site"],
     queryFn: async () => {
       try {
@@ -80,6 +81,13 @@ export function useDownload() {
 
 export function downloadUrl(job: string, deliverable: string, version: number, format?: string): string {
   return apiPath([...base(job, deliverable, version), "download"], { format });
+}
+
+/** Makes a file of a result, to start another job from. */
+export function useTakeResult() {
+  return useMutation({
+    mutationFn: (wanted: { job_id: string; deliverable_id: string; version: number }) => api.post<FileInfo>(["files", "from-result"], wanted),
+  });
 }
 
 /** Saves the person's own edit as a new version. A 409 means that a newer version exists. */

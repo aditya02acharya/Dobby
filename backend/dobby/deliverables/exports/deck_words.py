@@ -2,11 +2,13 @@
 
 from typing import Any
 
+from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_THEME_COLOR
 from pptx.text.text import _Paragraph
 from pptx.util import Inches, Pt
 
 from . import look
+from .deck_style import Ink, Place
 from .deck_template import Box, no_margins
 from .notes import SourceNotes
 from .tree import (
@@ -17,9 +19,10 @@ from .tree import (
 class SlideWords:
     """For one slide, whose sources are listed below it."""
 
-    def __init__(self, notes: SourceNotes, *, on_dark: bool) -> None:
+    def __init__(self, notes: SourceNotes, place: Place, font: str) -> None:
         self._notes = notes
-        self.on_dark = on_dark
+        self._place = place
+        self._font = font
         self.cited: list[int] = []  # notes used so far, in order
 
     def cite(self, claim: int) -> int:
@@ -40,7 +43,7 @@ class SlideWords:
                 number = self.cite(span.claim)
                 again = index > 0 and spans[index - 1].claim is not None
                 run.text = f",{number}" if again else str(number)
-                if not self.on_dark:
+                if self._place.links:
                     run.font.color.theme_color = MSO_THEME_COLOR.HYPERLINK
                 run._r.get_or_add_rPr().set("baseline", "30000")  # noqa: SLF001
                 continue
@@ -57,5 +60,24 @@ class SlideWords:
         shape = slide.shapes.add_textbox(*(Inches(side) for side in box))
         no_margins(shape)
         shape.text_frame.word_wrap = True
-        self.write(shape.text_frame.paragraphs[0], spans, size)
+        self.write_free(shape.text_frame.paragraphs[0], spans, size)
         return shape
+
+    def write_free(self, paragraph: _Paragraph, spans: Spans, size: int) -> None:
+        """Words outside the placeholders, which do not get the look of the template by itself."""
+        self.write(paragraph, spans, size)
+        for run in paragraph.runs:
+            self.dress(run, self._place.ink)
+
+    def dress(self, run: Any, ink: Ink | None) -> None:
+        if self._font and run.font.name is None:
+            run.font.name = self._font
+        if ink is not None and run.font.color.type is None and run.hyperlink.address is None:
+            paint(run, ink)
+
+
+def paint(run: Any, ink: Ink) -> None:
+    if isinstance(ink, str):
+        run.font.color.rgb = RGBColor.from_string(ink)
+    else:
+        run.font.color.theme_color = ink

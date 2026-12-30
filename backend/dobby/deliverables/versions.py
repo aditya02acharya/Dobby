@@ -20,8 +20,9 @@ from .exports.markup import pictures as shown_pictures
 from .facts import link_claims, link_new_version
 from .formats import MARKDOWN, ending
 from .intake import Draft
-from .locks import new_locks, outdated_locks, require_locked
+from .locks import new_locks, outdated_locks, released_locks, require_locked
 from .passages import changes, merge
+from .present import put_back
 from .records import Record, load_record, lock_job
 from .words import as_text, words_of
 
@@ -104,8 +105,13 @@ class Versions:
                 "and leave the markers in: it can be downloaded as Word and as PDF, with notes."
             )
         if writing.by_agent:
-            if text or not record.locks:
-                require_locked(text, record.locks, filename)
+            async with self._database.session() as session:
+                free = await released_locks(session, record.row.job_id)
+            binding = [lock for lock in record.locks if lock.id not in free]
+            if text or not binding:
+                require_locked(text, binding, filename)
+            freed = [lock for lock in record.locks if lock.id in free]
+            released = [lock.id for lock in outdated_locks(text, freed)]
         elif current:
             old = await self._blobs.get_text(current.text_sha256) if current.text_sha256 else ""
             gone = outdated_locks(text, record.locks)
@@ -122,6 +128,10 @@ class Versions:
         """The new text with what others stored since its base, and a remark about it."""
         base = next((v for v in record.versions if v.number == writing.base_version), None)
         current = record.version()
+        if base is not None and writing.by_agent:
+            async with self._database.session() as session:
+                stood_again = (await put_back(session, record.row.job_id)).get(record.row.id, 0)
+            base = next((v for v in record.versions if v.number == stood_again > base.number), base)
         if base is None and writing.base_version is not None:
             raise Invalid(f"{record.row.filename} has no version {writing.base_version}.")
         if base is None or base.number == current.number:
@@ -179,7 +189,9 @@ class Versions:
                 return None
             row = DeliverableVersionRow(
                 deliverable_id=fresh.row.id,
-                number=version.after + 1,
+                # Not always the next one: going back to a round before the file was written
+                # leaves the job without a current version, and the versions stay.
+                number=max((each.number for each in fresh.versions), default=0) + 1,
                 author=writing.author,
                 note=version.note,
                 base_version=writing.base_version,

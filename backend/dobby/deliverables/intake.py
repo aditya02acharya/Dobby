@@ -8,20 +8,24 @@ from pathlib import PurePosixPath
 from dobby.core.errors import Invalid
 from dobby.sandbox.client import Sandbox
 from dobby.sandbox.errors import SandboxFileMissing, SandboxRefused, SandboxUnavailable
-from dobby.sandbox.models import CellValue, FileList
+from dobby.sandbox.models import CellValue
+from dobby.sandbox.packing import fetch_folder
+from dobby.sources.projects import LEFT_OUT
 
 from .exports.formula_results import with_results, without_results
 from .exports.markup import pictures, problems
-from .exports.packages import read_package, write_package
+from .exports.packages import read_package
 from .exports.pictures import measure
 from .formats import MARKDOWN, WORKBOOKS, ending
 
 _FOLDERS = {".docx": "word/", ".pptx": "ppt/", ".xlsx": "xl/", ".xlsm": "xl/", ".zip": ""}
-_MOST_FILES = 2_000
-_LARGEST_FOLDER = 100 * 1024 * 1024
 _LARGEST_PICTURE = 20 * 1024 * 1024
 # Made again by the tools that need them, and never what somebody asked for.
-_LEFT_OUT = {".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache", ".cache"}
+_CACHES = frozenset(
+    {".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache", ".cache"}
+)
+
+_NO_FILE = ("not_found", "conflict")  # in the words of the sandbox: nothing there, or a folder
 
 
 @dataclass(frozen=True)
@@ -42,22 +46,19 @@ class Intake:
     def __init__(self, sandbox: Sandbox) -> None:
         self._sandbox = sandbox
 
-    async def collect(self, job_id: str, path: str) -> Collected:
-        """A file as it is, a folder as a zip."""
+    async def collect(self, job_id: str, path: str, *, is_copy: bool = False) -> Collected:
+        """A file as it is, a folder as a zip. In a changed copy of somebody's project the folders
+        are left out that were left out when it was taken in, or they would count as changes."""
         path = path.strip().removeprefix("./").strip("/")
         name = PurePosixPath(path).name
-        listing = await self._sandbox.list(job_id)
-        inside = f"{path}/" if path else ""
-        if any(file.path.startswith(inside) for file in listing.files):
-            data = await self._folder(job_id, path, inside, listing)
-            return Collected(data, f"{name or 'files'}.zip")
         try:
-            data = await self._sandbox.get(job_id, path or ".")
-        except SandboxFileMissing as problem:
-            raise Invalid(
-                f"There is no file or folder “{path or '.'}” in the workspace. Check the name, "
-                "or make the file first."
-            ) from problem
+            data = await self._sandbox.get(job_id, path) if path else None
+        except SandboxRefused as problem:
+            if problem.detail.get("reason") not in _NO_FILE:
+                raise
+            data = None
+        if data is None:
+            return Collected(await self._folder(job_id, path, is_copy), f"{name or 'files'}.zip")
         if not data:
             raise Invalid(f"{path} is empty. Write its content first, then register it again.")
         if ending(name) in WORKBOOKS:
@@ -65,29 +66,19 @@ class Intake:
             data = await self._calculated(job_id, path, data)
         return Collected(data, name)
 
-    async def _folder(self, job_id: str, path: str, prefix: str, listing: FileList) -> bytes:
-        if listing.truncated:
-            raise Invalid(
-                "The workspace has too many files to deliver a folder from it for certain. Delete "
-                "what is not needed, such as installed packages, or make a zip and register that."
+    async def _folder(self, job_id: str, path: str, is_copy: bool) -> bytes:
+        try:
+            return await fetch_folder(
+                self._sandbox,
+                job_id,
+                path,
+                leaving_out=_CACHES | LEFT_OUT if is_copy else _CACHES,
             )
-        found = [
-            file
-            for file in listing.files
-            if file.path.startswith(prefix)
-            and not _LEFT_OUT & set(PurePosixPath(file.path[len(prefix) :]).parts)
-        ]
-        if not found:
-            raise Invalid(f"The folder “{path or '.'}” has no files that could be delivered.")
-        if len(found) > _MOST_FILES or sum(file.size for file in found) > _LARGEST_FOLDER:
+        except SandboxFileMissing as problem:
             raise Invalid(
-                f"The folder “{path}” is too large to deliver: at most {_MOST_FILES} files and "
-                f"{_LARGEST_FOLDER // 1024**2} MB. Leave out what the recipient does not need."
-            )
-        contents = {}
-        for file in sorted(found, key=lambda each: each.path):
-            contents[file.path[len(prefix) :]] = await self._sandbox.get(job_id, file.path)
-        return await asyncio.to_thread(write_package, contents)
+                f"There is no file or folder “{path or '.'}” in the workspace. Check the name, "
+                "or make the file first."
+            ) from problem
 
     async def _calculated(self, job_id: str, path: str, data: bytes) -> bytes:
         """Results beside the formulas that have none, so that every program shows them."""

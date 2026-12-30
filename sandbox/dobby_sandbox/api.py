@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import os
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Request
@@ -14,6 +15,7 @@ from .browser_models import BrowseRequest, BrowseResult
 from .confinement import Program
 from .errors import CallerLeft, SandboxError, TooLarge
 from .models import (
+    ArchiveResult,
     CancelResult,
     ExecRequest,
     ExecResult,
@@ -57,6 +59,7 @@ async def health(service: Shared) -> Health:
         running=service.runner.running,
         waiting=service.runner.waiting,
         free_bytes=service.workspaces.free_bytes(),
+        max_file_bytes=service.settings.max_file_bytes,
         isolation=service.isolation,
     )
 
@@ -73,18 +76,9 @@ async def list_files(job: Name, service: Shared) -> FileList:
 async def put_file(job: Name, path: str, request: Request, service: Shared) -> FileInfo:
     split(path)
     workspace = service.workspaces.open(job)
-    limit = service.settings.max_file_bytes
-    await asyncio.to_thread(service.workspaces.check_space, workspace)
     partial = service.workspaces.upload_path()
-    size = 0
     try:
-        with partial.open("wb") as stream:
-            async for chunk in request.stream():
-                size += len(chunk)
-                if size > limit:
-                    raise TooLarge(f"A file may have at most {limit // 2**20} MB.")
-                await asyncio.to_thread(stream.write, chunk)
-        await asyncio.to_thread(service.workspaces.check_space, workspace, size)
+        size = await _receive(request, service, workspace, partial)
         await asyncio.to_thread(workspace.files.move_in, partial, path)
     finally:
         partial.unlink(missing_ok=True)
@@ -100,6 +94,20 @@ async def get_file(job: Name, path: str, service: Shared) -> StreamingResponse:
 @job_routes.delete("/files/{path:path}", status_code=204)
 async def delete_file(job: Name, path: str, service: Shared) -> None:
     await asyncio.to_thread(service.workspaces.existing(job).files.delete, path)
+
+
+@job_routes.put("/archives/{folder:path}")
+async def put_archive(job: Name, folder: str, request: Request, service: Shared) -> ArchiveResult:
+    """Unpack a zip as `folder`, in the place of whatever is there."""
+    split(folder)
+    workspace = service.workspaces.open(job)
+    partial = service.workspaces.upload_path()
+    try:
+        await _receive(request, service, workspace, partial)
+        unpacked = await asyncio.to_thread(service.workspaces.unpack_in, workspace, partial, folder)
+    finally:
+        partial.unlink(missing_ok=True)
+    return ArchiveResult(files=unpacked.files, total_bytes=unpacked.size)
 
 
 @job_routes.get("/results/{result_id}/{name}")
@@ -193,6 +201,21 @@ async def delete_job(job: Name, service: Shared) -> None:
 
 
 # --- Shared by the routes ---------------------------------------------------
+
+
+async def _receive(request: Request, service: Service, workspace: Workspace, target: Path) -> int:
+    """Write the body to a file, and return its size once there is room for it."""
+    limit = service.settings.max_file_bytes
+    await asyncio.to_thread(service.workspaces.check_space, workspace)
+    size = 0
+    with target.open("wb") as stream:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise TooLarge(f"A file may have at most {limit // 2**20} MB.")
+            await asyncio.to_thread(stream.write, chunk)
+    await asyncio.to_thread(service.workspaces.check_space, workspace, size)
+    return size
 
 
 async def _for_inspection(service: Service, job: str) -> Workspace:

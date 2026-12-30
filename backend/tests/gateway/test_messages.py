@@ -145,7 +145,7 @@ async def test_what_another_model_said_is_translated(
             "dobby": {"author": "gtw_other/model"},
         },
         {"role": "tool", "tool_call_id": call["id"], "content": [image]},
-        {"role": "user", "content": "And now?"},
+        {"role": "user", "content": [{"type": "text", "text": "And now?"}, image]},
     ]
     turn = await services.model_client.complete(
         make_call("", model_ref=ref, messages=messages, tools=[WEATHER])
@@ -159,7 +159,7 @@ async def test_what_another_model_said_is_translated(
     }
     [use] = said["content"]
     assert (use["id"].isalnum(), use["input"]) == (True, {"city": "Oslo"})
-    assert [block["type"] for block in result["content"]] == ["tool_result", "text"]
+    assert [block["type"] for block in result["content"]] == ["tool_result", "text", "image"]
     assert result["content"][0]["tool_use_id"] == use["id"]
 
 

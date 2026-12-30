@@ -62,6 +62,8 @@ test("a viewer can read it and change nothing", async ({ page }) => {
   await open(page, "/standing?work=sw_ridership", { scenario: "viewer" });
   await expect(page.getByLabel("Time of day")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Run it now" })).toBeHidden();
+  await expect(page.getByText("Do journeys made with a staff pass count?")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Take out/ })).toHaveCount(0);
 });
 
 test("with none yet, it says what standing work is for", async ({ page }) => {
@@ -69,4 +71,15 @@ test("with none yet, it says what standing work is for", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nothing runs by itself yet");
   await page.getByRole("link", { name: "Write the first one" }).click();
   await expect(page.getByRole("heading", { name: "When it runs" })).toBeVisible();
+});
+
+test("an answer that holds for later runs can be taken out", async ({ page }) => {
+  await open(page, "/standing?work=sw_ridership");
+  const answers = page.getByRole("region", { name: "Answers that hold for every run" });
+  await expect(answers.getByRole("listitem")).toHaveCount(2);
+  const sent = page.waitForRequest((request) => request.method() === "DELETE");
+  await answers.getByRole("button", { name: /^Take out the answer to “Which week/ }).click();
+  expect(new URL((await sent).url()).pathname).toBe("/api/standing/sw_ridership/answers/2");
+  await expect(answers.getByRole("listitem")).toHaveCount(1);
+  await expect(answers).toContainText("Do journeys made with a staff pass count?");
 });

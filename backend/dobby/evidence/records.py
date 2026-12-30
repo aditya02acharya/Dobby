@@ -2,13 +2,14 @@
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence, Set
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Claim, Evidence
+from dobby.contract import Claim, Evidence, Located, Support
 from dobby.store.tables import ClaimRow, DeliverableRow, DeliverableVersionRow, EvidenceRow
 
 _HEADING_MARK = re.compile(r"^#{1,6}\s+", re.MULTILINE)
@@ -40,7 +41,11 @@ async def load_claims(session: AsyncSession, job_id: str) -> list[ClaimRecord]:
     return [ClaimRecord(claim, by_claim[claim.id]) for claim in claims]
 
 
-def as_contract(records: Sequence[ClaimRecord]) -> list[Claim]:
+def as_contract(
+    records: Sequence[ClaimRecord], barred: Mapping[str, str] = MappingProxyType({})
+) -> list[Claim]:
+    """`barred` are the sources that support nothing any more, with the reason. What was quoted
+    from them counts as not found."""
     numbers = {record.row.id: record.row.number for record in records}
     return [
         Claim(
@@ -53,13 +58,13 @@ def as_contract(records: Sequence[ClaimRecord]) -> list[Claim]:
             guesses=record.row.guesses,
             warnings=record.row.warnings,
             deliverable_ids=record.row.deliverable_ids,
-            evidence=[_as_shown(row) for row in record.evidence],
+            evidence=[_as_shown(row, barred.get(row.source_id, "")) for row in record.evidence],
         )
         for record in records
     ]
 
 
-def _as_shown(row: EvidenceRow) -> Evidence:
+def _as_shown(row: EvidenceRow, barred: str) -> Evidence:
     """With what stands around the passage as a reader wants it: whole sentences, and headings
     without their marks. The row keeps the source as it is, for the checks that look there."""
     before, after = _HEADING_MARK.sub("", row.before), _HEADING_MARK.sub("", row.after)
@@ -67,7 +72,11 @@ def _as_shown(row: EvidenceRow) -> Evidence:
         before = before[next((m.end() for m in _BREAK.finditer(before) if before[m.end() :]), 0) :]
     if end := max((m.end() for m in _BREAK.finditer(after) if after[: m.end()].strip()), default=0):
         after = after[:end].rstrip()
-    return Evidence.model_validate(row).model_copy(update={"before": before, "after": after})
+    shown = Evidence.model_validate(row).model_copy(update={"before": before, "after": after})
+    if not barred:
+        return shown
+    gone = {"located": Located.NOT_FOUND, "warnings": [f"{barred}."], "support": Support.NOT_JUDGED}
+    return shown.model_copy(update=gone)
 
 
 def claims_behind(records: Sequence[ClaimRecord], numbers: Set[int]) -> set[int]:

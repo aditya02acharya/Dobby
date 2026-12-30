@@ -2,12 +2,12 @@ import type { Capability, ModelInfo, Settings } from "@/api/contract";
 
 export type AbilityField = "tools" | "parallel_tools" | "structured_output" | "vision" | "reasoning";
 
-export const ABILITIES: readonly { field: AbilityField; label: string; short: string }[] = [
-  { field: "tools", label: "Uses tools", short: "Tools" },
-  { field: "parallel_tools", label: "Several tools at once", short: "Several" },
-  { field: "structured_output", label: "Answers in a set format", short: "Set format" },
-  { field: "vision", label: "Sees images", short: "Images" },
-  { field: "reasoning", label: "Reasons before it answers", short: "Reasoning" },
+export const ABILITIES: readonly { field: AbilityField; label: string }[] = [
+  { field: "tools", label: "Uses tools" },
+  { field: "parallel_tools", label: "Several tools at once" },
+  { field: "structured_output", label: "Answers in a set format" },
+  { field: "vision", label: "Sees images" },
+  { field: "reasoning", label: "Reasons before it answers" },
 ];
 
 export type Standing = "tested" | "said" | "unknown";
@@ -38,6 +38,10 @@ export function rolesOf(ref: string, settings: Settings): string {
   ];
   return roles.filter(Boolean).join(". ");
 }
+
+/** In use, or tried here, and not switched off. The rest is what gateways offer. */
+export const isKnown = (model: ModelInfo, settings: Settings): boolean =>
+  [settings.default_model, settings.review_model].includes(model.ref) || (model.enabled && model.probed_at !== null);
 
 /** The models in use first, then the tested ones, then the rest by name. Switched off is last. */
 export function inOrder(models: readonly ModelInfo[], settings: Settings): ModelInfo[] {

@@ -6,34 +6,42 @@ from itertools import groupby
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import CheckStatus, Phase, Stall
+from dobby.contract import CheckStatus, Stall
 from dobby.core.canonical import fingerprint
 from dobby.store.tables import (
     CheckRow,
     ClaimRow,
+    CommandRow,
     DecisionRow,
     DeliverableRow,
     DeliverableVersionRow,
     MessageKind,
     MilestoneRow,
-    SourceRow,
     StrandRow,
     ToolCallRow,
+    ToolCallState,
 )
 
 from .compaction import start_afresh
-from .kit import MAX_REPAIRS, Hold
+from .ending import begin
+from .kit import Hold
 from .log import tell
-from .stall import PATIENCE, RESPONSES, Level, Position, next_level, obstacle
+from .silence import remind
+from .stall import PATIENCE, RESPONSES, UNWRITTEN, Level, Position, next_level, obstacle
 from .waiting import wait_for_decisions
 
 _LOOK_BACK = 12  # steps
+_MAKES = (
+    "cite", "write_deliverable", "edit_deliverable", "register_file", "record_fact",
+    "record_conflict", "record_progress",
+)  # fmt: skip
+_SAYS_ONLY_DONE = (*_MAKES, "take_note", "open_point")  # what they return is about the call itself
 
 
-async def progress_made(session: AsyncSession, job_id: str) -> int:
-    """How much there is that a person would call a result. It never goes down."""
+async def anything_made(session: AsyncSession, job_id: str) -> int:
+    """How much there is that a person would call a result. It never goes down. What was opened is
+    not among it: reading is new, and nothing is made by it."""
     counts = [
-        select(func.count()).select_from(SourceRow).where(SourceRow.job_id == job_id),
         select(func.count()).select_from(ClaimRow).where(ClaimRow.job_id == job_id),
         # Neither is saying the same again.
         select(func.count(MilestoneRow.text.distinct())).where(MilestoneRow.job_id == job_id),
@@ -48,6 +56,27 @@ async def progress_made(session: AsyncSession, job_id: str) -> int:
     return sum([await session.scalar(count) or 0 for count in counts])
 
 
+async def anything_new(session: AsyncSession, strand_id: str, step: int) -> bool:
+    """Whether a call of this step came back with something this agent had not seen before."""
+    calls = await session.scalars(
+        select(ToolCallRow).where(
+            ToolCallRow.strand_id == strand_id,
+            ToolCallRow.step == step,
+            ToolCallRow.state == ToolCallState.DONE,
+            ToolCallRow.tool.not_in(_SAYS_ONLY_DONE),
+        )
+    )
+    for call in calls.all():
+        seen = select(ToolCallRow.id).where(
+            ToolCallRow.strand_id == strand_id,
+            ToolCallRow.number < call.number,
+            ToolCallRow.result == call.result,
+        )
+        if await session.scalar(seen.limit(1)) is None:
+            return True
+    return False
+
+
 async def moving_again(hold: Hold) -> None:
     """After a step that brought something new."""
     async with hold.write() as (session, job):
@@ -58,8 +87,12 @@ async def moving_again(hold: Hold) -> None:
             await hold.kit.events.append(session, job.id, "stall.left", {"step": job.step})
 
 
-async def react(hold: Hold, strand: StrandRow) -> None:
-    """After a step that brought nothing new: answer that one level more firmly each time."""
+async def react(hold: Hold, strand: StrandRow, *, progressed: bool) -> None:
+    """After a step. One that brought nothing new is answered, more firmly each time. Many that
+    brought something, of which nothing was written down, get one sentence."""
+    if progressed:
+        await _ask_to_write(hold, strand)
+        return
     async with hold.write() as (session, job):
         calls = await _recent_calls(session, strand.id, job.step)
     position = Position(
@@ -99,8 +132,24 @@ async def react(hold: Hold, strand: StrandRow) -> None:
             text = f"Stopped looking for more: {why}"
             session.add(DecisionRow(job_id=job.id, text=text, rationale="", by="engine", at=now))
             await hold.kit.events.append(session, job.id, "decision", {"text": text})
-            job.repairs = MAX_REPAIRS  # sending it back would only repeat what did not help
-            await hold.enter(session, job, Phase.CHECK)
+            await begin(hold, session, job)
+
+
+async def _ask_to_write(hold: Hold, strand: StrandRow) -> None:
+    async with hold.write() as (session, job):
+        made = await session.scalar(
+            select(func.max(ToolCallRow.step)).where(
+                ToolCallRow.strand_id == strand.id,
+                ToolCallRow.state == ToolCallState.DONE,
+                ToolCallRow.tool.in_(_MAKES),
+            )
+        )
+        told = await session.scalar(
+            select(func.max(CommandRow.applied_at_step)).where(CommandRow.job_id == job.id)
+        )
+        since = job.step - max(made or 0, told or 0)
+        if since and since % UNWRITTEN == 0:
+            await remind(hold, session, strand, "write_down", step=job.step)
 
 
 async def _recent_calls(session: AsyncSession, strand_id: str, step: int) -> list[ToolCallRow]:

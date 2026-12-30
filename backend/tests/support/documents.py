@@ -1,6 +1,11 @@
 """Small files of each kind that people upload, made on the spot."""
 
 import io
+import random
+import stat
+import string
+import zipfile
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -10,6 +15,7 @@ import pptx
 import pypdf
 from docx.oxml import OxmlElement
 from openpyxl.chart import BarChart, Reference
+from PIL import Image
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
@@ -38,6 +44,41 @@ def pdf(*pages: str, password: str = "", title: str = "") -> bytes:
     return file.getvalue()
 
 
+def scanned(*pages: str) -> bytes:
+    """As `pdf`, but the pages without text are pictures."""
+    photo = io.BytesIO()
+    Image.new("L", (60, 80), 200).save(photo, "PDF")
+    picture = pypdf.PdfReader(photo).pages[0]
+    given = pypdf.PdfReader(io.BytesIO(pdf(*pages)))
+    writer = pypdf.PdfWriter()
+    for text, page in zip(pages, given.pages, strict=True):
+        writer.add_page(page if text else picture)
+    file = io.BytesIO()
+    writer.write(file)
+    return file.getvalue()
+
+
+def zipped(files: Mapping[str, str | bytes], *, links: Mapping[str, str] | None = None) -> bytes:
+    """`links` are symbolic ones, with where they lead."""
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(zipfile.ZipInfo(name), content, zipfile.ZIP_DEFLATED)
+        for name, target in (links or {}).items():
+            entry = zipfile.ZipInfo(name)
+            entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(entry, target)
+    return file.getvalue()
+
+
+def private_key(lines: int = 32) -> str:
+    """One that never opened anything."""
+    letters = string.ascii_letters + string.digits + "+/"
+    some = random.Random(7)
+    body = "\n".join("".join(some.choices(letters, k=64)) for _ in range(lines))
+    return f"-----BEGIN RSA PRIVATE KEY-----\n{body}\n-----END RSA PRIVATE KEY-----\n"
+
+
 def _write_on(writer: pypdf.PdfWriter, page: pypdf.PageObject, text: str) -> None:
     font = DictionaryObject(
         {
@@ -52,6 +93,12 @@ def _write_on(writer: pypdf.PdfWriter, page: pypdf.PageObject, text: str) -> Non
     stream = DecodedStreamObject()
     stream.set_data(f"BT /F1 12 Tf 14 TL 50 780 Td\n{lines}ET".encode())
     page[NameObject("/Contents")] = writer._add_object(stream)
+
+
+def word_saying(text: str) -> bytes:
+    document = docx.Document()
+    document.add_paragraph(text)
+    return _saved(document)
 
 
 def word() -> bytes:

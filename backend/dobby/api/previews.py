@@ -3,7 +3,11 @@
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 
+from dobby.core.errors import Invalid, NotFound
+from dobby.core.preview_policy import policy
+from dobby.deliverables.content_block import Content, content_of
 from dobby.deliverables.formats import media_type
+from dobby.deliverables.preview import prepared
 
 from .dependencies import ServicesDep, job_viewer
 
@@ -26,11 +30,13 @@ async def site_file(
     site = await services.sites.open(deliverable_id, version)
     name = path or site.start
     folder = str(request.url_for("site_file", **request.path_params | {"path": ""}).path)
+    kind = media_type(name) if "." in name else "text/html"
+    data = site.file(name)
     return Response(
-        site.file(name),
-        media_type=media_type(name) if "." in name else "text/html",
+        prepared(data) if kind == "text/html" else data,
+        media_type=kind,
         headers={
-            "Content-Security-Policy": _policy(request, folder),
+            "Content-Security-Policy": policy(f"{request.headers['host']}{folder}"),
             # The policy does not cover WebRTC, which could carry data to any host.
             "Connection-Allowlist": "(response-origin)",
             "Access-Control-Allow-Origin": "*",  # its scripts and fonts come from no origin
@@ -66,22 +72,17 @@ async def open_site(
     return RedirectResponse(target, headers={"Cache-Control": "no-store"})
 
 
-def _policy(request: Request, folder: str) -> str:
-    """The site may use its own files. It cannot reach Dobby, the network or the page around it."""
-    own = f"{request.headers['host']}{folder}"
-    return "; ".join(
-        [
-            "sandbox allow-scripts",
-            "default-src 'none'",
-            f"script-src {own} 'unsafe-inline' 'unsafe-eval' blob:",
-            f"style-src {own} 'unsafe-inline'",
-            f"img-src {own} data: blob:",
-            f"font-src {own} data:",
-            f"media-src {own} data: blob:",
-            f"connect-src {own}",
-            "worker-src blob:",
-            "form-action 'none'",
-            "base-uri 'none'",
-            "frame-ancestors 'self'",
-        ]
-    )
+@router.get("/versions/{version}/content-block", dependencies=[Depends(job_viewer)])
+async def content_block(
+    job_id: str, deliverable_id: str, version: int, services: ServicesDep
+) -> Content:
+    """The questions and answers that an interactive page carries, for a person to look through."""
+    await services.deliverables.require(job_id, deliverable_id)
+    site = await services.sites.open(deliverable_id, version)
+    try:
+        content = content_of(site.file(site.start).decode("utf-8", "replace"))
+    except Invalid as error:
+        raise NotFound(error.message) from error
+    if content is None:
+        raise NotFound("This page has no list of its questions.")
+    return content

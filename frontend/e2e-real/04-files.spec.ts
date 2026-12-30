@@ -31,6 +31,7 @@ test("a finished file can be saved in each of its formats, under a name of its o
 test("a line rewritten by hand becomes a version of its own, whose PDF is waited for", async ({ page, refusals }) => {
   refusals.expect(409, /\/download$/);
   await openPastJob(page, BRIEFING_TITLE);
+  await page.getByRole("button", { name: /^Version \d+$/ }).click();
   await page.getByRole("button", { name: "Edit the text" }).click();
   const text = page.getByRole("textbox", { name: "Text of Briefing" });
   await text.fill((await text.inputValue()).replace("For the transport committee, as of", "For the members of the transport committee, as of"));
@@ -50,7 +51,7 @@ test("a line rewritten by hand becomes a version of its own, whose PDF is waited
 
 test("after a change by hand the checks are made again, all with one press", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
-  await expect(page.getByRole("button", { name: /^Partial: \d+ gaps$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Partial", exact: true })).toBeVisible();
   await expect(page.getByText(/^Something changed after \d+ checks had been made/)).toBeVisible();
   await page.getByRole("region", { name: "How it came out" }).getByRole("button", { name: "Check it again" }).click();
   await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible({ timeout: 180_000 });

@@ -17,6 +17,8 @@ function daysAway(at: Date, now: Date): number {
   return Math.round((calendarDay(at) - calendarDay(now)) / 86_400_000);
 }
 
+export const isToday = (at: Moment, now: Moment = Date.now()): boolean => daysAway(new Date(at), new Date(now)) === 0;
+
 /** "10:21" */
 export function clock(at: Moment): string {
   return clockFormat.format(new Date(at));
@@ -42,7 +44,14 @@ export function past(at: Moment, now: Moment = Date.now()): string {
   return `${day(at, now)}, ${clock(at)}`;
 }
 
-/** The same after a verb: "sent at 10:21", "yesterday at 17:52", "on 28 December, 06:30". */
+/** For a list read by the day: "10:21" today, then "yesterday" and "28 December". */
+export function pastDay(at: Moment, now: Moment = Date.now()): string {
+  const away = daysAway(new Date(at), new Date(now));
+  if (away === 0) return clock(at);
+  return away === -1 ? "yesterday" : day(at, now);
+}
+
+/** As `past`, after a verb: "sent at 10:21", "yesterday at 17:52", "on 28 December, 06:30". */
 export function pastAfterVerb(at: Moment, now: Moment = Date.now()): string {
   const words = past(at, now);
   return { "0": `at ${words}`, "-1": words }[String(daysAway(new Date(at), new Date(now)))] ?? `on ${words}`;

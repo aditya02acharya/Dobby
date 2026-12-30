@@ -87,7 +87,7 @@ async def read_page(
 ) -> Response:
     """A picture of one page, counted from 1."""
     sha = await services.deliverables.page(job_id, deliverable_id, version, page)
-    return _file(services.blobs, sha, "image/png", if_none_match)
+    return stored_file(services.blobs, sha, "image/png", if_none_match)
 
 
 @router.get(
@@ -105,7 +105,7 @@ async def read_picture(
 ) -> Response:
     """A picture that the Markdown of this version refers to by `name`."""
     sha = await services.deliverables.picture(job_id, deliverable_id, version, name)
-    return _file(services.blobs, sha, media_type(name), if_none_match)
+    return stored_file(services.blobs, sha, media_type(name), if_none_match)
 
 
 @router.get(
@@ -122,10 +122,10 @@ async def download(
     """The finished file. Without `format`, in the one that suits it best."""
     await services.deliverables.require(job_id, deliverable_id)
     file = await services.deliverables.export(deliverable_id, version, format.lower())
-    return _file(services.blobs, file.sha256, file.media_type, if_none_match, file.filename)
+    return stored_file(services.blobs, file.sha256, file.media_type, if_none_match, file.filename)
 
 
-def _file(
+def stored_file(
     blobs: Blobs, sha: str, kind: str, known: str | None, filename: str | None = None
 ) -> Response:
     """With a tag made from the content, so that a browser fetches it once. Parts can be asked for,

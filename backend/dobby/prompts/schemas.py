@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dobby.contract import DeliverableKind, JobMode
+from dobby.contract import DeliverableKind, Effect, JobMode, MaterialUse
 
 
 class Answer(BaseModel):
@@ -34,7 +34,7 @@ LimitField = Literal[
 
 
 class StatedLimit(Answer):
-    """A limit the person wrote down. `prompts.stated_limits` checks it and gives it its type."""
+    """A limit the person wrote down. `jobs.stated_limits` checks it and gives it its type."""
 
     field: LimitField = Field(description="Which limit.")
     value: str = Field(
@@ -56,22 +56,60 @@ class WantedDeliverable(Answer):
         "lesson, a quiz or a calculator."
     )
     title: str = Field(description="What the person would call it.")
+    changes: str = Field(
+        default="", description="Letter of the file that it is a changed copy of, if any."
+    )
+    repairs: bool = Field(
+        default=False, description="True when something in that file is broken and has to work."
+    )
+    look: str = Field(default="", description="Letter of the file whose look it takes, if any.")
+    covers: list[str] = Field(
+        default=[],
+        description="Letters of the files it has to deal with completely, as a summary, a review "
+        "or a comparison does.",
+    )
 
 
 class WantedClause(Answer):
     text: str = Field(description="One requirement that can be checked as met or not met.")
-    origin: Literal["stated", "assumed"] = Field(
-        description="stated: the request says it. assumed: you added it."
+    words: str = Field(
+        description="The words of the request that say it, copied exactly and in one piece. With "
+        "a word such as not or never if one belongs to them."
     )
     how_checked: str = Field(description="How somebody could check it by looking at the result.")
 
 
-class OpenQuestion(Answer):
-    text: str = Field(description="One question, answerable in a few words.")
-    why: str = Field(description="What would come out differently depending on the answer.")
+class OpenPoint(Answer):
+    """Something the request leaves open. What it assumes is a line of the brief, too."""
+
+    question: str = Field(description="One question, answerable in a few words.")
+    assumption: str = Field(
+        default="",
+        description="What the work goes on with, worded as a requirement. Empty when no guess is "
+        "sensible, or when the person asked to see something first.",
+    )
+    why: str = Field(
+        description="What the guess rests on, and what would come out differently if it is wrong."
+    )
+    changes: Effect = Field(
+        description="What a wrong guess would change. recipient: who gets it. cost: what it costs "
+        "outside. result: what the result says or does. little: only its form."
+    )
     options: list[str] = Field(default=[], description="Two to four likely answers, or empty.")
-    blocking: bool = Field(description="True only when no useful work can start without it.")
-    assumption: str = Field(description="What is assumed until it is answered.")
+
+
+class SuggestedUse(Answer):
+    letter: str = Field(description="Letter of the file.")
+    use: MaterialUse = Field(
+        description="facts: statements may be taken from it. change: the result is a changed copy "
+        "of it. look: only its colours, letters and layouts. follow: the result is judged by its "
+        "rules. background: to be known and not quoted."
+    )
+    words: str = Field(
+        default="",
+        description="The words of the request that say so and name the file, copied exactly. "
+        "Empty when nobody said it.",
+    )
 
 
 class Triage(Answer):
@@ -87,7 +125,50 @@ class Triage(Answer):
     deliverables: list[WantedDeliverable] = Field(description="Only what was asked for.")
     clauses: list[WantedClause] = Field(default=[], description="Empty for direct.")
     limits: list[StatedLimit] = Field(default=[], description="Only limits the request states.")
-    questions: list[OpenQuestion] = Field(default=[], description="At most two; usually none.")
+    open_points: list[OpenPoint] = Field(
+        default=[], description="At most eight; often none. The weightiest first."
+    )
+    uses: list[SuggestedUse] = Field(
+        default=[], description="Only for files whose use is not chosen and seems to be another."
+    )
+    kept: list[int] = Field(
+        default=[], description="Numbers of the kept sentences that fit this request."
+    )
+
+
+# --- instructions -----------------------------------------------------------------------------
+
+
+class ReadLine(Answer):
+    words: str = Field(description="Copied exactly from the instruction, in one piece.")
+    line: int = Field(
+        default=0, description="Number of the line these words change. 0: a new requirement."
+    )
+    text: str = Field(
+        description="New requirement: the requirement. Changed line: how the whole line could "
+        "read now."
+    )
+    how_checked: str = Field(
+        default="", description="How somebody could check it by looking at the result."
+    )
+
+
+class Amendment(Answer):
+    """What an instruction adds to a brief. Code decides what becomes of it: nothing in here can
+    remove a line or change its words."""
+
+    lines: list[ReadLine] = Field(default=[], description="At most six. Empty when nothing new.")
+    limits: list[str] = Field(
+        default=[],
+        description="Words that set a limit on money, time, sources or what may be done outside, "
+        "copied exactly.",
+    )
+    substantial: bool = Field(
+        default=False, description="True when a short answer has become a piece of work."
+    )
+    deliverables: list[WantedDeliverable] = Field(
+        default=[], description="The files asked for. Only when substantial is true."
+    )
 
 
 # --- reviews ----------------------------------------------------------------------------------
@@ -156,14 +237,20 @@ class Recomputation(Answer):
 
 
 class Interaction(Answer):
-    """One step in a browser, as `sandbox.models.Step`."""
+    """One step in a browser, as `sandbox.browser_models.Step`."""
 
     do: Literal[
         "click", "hover", "check", "fill", "select", "press",
-        "wait_for", "expect_visible", "expect_hidden", "expect_text",
+        "wait_for", "expect_visible", "expect_hidden", "expect_text", "expect_value", "reload",
     ]  # fmt: skip
-    target: str = Field(description="Playwright selector of one element on the page.")
-    value: str = Field(default="", description="Text, option or key. Empty when none is needed.")
+    target: str = Field(
+        description="Playwright selector of one element on the page. Empty for reload."
+    )
+    value: str = Field(
+        default="",
+        description="Text, option or key; for expect_value attribute=value. Empty when none is "
+        "needed.",
+    )
 
 
 class Interactions(Answer):
@@ -203,3 +290,46 @@ class Lesson(Answer):
 
 class Lessons(Answer):
     lessons: list[Lesson] = Field(description="At most two. Empty when nothing was learned.")
+
+
+# --- rules of a file that has to be followed --------------------------------------------------
+
+
+class FoundRule(Answer):
+    text: str = Field(description="The rule in one sentence that is clear without the file.")
+    quote: str = Field(description="The words of the file that say it, copied exactly.")
+
+
+class FoundRules(Answer):
+    rules: list[FoundRule] = Field(description="At most 30. Empty for a file without rules.")
+
+
+class RuleJudgement(Answer):
+    rule: int = Field(description="Number of the rule.")
+    seen: str = Field(description="What in the work decides it, quoted or counted.")
+    verdict: Literal["kept", "broken", "not_concerned", "cannot_tell"]
+    quote: str = Field(
+        default="",
+        description="Words copied exactly from the content: where the rule is kept, or where it "
+        "is broken. Empty only when what is asked for is absent, or for the other two verdicts.",
+    )
+
+
+class RulesReview(Answer):
+    judgements: list[RuleJudgement] = Field(description="One for each rule, in their order.")
+
+
+# --- answering the questions of a page without its key ----------------------------------------
+
+
+class SolvedQuestion(Answer):
+    id: str = Field(description="The id of the question.")
+    working: str = Field(description="How you came to it, in one to four short sentences.")
+    answer: list[str] = Field(
+        description="choice: every option that is right, copied exactly. number: one number "
+        "without its unit. text: the shortest right answer. Empty when it cannot be settled."
+    )
+
+
+class SolvedQuestions(Answer):
+    solved: list[SolvedQuestion] = Field(description="One for each question, in their order.")

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from dobby.checks import Checks, Gate
 from dobby.checks.context import Bench
 from dobby.checks.kinds import every_file, reviews
-from dobby.checks.registry import Registry
+from dobby.checks.registry import Checker, Registry
 from dobby.contract import (
     FINAL_STATUSES,
     Command,
@@ -31,6 +31,7 @@ from dobby.core.config import Settings
 from dobby.engine.assembly import build_kit
 from dobby.engine.supervisor import Supervisor
 from dobby.jobs.brief import Briefs
+from dobby.jobs.commands import Commands
 from dobby.jobs.models import ModelChoices
 from dobby.jobs.terms import Terms
 from dobby.services import Services
@@ -45,19 +46,22 @@ _BACKEND = Path(__file__).parents[2]
 _PATIENCE = 120.0  # real seconds, for a machine that is busy with other things
 
 
-def with_few_checks(s: Services) -> Services:
-    """Only checks that need no sandbox and that a script can foresee."""
+def with_few_checks(s: Services, *more: Checker) -> Services:
+    """Only checks that need no sandbox and that a script can foresee, and those of a test."""
     registry = Registry(
         (
             reviews.RequestAnswered(),
             reviews.RequirementMet(),
             every_file.FileOpens(),
             every_file.NothingUnfinished(),
+            *more,
         )
     )
     bench = Bench(
         database=s.database,
         blobs=s.blobs,
+        changes=s.changes,
+        looks=s.looks,
         clock=s.clock,
         conflicts=s.conflicts,
         deliverables=s.deliverables,
@@ -67,14 +71,15 @@ def with_few_checks(s: Services) -> Services:
         prompts=s.prompts,
         sandbox=s.sandbox,
     )
-    gate = Gate(s.database, s.events, s.preferences, registry, s.clock)
+    gate = Gate(s.database, s.events, s.preferences, registry, s.clock, s.blobs)
     checks = Checks(s.database, s.events, s.preferences, registry, gate, bench)
     choices = ModelChoices(s.models)
     return replace(
         s,
         gate=gate,
         checks=checks,
-        briefs=Briefs(s.database, s.events, s.clock, checks, s.materials),
+        briefs=Briefs(s.database, s.events, s.clock, checks, s.materials, gate),
+        commands=Commands(s.database, s.events, s.clock, s.materials, s.rounds, s.actions, checks),
         terms=Terms(
             s.database, s.events, s.clock, s.preferences, s.policy, s.actions, checks, choices
         ),

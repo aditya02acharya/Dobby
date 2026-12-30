@@ -1,9 +1,10 @@
 """What a reviewer makes of the claims, and what the text leaves without a source."""
 
 import re
+from collections.abc import Mapping
 
 from dobby.checks.context import CheckContext
-from dobby.checks.records import Subject
+from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import (
     Checker,
     CheckResult,
@@ -31,7 +32,7 @@ from dobby.evidence.marks import statements, uncited, without_markers
 from dobby.sources.said import said_by_people
 
 from .arithmetic import figures_worked_out
-from .citations import FACTUAL, named
+from .citations import FACTUAL, named, without_barred
 from .documents import headings
 from .every_file import text_proof
 from .stating import stems
@@ -55,6 +56,7 @@ class CitationsSupport(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         claims, review = await ctx.reviewed_claims()
+        claims = [without_barred(claim, ctx.records.barred) for claim in claims]
         judged = [claim for claim in claims if claim.evidence and claim.kind != ClaimKind.UNKNOWN]
         wrong = {claim.number: why for claim in judged if (why := _unsupported(claim))}
         unjudged = [claim for claim in judged if claim.number not in wrong and not _backed(claim)]
@@ -144,7 +146,9 @@ class ConclusionsFollow(Checker):
             return passed("Every claim here rests on a passage of its own.")
         return await judge_requirement(
             ctx,
-            without_vouching("\n\n".join(_with_basis(claim, by_number) for claim in own)),
+            without_vouching(
+                "\n\n".join(_with_basis(claim, by_number, _guesses(ctx.records)) for claim in own)
+            ),
             lambda part: ctx.bench.prompts.render(
                 "clause_review",
                 model=ctx.reviewer.model,
@@ -159,10 +163,17 @@ class ConclusionsFollow(Checker):
         )
 
 
-def _with_basis(claim: Claim, claims: dict[int, Claim]) -> str:
+def _guesses(records: JobRecords) -> dict[str, str]:
+    """What the work assumes, by the name under which a claim can rest on it."""
+    found = {f"p{each.number}": each.answer or each.assumption for each in records.questions}
+    return found | {f"line {each.number}": each.text for each in records.active_clauses}
+
+
+def _with_basis(claim: Claim, claims: dict[int, Claim], guesses: Mapping[str, str]) -> str:
     lines = [f"Conclusion {claim.number} ({claim.kind}): {claim.text}"]
     lines += [f"  Working: {claim.working}"] if claim.working else []
     lines += [f"  Rests on: {claims[number].text}" for number in claim.inputs if number in claims]
+    lines += [f"  Rests on, as given: {guesses[ref]}" for ref in claim.guesses if ref in guesses]
     lines += [f"  Code noticed: {warning}" for warning in claim.warnings]
     return "\n".join(lines)
 

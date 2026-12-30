@@ -1,12 +1,14 @@
 """File contents, stored once each and named by their SHA-256."""
 
 import asyncio
+import hashlib
 import os
 import re
 import secrets
-from collections.abc import Iterator
+from collections.abc import AsyncIterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO
 
 from dobby.core.canonical import sha256
 from dobby.core.errors import NotFound, Unavailable
@@ -25,6 +27,28 @@ class Blobs:
 
     async def put(self, data: bytes) -> str:
         return await asyncio.to_thread(self._put, data)
+
+    async def receive(self, chunks: AsyncIterable[bytes]) -> tuple[str, int]:
+        """Store what arrives piece by piece, without holding it in memory. Returns its name and
+        size. When the sender gives up, nothing of it stays."""
+        self._drafts.mkdir(parents=True, exist_ok=True)
+        draft = self._drafts / secrets.token_hex(16)
+        name = hashlib.sha256()
+        size = 0
+        try:
+            with draft.open("xb") as file:
+                async for chunk in chunks:
+                    name.update(chunk)
+                    size += len(chunk)
+                    await asyncio.to_thread(file.write, chunk)
+                await asyncio.to_thread(_settle, file)
+            target = self._path(name.hexdigest())
+            if not _renew(target):
+                target.parent.mkdir(exist_ok=True)
+                draft.replace(target)
+        finally:
+            draft.unlink(missing_ok=True)
+        return name.hexdigest(), size
 
     async def get(self, sha: str) -> bytes:
         return await asyncio.to_thread(self._get, sha)
@@ -94,8 +118,7 @@ class Blobs:
         try:
             with draft.open("xb") as file:
                 file.write(data)
-                file.flush()
-                os.fsync(file.fileno())
+                _settle(file)
             draft.replace(target)
         finally:
             draft.unlink(missing_ok=True)
@@ -110,6 +133,12 @@ class Blobs:
                 "A stored file is damaged and was not used. Restore the blobs volume from a backup."
             )
         return data
+
+
+def _settle(file: BinaryIO) -> None:
+    """On the disk, and not only on its way there."""
+    file.flush()
+    os.fsync(file.fileno())
 
 
 def _renew(file: Path) -> bool:

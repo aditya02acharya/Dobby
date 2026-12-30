@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Action, ActionStatus } from "@/api/contract";
 import { compareActions } from "@/views/approval/compare";
-import { readAttached, readContent, readValues } from "@/views/approval/content";
+import { attachedFiles, readAttached, readContent, readValues } from "@/views/approval/content";
 import { effectOf, readRemarks } from "@/views/approval/effect";
 import { mayDecide, stageOf } from "@/views/approval/stage";
 import { letterAction, requestAction, toolAction } from "../fixtures/actions.ts";
@@ -72,6 +72,8 @@ describe("compareActions", () => {
     expect(changes[0]!.stretches.filter((each) => each.changed)).toEqual([{ before: "", after: "c@three.example", changed: true }]);
     expect(changes[2]!.stretches.map(({ after }) => after).join("")).toBe("Reply by 15 January.");
     expect(byField.get("terms")!.number).toBe(4);
+    // Nobody is sent to the text for a change that stands among the terms.
+    expect(changes.map(({ beside }) => beside ?? false)).toEqual([false, false, false, true]);
     expect(body.flatMap(({ number }) => number ?? [])).toEqual([3]);
   });
 
@@ -92,6 +94,16 @@ describe("compareActions", () => {
 
   it("finds nothing in an action that replaces none", () => {
     expect(compareActions(first, undefined).changes).toEqual([]);
+  });
+});
+
+describe("attachedFiles", () => {
+  it("leads to the very version and format that would be sent, and to nothing it cannot be sure of", () => {
+    const files = attachedFiles("job_1", { payload: { attachments: [file, { deliverable_id: "del_2", version: 1 }, { title: "Lost" }] } });
+    expect(files[0]).toBe("/api/jobs/job_1/deliverables/del_1/versions/2/download?format=pdf");
+    expect(files[1]).toContain("/del_2/versions/1/download");
+    expect(files[2]).toBeNull();
+    expect(attachedFiles("job_1", { payload: {} })).toEqual([]);
   });
 });
 

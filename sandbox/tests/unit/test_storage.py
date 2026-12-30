@@ -7,7 +7,7 @@ import pytest
 
 from dobby_sandbox.errors import Conflict, NotAllowed, NotFound, TooLarge
 from dobby_sandbox.settings import Settings, load_settings
-from dobby_sandbox.tree import Tree, split
+from dobby_sandbox.tree import Stamp, Tree, split
 from dobby_sandbox.workspace import Workspaces
 
 
@@ -55,6 +55,41 @@ def test_changes_are_noticed_even_when_time_and_size_are_restored(spaces: Worksp
     file.write_text("two")
     os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
     assert [change.change for change in workspace.changes_since(before)[0]] == ["modified"]
+
+
+def test_a_file_is_read_again_only_when_it_changed(
+    spaces: Workspaces, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("dobby_sandbox.workspace._SETTLED_NS", 0)
+    read: list[str] = []
+    original = Tree.stamped_sha256
+
+    def counting(tree: Tree, path: str) -> tuple[Stamp, str]:
+        read.append(path)
+        return original(tree, path)
+
+    monkeypatch.setattr(Tree, "stamped_sha256", counting)
+    root = spaces.open("job").files.root
+    (root / "a").write_text("one")
+    (root / "b").write_text("two")
+    time.sleep(0.01)
+    first = spaces.open("job").listing()
+    assert spaces.open("job").listing() == first
+    assert read == ["a", "b"]
+    info = (root / "a").stat()
+    (root / "a").write_text("six")
+    os.utime(root / "a", ns=(info.st_atime_ns, info.st_mtime_ns))
+    time.sleep(0.01)
+    assert spaces.open("job").listing() != first
+    assert read == ["a", "b", "a"]
+
+
+def test_a_file_that_was_just_written_is_not_remembered(spaces: Workspaces) -> None:
+    """It may change once more before the clock of the file system goes on."""
+    workspace = spaces.open("job")
+    (workspace.files.root / "a").write_text("one")
+    workspace.listing()
+    assert workspace._hashes == {}
 
 
 def test_a_job_has_a_size_limit(spaces: Workspaces) -> None:
@@ -134,3 +169,5 @@ def test_token_comes_from_the_environment_or_a_file(tmp_path: Path) -> None:
         load_settings({})
     changed = load_settings({"DOBBY_SANDBOX_TOKEN": "t", "DOBBY_SANDBOX_MAX_JOB_MB": "10"})
     assert changed == replace(changed, max_job_bytes=10 * 2**20)
+    changed = load_settings({"DOBBY_SANDBOX_TOKEN": "t", "DOBBY_SANDBOX_MAX_FILE_MB": "20"})
+    assert changed.max_file_bytes == 20 * 2**20

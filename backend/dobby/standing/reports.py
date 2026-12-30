@@ -1,13 +1,14 @@
 """What happens when a run has ended: comparing it, and noticing repeated failure."""
 
 import asyncio
+from datetime import datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import FINAL_STATUSES, JobStatus, NotifyWhen
+from dobby.contract import FINAL_STATUSES, EndedBy, JobStatus, NotifyWhen
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError
 from dobby.organisation.preferences import Preferences
@@ -84,13 +85,7 @@ class RunReports:
             delivery.reported_at = now
             row.last_change = news or NOTHING_NEW
             delivery.told = _is_news(row.notify, job.status, news)
-            if row.active and await _keeps_failing(session, row.id):
-                reason = (
-                    f"The last {_FAILURES_IN_A_ROW} runs ended without a usable result. "
-                    f"{job.headline}"
-                )
-                await self._endings.pause(session, row, reason.strip(), now)
-            else:
+            if not await pause_if_it_keeps_failing(session, self._endings, row, job, now):
                 await self._events.append(
                     session, None, "standing.changed", {"standing_id": row.id}
                 )
@@ -180,13 +175,38 @@ def _is_news(notify: NotifyWhen, status: JobStatus, news: str) -> bool:
             return status in _PROBLEMS and bool(news)
 
 
-async def _keeps_failing(session: AsyncSession, standing_id: str) -> bool:
-    """Whether the latest runs were all blocked. One that a person cancelled is no failure."""
+async def pause_if_it_keeps_failing(
+    session: AsyncSession, endings: Endings, row: StandingWorkRow, last: JobRow, at: datetime
+) -> bool:
+    """`last` is the run that ended last, which nobody has heard about before."""
+    if not row.active or not (why := await _keeps_failing(session, row.id)):
+        return False
+    await endings.pause(session, row, f"{why} {last.headline}".strip(), at)
+    return True
+
+
+async def _keeps_failing(session: AsyncSession, standing_id: str) -> str:
+    """What to say when the latest runs were all blocked, or waited for somebody until the next
+    was due. One that a person cancelled is no failure. Empty as long as it is worth going on."""
+    ended_by = (
+        select(OutcomeRow.ended_by)
+        .where(OutcomeRow.job_id == JobRow.id)
+        .order_by(OutcomeRow.round.desc(), OutcomeRow.decided_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     query = (
-        select(JobRow.status)
+        select(JobRow.status, ended_by)
         .where(JobRow.standing_id == standing_id, JobRow.status.in_(FINAL_STATUSES))
         .order_by(JobRow.id.desc())
         .limit(_FAILURES_IN_A_ROW)
     )
-    latest = list(await session.scalars(query))
-    return len(latest) == _FAILURES_IN_A_ROW and set(latest) == {JobStatus.BLOCKED}
+    latest = [
+        (status == JobStatus.BLOCKED, ended_by == EndedBy.NEXT_RUN)
+        for status, ended_by in await session.execute(query)
+    ]
+    if len(latest) < _FAILURES_IN_A_ROW or not all(map(any, latest)):
+        return ""
+    if all(waited for _, waited in latest):
+        return "Three runs in a row waited for somebody until the next one was due."
+    return f"The last {_FAILURES_IN_A_ROW} runs ended without a usable result."

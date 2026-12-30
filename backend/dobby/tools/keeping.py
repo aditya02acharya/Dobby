@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Effect, JobMode, Verb
 from dobby.core.clock import Clock
 from dobby.jobs.asking import LATER, Point, asked, guess_in
+from dobby.sources.coverage import readings
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import (
@@ -24,11 +25,15 @@ from dobby.store.tables import (
     NoteRow,
     QuestionRow,
     SourceRow,
+    StrandRow,
     ToolCallRow,
 )
 
 from .base import ToolContext, ToolFailed, ToolResult, in_one_line
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
+from .files import file_line
+from .finishing import report_of
+from .workspace import given_items
 
 _RECALL_LENGTH = 12_000
 _LONGEST_LINE = 500  # characters of one decision or its reason
@@ -271,7 +276,7 @@ class Recall(BuiltIn):
             part += f"\n[Characters {args.start} to {end} of {len(text)}. Continue at {end}.]"
         # What was marked as somebody else's words must be marked in every part of it.
         origin = "an earlier result" if "<outside from=" in text else ""
-        data = {"id": args.id}
+        data = {"id": args.id, "start": args.start}
         return ToolResult(part or "There is nothing after that point.", data, origin=origin)
 
     async def _stored(self, ctx: ToolContext, key: str) -> str:
@@ -309,6 +314,10 @@ class Recall(BuiltIn):
                 return "\n".join(
                     f"[source {row.number}] “{in_one_line(row.title)}”" for row in sources
                 )
+            if key == "files":
+                items = await given_items(session, ctx)
+                read = await readings(session, ctx.job_id, items)
+                return "\n".join(file_line(item, read[item.letter].coverage) for item in items)
             if key == "decisions":
                 decisions = await session.scalars(
                     select(DecisionRow)
@@ -323,6 +332,9 @@ class Recall(BuiltIn):
                     .order_by(ActionRow.proposed_at)
                 )
                 return "\n".join(f"- {action_line(row)}" for row in actions)
+            assistant = await session.get(StrandRow, key)
+            if assistant is not None and assistant.job_id == ctx.job_id and assistant.result:
+                return report_of(assistant)
             call = await session.get(ToolCallRow, key)
         if call is None or call.job_id != ctx.job_id:
             raise ToolFailed(

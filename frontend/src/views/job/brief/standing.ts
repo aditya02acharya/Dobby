@@ -1,0 +1,39 @@
+import type { Check, Clause, JobDetail } from "@/api/contract";
+
+/** What is unusual about a line, in words. Nothing where all is as it should be, or where nobody can tell yet. */
+export interface Mark {
+  words: string;
+  tone: "failed" | "assumed" | "plain";
+  /** The check that says so. */
+  check?: Check;
+}
+
+const RESTS: ReadonlySet<JobDetail["status"]> = new Set(["waiting", "paused", "complete", "partial", "blocked"]);
+
+/** While a job works, a check that failed is about to be repaired, so only one at rest says how its lines stand. */
+export function checkMark(clause: Clause, { checks, status }: Pick<JobDetail, "checks" | "status">): Mark | null {
+  if (!RESTS.has(status)) return null;
+  const own = checks.filter((check) => check.clause_id === clause.id);
+  const first = (...wanted: Check["status"][]) => own.find((check) => wanted.includes(check.status));
+  const failed = first("failed");
+  if (failed) return { words: "Not met", tone: "failed", check: failed };
+  const unsure = first("could_not_run");
+  if (unsure) return { words: "Could not be checked", tone: "plain", check: unsure };
+  // Before the end a check that has yet to be made is no news.
+  const unmade = status === "waiting" || status === "paused" ? undefined : first("not_run", "stale", "running");
+  return unmade ? { words: "Not checked", tone: "plain", check: unmade } : null;
+}
+
+export function originMark(clause: Clause): Mark | null {
+  switch (clause.origin) {
+    case "assumed":
+      return { words: "Dobby assumed", tone: "assumed" };
+    case "kept":
+      return { words: "From your preferences", tone: "plain" };
+    case "read":
+      // The lines of the request itself are the usual. One made from later words is worth a look.
+      return clause.command_id ? { words: "Read from your words", tone: "plain" } : null;
+    default:
+      return null;
+  }
+}

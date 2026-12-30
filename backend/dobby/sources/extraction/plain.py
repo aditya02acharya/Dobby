@@ -1,18 +1,21 @@
-"""Plain text, Markdown, CSV, JSON and other files that are text already."""
+"""Plain text, Markdown, programs and other files that are text already."""
 
 import codecs
 import re
 
+from dobby.contract import Receipt
+from dobby.sources.languages import format_of
 from dobby.sources.outline import Section
 
-from .document import Extracted
+from .document import Extracted, lacking
 from .kinds import Given
+from .words import count
 from .writer import LONGEST_TEXT, tidy
 
 _HEADING = re.compile(r"^(#{1,4})[ \t]+(.+?)[ \t#]*$", re.MULTILINE)
 _FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
-_ROWS_IN_A_PART = 500
 _UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")
+_CHUNK = 1024**2
 _MARKS = [
     (codecs.BOM_UTF8, "utf-8-sig"),
     (codecs.BOM_UTF16_LE, "utf-16"),
@@ -21,7 +24,7 @@ _MARKS = [
 
 
 def read_text(given: Given) -> Extracted:
-    return _whole(decode(given), [])
+    return whole(given, decode(given), [])
 
 
 def read_markdown(given: Given) -> Extracted:
@@ -33,47 +36,73 @@ def read_markdown(given: Given) -> Extracted:
     ]
     found = _HEADING.search(blank)
     title = tidy(found[2]) if found and found[1] == "#" else ""
-    return _whole(text, headings, title)
-
-
-def read_table(given: Given) -> Extracted:
-    """The rows as they were written, so that a quotation can be checked against the file."""
-    text = decode(given)
-    parts = []
-    start = 0
-    for number, line in enumerate(text.splitlines(keepends=True)):
-        if number % _ROWS_IN_A_PART == 0:
-            parts.append(
-                Section(start=start, label=f"lines {number + 1}-{number + _ROWS_IN_A_PART}")
-            )
-        start += len(line)
-    return _whole(text, parts)
+    return whole(given, text, headings, title)
 
 
 def decode(given: Given) -> str:
     """By its byte order mark, what the sender said, UTF-8, and last Windows Western."""
+    return unify(
+        given.data.decode(encoding_of(given), "ignore" if given.is_beginning else "strict")
+    )
+
+
+def encoding_of(given: Given) -> str:
+    """One that reads all that is given, though the last character may have been cut in two."""
     declared = next((name for mark, name in _MARKS if given.data.startswith(mark)), given.charset)
-    for encoding in (declared, "utf-8", "cp1252"):
+    for encoding in (declared or "utf-8", "utf-8", "cp1252"):
         try:
-            return unify(given.data.decode(encoding or "utf-8"))
+            decoder = codecs.getincrementaldecoder(encoding)()
+            decoder.decode(given.data, final=not given.is_beginning)
         except UnicodeError, LookupError:
             continue
-    return unify(given.data.decode("latin-1"))
+        return encoding
+    return "latin-1"
 
 
 def unify(text: str) -> str:
     return _UNSTORABLE.sub("\ufffd", text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
-def _whole(text: str, outline: list[Section], title: str = "") -> Extracted:
+def whole(
+    given: Given,
+    text: str,
+    outline: list[Section],
+    title: str = "",
+    receipt: Receipt | None = None,
+) -> Extracted:
     if not text.strip():
         return Extracted.unreadable("This file has no text in it.")
-    note = ""
-    if len(text) > LONGEST_TEXT:
-        note = f"Only the first {LONGEST_TEXT:,} of {len(text):,} characters were read."
+    kept = text[:LONGEST_TEXT]
     return Extracted(
-        text=text[:LONGEST_TEXT],
+        text=kept,
         outline=[section for section in outline if section.start < LONGEST_TEXT],
         title=title,
-        note=note,
+        receipt=receipt or _lines(given, text, kept),
     )
+
+
+def _lines(given: Given, text: str, kept: str) -> Receipt:
+    total = lines_in(text)
+    if given.is_beginning:
+        with given.open() as file:
+            total = sum(chunk.count(b"\n") for chunk in iter(lambda: file.read(_CHUNK), b"")) + 1
+    form = format_of(given.name)
+    what = f"{count(total, 'line')} of {form}" if form else count(total, "line")
+    return Receipt(
+        what=what,
+        unit="line",
+        total=total,
+        missing=lacking(beginning_only(lines_in(kept), "lines", len(kept) < len(text), given)),
+    )
+
+
+def beginning_only(read: int, noun: str, is_cut: bool, given: Given) -> str:
+    """Empty when all of it was read."""
+    if not is_cut and not given.is_beginning:
+        return ""
+    return f"Dobby read only the first {read:,} {noun} itself; programs use all of them."
+
+
+def lines_in(text: str) -> int:
+    """As an editor counts them. A line break at the very end starts no new line."""
+    return text.count("\n") + (not text.endswith("\n"))

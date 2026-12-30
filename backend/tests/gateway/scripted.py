@@ -11,6 +11,7 @@ from dobby.contract import GatewayWrite, ModelEdit, SpendEntry, SpendPurpose
 from dobby.gateway.admission import Admission
 from dobby.gateway.client import ModelClient
 from dobby.gateway.gateways import Gateways
+from dobby.gateway.hiding import Hiding
 from dobby.gateway.journal import Journal
 from dobby.gateway.payments import Payments
 from dobby.gateway.transport import Transport
@@ -81,6 +82,7 @@ async def scripted_gateway(
         Admission(services.preferences, services.policy),
         Payments(services.budget, services.clock),
         Journal(services.database, services.events),
+        Hiding(services.database, services.blobs),
         services.clock,
     )
     return (gateway := ScriptedGateway(client, transport, gateways, ref, job_id))

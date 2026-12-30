@@ -41,6 +41,9 @@ class Step(Model):
     ]
     target: str = ""
     value: str = ""
+    # For click, check and fill, on a page that shows its parts one by one: use the element by
+    # script when it is out of sight, and pass over a click when there is no such element.
+    hidden: bool = False
 
 
 class BrowseRequest(Model):
@@ -56,6 +59,7 @@ class BrowseRequest(Model):
     view: Literal["site", "preview", "file"] = "site"
     policy: str = ""  # the Content-Security-Policy that the preview sends
     frame: str = ""  # the `sandbox` attribute of its frame
+    script: str = ""  # what the preview runs in the page before the page's own scripts
     operate: bool = False  # try every control, by mouse and by keyboard
     timeout_s: float = Field(default=90, gt=0, le=600)
 
@@ -118,6 +122,7 @@ class Visit(Model):
     overflows_sideways: bool
     broken_images: list[str]
     controls: list[ControlTried] = Field(default=[])  # with `operate`
+    controls_left: list[str] = Field(default=[])  # never usable, or there was no time for them
 
 
 class BrowseResult(Model):

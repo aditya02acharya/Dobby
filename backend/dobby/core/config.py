@@ -76,7 +76,7 @@ class Settings(BaseSettings):
         description="Names other than localhost by which people reach Dobby, as a JSON list. "
         "Requests that use any other name are refused, which defeats DNS rebinding.",
     )
-    max_upload_mb: int = Field(default=50, ge=1, le=1024, description="Largest file accepted.")
+    max_upload_mb: int = Field(default=250, ge=1, le=250, description="Largest file accepted.")
     log_level: str = Field(default="INFO", description="DEBUG, INFO, WARNING or ERROR.")
 
     # First gateway, so that a fresh install can work without visiting the setup page

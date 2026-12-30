@@ -109,6 +109,12 @@ def _passage(
     return Passage(start, end, text[start:end], before, after, locate(sections, start), exact)
 
 
+def line_starts(text: str) -> list[int]:
+    """Where each line begins. What a last line break ends is not followed by another line."""
+    starts = [0, *(match.end() for match in re.finditer("\n", text))]
+    return starts[:-1] if len(starts) > 1 and starts[-1] == len(text) else starts
+
+
 def cut(text: str, start: int, end: int, length: int) -> int:
     """Where a piece of at most `length` characters from `start` should end, up to `end`."""
     if start + length >= end:

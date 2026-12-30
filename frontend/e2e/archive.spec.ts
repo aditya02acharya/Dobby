@@ -31,12 +31,19 @@ test("past jobs can be narrowed to how they ended", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Stop closure page" })).toBeHidden();
 });
 
-test("an old request can be asked again", async ({ page }) => {
+test("the runs of one standing work are one row, which leads to all of them", async ({ page }) => {
   await open(page, "/archive");
-  const job = page.getByRole("listitem").filter({ hasText: "Fuel use by route, 2023" });
-  await job.getByRole("link", { name: "Start another like it" }).click();
-  await expect(page).toHaveURL(/\/new/);
-  await expect(page.getByLabel("Line 1 of the brief")).toHaveValue(/fuel/i);
+  const row = page.getByRole("listitem").filter({ hasText: "Monday ridership note" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("link", { name: "3 runs" }).click();
+  await expect(page).toHaveURL(/standing=sw_ridership/);
+  await expect(row).toHaveCount(3);
+});
+
+test("only a job that did not end complete has a stamp", async ({ page }) => {
+  await open(page, "/archive");
+  await expect(page.getByRole("listitem").filter({ hasText: "Fuel use by route, 2023" })).toContainText("Blocked");
+  await expect(page.getByRole("listitem").filter({ hasText: "Complete" })).toHaveCount(0);
 });
 
 test("work under way is not among past jobs", async ({ page }) => {

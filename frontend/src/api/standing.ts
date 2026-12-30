@@ -33,6 +33,11 @@ export function useDeleteStanding() {
   return useStandingChange((id: string) => api.delete(["standing", id]));
 }
 
+/** Takes out an answer that holds for later runs. They are numbered from 1, as they are listed. */
+export function useForgetAnswer() {
+  return useStandingChange(({ id, number }: { id: string; number: number }) => api.delete(["standing", id, "answers", number]));
+}
+
 export function useRunStanding() {
   return useStandingChange((id: string) => api.post<StandingWork>(["standing", id, "run"]));
 }

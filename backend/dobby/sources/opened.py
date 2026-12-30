@@ -1,7 +1,7 @@
 """What goes into the library of a job's sources, and what comes out of it."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from dobby.contract import Source, SourceKind
@@ -28,6 +28,7 @@ class NewSource:
     version: str = ""
     url: str | None = None
     file_id: str | None = None
+    member: str = ""  # path inside a project
     sha256: str = ""
     private: bool = False
 
@@ -58,3 +59,10 @@ class Slice:
     @property
     def more(self) -> bool:
         return self.end < self.source.size_chars
+
+    def shortened(self, most: int) -> Slice:
+        """At most `most` characters of it, up to the end of a line where there is one."""
+        if len(self.text) <= most:
+            return self
+        end = self.text.rfind("\n", 0, most) + 1 or most
+        return replace(self, text=self.text[:end], end=self.start + end)

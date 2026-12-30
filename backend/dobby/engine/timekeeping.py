@@ -5,17 +5,20 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import EffectiveLimits, JobStatus, Phase
-from dobby.jobs.state import elapsed, move
+from dobby.contract import EffectiveLimits, JobStatus
+from dobby.jobs.state import move, worked_in_round
 from dobby.store.tables import DecisionRow, JobRow
 
 from .agents import set_aside
+from .crew import Crew
+from .ending import begin, deadline_of_work
 from .forecast import TimeLeft, time_left, unlikely_to_fit
-from .kit import MAX_REPAIRS, Hold
+from .kit import Hold
 
 _TIME_USED_UP = (
     "The permitted working time is used up. Allow more, or finish with what there is now."
 )
+_DEADLINE_NEAR = "The deadline is near, so what exists is finished, checked and delivered."
 _DEADLINE_PASSED = "The deadline has passed, so what exists is checked and delivered."
 
 
@@ -37,6 +40,7 @@ async def wait_for_person(
     would not wake it. Returns False when the job goes on after all.
     """
     limits = await hold.kit.policy.effective(hold.job_id)
+    deadline = await deadline_of_work(hold, await hold.read(), limits)
     async with hold.write() as (session, job):
         if still_blocked is not None and not await still_blocked(session):
             return False
@@ -45,28 +49,30 @@ async def wait_for_person(
         await move(
             session, hold.kit.events, job, JobStatus.WAITING, at=now, waiting_for=waiting_for
         )
-        ends = [at for at in (limits.deadline_at, until) if at is not None and at > now]
+        ends = [at for at in (deadline, until) if at is not None and at > now]
         job.wake_at = min(ends, default=None)
     return True
 
 
-async def time_allows(hold: Hold, job: JobRow) -> bool:
-    """False when the work has to end here: for the checks, or until a person allows more."""
+async def time_allows(hold: Hold, crew: Crew, job: JobRow) -> bool:
+    """False when the work has to end here: for closing it, or until a person allows more."""
     limits = await hold.kit.policy.effective(job.id)
     now = hold.kit.clock.now()
-    worked, _ = elapsed(job, now)
+    worked = worked_in_round(job, now)
     left = time_left(limits, worked, now)
     await _warn(hold, job, left, worked, limits)
-    if left.deadline is not None and left.deadline <= 0:
+    until = await deadline_of_work(hold, job, limits)
+    if until is not None and until <= now:
         async with hold.write() as (session, row):
-            row.repairs = MAX_REPAIRS
-            await set_aside(session, row, _DEADLINE_PASSED, at=now)
-            text = _DEADLINE_PASSED
+            has_passed = left.deadline is not None and left.deadline <= 0
+            text = _DEADLINE_PASSED if has_passed else _DEADLINE_NEAR
+            await set_aside(session, row, text, at=now)
             session.add(DecisionRow(job_id=job.id, text=text, rationale="", by="engine", at=now))
             await hold.kit.events.append(session, job.id, "decision", {"text": text})
-            await hold.enter(session, row, Phase.CHECK)
+            await begin(hold, session, row)
         return False
     if left.working is not None and left.working <= 0:
+        await crew.rest()
         await wait_for_person(hold, "limit", _TIME_USED_UP)
         return False
     return True

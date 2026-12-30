@@ -18,6 +18,7 @@ class Step(Answer):
     do: str
     target: str = ""  # a Playwright selector
     value: str = ""
+    hidden: bool = False  # for click, check and fill: also when the element is out of sight
 
 
 class BrowseRequest(Answer):
@@ -33,6 +34,7 @@ class BrowseRequest(Answer):
     view: Literal["site", "preview", "file"] = "site"
     policy: str = ""  # the Content-Security-Policy that the preview sends
     frame: str = ""  # the `sandbox` attribute of its frame
+    script: str = ""  # what the preview runs in the page before the page's own scripts
     operate: bool = False  # try every control, by mouse and by keyboard
     timeout_s: float = 90
 
@@ -86,6 +88,7 @@ class Visit(Answer):
     overflows_sideways: bool = False
     broken_images: list[str] = []
     controls: list[ControlTried] = []  # with `BrowseRequest.operate`
+    controls_left: list[str] = []  # names of those that never could be used
 
 
 class BrowseResult(Answer):

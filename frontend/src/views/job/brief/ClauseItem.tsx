@@ -1,34 +1,29 @@
 import { useEffect, useRef, useState } from "react";
+import { afterwards } from "@/api/afterwards";
 import type { Clause } from "@/api/contract";
 import { useEditClause } from "@/api/jobs";
+import { useAddMaterial } from "@/api/materials";
 import { Button, TextButton } from "@/components/Button";
-import { TextArea } from "@/components/Field";
-import { PatchStrip } from "@/components/Patches";
-import { Problem, Said } from "@/components/Said";
-import { originWords } from "@/lib/words";
+import { asMaterials, itemsAt, missing, useHanding } from "@/components/material/handing";
+import { HandingField } from "@/components/material/HandingField";
+import { Problem } from "@/components/Said";
 import { useProof } from "../proof";
 import styles from "./Brief.module.css";
-import { CheckLine } from "./CheckLine";
+import { checkMark, originMark } from "./standing";
 
-/** One line of the brief: its number, words, origin and checks. A failure is always open. */
-export function ClauseItem({ clause }: { clause: Clause }) {
+/** One line of the brief: its number, its words, and a mark only for what is unusual. */
+export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut: () => void }) {
   const { job, search, go, mayAct, ended, instruct } = useProof();
   const [editing, setEditing] = useState(false);
   const edit = useEditClause(job.id);
   const item = useRef<HTMLLIElement>(null);
   const selected = search.clause === clause.id;
-  const assumed = clause.origin === "assumed";
-  const checks = job.checks.filter((check) => check.clause_id === clause.id);
-  const shown = selected ? checks : checks.filter((check) => check.status === "failed" || check.status === "could_not_run");
-  const canEdit = mayAct && !ended;
-  const became = edit.variables?.edit;
+  const standing = checkMark(clause, job);
+  const marks = [standing, originMark(clause)].filter((mark) => mark !== null);
 
   useEffect(() => {
     if (selected) item.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
-
-  const change = (text: string) =>
-    edit.mutate({ clauseId: clause.id, edit: { text } }, { onSuccess: () => setEditing(false) });
 
   return (
     <li ref={item} className={styles.clause} data-selected={selected || undefined} data-origin={clause.origin}>
@@ -37,87 +32,131 @@ export function ClauseItem({ clause }: { clause: Clause }) {
         data-pick
         className={styles.pick}
         aria-pressed={selected}
-        onClick={() => go({ clause: selected ? undefined : clause.id, check: undefined })}
+        // Why it is not met stands in the margin beside the work.
+        onClick={() => go({ clause: selected ? undefined : clause.id, check: selected ? undefined : standing?.check?.id, ...(standing && { claim: undefined }) })}
       >
         <span className={styles.number}>{clause.number}</span>
         <span>
           {clause.text}
           {!clause.required && <span className="quiet"> If there is room.</span>}
+          {marks.map(({ words, tone }) => (
+            <span key={words} className={styles.mark} data-tone={tone}>
+              {words}
+            </span>
+          ))}
         </span>
       </button>
-      <div className={styles.meta}>
-        {originWords[clause.origin] && <span className={assumed ? "pencil" : "ink"}>{originWords[clause.origin]}</span>}
-        {checks.length > 0 ? <PatchStrip checks={checks} ended={ended} /> : <span className="quiet">No check planned yet</span>}
-      </div>
-
-      {assumed && canEdit && !editing && (
+      {selected && clause.origin === "assumed" && clause.why && <p className={styles.reason}>{clause.why}</p>}
+      {selected && mayAct && !editing && (
         <div className={styles.acts}>
-          <Button size="lesser" busy={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { confirm: true } })}>
-            Confirm
-          </Button>
-          <Button size="lesser" onClick={() => setEditing(true)}>
+          {clause.origin === "assumed" && (
+            <Button size="lesser" busy={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { confirm: true } })}>
+              That is right
+            </Button>
+          )}
+          {/* What has ended is changed by going on with it, and not in the record of what was agreed. */}
+          <Button size="lesser" onClick={() => (ended ? instruct({ clauseId: clause.id }) : setEditing(true))}>
             Correct it
           </Button>
-        </div>
-      )}
-      {edit.error && <Problem error={edit.error} />}
-      {edit.isSuccess && !editing && became?.active !== false && (
-        <Said>{became?.confirm ? `You confirmed line ${clause.number}.` : `Line ${clause.number} is now in your words.`}</Said>
-      )}
-      {editing && <EditLine text={clause.text} busy={edit.isPending} onSave={change} onCancel={() => setEditing(false)} />}
-
-      {shown.length > 0 && (
-        <ul className={styles.checks}>
-          {shown.map((check) => (
-            <CheckLine key={check.id} check={check} />
-          ))}
-        </ul>
-      )}
-      {selected && (
-        <div className={styles.more}>
-          {clause.how_checked && <p className="quiet">{clause.how_checked}</p>}
-          {canEdit && !editing && (
-            <p className={styles.verbs}>
-              {!assumed && <TextButton onClick={() => setEditing(true)}>Change this line</TextButton>}
-              <TextButton onClick={() => instruct({ clauseId: clause.id })}>Instruct about it</TextButton>
-              <TextButton disabled={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { active: false } })}>
-                Withdraw it
-              </TextButton>
-            </p>
+          {!ended && (
+            <Button
+              size="lesser"
+              busy={edit.isPending}
+              onClick={() => afterwards(edit.mutateAsync({ clauseId: clause.id, edit: { active: false } }), onTakenOut)}
+            >
+              Take it out
+            </Button>
           )}
         </div>
       )}
+      {editing && (
+        <EditLine
+          job={job.id}
+          place={`line ${clause.id}`}
+          text={clause.text}
+          onSave={(text) => edit.mutateAsync({ clauseId: clause.id, edit: { text } })}
+          onClose={() => setEditing(false)}
+        />
+      )}
+      {edit.error && <Problem error={edit.error} />}
+    </li>
+  );
+}
+
+/** A line that no longer counts, for as long as somebody may have pressed the wrong button. */
+export function TakenOut({ clause }: { clause: Clause }) {
+  const { job } = useProof();
+  const edit = useEditClause(job.id);
+  return (
+    <li className={styles.takenOut}>
+      <p role="status">
+        {`Line ${clause.number} is taken out. `}
+        <TextButton disabled={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { active: true } })}>
+          Put it back
+        </TextButton>
+      </p>
+      {edit.error && <Problem error={edit.error} />}
     </li>
   );
 }
 
 export interface EditLineProps {
+  job: string;
+  /** Names the list of what is pasted here. */
+  place: string;
   text: string;
-  label?: string;
-  save?: string;
-  busy: boolean;
-  onSave: (text: string) => void;
-  onCancel: () => void;
+  onSave: (text: string) => Promise<unknown>;
+  onClose: () => void;
 }
 
-/** The words of a line, to rewrite where they stand. Enter saves, Escape gives up. */
-export function EditLine({ text, label = "In your words", save = "Save this line", busy, onSave, onCancel }: EditLineProps) {
+/** The words of a line, to rewrite where they stand. Enter saves, Escape gives up. What is pasted goes to the job's material. */
+export function EditLine({ job, place, text, onSave, onClose }: EditLineProps) {
   const [words, setWords] = useState(text);
-  const ready = words.trim() !== "" && words.trim() !== text;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Error | null>(null);
+  const add = useAddMaterial(job);
+  const { items, hand } = useHanding(place);
+  const changed = words.trim() !== text;
+  const ready = words.trim() !== "" && (changed || items.length > 0) && !busy;
+
+  const save = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await hand.arrived();
+      const handed = itemsAt(place);
+      const lost = missing(handed);
+      if (lost) throw new Error(lost);
+      if (handed.length > 0) await add.mutateAsync(asMaterials(handed, words));
+      hand.clear();
+      if (changed) await onSave(words.trim());
+      onClose();
+    } catch (cause) {
+      setProblem(cause as Error);
+      setBusy(false);
+    }
+  };
+  const giveUp = () => {
+    for (const { key } of items) hand.remove(key);
+    onClose();
+  };
+
   return (
     <form
       className={styles.edit}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !busy) onSave(words.trim());
+        if (ready) void save();
       }}
     >
-      <TextArea
-        label={label}
+      <HandingField
+        label="In your words"
+        place={place}
         value={words}
+        offersFiles={false}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to write here
         autoFocus
-        onChange={(event) => setWords(event.target.value)}
+        onChange={setWords}
         onKeyDown={(event) => {
           // Enter and Escape also belong to the writing of Japanese, Chinese and Korean words.
           if (event.nativeEvent.isComposing) return;
@@ -126,18 +165,19 @@ export function EditLine({ text, label = "In your words", save = "Save this line
             event.currentTarget.form?.requestSubmit();
           } else if (event.key === "Escape") {
             event.stopPropagation();
-            onCancel();
+            giveUp();
           }
         }}
       />
       <div className={styles.buttons}>
-        <Button type="submit" size="lesser" busy={busy} disabled={!ready}>
-          {save}
+        <Button type="submit" size="lesser" busy={busy} disabled={!ready && !busy}>
+          Save this line
         </Button>
-        <Button size="lesser" onClick={onCancel}>
+        <Button size="lesser" onClick={giveUp}>
           Leave it
         </Button>
       </div>
+      {problem && <Problem error={problem} />}
     </form>
   );
 }

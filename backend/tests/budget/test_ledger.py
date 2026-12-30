@@ -9,10 +9,11 @@ from dobby.actions.policy import Policy
 from dobby.budget.errors import BudgetExceeded, PriceUnknown
 from dobby.budget.ledger import Budget, Estimate
 from dobby.budget.prices import Prices
-from dobby.contract import CostBasis, SpendPurpose
+from dobby.budget.rounds import open_round
+from dobby.contract import CostBasis, RoundStatus, SpendPurpose
 from dobby.gateway.types import ModelCall, Usage
 from dobby.services import Services
-from dobby.store.tables import DayBudgetRow, JobBudgetRow, JobRow
+from dobby.store.tables import DayBudgetRow, JobBudgetRow, JobRow, RoundRow
 from tests.support.clock import FakeClock
 from tests.support.rows import job_row
 
@@ -289,3 +290,84 @@ async def test_spending_is_an_event_of_the_job(services: Services, budget: Budge
     await budget.settle(await budget.reserve(call(job), dollars(2)), cost("0.5"))
     [event] = await services.events.read(job_id=job)
     assert (event.type, event.data["usd"], event.data["basis"]) == ("spend", "0.5", "reported")
+
+
+# --- Rounds ------------------------------------------------------------------------------------
+
+
+async def open_next(services: Services, job: str) -> None:
+    async with services.database.session() as session:
+        await open_round(session, job, services.clock.now())
+
+
+async def test_each_round_has_the_whole_budget_and_checks_keep_their_part(
+    services: Services, budget: Budget, clock: FakeClock
+) -> None:
+    job = await add_job(services, budget_usd="10")
+    await budget.settle(await budget.reserve(call(job), dollars(8.5)), cost("8.5"))
+    clock.advance(60)
+    await open_next(services, job)
+    summary = await budget.summary(job)
+    assert (summary.spent_usd, summary.round_usd, summary.limit_usd) == (Decimal("8.5"), 0, 10)
+    await budget.settle(await budget.reserve(call(job), dollars(8.5)), cost("8.5"))
+    with pytest.raises(BudgetExceeded) as error:
+        await budget.reserve(call(job), dollars(0.1))
+    assert error.value.available == 0
+    assert (await budget.summary(job)).round_usd == Decimal("8.5")
+
+
+async def test_a_cost_that_is_corrected_later_belongs_to_the_round_of_its_call(
+    services: Services, budget: Budget, clock: FakeClock
+) -> None:
+    job = await add_job(services, budget_usd="10")
+    now = services.clock.now()
+    async with services.database.session() as session:
+        session.add(RoundRow(job_id=job, number=1, by="Ann", opened_at=now, model="g/m"))
+    clock.advance(60)
+    unknown = await budget.reserve(call(job), dollars(2))
+    await budget.settle(unknown, Usage())
+    clock.advance(60)
+    async with services.database.session() as session:
+        first = await session.get_one(RoundRow, (job, 1))
+        first.status, first.spent_usd = RoundStatus.DONE, Decimal(2)
+        session.add(
+            RoundRow(job_id=job, number=2, by="Ann", opened_at=services.clock.now(), model="g/m")
+        )
+    await open_next(services, job)
+    clock.advance(3600)
+
+    await budget.correct(unknown.id, cost("0.7"))
+
+    summary = await budget.summary(job)
+    assert (summary.spent_usd, summary.round_usd) == (Decimal("0.7"), 0)
+    await budget.reserve(call(job), dollars(8.5))  # as much as before the correction
+    async with services.database.session() as session:
+        assert (await session.get_one(RoundRow, (job, 1))).spent_usd == Decimal("0.7")
+        assert (await session.get_one(RoundRow, (job, 2))).spent_usd == 0
+
+
+async def test_what_is_kept_for_closing_is_there_for_closing_and_checks_only(
+    services: Services, budget: Budget
+) -> None:
+    job = await add_job(services, budget_usd="10")
+    assert await budget.work_cap(job) == Decimal("8.5")
+    async with services.database.session() as session:
+        await budget.keep_for_closing(session, job, Decimal("0.5"))
+    with pytest.raises(BudgetExceeded) as error:
+        await budget.reserve(call(job), dollars(8.1))
+    assert error.value.available == 8
+    await budget.reserve(call(job), dollars(8))
+    closing = await budget.reserve(call(job, SpendPurpose.CLOSING), dollars(0.5))
+    await budget.release(closing)
+    await budget.reserve(call(job, SpendPurpose.REVIEW), dollars(2))
+
+
+async def test_without_a_limit_nothing_is_kept(services: Services, budget: Budget) -> None:
+    settings = await services.preferences.get()
+    settings.organisation.max_job_usd = settings.organisation.max_day_usd = None
+    await services.preferences.put(settings, "Owner")
+    job = await add_job(services, budget_usd="10", budget_firm=False)
+    assert await budget.work_cap(job) is None
+    async with services.database.session() as session:
+        await budget.keep_for_closing(session, job, Decimal(5))
+    await budget.reserve(call(job), dollars(1_000))

@@ -16,7 +16,7 @@ from dobby.store.tables import SourceRow
 from tests.support.rows import job_file
 
 from .harness import Engine
-from .script import Reply, Script, submits, use, writes
+from .script import Reply, Script, is_closing, submits, use, writes
 
 GOOD = "Velmora runs 104 electric buses in passenger service."
 
@@ -40,13 +40,24 @@ def substantial(**changes) -> dict:
         "clauses": [
             {
                 "text": "State how many buses are electric",
-                "origin": "stated",
+                "words": "How many buses are electric",
                 "how_checked": "Look for the number.",
             }
         ],
         "limits": [],
-        "questions": [],
+        "open_points": [],
     } | changes
+
+
+def point(question: str, assumption: str = "", changes: str = "result", **more) -> dict:
+    """Something that triage finds open."""
+    return {
+        "question": question,
+        "assumption": assumption,
+        "why": "The numbers differ.",
+        "changes": changes,
+        "options": [],
+    } | more
 
 
 async def test_a_direct_answer(engine: Engine, script: Script) -> None:
@@ -144,31 +155,34 @@ async def test_a_paper_with_sources_and_citations(engine: Engine, script: Script
     assert any("<outside from=" in text for text in shown), "pages must be marked as outside words"
 
 
-async def test_a_blocking_question_stops_the_job_until_it_is_answered(
+async def test_a_question_without_a_guess_stops_only_the_end(
     engine: Engine, script: Script
 ) -> None:
-    script.triage = substantial(
-        questions=[
-            {
-                "text": "Which year?",
-                "why": "The numbers differ",
-                "options": ["2025", "2026"],
-                "blocking": True,
-                "assumption": "",
-            }
-        ]
-    )
-    script.work = writes_then_submits(filename="bus-report.md")
+    """What does not depend on it is done first. The job rests when nothing else is left."""
+    script.triage = substantial(open_points=[point("Which year?", options=["2025", "2026"])])
+
+    def work(request):
+        told = "\n".join(m.text for m in request.messages)
+        if not request.results("write_deliverable"):
+            return writes(request, GOOD, "bus-report.md")
+        if "answered your question" in told and len(request.results("write_deliverable")) == 1:
+            return writes(request, f"{GOOD} That was in 2026.", "bus-report.md")
+        return submits(request)
+
+    script.work = work
     engine.start()
     job_id = await engine.add_job()
     job = await engine.until_status(job_id, JobStatus.WAITING)
     assert job.waiting_for == "question"
-    assert not script.work_requests
+    [report] = await engine.services.deliverables.of_job(job_id)
+    assert report.current_version == 1, "what could be done was done"
+    assert "without it" in script.work_requests[0].last_user
     (question,) = await engine.questions(job_id)
+    assert question.asked
+    assert question.clause_id is None
     await engine.services.briefs.answer(job_id, question.id, "2026", engine.owner)
     assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
-    first = script.work_requests[0]
-    assert "2026" in "\n".join(m.text for m in first.messages)
+    assert "2026" in await engine.text(job_id, "Bus report.md")
 
 
 async def test_a_question_that_does_not_block(engine: Engine, script: Script) -> None:
@@ -277,7 +291,7 @@ async def test_finishing_with_what_there_is_when_the_budget_is_used_up(
 
 async def test_going_round_in_circles_ends(engine: Engine, script: Script) -> None:
     script.triage = substantial()
-    script.work = lambda request: use(request, "list_files")
+    script.work = lambda r: submits(r) if is_closing(r) else use(r, "list_files")
     engine.start()
     job_id = await engine.add_job()
     outcome = await engine.until_done(job_id)
@@ -290,7 +304,8 @@ async def test_going_round_in_circles_ends(engine: Engine, script: Script) -> No
 async def test_saying_the_same_again_is_no_progress(engine: Engine, script: Script) -> None:
     """With a model that costs nothing, a job that only reported its progress went on for ever."""
     script.triage = substantial()
-    script.work = lambda request: use(request, "record_progress", text="Still working on it.")
+    same = "Still working on it."
+    script.work = lambda r: submits(r) if is_closing(r) else use(r, "record_progress", text=same)
     engine.start()
     job_id = await engine.add_job()
     await engine.until_done(job_id)
@@ -307,7 +322,8 @@ async def test_the_agent_is_told_what_was_attached(engine: Engine, script: Scrip
     engine.start()
     await engine.until_done(job_id)
     first = script.work_requests[0].last_user
-    assert "read_file opens them, and programs find them in supplied/:\n- lease.txt" in first
+    assert "A lease.txt, facts, 1 line." in first
+    assert "read_file opens each by its letter. Programs find them in supplied/." in first
 
 
 async def test_a_revision_after_the_job_was_done(engine: Engine, script: Script) -> None:

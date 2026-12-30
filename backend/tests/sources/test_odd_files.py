@@ -175,7 +175,7 @@ def test_a_file_too_long_for_its_time_is_read_as_far_as_possible():
     data = documents.pdf(*[page] * 600)
     read = read_pdf(Given(data, until=time.process_time() + 0.5))
     assert read.readable
-    assert "of 600 pages were read, because of its length" in read.note
+    assert read.note == f"Dobby read only the first {len(read.outline)} pages."
     assert 1 <= len(read.outline) < 600
 
 

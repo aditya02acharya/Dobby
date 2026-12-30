@@ -28,9 +28,9 @@ export function Runs({ work }: { work: StandingWork }) {
                     <Link to="/jobs/$id" params={{ id: job.id }}>
                       <When at={job.created_at} />
                     </Link>
-                    <Stamp job={job} size="small" />
+                    {job.status !== "complete" && <Stamp job={job} size="small" />}
                     <p>{job.headline || job.activity}</p>
-                    <span className="quiet small">{formatMoney(job.spent_usd)}</span>
+                    <span className={`${styles.cost} quiet small`}>{formatMoney(job.spent_usd)}</span>
                   </li>
                 ))}
               </ul>

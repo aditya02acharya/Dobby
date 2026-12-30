@@ -19,6 +19,7 @@ from dobby.contract import (
     JobCard,
     Settings,
 )
+from dobby.deliverables.present import present_in
 from dobby.store.tables import (
     ActionRow,
     CheckRow,
@@ -65,11 +66,7 @@ async def cards(session: AsyncSession, jobs: Sequence[JobRow], settings: Setting
         if clause_id and required:
             overtaken = status == CheckStatus.PASSED and _is_overtaken(written[job_id], *run)
             tally.by_clause[clause_id].append(CheckStatus.STALE if overtaken else status)
-    for deliverable in await session.scalars(
-        select(DeliverableRow)
-        .where(DeliverableRow.job_id.in_(ids))
-        .order_by(DeliverableRow.created_at, DeliverableRow.id)
-    ):
+    for deliverable in await present_in(session, ids):
         tallies[deliverable.job_id].kinds.append(deliverable.kind)
     for job_id, count in await _open_decisions(session, ids):
         tallies[job_id].needs += count

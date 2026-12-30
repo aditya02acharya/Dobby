@@ -45,6 +45,15 @@ class ToolContext:
     call_id: str = ""
     # The worker's claim on the job (`jobs.epoch`). What a tool writes is refused once it is lost.
     epoch: int | None = None
+    # Something was handed over to be changed, so there may be a fault in it to reproduce.
+    to_change: bool = False
+    # Something was handed over for its look, so what is written may follow it.
+    has_look: bool = False
+    # Whether its model may be sent pictures, and which model looks at them for one that may not.
+    sees: bool = False
+    eyes: str = ""
+    # There is something to look at: a picture, a document with pages, slides or a web page.
+    to_see: bool = False
     # Shows people what is happening now, as an outcome in progress: "Reading the 2025 accounts".
     say: Callable[[str], Awaitable[None]] = _say_nothing
 

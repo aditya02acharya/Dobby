@@ -82,39 +82,41 @@ export function ModelEvidence({ model, settings }: { model: ModelInfo; settings:
         </>
       )}
 
-      <h3>How Dobby works with it</h3>
-      <fieldset className={styles.plain} disabled={!owner}>
-        <p>
-          Dobby gives it{" "}
-          <BlankChoice
-            label="Instructions"
-            value={model.profile}
-            options={[
-              { value: "lean", label: "short instructions" },
-              { value: "guided", label: "more guidance and smaller steps" },
-            ]}
-            onChange={(profile) => change({ profile })}
-          />{" "}
-          and talks to it through{" "}
-          <BlankChoice
-            label="Kind of request"
-            value={model.wire}
-            options={[
-              { value: "chat", label: "chat completions" },
-              { value: "responses", label: "the responses API" },
-              { value: "messages", label: "Anthropic’s Messages API" },
-            ]}
-            onChange={(wire) => change({ wire })}
-          />
-          . {setBy[model.profile_provenance]}
-        </p>
-        {model.wire_provenance === "learned" && <p className="quiet small">Its gateway refused the other kind of request, so Dobby changed over by itself.</p>}
-        {owner && (
-          <TextButton onClick={() => change({ enabled: !model.enabled })}>
-            {model.enabled ? "Switch it off, so that no job can use it" : "Switch it on"}
-          </TextButton>
-        )}
-      </fieldset>
+      <details className={styles.help}>
+        <summary>If it does not work well</summary>
+        <fieldset className={styles.plain} disabled={!owner}>
+          <p>
+            Dobby gives it{" "}
+            <BlankChoice
+              label="Instructions"
+              value={model.profile}
+              options={[
+                { value: "lean", label: "short instructions" },
+                { value: "guided", label: "more guidance and smaller steps" },
+              ]}
+              onChange={(profile) => change({ profile })}
+            />{" "}
+            and talks to it through{" "}
+            <BlankChoice
+              label="Kind of request"
+              value={model.wire}
+              options={[
+                { value: "chat", label: "chat completions" },
+                { value: "responses", label: "the responses API" },
+                { value: "messages", label: "Anthropic’s Messages API" },
+              ]}
+              onChange={(wire) => change({ wire })}
+            />
+            . {setBy[model.profile_provenance]}
+          </p>
+          {model.wire_provenance === "learned" && <p className="quiet small">Its gateway refused the other kind of request, so Dobby changed over by itself.</p>}
+          {owner && (
+            <TextButton onClick={() => change({ enabled: !model.enabled })}>
+              {model.enabled ? "Switch it off, so that no job can use it" : "Switch it on"}
+            </TextButton>
+          )}
+        </fieldset>
+      </details>
       {edit.isPending && <Said>Saving</Said>}
       {edit.error && !editing && <Problem error={edit.error} />}
     </div>

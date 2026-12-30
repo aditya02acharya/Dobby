@@ -23,6 +23,10 @@ class SandboxFile(Answer):
     sha256: str
 
 
+class Unpacked(Answer):
+    files: int
+
+
 class FileList(Answer):
     files: list[SandboxFile]
     total_bytes: int
@@ -125,4 +129,5 @@ class Health(Answer):
     running: int = 0
     waiting: int = 0
     free_bytes: int = 0
+    max_file_bytes: int = 256 * 1024 * 1024  # of an upload
     isolation: Isolation | None = None  # None until the first check has finished

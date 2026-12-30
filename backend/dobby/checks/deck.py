@@ -35,6 +35,7 @@ class Box:
     smallest_size: float | None = None  # points, where the file says so
     is_title: bool = False
     is_small_print: bool = False
+    in_layout_colour: bool = False  # it stands in a place of the layout, which gives the colour
 
     @property
     def label(self) -> str:
@@ -120,6 +121,15 @@ def _box(shape: Any, size: tuple[int, int], *, is_title: bool) -> Box | None:
         smallest,
         is_title,
         small_print,
+        in_layout_colour=kind == BoxKind.TEXT and shape.is_placeholder and not _painted(shape),
+    )
+
+
+def _painted(shape: Any) -> bool:
+    return any(
+        run.font.color.type is not None
+        for paragraph in shape.text_frame.paragraphs
+        for run in paragraph.runs
     )
 
 

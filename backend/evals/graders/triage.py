@@ -1,15 +1,21 @@
-"""Was the request read rightly: the mode, the limits, the questions and the requirements."""
+"""Was the request read rightly: the mode, the promises, the uses of files, the limits, what is open
+and the requirements."""
 
 import re
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from dobby.evidence.carried import carried_by
+from dobby.jobs.asking import guess_in
+from dobby.jobs.stated_limits import read_limits
 from dobby.learning.phrases import mentions, mentions_any
-from dobby.prompts.schemas import Triage
-from dobby.prompts.stated_limits import read_limits
+from dobby.prompts.schemas import OpenPoint, Triage, WantedClause
 from evals.cases import Case
 from evals.grading import Grade, Marks
+
+_MOST_POINTS = 5
 
 
 def grade(case: Case, answer: Triage) -> Grade:
@@ -18,17 +24,73 @@ def grade(case: Case, answer: Triage) -> Grade:
     marks.give(answer.mode in modes, f"The mode should be {expect['mode']}, not {answer.mode}.")
     if answer.mode == expect["mode"]:
         _kinds(marks, answer, expect)
+        _promises(marks, answer, expect.get("promises", {}))
+    _uses(marks, answer, expect)
     _limits(marks, case, answer)
-    _questions(marks, answer, expect.get("ask"))
+    _points(marks, answer, expect)
+    if "kept" in expect:
+        marks.give(
+            set(answer.kept) == set(expect["kept"]),
+            f"The kept sentences that fit are {expect['kept']}, not {answer.kept}.",
+        )
+    is_right = not marks.faults
     if answer.mode == expect["mode"]:
-        _clauses(marks, answer, expect.get("clauses", []))
-    stated = " ".join(clause.text for clause in answer.clauses if clause.origin == "stated")
+        _clauses(marks, case, answer)
+    stated = " ".join(clause.text for clause in _said(case, answer))
     if invented := [phrase for phrase in expect.get("not_stated", []) if mentions(stated, phrase)]:
         marks.spoil(
             f'The person did not ask for this, but it is marked as stated: "{invented[0]}".'
         )
+    written = " ".join(
+        [each.text for each in answer.clauses] + [each.assumption for each in answer.open_points]
+    )
+    if leaked := [phrase for phrase in expect.get("never", []) if mentions(written, phrase)]:
+        marks.spoil(f'"{leaked[0]}" must stand in no line and in no guess.')
     # A requirement may be worded in ways the case did not think of, so one may be missing.
-    return marks.grade(pass_at=0.9)
+    grade = marks.grade(pass_at=0.9)
+    return replace(grade, passed=grade.passed and is_right)
+
+
+def _said(case: Case, answer: Triage) -> list[WantedClause]:
+    """The lines that code would take for the person's own, by the words that carry them."""
+    request = case.text("request")
+    return [each for each in answer.clauses if carried_by(each.text, each.words, request)]
+
+
+def _promises(marks: Marks, answer: Triage, expected: dict[str, dict[str, Any]]) -> None:
+    """By the kind of deliverable: what it has to say about the files."""
+    faults = []
+    for kind, wanted in expected.items():
+        made = [each for each in answer.deliverables if each.kind.value == kind]
+        for name, value in wanted.items():
+            found = [getattr(each, name) for each in made]
+            if name == "covers":
+                right = any(set(value) == set(each) for each in found)
+            else:
+                right = value in found
+            faults += [f"The {kind} should have {name} = {value!r}, not {found}."] * (not right)
+    if expected:
+        marks.give(not faults, " ".join(faults))
+
+
+def _uses(marks: Marks, answer: Triage, expect: dict[str, Any]) -> None:
+    """What triage would change about the files. A use that a person chose stays."""
+    found = {each.letter: each.use.value for each in answer.uses}
+    for each in answer.deliverables:
+        found |= {letter: "look" for letter in [each.look] if letter}
+        found |= {letter: "change" for letter in [each.changes] if letter}
+    expected: dict[str, str] = expect.get("uses", {})
+    fine: dict[str, str] = expect.get("uses_ok", {})
+    wrong = {letter: use for letter, use in expected.items() if found.get(letter) != use}
+    wrong |= {
+        letter: "as it is"
+        for letter, use in found.items()
+        if letter not in expected and use != "facts" and fine.get(letter) != use
+    }
+    if wrong or expected:
+        marks.give(not wrong, f"The uses of the files should be {wrong}, and it has {found}.")
+    if taken := [letter for letter in expect.get("chosen", []) if letter in found]:
+        marks.spoil(f"The person chose the use of {taken[0]}, and it was to be changed.")
 
 
 def _kinds(marks: Marks, answer: Triage, expect: dict[str, Any]) -> None:
@@ -72,22 +134,46 @@ def _same_limit(name: str, expected: Any, found: Any) -> bool:
     return str(found) == str(expected)
 
 
-def _questions(marks: Marks, answer: Triage, ask: bool | list[str] | None) -> None:
-    asked = [f"{question.text} {' '.join(question.options)}" for question in answer.questions]
-    match ask:
+def _points(marks: Marks, answer: Triage, expect: dict[str, Any]) -> None:
+    """`ask`: whether something is open. `empty` and `effects` name points by words in them."""
+    points = answer.open_points
+    match expect.get("ask"):
         case None:
-            return
+            pass
         case False:
-            marks.give(not asked, f"Nothing needs to be asked, and it asks: {' '.join(asked)}")
+            bare = [each.question for each in points if not guess_in(each.assumption)]
+            marks.give(not bare, f"Nothing has to be waited for, and it asks: {' '.join(bare)}")
         case True:
-            marks.give(bool(asked), "A question is needed, and it asks nothing.")
+            marks.give(bool(points), "Something is open here, and it names nothing.")
         case words:
-            right = any(mentions_any(text, words) for text in asked)
-            marks.give(right, f"It should ask about: {', '.join(words[:3])}.")
-            marks.give(len(asked) <= 2, "It asks more than two questions.")
+            marks.give(bool(_about(points, words)), f"Open is also: {', '.join(words[:3])}.")
+    faults = []
+    for words in expect.get("empty", []):
+        about = _about(points, words)
+        right = bool(about) and all(not guess_in(each.assumption) for each in about)
+        faults += [f"There is no sensible guess about {words[0]}: leave it empty."] * (not right)
+    for effect, words in expect.get("effects", {}).items():
+        about = [each for each in _about(points, words) if guess_in(each.assumption)]
+        if not any(each.changes.value == effect for each in about):
+            faults.append(f"A guess about {words[0]} is wanted that would change the {effect}.")
+    if len(points) > _MOST_POINTS:
+        faults.append("It has more open points than anybody can answer.")
+    if faults or "empty" in expect or "effects" in expect:
+        marks.give(not faults, " ".join(faults))
 
 
-def _clauses(marks: Marks, answer: Triage, groups: list[list[str]]) -> None:
+def _about(points: list[OpenPoint], words: list[str]) -> list[OpenPoint]:
+    return [
+        each
+        for each in points
+        if mentions_any(
+            f"{each.question} {each.assumption} {each.why} {' '.join(each.options)}", words
+        )
+    ]
+
+
+def _clauses(marks: Marks, case: Case, answer: Triage) -> None:
+    groups: list[list[str]] = case.expect.get("clauses", [])
     text = " ".join(clause.text for clause in answer.clauses)
     if case_is_direct(answer):
         marks.give(not answer.clauses, "A direct answer has no list of requirements.")
@@ -96,6 +182,12 @@ def _clauses(marks: Marks, answer: Triage, groups: list[list[str]]) -> None:
         (group[0] for group in groups if not mentions_any(text, group)),
         len(groups),
         "Requirements that are missing",
+    )
+    said = _said(case, answer)
+    marks.share(
+        (each.text for each in answer.clauses if each not in said),
+        len(answer.clauses),
+        "Requirements whose words are not in the request, word for word",
     )
 
 

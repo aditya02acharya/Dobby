@@ -16,7 +16,6 @@ import type {
   Question,
   QuestionAnswer,
   SourceText,
-  SpendEntry,
   TraceEvent,
   Verdict,
   VerdictCreate,
@@ -68,13 +67,6 @@ async function readTrace(id: string, known: TraceEvent[], signal: AbortSignal): 
   return page.length < TRACE_PAGE ? events : readTrace(id, events, signal);
 }
 
-export function useSpend(id: string) {
-  return useQuery({
-    queryKey: keys.spend(id),
-    queryFn: ({ signal }) => api.get<SpendEntry[]>(["jobs", id, "spend"], { signal }),
-  });
-}
-
 /** The stored text of a source, to show a passage in its place. */
 export function useSourceText(job: string, source: string | undefined) {
   return useQuery({
@@ -121,7 +113,7 @@ export function useDeleteJob() {
 }
 
 /** For a change to one job. The whole job is read again, so that no part of a view is left behind. */
-function useJobChange<Input, Result>(id: string, send: (input: Input) => Promise<Result>, mutationKey?: readonly string[]) {
+export function useJobChange<Input, Result>(id: string, send: (input: Input) => Promise<Result>, mutationKey?: readonly string[]) {
   const client = useQueryClient();
   return useMutation({
     ...(mutationKey && { mutationKey }),

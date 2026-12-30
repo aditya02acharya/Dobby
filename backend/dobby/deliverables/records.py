@@ -19,6 +19,7 @@ from dobby.store.tables import (
 )
 
 from .formats import formats_of
+from .present import present
 
 
 @dataclass(frozen=True)
@@ -65,12 +66,7 @@ class Record:
 
 async def load_records(session: AsyncSession, job_id: str) -> list[Record]:
     """All of a job, oldest first."""
-    rows = await session.scalars(
-        select(DeliverableRow)
-        .where(DeliverableRow.job_id == job_id)
-        .order_by(DeliverableRow.created_at, DeliverableRow.id)
-    )
-    return await _with_details(session, rows.all())
+    return await _with_details(session, await present(session, job_id))
 
 
 async def load_record(

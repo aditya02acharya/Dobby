@@ -18,9 +18,11 @@ from dobby.checks.registry import (
     failed,
     passed,
 )
+from dobby.checks.visits import outside, problems, visit
 from dobby.checks.vouching import without_vouching
 from dobby.checks.words import count, listed, quoted
 from dobby.contract import CheckMethod, DeliverableKind, SpendPurpose
+from dobby.deliverables.content_block import own_code
 from dobby.gateway.types import ModelCall
 from dobby.prompts.schemas import Interactions
 from dobby.sandbox.browser_models import BrowseRequest, BrowseResult, Step, StepResult
@@ -60,23 +62,6 @@ def _ending(subject: Subject) -> str:
     return suffix(subject.deliverable.filename) if subject.deliverable else ""
 
 
-async def _visit(ctx: CheckContext, steps: tuple[Step, ...] = ()) -> BrowseResult | None:
-    """Opened on a desktop and a phone. None when there is no page in it."""
-
-    async def open_it() -> BrowseResult | None:
-        site = await ctx.project()
-        if site.start_page is None:
-            return None
-        async with ctx.workspace() as space:
-            for path, data in site.files.items():
-                await space.put(path, data)
-            return await space.sandbox.browse(
-                space.id, BrowseRequest(path=site.start_page, steps=steps)
-            )
-
-    return await ctx.round.once(("visit", ctx.deliverable.id, steps), open_it)
-
-
 class OpensInBrowser(WebChecker):
     key = "opens_in_browser"
     name = "It opens cleanly on a desktop and a phone"
@@ -85,42 +70,26 @@ class OpensInBrowser(WebChecker):
     )
     closes_when = "the page opens at both sizes without errors, missing files or sideways scrolling"
 
+    def applies(self, subject: Subject) -> bool:
+        """A page for use has to do more than this: see `interactive.RunsAlone`."""
+        given = subject.deliverable
+        return super().applies(subject) and not (
+            given and given.kind == DeliverableKind.INTERACTIVE
+        )
+
     async def run(self, ctx: CheckContext) -> CheckResult:
-        result = await _visit(ctx)
+        result = await visit(ctx)
         if result is None:
             return _no_page(ctx)
-        problems, offline = [], set()
-        for visit in result.visits:
-            where = f"On a {visit.viewport.name}: "
-            problems += [
-                f"{where}{each.text}"
-                for each in visit.console
-                if each.level in {"error", "exception"} and not _is_about_network(each.text)
-            ]
-            problems += [
-                f"{where}{each.url} is missing."
-                for each in visit.failed_requests
-                if each.reason == "missing"
-            ]
-            offline |= {each.url for each in visit.failed_requests if each.reason == "offline"}
-            problems += [
-                f"{where}the picture {each} does not show."
-                for each in visit.broken_images
-                if each not in offline
-            ]
-            if visit.overflows_sideways:
-                problems.append(f"{where}the page is wider than the screen.")
-            if not visit.text.strip() and not visit.screenshots:
-                problems.append(f"{where}the page is empty.")
-        if problems:
-            unique = list(dict.fromkeys(problems))
-            return failed(unique[0], text_proof("What the browser reported", unique))
+        if found := problems(result.visits):
+            return failed(found[0], text_proof("What the browser reported", found))
+        offline = outside(result.visits)
         note = (
             f" {count(len(offline), 'file')} from the internet could not be tried here."
             if offline
             else ""
         )
-        proofs = [text_proof("Needs the internet", sorted(offline))] if offline else []
+        proofs = [text_proof("Needs the internet", offline)] if offline else []
         return passed(
             f"No error at {listed(v.viewport.name for v in result.visits)} size.{note}", *proofs
         )
@@ -132,11 +101,6 @@ def _no_page(ctx: CheckContext) -> CheckResult:
     return passed("It is not a web page.")
 
 
-def _is_about_network(message: str) -> bool:
-    """The sandbox has no internet, which is not a defect of the page."""
-    return "net::ERR_" in message or "Failed to load resource" in message
-
-
 class AccessibleBasics(WebChecker):
     key = "accessible_basics"
     name = "Usable by everyone"
@@ -144,14 +108,14 @@ class AccessibleBasics(WebChecker):
     closes_when = "no serious accessibility rule is broken"
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        result = await _visit(ctx)
+        result = await visit(ctx)
         if result is None:
             return _no_page(ctx)
         if missing := next(
             (v.accessibility_error for v in result.visits if v.accessibility_error), ""
         ):
             return could_not_run(f"The accessibility rules did not run: {missing}")
-        found = {each.rule: each for visit in result.visits for each in visit.accessibility}
+        found = {each.rule: each for seen in result.visits for each in seen.accessibility}
         serious = [each for each in found.values() if each.impact in _SERIOUS]
         lines = [
             f"{e.help} ({e.count} places), for example {listed(e.examples, most=1)}"
@@ -182,16 +146,16 @@ class InteractionsWork(WebChecker):
         if site.start_page is None:
             return _no_page(ctx)
         code = [path for path in site.files if suffix(path) in {".html", ".htm", ".js", ".mjs"}]
-        source = "\n\n".join(f"/* {path} */\n{site.text(path)}" for path in sorted(code))
+        source = "\n\n".join(f"/* {path} */\n{own_code(site.text(path))}" for path in sorted(code))
         if not _INTERACTIVE.search(source):
             return passed("There is nothing on the page to operate.")
         page = without_vouching(source)[:_LONGEST_PAGE]
         steps = await self._plan(ctx, page, "")
-        result = await _visit(ctx, steps)
+        result = await visit(ctx, steps)
         if lost := _targets_not_found(result):
             steps = await self._plan(ctx, page, "\n".join(lost))
-            result = await _visit(ctx, steps)
-        done = [each for visit in result.visits for each in visit.steps] if result else []
+            result = await visit(ctx, steps)
+        done = [each for seen in result.visits for each in seen.steps] if result else []
         lines = [_told(each, steps) for each in done]
         proof = text_proof("Steps", lines)
         broken = [
@@ -235,7 +199,7 @@ class InteractionsWork(WebChecker):
 
 def _targets_not_found(result: BrowseResult | None) -> list[str]:
     """Actions that failed. Expectations that failed are findings instead."""
-    done = [each for visit in result.visits for each in visit.steps] if result else []
+    done = [each for seen in result.visits for each in seen.steps] if result else []
     return [
         f"step {each.index}, {each.do}: {each.error}"
         for each in done

@@ -81,6 +81,7 @@ test("a job is shared with somebody who may only read it", async ({ page, browse
   await expect(theirs.getByRole("banner").getByRole("link", { name: "New job" })).toHaveCount(0);
   await theirs.getByRole("link", { name: BRIEFING_TITLE }).click();
   await expect(theirs.getByRole("tabpanel", { name: "Briefing" })).toContainText("104 electric buses");
+  await theirs.getByRole("button", { name: /^Version \d+$/ }).click();
   await expect(theirs.getByRole("button", { name: "Edit the text" })).toHaveCount(0);
   await context.close();
 });

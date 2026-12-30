@@ -18,17 +18,13 @@ export interface Written {
   caret: Caret;
 }
 
-/** A sheet always shows this many lines, so that it looks like something to write on. */
-const FEWEST = 3;
-
 const nextId = (lines: readonly Line[]) => Math.max(0, ...lines.map((line) => line.id)) + 1;
 
-/** Adds empty lines at the end, or takes them away, so that the sheet has no more than it needs. */
+/** Takes empty lines away at the end. The next one comes with Enter. */
 function ruled(lines: readonly Line[], keep: number): Line[] {
   const all = [...lines];
-  while (all.length > FEWEST && all.at(-1)!.text === "" && all.at(-1)!.id !== keep) all.pop();
-  while (all.length < FEWEST) all.push({ id: nextId(all), text: "" });
-  return all;
+  while (all.length > 1 && all.at(-1)!.text === "" && all.at(-1)!.id !== keep) all.pop();
+  return all.length > 0 ? all : [{ id: 1, text: "" }];
 }
 
 export function linesOf(request: string): Line[] {
@@ -74,19 +70,24 @@ export function joinAbove(lines: readonly Line[], id: number): Written | null {
   return { lines: ruled(all, above.id), caret: { line: above.id, at } };
 }
 
-const MARKER = /^\s*(?:[-*\u2022\u2013]\s+|\(?\d{1,3}[.)]\s+|\[[ x]?\]\s+)+/i;
+/** What stands before an item of a list: "-", "1.", "[ ]". Word puts a bullet and a tab. */
+export const MARKER = /^\s*(?:[-*\u2022\u2013\u00b7\u25aa\u25e6\uf0b7]\s+|\(?\d{1,3}[.)]\s+|\[[ x]?\]\s+)+/i;
 
 /** Pasting a list writes one requirement to a line. Null for a single line, which the browser pastes itself. */
 export function pasteInto(lines: readonly Line[], id: number, from: number, to: number, pasted: string): Written | null {
   const texts = pasted.split(/\r?\n/).map((text) => text.replace(MARKER, "").trim()).filter(Boolean);
-  if (texts.length < 2) return null;
+  return texts.length < 2 ? null : insert(lines, id, from, to, texts);
+}
+
+/** Puts texts where the caret is, each on a line of its own. The caret goes behind the last of them. */
+export function insert(lines: readonly Line[], id: number, from: number, to: number, texts: readonly string[]): Written {
   const index = lines.findIndex((line) => line.id === id);
   const { text } = lines[index]!;
   const first = text.slice(0, from) + texts[0]!;
-  const last = texts.at(-1)!;
   const start = nextId(lines);
-  const added = texts.slice(1).map((each, offset) => ({ id: start + offset, text: each }));
-  added.at(-1)!.text = last + text.slice(to);
-  const all = [...lines.slice(0, index), { id, text: first }, ...added, ...lines.slice(index + 1)];
-  return { lines: ruled(all, -1), caret: { line: added.at(-1)!.id, at: last.length } };
+  const written = [{ id, text: first }, ...texts.slice(1).map((each, offset) => ({ id: start + offset, text: each }))];
+  const end = written.at(-1)!;
+  const caret = { line: end.id, at: end.text.length };
+  end.text += text.slice(to);
+  return { lines: ruled([...lines.slice(0, index), ...written, ...lines.slice(index + 1)], -1), caret };
 }

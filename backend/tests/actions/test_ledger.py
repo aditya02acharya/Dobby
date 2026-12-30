@@ -1,16 +1,22 @@
 import asyncio
+from datetime import timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import select
 
+from dobby.actions.records import INSTRUCTION_TAKEN_BACK
 from dobby.actions.replies import reply
 from dobby.contract import (
     Action,
     ActionDecision,
     ActionStatus,
+    ClaimKind,
     CommandKind,
     CommandTiming,
+    Effect,
     JobStatus,
+    Located,
     Permission,
     Person,
     PersonWrite,
@@ -19,7 +25,17 @@ from dobby.contract import (
     Verb,
 )
 from dobby.core.errors import Conflict, Forbidden, Invalid, NotFound
-from dobby.store.tables import CommandRow, EventRow, JobGrantRow, JobRow, PersonRow, SourceRow
+from dobby.store.tables import (
+    ClaimRow,
+    CommandRow,
+    EventRow,
+    EvidenceRow,
+    JobGrantRow,
+    JobRow,
+    PersonRow,
+    SourceRow,
+)
+from tests.support.points import point
 from tests.support.rows import MOMENT
 
 from .conftest import new_ledger, permit, set_action, set_job
@@ -294,6 +310,24 @@ async def test_changed_limits_reach_open_actions(services, actions, parcel, job,
     assert parcel.sent == []
 
 
+async def test_an_approval_does_not_outlive_the_instruction_it_may_rest_on(
+    services, actions, job, ann, clock
+):
+    old = await actions.propose(job, "parcel", ASK)
+    await actions.decide(old.id, yes(old), ann)
+    clock.advance(60)
+    said_at = clock.now()
+    clock.advance(60)
+    new = await actions.propose(job, "parcel", ASK | {"content": "As you said."})
+    await actions.decide(new.id, yes(new), ann)
+    async with services.database.session() as session:
+        await actions.ask_again_since(session, job, said_at)
+    [kept, asked] = sorted(await actions.of_job(job), key=lambda each: each.proposed_at)
+    assert (kept.id, kept.status) == (old.id, ActionStatus.APPROVED)
+    assert (asked.id, asked.status) == (new.id, ActionStatus.PROPOSED)
+    assert asked.exposure[0] == INSTRUCTION_TAKEN_BACK
+
+
 async def test_nothing_can_be_approved_once_it_is_not_permitted(services, actions, job, ann):
     action = await actions.propose(job, "parcel", ASK)
     await permit(services, share=Permission.DENY)
@@ -351,6 +385,117 @@ async def test_the_card_follows_what_the_job_reads_until_somebody_decides(
     await set_job(services, job, read_untrusted=True)
     [decided] = await actions.of_job(job)
     assert decided.exposure == waiting.exposure
+
+
+CLERK: dict[str, Any] = {
+    "assumption": "The email goes to the clerk",
+    "why": "The letter names both.",
+    "changes": Effect.RECIPIENT,
+}
+
+
+async def test_a_guess_that_matters_always_asks_and_is_said(services, actions, job, ann, clock):
+    await permit(services, share=Permission.ALLOW)
+    async with services.database.session() as session:
+        session.add(point(job, MOMENT, text="Ann or the clerk?", **CLERK))
+    action = await actions.propose(job, "parcel", ASK)
+    assert action.status == ActionStatus.PROPOSED
+    [said] = action.exposure
+    assert said == (
+        "Dobby assumed: The email goes to the clerk. The letter names both. "
+        "Nobody has confirmed it."
+    )
+    decided = await actions.decide(action.id, yes(action), ann)
+    assert decided.exposure == [said]
+    assert (await actions.run(action.id)).status == ActionStatus.CONFIRMED
+
+
+async def test_a_guess_about_a_detail_neither_asks_nor_is_said(services, actions, job):
+    await permit(services, share=Permission.ALLOW)
+    async with services.database.session() as session:
+        session.add(point(job, MOMENT, 1, **CLERK | {"changes": Effect.LITTLE}))
+    action = await actions.propose(job, "parcel", ASK)
+    assert (action.status, action.exposure) == (ActionStatus.APPROVED, [])
+
+
+async def test_many_guesses_are_counted_after_the_first(services, actions, job):
+    async with services.database.session() as session:
+        session.add_all(point(job, MOMENT, number, **CLERK) for number in range(1, 6))
+    action = await actions.propose(job, "parcel", ASK)
+    assert len(action.exposure) == 4
+    assert action.exposure[-1] == "It assumed 2 more things that nobody has confirmed."
+
+
+async def a_figure(session, job, number, read, **source):
+    """A claim with a passage from a source of its own, read so long ago."""
+    row = a_source(job, number, **{"kind": SourceKind.WEB, "title": "Prices"} | source)
+    row.retrieved_at = read
+    claim = ClaimRow(
+        job_id=job, number=number, text="It costs $4.", kind=ClaimKind.FINDING, created_at=read
+    )
+    session.add_all([row, claim])
+    await session.flush()
+    passage = EvidenceRow(claim_id=claim.id, source_id=row.id, quote="$4", located=Located.EXACT)
+    session.add(passage)
+    return row
+
+
+async def test_it_says_when_the_oldest_figure_was_read(services, actions, job, clock):
+    now = clock.now()
+    async with services.database.session() as session:
+        await a_figure(session, job, 1, now - timedelta(hours=1))
+        old = await a_figure(session, job, 2, now - timedelta(days=7))
+        # What somebody handed over does not change, however long ago it was read.
+        file = {"kind": SourceKind.FILE, "title": "Offer.pdf"}
+        await a_figure(session, job, 3, now - timedelta(days=90), **file)
+    action = await actions.propose(job, "parcel", ASK)
+    day = now - timedelta(days=7)
+    assert f"The figures in it were read on {day:%-d %B}." in action.exposure
+    # The page still says the same, so it is the same source. Looking at the stored copy is not
+    # reading it again.
+    looked = {"tool": "read_source", "result": {"source_id": old.id}}
+    again = {"tool": "open_page", "result": {"source_id": old.id, "new": False}}
+    for data, is_old in ((looked, True), (again, False)):
+        async with services.database.session() as session:
+            await services.events.append(session, job, "tool.finished", data)
+        [action] = await actions.of_job(job)
+        assert any("were read on" in line for line in action.exposure) == is_old
+
+
+async def allow_figures_of(services, days):
+    settings = await services.preferences.get()
+    settings.defaults.freshness_days = days
+    await services.preferences.put(settings, "Owner")
+
+
+async def test_nobody_is_asked_about_figures_that_are_too_old(services, actions, job, ann, clock):
+    await allow_figures_of(services, 30)
+    async with services.database.session() as session:
+        await a_figure(session, job, 1, clock.now() - timedelta(days=29))
+    waiting = await actions.propose(job, "parcel", ASK)
+    assert waiting.status == ActionStatus.PROPOSED
+    clock.advance(2 * 86400)
+    with pytest.raises(Conflict, match="older than the 30 days you allow"):
+        await actions.decide(waiting.id, yes(waiting), ann)
+    late = await actions.propose(job, "parcel", ASK)
+    assert late.status == ActionStatus.VOIDED
+    assert "Read the sources again and propose it anew." in reply(late)
+
+
+async def test_a_page_that_says_something_else_by_now_is_not_old_for_ever(
+    services, actions, job, clock
+):
+    """The first version and its statement stay in the record, whatever the job reads later."""
+    await allow_figures_of(services, 30)
+    now, page = clock.now(), {"url": "https://example.com/prices"}
+    async with services.database.session() as session:
+        await a_figure(session, job, 1, now - timedelta(days=31), **page)
+    assert (await actions.propose(job, "parcel", ASK)).status == ActionStatus.VOIDED
+    async with services.database.session() as session:
+        await a_figure(session, job, 2, now, **page)
+    action = await actions.propose(job, "parcel", ASK)
+    assert action.status == ActionStatus.PROPOSED
+    assert not any("were read on" in line for line in action.exposure)
 
 
 async def test_an_action_that_may_repeat_an_unknown_one_asks_and_says_so(

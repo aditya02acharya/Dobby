@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+from pathlib import Path
 
 import openpyxl
 import pypdf
@@ -87,7 +88,7 @@ async def test_a_version_drawn_twice_at_once_is_drawn_well(
         services.clock,
         sandbox_client,
         Extractor(services.clock),
-        Originals(services.database, services.blobs),
+        Originals(services.database, services.blobs, services.looks),
     )
     report = await desk.deliver(REPORT)
 
@@ -110,7 +111,7 @@ class _Fragile(Sandbox):
     async def status(self) -> SandboxStatus:
         return SandboxStatus(ok=True, detail="")
 
-    async def put(self, job_id: str, path: str, data: bytes) -> SandboxFile:
+    async def put(self, job_id: str, path: str, data: bytes | Path) -> SandboxFile:
         self.workspaces.append(job_id)
         raise SandboxUnavailable("The sandbox stopped answering.")
 
@@ -127,7 +128,7 @@ async def test_a_file_that_breaks_the_sandbox_is_given_up_after_a_while(desk: De
         services.clock,
         sandbox,
         Extractor(services.clock),
-        Originals(services.database, services.blobs),
+        Originals(services.database, services.blobs, services.looks),
     )
     report = await desk.deliver(REPORT)
     await desk.deliver("Another one.", "letter.md")

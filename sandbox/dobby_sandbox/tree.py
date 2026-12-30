@@ -93,6 +93,13 @@ class Tree:
         with self._parent(path, create=True) as (folder, name):
             os.rename(source, name, dst_dir_fd=folder)
 
+    def swap_in(self, source: Path, path: str, old: Path) -> None:
+        """Put a finished folder where `path` is, and what was there at `old`."""
+        with self._parent(path, create=True) as (folder, name):
+            with suppress(FileNotFoundError):
+                os.rename(name, old, src_dir_fd=folder)
+            os.rename(source, name, dst_dir_fd=folder)
+
     def delete(self, path: str) -> None:
         with self._parent(path) as (folder, name):
             if stat.S_ISDIR(os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode):
@@ -119,8 +126,7 @@ class Tree:
                     path = str((Path(folder) / name).relative_to(self.root))
                     # Old archives hold names that are not UTF-8, which JSON cannot carry.
                     path = os.fsencode(path).decode(errors="replace")
-                    stamp = (info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-                    yield Entry(path, info.st_size, stamp)
+                    yield Entry(path, info.st_size, _stamp(info))
 
     def size(self) -> int:
         return sum(entry.size for entry in self.entries())
@@ -128,6 +134,16 @@ class Tree:
     def sha256(self, path: str) -> str:
         with self.open(path) as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    def stamped_sha256(self, path: str) -> tuple[Stamp, str]:
+        """With the stamp of the very file that was read, as it was before."""
+        with self.open(path) as stream:
+            stamp = _stamp(os.fstat(stream.fileno()))
+            return stamp, hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _stamp(info: os.stat_result) -> Stamp:
+    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def new_name() -> str:
@@ -160,7 +176,11 @@ def reopen(*folders: Path) -> None:
 
 
 def remove(root: Path) -> None:
-    """Delete a folder of an ended program, even when it made parts of it unreadable."""
+    """Delete a folder of an ended program, even when it made parts of it unreadable. A file or a
+    link in its place goes as well."""
+    if root.is_symlink() or root.is_file():
+        root.unlink(missing_ok=True)
+        return
     for folder, folders, _ in os.walk(root):
         for path in (Path(folder), *(Path(folder) / name for name in folders)):
             if not path.is_symlink():

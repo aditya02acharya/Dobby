@@ -1,0 +1,50 @@
+.switch { padding-bottom: var(--s3); }
+.program { display: grid; gap: var(--s3); min-width: 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); font-size: var(--t-small); }
+.tools h2 { font-size: var(--t-body); font-weight: 700; margin-inline-end: auto; }
+.tools > :empty { display: none; }
+.find { display: flex; align-items: baseline; gap: var(--s3); margin-inline-end: auto; }
+.find input, .files input { width: 200px; padding: 5px 8px; background: var(--sheet); border: 1px solid var(--text-2); font-size: var(--t-small); }
+
+.code { overflow: auto; padding: var(--s3) 0; overscroll-behavior-x: contain; }
+.code[data-long] { height: min(74dvh, 900px); overscroll-behavior: auto; }
+.code { font-family: var(--code-face); font-size: 0.8125rem; line-height: 21px; tab-size: 4; }
+.changed { width: max-content; min-width: 100%; }
+.line { display: flex; height: 21px; white-space: pre; }
+.line code { font: inherit; padding-inline: 1.6em var(--s4); position: relative; }
+.line i { font-style: normal; color: var(--text-2); }
+.number {
+  flex: none; width: 4em; padding-inline-end: var(--s2); text-align: end; color: var(--text-2); user-select: none;
+  position: sticky; left: 0; background: var(--sheet);
+}
+.number[data-pick] { cursor: pointer; }
+.number[data-pick]:hover { color: var(--text); text-decoration: underline; }
+.line[data-chosen] { background: var(--select); }
+.line[data-chosen] .number { background: var(--text); color: var(--sheet); }
+
+/* Added and removed are told apart by weight, a sign and a stroke. Red is for a failed check. */
+.line[data-kind="added"] { background: var(--select); font-weight: 700; }
+.line[data-kind="added"] .number { background: var(--select); }
+.line[data-kind="added"] code::before { content: "+"; position: absolute; left: 0.4em; }
+.line[data-kind="removed"] code::before { content: "−"; position: absolute; left: 0.4em; color: var(--text-2); }
+.said { user-select: none; }
+.folded { display: block; position: sticky; left: 0; padding: 4px var(--s4) 4px 5.6em; font-family: var(--sans); font-size: var(--t-small); color: var(--text-2); }
+.file { display: grid; gap: var(--s2); min-width: 0; }
+.file h3 { font-size: var(--t-body); font-weight: 700; overflow-wrap: anywhere; }
+.file + .file { margin-top: var(--s4); }
+
+.project { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.files { display: grid; gap: var(--s2); font-size: var(--t-small); }
+.files ul { max-height: 70dvh; overflow-y: auto; scrollbar-width: thin; }
+.files button { width: 100%; padding: 4px 0; background: none; border: 0; text-align: start; overflow-wrap: anywhere; line-height: 1.3; cursor: pointer; }
+.files button:hover { text-decoration: underline; }
+.files button:focus-visible { outline-offset: -2px; }
+.files button[aria-current] { font-weight: 700; }
+
+@media (max-width: 1240px) { .project { grid-template-columns: minmax(0, 1fr); } .files ul { max-height: 24dvh; } }
+@media (max-width: 960px) {
+  .files button { padding-block: 9px; }
+  .find { flex-basis: 100%; }
+  .find input, .files input { width: 100%; min-height: 40px; font-size: var(--t-body); }
+  .number { width: 3em; }
+}

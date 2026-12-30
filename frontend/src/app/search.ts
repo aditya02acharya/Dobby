@@ -33,7 +33,7 @@ export interface JobSearch {
   deliverable?: string;
   /** Without it, the current version. */
   version?: number;
-  /** An earlier version to compare with. */
+  /** An earlier version to compare with. 0 is what the job was given to change. */
   compare?: number;
   /** Id of the selected clause. */
   clause?: string;
@@ -41,12 +41,16 @@ export interface JobSearch {
   claim?: number;
   /** Id of the check whose proof is open. */
   check?: string;
+  /** Something else that *Why* explains: a point "p2", an action or a limit, as `GET /jobs/{id}/why/{ref}` names it. */
+  why?: string;
   /** Id of a source opened to read in full. */
   source?: string;
   /** Page, slide or sheet being looked at, from 1. */
   page?: number;
-  /** Text or pictures of its pages, when a file has both. Without it, whichever suits its kind. */
-  view?: "text" | "pages";
+  /** Which way to show a file that has several. Without it, whichever suits its kind. */
+  view?: "text" | "pages" | "code" | "site";
+  /** A file inside a project, by its path. */
+  file?: string;
   /** On a phone: which margin covers the lower part of the sheet. */
   panel?: JobPanel;
 }
@@ -59,9 +63,11 @@ export const jobSearch = (raw: Raw): JobSearch =>
     clause: text(raw["clause"]),
     claim: whole(raw["claim"]),
     check: text(raw["check"]),
+    why: text(raw["why"]),
     source: text(raw["source"]),
     page: whole(raw["page"]),
-    view: oneOf(["text", "pages"] as const, raw["view"]),
+    view: oneOf(["text", "pages", "code", "site"] as const, raw["view"]),
+    file: text(raw["file"]),
     panel: oneOf(JOB_PANELS, raw["panel"]),
   });
 

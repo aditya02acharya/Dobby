@@ -5,13 +5,14 @@ Docker and have to reach it, so its port is published on this machine. That prog
 use a network is tested with the service itself, in `sandbox/tests`.
 """
 
+import os
 import secrets
 import socket
 import subprocess
 from collections.abc import Generator
 from contextlib import contextmanager
 
-IMAGE = "dobby-sandbox:latest"
+IMAGE = os.environ.get("TEST_SANDBOX_IMAGE") or "dobby-sandbox:latest"
 _RESTRICTIONS = [
     "--init", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m,mode=1777",
     "--user", "10001:10001", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",

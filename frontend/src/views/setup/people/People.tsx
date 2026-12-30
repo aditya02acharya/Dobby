@@ -7,28 +7,36 @@ import { Confirm, Dialog } from "@/components/Dialog";
 import { SelectField } from "@/components/Field";
 import { Loaded } from "@/components/Loaded";
 import { Section } from "@/components/Page";
-import { day } from "@/lib/time";
 import { roleWords } from "@/lib/words";
-import { OwnersOnly } from "../OwnersOnly";
+import { OwnersOnly, useIsOwner } from "../OwnersOnly";
 import styles from "../Setup.module.css";
 import { PersonForm } from "./PersonForm";
 
 export function People() {
   const people = usePeople();
+  const owner = useIsOwner();
   const [adding, setAdding] = useState(false);
   return (
     <OwnersOnly>
       <Loaded query={people} reading="Reading who uses Dobby">
         {(all) => (
           <>
-            <p className={styles.lead}>{signInWords(all)}</p>
-            <Section title="People" aside={<Button size="lesser" onClick={() => setAdding(true)}>Add a person</Button>}>
+            {!all.some((each) => each.has_passcode) && <p className={styles.lead}>{openWords(all)}</p>}
+            <Section
+              title="People"
+              aside={
+                owner && (
+                  <Button size="lesser" onClick={() => setAdding(true)}>
+                    Add a person
+                  </Button>
+                )
+              }
+            >
               <table className={styles.people}>
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Role</th>
-                    <th scope="col">Passcode</th>
                     <th scope="col">
                       <span className="visually-hidden">Change</span>
                     </th>
@@ -51,9 +59,8 @@ export function People() {
   );
 }
 
-/** What stands between Dobby and whoever finds its address. */
-function signInWords(people: readonly Person[]): string {
-  if (people.some((each) => each.has_passcode)) return "Everybody signs in with a name and a passcode.";
+/** Without any passcode, nothing stands between Dobby and whoever finds its address. */
+function openWords(people: readonly Person[]): string {
   const alone = people.length === 1 ? ` as ${people[0]!.name}` : "";
   return `Nobody has a passcode, so anyone who can open this address uses Dobby${alone}. Give an owner a passcode before other computers can reach it.`;
 }
@@ -63,6 +70,7 @@ const NOBODY = "";
 function Row({ person, all }: { person: Person; all: readonly Person[] }) {
   const mine = useSession().data?.person?.id;
   const me = mine === person.id;
+  const owner = useIsOwner();
   const remove = useDeletePerson();
   // Whoever can only read jobs cannot take one over.
   const heirs = all.filter((each) => each.id !== person.id && each.role !== "viewer");
@@ -74,21 +82,20 @@ function Row({ person, all }: { person: Person; all: readonly Person[] }) {
       <th scope="row">
         {person.name}
         {me && " (you)"}
-        <span>
-          since <time dateTime={person.created_at}>{day(person.created_at)}</time>
-        </span>
+        {!person.has_passcode && all.some((each) => each.has_passcode) && <span>Has no passcode, and cannot sign in</span>}
       </th>
       <td data-label="Role">{roleWords[person.role]}</td>
-      <td data-label="Passcode">{person.has_passcode ? "Set" : "None"}</td>
       <td>
-        <div className={styles.verbs}>
-          <Button size="lesser" aria-label={`Change ${person.name}`} onClick={() => setOpen("change")}>
-            Change
-          </Button>
-          <TextButton aria-label={`Remove ${person.name}`} onClick={() => setOpen("remove")}>
-            Remove
-          </TextButton>
-        </div>
+        {owner && (
+          <div className={styles.verbs}>
+            <Button size="lesser" aria-label={`Change ${person.name}`} onClick={() => setOpen("change")}>
+              Change
+            </Button>
+            <TextButton aria-label={`Remove ${person.name}`} onClick={() => setOpen("remove")}>
+              Remove
+            </TextButton>
+          </div>
+        )}
         <Dialog open={open === "change"} onClose={close} title={`Change ${person.name}`}>
           <PersonForm person={person} onDone={close} />
         </Dialog>

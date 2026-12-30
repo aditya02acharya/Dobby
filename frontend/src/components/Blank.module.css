@@ -9,6 +9,7 @@ input.blank { cursor: text; }
 .blank::placeholder { color: var(--text-2); opacity: 1; font-weight: 400; }
 .blank:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 9%, transparent); border-bottom-style: solid; }
 .blank[data-set] { color: var(--ink); border-bottom: 2px solid var(--ink); padding-bottom: 0; }
+.blank[data-guessed] { color: var(--pencil-text); border-bottom-color: var(--pencil-line); }
 .blank:disabled { border-bottom-color: transparent; cursor: default; opacity: 1; }
 .blank option { background: var(--sheet); color: var(--text); font-weight: 400; }
 .opens { text-align: start; white-space: normal; }

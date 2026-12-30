@@ -1,0 +1,396 @@
+"""Seeing a fault, repairing a copy, and handing it over, in a real sandbox."""
+
+import asyncio
+import time
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from dataclasses import replace
+
+import httpx2
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from dobby.contract import DeliverableKind, MaterialUse
+from dobby.core.errors import Invalid
+from dobby.core.ids import new_id
+from dobby.engine.assembly import built_in_tools
+from dobby.sandbox.errors import SandboxUnavailable
+from dobby.services import Services, build_services
+from dobby.store.tables import JobFileRow, JobRow, MaterialPartRow, ReproductionRow
+from dobby.tools.base import ToolFailed
+from dobby.tools.workcopy import WorkCopies
+from tests.support import documents, sandbox
+from tests.support.faults import (
+    COMMAND,
+    TEST,
+    TEST_COMMAND,
+    django_project,
+    line_of_the_fault,
+    long_program,
+    repaired,
+    trace,
+)
+from tests.support.rows import job_file
+
+type Give = Callable[..., Awaitable[str]]
+
+PROGRAM = long_program(200)
+
+
+@pytest.fixture(scope="module")
+def sandbox_server() -> Generator[tuple[str, str]]:
+    if not sandbox.available():
+        pytest.skip("The sandbox image is not built.")
+    with sandbox.running_sandbox() as (url, token):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            try:
+                if httpx2.get(f"{url}/health", timeout=2).is_success:
+                    break
+            except httpx2.HTTPError:
+                time.sleep(0.2)
+        yield url, token
+
+
+@pytest.fixture
+async def services(settings, clock, sandbox_server) -> AsyncGenerator[Services]:
+    url, token = sandbox_server
+    reachable = settings.model_copy(update={"sandbox_url": url, "sandbox_token": SecretStr(token)})
+    services = build_services(reachable, clock)
+    await services.prepare()
+    yield services
+    await services.close()
+
+
+@pytest.fixture
+def give(services: Services, job: JobRow) -> Give:
+    async def add(letter: str, name: str, data: bytes | str, use=MaterialUse.CHANGE) -> str:
+        file = await services.files.intake(name, data if isinstance(data, bytes) else data.encode())
+        async with services.database.session() as session:
+            item = job_file(job.id, file.id, name, letter)
+            item.use = use
+            session.add(item)
+        return file.id
+
+    return add
+
+
+@pytest.fixture
+def use(services: Services, context):
+    tools = {tool.name: tool for tool in built_in_tools(services)}
+
+    async def call(tool_name: str, /, **arguments):
+        tool = tools[tool_name]
+        ctx = replace(context(new_id("tcl")), to_change=True)
+        return await tool(ctx, tool.schema.model_validate(arguments))
+
+    return call
+
+
+async def rows(services: Services, table) -> list:
+    async with services.database.session() as session:
+        return list(await session.scalars(select(table)))
+
+
+# --- reproduce ------------------------------------------------------------------------------------
+
+
+async def test_a_fault_is_seen_as_it_was_reported(services, job, give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    await give("B", "error.txt", trace(PROGRAM), MaterialUse.FACTS)
+    result = await use("reproduce", item="A", command=COMMAND)
+    line = line_of_the_fault(PROGRAM)
+    assert result.text.startswith(f"It failed as reported: KeyError in rates.py, line {line}.")
+    [row] = await rows(services, ReproductionRow)
+    assert (row.failed, row.exception, row.message) == (True, "KeyError", "'Z4 '")
+    assert row.place == f"rates.py, line {line}"
+    events = await services.events.read(0, job_id=job.id)
+    [event] = [each for each in events if each.type == "reproduced"]
+    assert event.data == {"reproduction_id": row.id, "failed": True}
+    [part] = await rows(services, MaterialPartRow)
+    assert (part.how, part.start, part.end) == ("program", 0, 0)
+
+
+async def test_another_failure_is_not_the_reported_one(services, give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    await give("B", "error.txt", trace(PROGRAM), MaterialUse.FACTS)
+    broken = "from rates import rate\n\n\ndef test_it():\n    rate(['Z1'])\n"
+    result = await use(
+        "reproduce", item="a", command="python -m pytest -q test_it.py",
+        files=[{"path": "test_it.py", "text": broken}],
+    )  # fmt: skip
+    assert "not as reported: TypeError" in result.text
+    assert "The report says KeyError in rates.py" in result.text
+    [row] = await rows(services, ReproductionRow)
+    assert not row.failed
+
+
+async def test_a_test_of_a_new_function_shows_nothing(services, give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    new = "from rates import clean\n\n\ndef test_it():\n    assert clean('Z4 ') == 'Z4'\n"
+    result = await use(
+        "reproduce", item="A", command="python -m pytest -q test_it.py",
+        files=[{"path": "test_it.py", "text": new}],
+    )  # fmt: skip
+    assert "does not show the fault: the test itself stops with ImportError" in result.text
+    [row] = await rows(services, ReproductionRow)
+    assert not row.failed
+
+
+async def test_without_a_trace_a_test_that_fails_is_enough(services, give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    wrong = TEST.replace('"Z4 "', '"Z1"')
+    result = await use(
+        "reproduce", item="A", command=TEST_COMMAND, files=[{"path": "test_zone.py", "text": wrong}]
+    )
+    assert "The test fails on the version that was given" in result.text
+    [row] = await rows(services, ReproductionRow)
+    assert (row.failed, row.own_assertion) == (True, True)
+
+
+async def test_what_was_expected_has_to_be_printed(give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    said = (await use("reproduce", item="A", command=COMMAND, expect="ZeroDivisionError")).text
+    assert "“ZeroDivisionError” is not in what it printed" in said
+    assert (
+        "It ran without a failure"
+        in (await use("reproduce", item="A", command="echo Z1 | python rates.py")).text
+    )
+
+
+async def test_a_missing_package_is_named(services, give, use) -> None:
+    await give("A", "ferry.zip", django_project())
+    result = await use("reproduce", item="A", command="python -m pytest -q")
+    assert "It could not run: it needs Django, which is not here." in result.text
+    [row] = await rows(services, ReproductionRow)
+    assert not row.failed
+
+
+async def test_it_never_touches_the_copy_that_is_being_changed(give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    await use("run_code", language="bash", code="echo 'print(1)' > work/rates.py")
+    assert "KeyError" in (await use("reproduce", item="work/rates.py", command=COMMAND)).text
+    ran = await use("run_code", language="bash", code="cat work/rates.py; ls work")
+    assert "print(1)\nrates.py\n" in ran.text
+
+
+async def test_their_own_files_and_places_outside_are_refused(give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    for path in ("rates.py", "../x.py", "/etc/x"):
+        with pytest.raises(ToolFailed):
+            await use("reproduce", item="A", command="true", files=[{"path": path, "text": ""}])
+    with pytest.raises(ToolFailed, match=r"That is: A \(rates\.py\)"):
+        await use("reproduce", item="C", command="true")
+
+
+async def test_it_is_only_there_when_something_is_to_be_changed(tools, context) -> None:
+    ctx = context()
+    assert not tools["reproduce"].available(ctx)
+    assert tools["reproduce"].available(replace(ctx, to_change=True))
+
+
+# --- the copies in work/ --------------------------------------------------------------------------
+
+
+async def test_a_workspace_that_was_forgotten_comes_back_with_its_changes(
+    services, job, give, use
+) -> None:
+    await give("A", "shop.zip", documents.zipped({"app.py": "a = 1\r\n", "gone.py": "x"}))
+    await give("B", "rates.py", b"print(1)")
+    change = (
+        "printf 'a = 2\\r\\n' > work/shop/app.py; rm work/shop/gone.py; printf new >work/shop/n.py;"
+        "printf 'print(2)' > work/rates.py; mkdir work/shop/.venv; echo x > work/shop/.venv/a"
+    )
+    assert (await use("run_code", language="bash", code=change)).data["exit_code"] == 0
+    await services.sandbox.clear(job.id)
+
+    ran = await use(
+        "run_code", language="bash", code="cd work; cat shop/app.py | od -c; ls shop; cat rates.py"
+    )
+
+    assert "a       =       2  \\r  \\n" in ran.text
+    assert "app.py\nn.py\nprint(2)" in ran.text
+    supplied = await services.sandbox.get(job.id, "supplied/shop/app.py")
+    assert supplied == b"a = 1\r\n"
+
+
+async def test_a_change_that_was_undone_is_forgotten(services, give, use) -> None:
+    file = await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code="echo 'print(2)' > work/rates.py")
+    [row] = await rows(services, JobFileRow)
+    assert row.work_patch_sha256
+    await use("run_code", language="bash", code="cp supplied/rates.py work/")
+    [row] = await rows(services, JobFileRow)
+    assert (row.file_id, row.work_patch_sha256) == (file, None)
+
+
+async def test_a_copy_that_was_only_half_restored_is_made_again(
+    services, job, give, use, monkeypatch
+) -> None:
+    """The sandbox goes away between the file as it was given and what was changed in it."""
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code="echo 'print(2)' > work/rates.py")
+    await services.sandbox.clear(job.id)
+    run = services.sandbox.exec
+
+    async def away(space, argv, **options):
+        if argv[:2] == ["git", "apply"]:
+            raise SandboxUnavailable("The sandbox is away.")
+        return await run(space, argv, **options)
+
+    monkeypatch.setattr(services.sandbox, "exec", away)
+    with pytest.raises(SandboxUnavailable):
+        await use("run_code", language="bash", code="cat work/rates.py")
+    monkeypatch.undo()
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_two_agents_that_begin_at_once_do_not_undo_each_other(services, job, give) -> None:
+    await give("A", "rates.py", "print(1)\n")
+    copies = WorkCopies(services.database, services.blobs, services.sandbox)
+    put, first = services.sandbox.put, asyncio.Event()
+
+    async def slow(space, path, data):
+        if first.is_set():  # the second is late, and the first has begun its work by then
+            await asyncio.sleep(1)
+        first.set()
+        return await put(space, path, data)
+
+    async def begin() -> None:
+        await copies.ensure(job.id)
+        code = "echo changed >> work/rates.py"
+        await services.sandbox.exec(job.id, ["bash", "-c", code])
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(services.sandbox, "put", slow)
+        await asyncio.gather(begin(), begin())
+    found = await services.sandbox.get(job.id, "work/rates.py")
+    assert found == b"print(1)\nchanged\nchanged\n"
+
+
+async def test_a_copy_is_found_among_a_great_many_files(services, job, give, use) -> None:
+    await give("A", "rates.py", "print(1)\n")
+    many = "import os\nos.chdir('work')\nopen('rates.py', 'w').write('print(2)')\n"
+    many += "for n in range(1500):\n for c in 'az':\n  open(f'{c}{n:0200}', 'w').close()"
+    assert (await use("run_code", code=many)).data["exit_code"] == 0
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_a_copy_that_cannot_be_read_is_not_taken_for_an_empty_one(
+    services, job, give, use
+) -> None:
+    await give("A", "shop.zip", documents.zipped({"app.py": "a = 1\n", "key.txt": "k\n"}))
+    code = "cd work/shop; echo 'a = 2' > app.py; mkdir node_modules; echo x >node_modules/x; "
+    await use("run_code", language="bash", code=f"{code} chmod 0 node_modules")
+    await use(
+        "run_code",
+        language="bash",
+        code="echo 'a = 3' > work/shop/app.py; chmod 0 work/shop/key.txt",
+    )
+    await services.sandbox.clear(job.id)
+    ran = await use("run_code", language="bash", code="cd work/shop; cat app.py key.txt")
+    assert "a = 2\nk" in ran.text
+
+
+async def test_what_is_taken_away_is_no_longer_in_work(services, job, give, use) -> None:
+    file = await give("A", "rates.py", PROGRAM)
+    await give("B", "other.py", "print(1)")
+    await use("run_code", language="bash", code="ls work")
+    async with services.database.session() as session:
+        (await session.get_one(JobFileRow, (job.id, file))).replaced_by = "B"
+    assert "\nother.py\n" in (await use("run_code", language="bash", code="echo; ls work")).text
+
+
+async def test_without_anything_to_change_there_are_no_copies(services, job, give, use) -> None:
+    await give("A", "rates.py", PROGRAM, MaterialUse.FACTS)
+    assert "work" not in (await use("run_code", language="bash", code="ls -A")).text.split()
+
+
+async def test_a_copy_can_be_read_before_any_program_has_run(give, use) -> None:
+    await give("A", "page.html", "<h1 class=big>Fares</h1>")
+    assert "<h1 class=big>" in (await use("read_file", name="work/page.html")).text
+
+
+async def test_a_page_to_be_changed_is_read_with_its_tags(give, use) -> None:
+    await give("A", "page.html", "<h1 class=big>Fares</h1><p>From 2 euros.</p>")
+    await give("B", "other.html", "<h1 class=big>Fares</h1><p>From 2 euros.</p>", MaterialUse.FACTS)
+    assert "<h1 class=big>" in (await use("read_file", name="A")).text
+    assert "<h1" not in (await use("read_file", name="B")).text
+
+
+async def test_a_copy_without_its_changes_is_not_handed_over(services, job, give, use) -> None:
+    file = await give("A", "rates.py", "print(1)\n")
+    other = (
+        b"diff --git a/rates.py b/rates.py\n--- a/rates.py\n+++ b/rates.py\n@@ -1 +1 @@\n-x\n+y\n"
+    )
+    async with services.database.session() as session:
+        row = await session.get_one(JobFileRow, (job.id, file))
+        row.work_patch_sha256 = await services.blobs.put(other)
+    with pytest.raises(ToolFailed, match="could not be restored"):
+        await use("register_file", path="work/rates.py")
+    assert await services.deliverables.of_job(job.id) == []
+
+
+# --- handing over ---------------------------------------------------------------------------------
+
+
+async def test_a_changed_copy_is_known_by_its_place(services, job, give, use) -> None:
+    await give("A", "rates.py", PROGRAM)
+    await use(
+        "run_code",
+        code=f"from pathlib import Path\nPath('work/rates.py').write_text({repaired(PROGRAM)!r})",
+    )
+    await services.sandbox.clear(job.id)
+    result = await use("register_file", path="work/rates.py")
+    assert result.data["filename"] == "rates.py"
+    [stored] = await services.deliverables.of_job(job.id)
+    assert (stored.base, stored.kind) == ("A", DeliverableKind.SOFTWARE)
+    assert await services.deliverables.data(job.id, stored.id, 1) == repaired(PROGRAM).encode()
+
+
+async def test_what_was_handed_over_is_what_comes_back(services, job, give, use) -> None:
+    """The worker stopped after a program had changed the copy, and before that was stored."""
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code="ls work")
+    await services.sandbox.put(job.id, "work/rates.py", b"print(2)\n")
+    await use("register_file", path="work/rates.py")
+    await services.sandbox.clear(job.id)
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_the_letter_says_what_a_file_with_another_name_is_a_copy_of(
+    services, job, give, use
+) -> None:
+    await give("A", "contract.docx", documents.word_saying("30 days"))
+    await services.sandbox.put(job.id, "final.docx", documents.word_saying("14 days"))
+    await use("register_file", path="final.docx", changes="A")
+    [stored] = await services.deliverables.of_job(job.id)
+    assert (stored.base, stored.filename) == ("A", "final.docx")
+    with pytest.raises(ToolFailed, match="There is no Q"):
+        await use("register_file", path="final.docx", changes="Q")
+
+
+@pytest.mark.parametrize("path", ["work/ferry", "work/ferry/ferry"])
+async def test_a_project_is_handed_over_whole(services, job, give, use, path) -> None:
+    """Also when the agent names the only folder in it, which would make every path another one."""
+    await give("A", "ferry.zip", django_project())
+    await use("run_code", language="bash", code="echo x > work/ferry/ferry/new.txt")
+    await use("register_file", path=path)
+    [stored] = await services.deliverables.of_job(job.id)
+    assert (stored.base, stored.filename) == ("A", "ferry.zip")
+    names = [each.path for each in await services.changes.files(job.id, stored.id, 1)]
+    assert "ferry/new.txt" in names
+    assert "ferry/ferry/views.py" in names
+
+
+async def test_a_part_of_a_project_is_no_changed_copy(services, job, give, use) -> None:
+    await give("A", "ferry.zip", django_project())
+    await services.sandbox.put(job.id, "out/x.py", b"x")
+    with pytest.raises(ToolFailed, match="register work/ferry"):
+        await use("register_file", path="out", changes="A")
+    await give("B", "one.py", "print(1)")
+    with pytest.raises(Invalid, match="is one file"):
+        await use("register_file", path="out", changes="B")
+    await use("run_code", language="bash", code="ls work")
+    await use("register_file", path="work/ferry/ferry/requirements.txt", title="Needed")
+    assert "Needed" in {each.title for each in await services.deliverables.of_job(job.id)}

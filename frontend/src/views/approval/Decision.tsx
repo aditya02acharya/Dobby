@@ -5,7 +5,7 @@ import type { Action, JobDetail, Person } from "@/api/contract";
 import { useDesk } from "@/api/desk";
 import type { useDecideAction, useResolveAction } from "@/api/jobs";
 import { Button, ButtonLink } from "@/components/Button";
-import { TextArea, TextField } from "@/components/Field";
+import { TextArea } from "@/components/Field";
 import { Problem } from "@/components/Said";
 import { count, pastAfterVerb } from "@/lib/time";
 import { list } from "@/lib/words";
@@ -110,8 +110,7 @@ function Asking(props: DecisionProps) {
         </>
       }
     >
-      Your approval covers {covered(content, effect)}, exactly as shown. If anything in it changes, Dobby has to ask again.{" "}
-      <span className={`quiet ${styles.print}`}>Fingerprint {fingerprintWords(action.fingerprint)}</span>
+      Your approval covers {covered(content, effect)}, exactly as shown.
       <div className={`${styles.summary} phone-only`}>
         <Destination action={action} brief />
         {changes > 0 && <strong>{count(changes, "change")} since the last version</strong>}
@@ -141,41 +140,23 @@ function covered(content: Content, effect: Effect): string {
   ]);
 }
 
-/** Enough of it to compare with the record of the job. */
-function fingerprintWords(fingerprint: string): string {
-  return `${fingerprint.slice(0, 4)} ${fingerprint.slice(4, 8)}`;
-}
-
 /** An uncertain outcome is a question of fact, so both answers look the same. */
 function Settling({ action, job, person, effect, resolve }: DecisionProps) {
-  const [note, setNote] = useState("");
-  const answer = (happened: boolean) => resolve.mutate({ actionId: action.id, happened, note: note.trim() });
+  const answer = (happened: boolean) => resolve.mutate({ actionId: action.id, happened });
   return (
     <>
       <div className={styles.bound}>
         <p className={styles.said}>{effect.question}</p>
-        <p>
-          {action.receipt} {action.receipt.includes("not") ? "" : "It may or may not have happened. "}Dobby does not try again
-          until somebody has looked.
-        </p>
+        <p>{action.receipt || "It may or may not have happened, so Dobby has not tried again."}</p>
       </div>
       {maySettle(person, job) ? (
-        <div className={styles.settling}>
-          <TextField
-            label="How do you know?"
-            hint="You can leave this empty"
-            value={note}
-            maxLength={4_000}
-            onChange={(event) => setNote(event.target.value)}
-          />
-          <div className={styles.verbs}>
-            <Button busy={resolve.isPending} onClick={() => answer(true)}>
-              {effect.yes}
-            </Button>
-            <Button busy={resolve.isPending} onClick={() => answer(false)}>
-              {effect.no}
-            </Button>
-          </div>
+        <div className={styles.verbs}>
+          <Button busy={resolve.isPending} onClick={() => answer(true)}>
+            {effect.yes}
+          </Button>
+          <Button busy={resolve.isPending} onClick={() => answer(false)}>
+            {effect.no}
+          </Button>
         </div>
       ) : (
         <p className={styles.bound}>{job.requested_by} or an owner has to say.</p>

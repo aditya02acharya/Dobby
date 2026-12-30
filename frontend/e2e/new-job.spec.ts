@@ -11,6 +11,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(line(page, 1)).toBeVisible();
     await accessible(page);
     await fits(page);
+    await page.getByRole("button", { name: "Change", exact: true }).click();
     await page.getByRole("combobox", { name: /does the work/ }).click();
     await expect(page.getByRole("option", { name: /Quarry 2/ })).toBeVisible();
     await accessible(page);
@@ -29,7 +30,6 @@ test("one requirement to a line, written with the keyboard alone", async ({ page
   await page.keyboard.press("Enter");
   await page.keyboard.type("Ten pages at most");
   await expect(line(page, 2)).toHaveValue("Ten pages at most");
-  await expect(page.getByText(/^2 requirements/)).toBeVisible();
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/jobs"));
   await page.keyboard.press("Control+Enter");
   expect((await sent).postDataJSON()).toMatchObject({ request: "A paper on charging\nTen pages at most", limits: null });
@@ -54,25 +54,27 @@ test("what was written is still there after reloading, and on the desk", async (
 
 test("files come along with the request", async ({ page }) => {
   await open(page, "/new");
-  await page.locator('input[type="file"]').setInputFiles({ name: "rota.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2") });
+  await page.getByLabel("Add files").setInputFiles({ name: "rota.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2") });
   await expect(page.getByText("rota.csv")).toBeVisible();
   await line(page, 1).fill("Tidy the rota");
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/jobs"));
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  expect(((await sent).postDataJSON() as { file_ids: string[] }).file_ids).toHaveLength(1);
+  expect(((await sent).postDataJSON() as { materials: unknown[] }).materials).toHaveLength(1);
 });
 
 test("a file that is taken away again does not stay on the server", async ({ page }) => {
   await open(page, "/new");
-  await page.locator('input[type="file"]').setInputFiles({ name: "rota.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2") });
+  await page.getByLabel("Add files").setInputFiles({ name: "rota.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2") });
   const deleted = page.waitForRequest((request) => request.method() === "DELETE" && /\/api\/files\/[^/]+$/.test(request.url()));
-  await page.getByRole("button", { name: "Remove rota.csv" }).click();
+  if (isPhone(page)) await page.getByRole("button", { name: "A, rota.csv", exact: true }).click();
+  await page.getByRole("button", { name: "Remove A, rota.csv" }).click();
   await deleted;
   await expect(page.getByText("rota.csv")).toBeHidden();
 });
 
 test("a model is found by name, and one without a price cannot be chosen", async ({ page }) => {
   await open(page, "/new");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
   await page.getByRole("combobox", { name: /does the work/ }).click();
   await expect(page.getByRole("option", { name: /Harrier 9B/ })).toHaveAttribute("aria-disabled", "true");
   await page.getByLabel("Search models").fill("wren");
@@ -99,7 +101,7 @@ test("a drop on the sheet adds the file", async ({ page }) => {
     transfer.items.add(new File(["hello"], "note.txt", { type: "text/plain" }));
     return transfer;
   });
-  const sheet = page.getByText("or drop them anywhere on this sheet");
+  const sheet = page.getByText("or paste or drop anything here");
   await sheet.dispatchEvent("dragenter", { dataTransfer: data });
   await sheet.dispatchEvent("drop", { dataTransfer: data });
   await expect(page.getByText("note.txt")).toBeVisible();

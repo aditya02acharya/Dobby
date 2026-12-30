@@ -10,65 +10,48 @@ async function show(page: Page, part: RegExp): Promise<void> {
   if (isPhone(page)) await page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name: part }).click();
 }
 const brief = (page: Page) => page.getByRole("region", { name: "Brief" });
-const evidence = (page: Page) => page.getByRole("region", { name: /^(Evidence|Proof)$/ });
+const why = (page: Page) => page.getByRole("region", { name: "Why", exact: true });
+/** Which version it is, and all that can be done with it. On a phone two files leave no room for it beside their names. */
+const version = (page: Page, number: number) => page.getByRole("button", { name: isPhone(page) ? "More" : `Version ${number}`, exact: true }).click();
 
-test("a claim opens its evidence, and the evidence opens the source at the passage", async ({ page }) => {
+test("a statement says why it is so, and leads to its source at the passage", async ({ page }) => {
   await open(page, DEPOT);
   await page.locator('sup[data-claim="4"]').getByRole("button").first().click();
-  await expect(evidence(page).getByText("1,200 kW available from the existing").first()).toBeVisible();
-  await expect(evidence(page).getByText("Judged by Quarry 2, not the writer").first()).toBeVisible();
-  await evidence(page).getByRole("button", { name: "Read it in its place" }).first().click();
+  await expect(why(page).getByRole("term")).toContainText(["By", "Rests on", "Checked"]);
+  await expect(why(page).getByText("1,200 kW available from the existing").first()).toBeVisible();
+  await why(page).getByRole("button", { name: "Connection offer FL-2291" }).first().click();
   const reader = page.getByRole("dialog", { name: "Connection offer FL-2291" });
   await expect(reader.locator("mark")).toBeInViewport();
   await expect(reader).toContainText("This offer replaces our letter");
   await accessible(page);
   await page.keyboard.press("Escape");
   await expect(reader).toBeHidden();
-  await expect(evidence(page).getByText("1,200 kW available from the existing").first()).toBeVisible();
+  await expect(why(page).getByText("1,200 kW available from the existing").first()).toBeVisible();
+  await why(page).getByRole("button", { name: "Close" }).filter({ visible: true }).click();
+  await expect(why(page).getByRole("term")).toHaveCount(0);
 });
 
-test("the current note stays in view while the text scrolls, and closes to a line when its words are gone", async ({ page }) => {
-  test.skip(isPhone(page), "On a phone the evidence is a panel.");
-  await open(page, `${DEPOT}?claim=1`);
-  const note = evidence(page).getByRole("article").filter({ hasText: "Vehicle delivery schedule" }).first();
-  await expect(note.getByText("Supports the claim")).toBeVisible();
-  await page.getByRole("tabpanel").hover();
-  await page.mouse.wheel(0, 900);
-  await expect(note.getByText("Show it in the text")).toBeInViewport();
-  await note.getByRole("button").first().click();
-  await expect(note.getByText("Supports the claim")).toBeInViewport();
+test("what is wrong with the selected statement stands with it, and is not listed once more", async ({ page }) => {
+  await open(page, `${DEPOT}?claim=3${isPhone(page) ? "&panel=evidence" : ""}`);
+  await expect(why(page).getByText("Rests on")).toBeVisible();
+  await expect(why(page).getByText("This says more than its source.")).toHaveCount(1);
 });
 
-test("notes stand level with their words and never on top of each other", async ({ page }) => {
-  test.skip(isPhone(page), "On a phone the evidence is a list.");
-  for (const claim of [4, 5, 7]) {
-    await open(page, `${DEPOT}?claim=${claim}`);
-    await expect(evidence(page).getByRole("article").first()).toBeVisible();
-    const boxes = await evidence(page).getByRole("article").filter({ visible: true }).evaluateAll((notes) =>
-      notes.map((note) => note.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })).toSorted((a, b) => a.top - b.top),
-    );
-    for (const [index, box] of boxes.slice(1).entries()) expect(box.top).toBeGreaterThanOrEqual(boxes[index]!.bottom);
-  }
-});
-
-test("once the notes have slid to their places, none is hidden by one that was open before", async ({ page }) => {
-  test.skip(isPhone(page), "On a phone the evidence is a list.");
-  await open(page, DEPOT, { moving: true });
-  const numbers = page.getByRole("tabpanel").locator("sup[data-claim]").getByRole("button");
-  await expect(numbers.first()).toBeVisible();
-  for (const number of await numbers.all()) {
-    await number.click();
-    const current = evidence(page).locator("article[data-current]");
-    await expect(current).toBeVisible({ timeout: 2_000 });
-    // One that is held at the edge of the bench hides what it would half cover, and nothing else.
-    const hiddenForNothing = () =>
-      current.evaluate((note) => {
-        const own = note.getBoundingClientRect();
-        const hidden = [...document.querySelectorAll("article[data-covered]")].map((each) => each.getBoundingClientRect());
-        return hidden.filter(({ top, bottom }) => top >= own.bottom || bottom <= own.top).length;
-      });
-    await expect.poll(hiddenForNothing, { timeout: 2_000 }).toBe(0);
-  }
+test("where there is no room for three columns, the reason comes when something is selected", async ({ page }) => {
+  test.skip(isPhone(page), "A phone has panels.");
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page, DEPOT);
+  await expect(page.locator('sup[data-claim="3"]').first()).toBeVisible();
+  await expect(why(page)).toHaveCount(0);
+  // What somebody has to know is said in the text itself.
+  await expect(page.getByRole("tabpanel").getByText("This says more than its source.")).toBeVisible();
+  await page.locator('sup[data-claim="7"]').getByRole("button").first().click();
+  await expect(why(page).getByText("Rests on")).toBeVisible();
+  await expect(page.locator('sup[data-claim="7"]').first()).toBeInViewport();
+  await fits(page);
+  await accessible(page);
+  await why(page).getByRole("button", { name: "Close" }).click();
+  await expect(why(page)).toHaveCount(0);
 });
 
 test("a line of the brief shows where the text answers it", async ({ page }) => {
@@ -76,60 +59,62 @@ test("a line of the brief shows where the text answers it", async ({ page }) => 
   await show(page, /Brief/);
   await brief(page).getByRole("button", { name: /State when each grid connection/ }).click();
   await expect(page.getByRole("button", { name: "This answers line 3 of the brief" })).toBeInViewport();
-  await expect(brief(page).getByText("Every date has a passage behind it")).toBeVisible();
   await accessible(page);
 });
 
-test("a question is answered where it is asked, and an assumption confirmed", async ({ page }) => {
+test("a question is answered above the work, and a guess in the brief", async ({ page }) => {
   await open(page, DEPOT);
+  const guess = page.getByRole("button", { name: "9 hours, 21:30 to 06:30", exact: true });
+  const sent = page.waitForRequest((request) => request.url().endsWith("/answer"));
+  await guess.click();
+  expect((await sent).postDataJSON()).toMatchObject({ answer: "9 hours, 21:30 to 06:30" }); // the guess in its own words, so that it counts as a yes
+  await expect(guess).toBeHidden();
   await show(page, /Brief/);
-  await brief(page).getByRole("button", { name: "Yes, 9 hours" }).click();
-  await expect(brief(page).getByRole("button", { name: "Yes, 9 hours" })).toBeHidden();
-  await expect(brief(page).getByText("2 to confirm")).toBeVisible();
-  await brief(page).getByRole("button", { name: "Confirm", exact: true }).first().click();
-  await expect(brief(page).getByText("1 to confirm")).toBeVisible();
+  await expect(brief(page).getByText("Dobby assumed")).toHaveCount(2);
+  await brief(page).getByRole("button", { name: /Costs are in 2026 prices/ }).click();
+  await brief(page).getByRole("button", { name: "That is right" }).click();
+  await expect(brief(page).getByText("Dobby assumed")).toHaveCount(1);
 });
 
-test("a line is corrected, added and withdrawn in place", async ({ page }) => {
+test("a line is corrected in place, and one taken out can be put back", async ({ page }) => {
   await open(page, `${DEPOT}?clause=cl_7${isPhone(page) ? "&panel=brief" : ""}`);
-  await brief(page).getByRole("button", { name: "Change this line" }).click();
+  await brief(page).getByRole("button", { name: "Correct it" }).click();
   await brief(page).getByRole("textbox").fill("Three pages at most.");
   await page.keyboard.press("Enter");
-  await expect(brief(page).getByRole("button", { name: /Three pages at most/ })).toBeVisible();
-  await brief(page).getByRole("button", { name: "Add a line" }).click();
-  await brief(page).getByRole("textbox").fill("Say what drivers think.");
-  await page.keyboard.press("Enter");
-  const added = brief(page).getByRole("button", { name: /Say what drivers think/ });
-  await expect(added).toBeVisible();
-  await added.click();
-  await brief(page).getByRole("button", { name: "Withdraw it" }).click();
-  await expect(added).toBeHidden();
+  const line = brief(page).getByRole("button", { name: /Three pages at most/ });
+  await expect(line).toBeVisible();
+  await brief(page).getByRole("button", { name: "Take it out" }).click();
+  await expect(line).toBeHidden();
+  await brief(page).getByRole("button", { name: "Put it back" }).click();
+  await expect(line).toBeVisible();
 });
 
 test("a failed check stands beside its cell, and can be accepted only with a reason", async ({ page }) => {
   await open(page, DEPOT);
   await page.getByRole("tab", { name: /Workbook/ }).click();
   await expect(page.getByRole("gridcell", { name: /562,061/ })).toHaveAttribute("aria-selected", "true");
-  await show(page, /Evidence/);
-  await expect(evidence(page).getByRole("row", { name: "D7 56,206 0" })).toBeVisible();
+  await show(page, /^Why/);
+  if (isPhone(page)) await why(page).getByRole("button", { name: /Changing the price/ }).click();
+  else await page.getByRole("gridcell", { name: /562,061/ }).click();
+  await why(page).getByRole("button", { name: "Open", exact: true }).click();
+  await expect(why(page).getByRole("row", { name: "D7 56,206 0" })).toBeVisible();
   await accessible(page);
-  await show(page, /Brief/);
-  await brief(page).getByRole("button", { name: "Accept as it is" }).click();
-  await expect(brief(page).getByRole("button", { name: "Accept this gap" })).toBeDisabled();
-  await brief(page).getByRole("textbox", { name: "Why is this acceptable?" }).fill("Option C is not being chosen.");
-  await brief(page).getByRole("button", { name: "Accept this gap" }).click();
-  await expect(page.getByText(/Not finished: 5 to run/)).toBeVisible();
+  await why(page).getByRole("button", { name: "Accept it as it is" }).click();
+  await expect(why(page).getByRole("button", { name: "Accept this gap" })).toBeDisabled();
+  await why(page).getByRole("textbox", { name: "Why is this acceptable?" }).fill("Option C is not being chosen.");
+  await why(page).getByRole("button", { name: "Accept this gap" }).click();
+  await expect(page.getByRole("tab", { name: "Workbook", exact: true })).toBeVisible(); // without its mark
 });
 
 test("an instruction is received, and kept with what became of it", async ({ page }) => {
   await open(page, DEPOT);
-  await show(page, /Instruct/);
-  const dock = page.getByRole("region", { name: "Instruct" });
+  await show(page, /Tell Dobby/);
+  const dock = page.getByRole("region", { name: "Tell Dobby" });
   await dock.getByRole("textbox").fill("Leave the table on one page.");
   await expect(dock.getByRole("radio", { name: "After this step" })).toBeChecked();
   await dock.getByRole("button", { name: /Send/ }).click();
   await expect(dock.getByRole("listitem").first()).toContainText("Leave the table on one page.");
-  await expect(dock.getByText(/Received|Applied/).first()).toBeVisible();
+  await expect(dock.getByText(/Received|Taken into account/).first()).toBeVisible();
   await expect(dock.getByRole("textbox")).toHaveValue("");
 });
 
@@ -140,7 +125,7 @@ test("selected words can be changed, kept or proved", async ({ page }) => {
   const verbs = page.getByRole("toolbar", { name: "About the selected words" });
   await expect(verbs.getByRole("button")).toHaveText(["Change this", "Keep this wording", "Ask for proof"]);
   await verbs.getByRole("button", { name: "Change this" }).click();
-  const dock = page.getByRole("region", { name: "Instruct" });
+  const dock = page.getByRole("region", { name: "Tell Dobby" });
   await expect(dock.getByRole("textbox")).toBeFocused();
   await expect(dock).toContainText("Calder Valley Buses. Paper");
   await page.getByRole("tabpanel").getByText("Calder Valley Buses. Paper").click({ clickCount: 3 });
@@ -162,14 +147,15 @@ test("a long address in the head of a job breaks, and does not run into the stam
 
 test("a person edits the text, and what they changed is a new version", async ({ page }) => {
   await open(page, DEPOT);
+  await version(page, 6);
   await page.getByRole("button", { name: "Edit the text" }).click();
   const text = page.getByRole("textbox", { name: "Text of Board paper" });
   await text.fill((await text.inputValue()).replace("Paper for the board", "Report for the board"));
   await accessible(page);
   await page.getByRole("button", { name: "Save as a new version" }).click();
   await expect(page.getByRole("tabpanel").getByText("Report for the board")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Changes since version 6" })).toBeVisible();
-  await page.getByRole("button", { name: "Changes since version 6" }).click();
+  await version(page, 7);
+  await page.getByRole("button", { name: "What changed since version 6" }).click();
   await expect(page.locator("ins").first()).toBeVisible();
 });
 
@@ -185,7 +171,7 @@ test("pause and stop are always on the screen", async ({ page }) => {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop this job" }).click();
   await expect(page.getByRole("button", { name: "Stopped", exact: true })).toBeVisible();
-  await expect(page.getByText("Stopped at 10:40")).toBeVisible();
+  await expect(page.getByText(/^Stopped at 10:40|^Finished at 10:40/)).toBeVisible();
 });
 
 test("a limit is changed where it stands", async ({ page }) => {
@@ -210,19 +196,53 @@ test("a limit is changed where it stands", async ({ page }) => {
 test("a finished job says what is missing, and asks whether it was right", async ({ page }) => {
   await open(page, "/jobs/job_timetable");
   await expect(page.getByRole("region", { name: "How it came out" })).toContainText("Closes when you add route 14");
-  await expect(page.getByText("Partial: 2 gaps")).toBeVisible();
+  await page.getByRole("button", { name: "Partial", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "How it was decided" })).toContainText("Accepted by Mara Lindqvist");
+  await accessible(page);
+  await page.keyboard.press("Escape");
   await accessible(page);
   await page.getByRole("button", { name: "No", exact: true }).click();
-  await page.getByRole("textbox", { name: "What was wrong" }).fill("Route 9 was forgotten.");
-  await page.getByRole("button", { name: "This was wrong" }).click();
-  await expect(page.getByText("You said this was wrong.").filter({ visible: true })).toHaveCount(1);
+  // The next thing is to say what should be different, so the cursor is there already.
+  await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox")).toBeFocused();
+  await expect(page.getByText(/^About/)).toHaveCount(0);
+  await expect(page.getByText("You said this was wrong.").filter({ visible: true }).first()).toBeVisible();
 });
 
-test("a small question gets a slip with its evidence", async ({ page }) => {
+test("the foot speaks of what a job may do only where it differs, and says who set it", async ({ page }) => {
+  await open(page, `${DEPOT}?panel=limits`);
+  const strip = page.getByRole("region", { name: "Limits" });
+  await expect(strip.getByText("Nothing published after 30 December. Set for this job.")).toBeVisible();
+  await expect(strip.getByText(/Asks first|May not|Uses/)).toHaveCount(0);
+  await expect(strip.getByText(/held|tokens|prompts/)).toHaveCount(0);
+});
+
+test("an old request is asked again from the details of its job", async ({ page }) => {
+  await open(page, "/jobs/job_blocked?panel=limits");
+  if (!isPhone(page)) await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("link", { name: "Start another like it" }).click();
+  await expect(page).toHaveURL(/\/new/);
+  await expect(page.getByLabel("Line 1 of the brief")).toHaveValue(/fuel/i);
+});
+
+test("somebody alone with Dobby sees no word about sharing", async ({ page }) => {
+  await open(page, "/new", { scenario: "quiet" });
+  await page.getByLabel("Line 1 of the brief").fill("Describe the depot");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\//);
+  await page.goto(`${page.url().split("?")[0]}?panel=limits`);
+  if (!isPhone(page)) await page.getByRole("button", { name: "All limits" }).click();
+  await expect(page.getByRole("button", { name: "Delete this job" })).toBeVisible();
+  await expect(page.getByText(/shared with|may see this job|also approve|owners see/i)).toHaveCount(0);
+});
+
+test("a small question gets a slip with its reason, and can be gone on with", async ({ page }) => {
   await open(page, "/jobs/job_lease");
   await expect(page.getByRole("heading", { level: 1, name: /How much notice/ })).toBeVisible();
   await expect(page.getByText("not less than twelve months’ notice")).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy with its source" })).toBeVisible();
+  if (isPhone(page)) await page.getByRole("button", { name: "Go on with this job" }).click();
+  await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox")).toBeVisible();
+  await expect(page.getByText("Complete", { exact: true })).toHaveCount(0);
   await accessible(page);
   await fits(page);
 });
@@ -230,7 +250,7 @@ test("a small question gets a slip with its evidence", async ({ page }) => {
 for (const theme of ["light", "dark"] as const) {
   test(`every state can be read by everyone, ${theme}`, async ({ page }) => {
     test.slow();
-    const states = ["depot?claim=3", "depot?view=pages", "letters", "fire_doors", "stocktake", "survey", "slides", "website", "blocked", "cancelled", "tyres", "queued"];
+    const states = ["depot?claim=3", "depot?view=pages", "letters", "fire_doors", "stocktake", "survey", "slides", "website", "repair", "repair?compare=0", "repair?deliverable=del_package", "lesson", "board", "shelters", "timetable?claim=5", "blocked", "cancelled", "tyres", "queued"];
     for (const state of states) {
       await open(page, `/jobs/job_${state}`, { theme });
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

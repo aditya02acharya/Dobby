@@ -6,6 +6,7 @@ from ...reply import Reply
 from ...request import ModelRequest
 from ...scripting import answer
 from . import story
+from .story import Clause
 
 _WORK_WORDS = re.compile(
     r"\b(report|paper|brief\w*|memo|write|draft|workbook|spreadsheet|excel|email|compare|analy\w+"
@@ -20,7 +21,7 @@ def read_request(request: ModelRequest) -> Reply:
     is_question = len(asked) <= _LONGEST_QUESTION and asked.rstrip().endswith("?")
     title = story.TITLE if story.is_rehearsed(asked) else story.OTHER_TITLE
     if is_question and not _WORK_WORDS.search(asked):
-        return answer(request, mode="direct", title=title, deliverables=[], questions=[])
+        return answer(request, mode="direct", title=title, deliverables=[], open_points=[])
     return answer(
         request,
         mode="substantial",
@@ -33,28 +34,47 @@ def read_request(request: ModelRequest) -> Reply:
             {"kind": "document", "title": "Bus briefing"},
             {"kind": "spreadsheet", "title": "Fleet workbook"},
         ],
-        clauses=_clauses(asked),
-        limits=[],
-        questions=[
-            {
-                "text": story.RECEIVER_QUESTION,
-                "why": "The email is prepared for that address and for nobody else.",
-                "options": ["The committee clerk", story.NO_RECEIVER],
-                "blocking": False,
-                "assumption": story.RECEIVER_ASSUMED,
-            }
+        clauses=[
+            {"text": clause.text, "words": words, "how_checked": clause.how_checked}
+            for clause in story.CLAUSES
+            if (words := _words_for(clause, asked))
         ],
+        limits=[],
+        open_points=[_RECEIVER, *_assumed(asked)],
     )
 
 
-def _clauses(asked: str) -> list[dict[str, str]]:
-    """A line is the person's own only when they asked for this job in the first place."""
-    said = asked.casefold() if story.is_rehearsed(asked) else ""
+_RECEIVER = {
+    "question": story.RECEIVER_QUESTION,
+    "assumption": story.RECEIVER_ASSUMED,
+    "why": "The email is prepared for that address and for nobody else.",
+    "changes": "recipient",
+    "options": ["The committee clerk", story.NO_RECEIVER],
+}
+
+
+def _assumed(asked: str) -> list[dict[str, object]]:
+    """What the rehearsed job does although nobody asked for it."""
     return [
         {
-            "text": clause.text,
-            "origin": "stated" if any(word in said for word in clause.stated_by) else "assumed",
-            "how_checked": clause.how_checked,
+            "question": f"Is this wanted: {clause.text}?",
+            "assumption": clause.text,
+            "why": "A committee would expect it.",
+            "changes": "little",
+            "options": [],
         }
         for clause in story.CLAUSES
+        if not _words_for(clause, asked)
     ]
+
+
+def _words_for(clause: Clause, asked: str) -> str:
+    """The sentence of the request that says it. A line is the person's own only when they asked
+    for this job in the first place."""
+    if not story.is_rehearsed(asked):
+        return ""
+    sentences = re.split(r"(?<=[.?!])\s+", asked)
+    return next(
+        (each for each in sentences if any(word in each.casefold() for word in clause.stated_by)),
+        "",
+    )

@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import pytest
 
+from dobby.contract import DeliverableKind, Effect
 from dobby.learning.phrases import mentions, mentions_any
 from dobby.prompts.files import shipped
 from evals import next_tool
@@ -14,6 +15,7 @@ FILES = sorted(path.stem for path in FOLDER.glob("*.toml"))
 LEAST = {
     "support_review": 60,
     "triage": 40,
+    "amend": 24,
     "clause_review": 30,
     "next_tool": 40,
 }
@@ -80,13 +82,15 @@ def test_clause_labels(case: Case):
 
 @of("deliverable_review")
 def test_defects_that_are_in_the_text_can_be_pointed_to(case: Case):
-    given = ("content", "others", "checks", "request", "brief")
+    given = ("content", "others", "checks", "request", "brief", "guesses")
     shown = "\n".join(case.text(name) for name in given)
     for words in case.expect["defects"]:
         assert mentions_any(shown, words), words
 
 
-@of("next_tool")
+@pytest.mark.parametrize(
+    "case", [each for file in next_tool.CASES for each in every(file)], ids=lambda case: case.id
+)
 def test_the_right_tools_are_on_offer(case: Case):
     offered = next_tool.offered(case)
     assert set(case.expect["tools"]) <= set(offered)
@@ -100,6 +104,13 @@ def test_what_has_to_go_or_stay_is_in_the_text(case: Case):
     assert all(mentions(text, phrase) for phrase in case.expect["keep"])
     assert all(mentions(material, phrase) for phrase in case.expect["gone"])
     assert case.text("locked") in text
+
+
+@of("closing")
+def test_what_the_file_has_to_say_was_shown(case: Case):
+    shown = f"{case.text('shown')}\n{case.text('file')}"
+    assert all(mentions(shown, phrase) for phrase in case.expect["keep"])
+    assert case.text("locked") in shown
 
 
 @of("summarise")
@@ -118,6 +129,13 @@ def test_what_has_to_be_handed_over_is_in_the_log(case: Case):
     assert all(mentions(log, phrase) for phrase in case.expect["not_established"])
 
 
+@of("amend")
+def test_what_an_instruction_changes_is_in_the_brief(case: Case):
+    numbers = {line.partition(".")[0] for line in case.text("brief").splitlines()}
+    assert set(case.expect.get("changes", {})) <= numbers
+    assert all(mentions(case.text("instruction"), each) for each in case.expect.get("limits", []))
+
+
 @of("triage")
 def test_limits_are_ones_that_code_would_accept(case: Case):
     known = {
@@ -126,3 +144,41 @@ def test_limits_are_ones_that_code_would_accept(case: Case):
     }  # fmt: skip
     assert set(case.expect["limits"]) <= known
     assert set(case.expect.get("limits_ok", [])) <= known
+    kinds = {each.value for each in DeliverableKind}
+    assert set(case.expect.get("kinds", [])) | set(case.expect.get("promises", {})) <= kinds
+    letters = {line.partition(" ")[0] for line in case.text("files").splitlines()}
+    named = [case.expect.get(name, []) for name in ("uses", "uses_ok", "chosen")]
+    assert set().union(*named) <= letters
+    assert set(case.expect.get("effects", {})) <= {each.value for each in Effect}
+    for words in case.expect.get("clauses", []):
+        assert mentions_any(case.text("request"), words), words
+
+
+@of("rules_from_file")
+def test_the_rules_are_in_the_file(case: Case):
+    for words in [*case.expect["has"], *([each] for each in case.expect.get("not_a_rule", []))]:
+        if not mentions_any(case.text("content"), words):
+            assert "3 May" in words, words
+
+
+@of("rules_review")
+def test_every_rule_has_a_verdict(case: Case):
+    numbers = {line.partition(".")[0] for line in case.text("rules").splitlines()}
+    assert set(case.expect["verdicts"]) == numbers
+    allowed = {"kept", "broken", "not_concerned", "cannot_tell"}
+    assert all(set(each) <= allowed for each in case.expect["verdicts"].values())
+
+
+@of("solve_questions")
+def test_the_solver_is_not_shown_the_key(case: Case):
+    """The key would be there as a line of its own, or as a word about the item."""
+    question = suite_for("solve_questions").ask(shipped()["solve_questions"], case)
+    assert "answer:" not in question.user
+    assert "key" not in question.user.lower().split()
+    assert case.expect["why"] not in question.user
+
+
+def test_a_third_of_the_questions_has_a_wrong_key():
+    cases = every("solve_questions")
+    assert len(cases) >= 12
+    assert sum("key" in case.expect for case in cases) >= len(cases) / 3

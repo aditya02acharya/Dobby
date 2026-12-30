@@ -53,8 +53,7 @@ function FirstRun() {
         <>
           <PageHead title="Connect a model to work with">
             <p className={styles.lead}>
-              Dobby works with language models that somebody else runs, or that run on your own machine. You choose which. A key from
-              the company that makes them is enough, and you can change it later under Setup.
+              A key from the company that makes the models is enough, and a server of your own works too.
             </p>
           </PageHead>
           <div className={styles.columns}>

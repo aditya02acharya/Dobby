@@ -5,6 +5,9 @@ import asyncio
 import pytest
 
 from dobby.contract import (
+    CommandCreate,
+    CommandEdit,
+    CommandKind,
     Deliverable,
     DeliverableKind,
     MaterialIn,
@@ -113,6 +116,27 @@ async def test_a_released_passage_may_change(desk: Desk) -> None:
     await desk.deliver(DRAFT)
     with pytest.raises(NotFound):
         await desk.services.deliverables.unlock(desk.job.id, report, lock.id, person)
+
+
+async def test_an_instruction_can_release_a_passage_for_its_round(desk: Desk) -> None:
+    await desk.deliver(DRAFT)
+    [lock] = (await _edited(desk, DRAFT.replace("should wait.", "should sue."))).locked
+    services, job_id, person = desk.services, desk.job.id, await _person(desk)
+    make = services.deliverables
+    wanted = CommandCreate(kind=CommandKind.STEER, text="Milder, please.", releases=[lock.id])
+    said = await services.commands.send(job_id, wanted, person)
+
+    [for_the_agent] = await make.for_the_agent(job_id)
+    [for_people] = await make.of_job(job_id)
+    assert (for_the_agent.locked, for_people.locked) == ([], [lock])
+
+    await services.commands.change(job_id, said.id, CommandEdit(withdrawn=True), person)
+    with pytest.raises(LockedPassageMissing):
+        await desk.deliver(DRAFT)
+    await services.commands.change(job_id, said.id, CommandEdit(withdrawn=False), person)
+    await desk.deliver(DRAFT.replace("should wait.", "should ask."))
+    [stored] = await make.of_job(job_id)
+    assert stored.locked == [], "nobody decided on the words that are there now"
 
 
 async def test_wording_of_the_agent_can_be_settled_as_it_stands(desk: Desk) -> None:

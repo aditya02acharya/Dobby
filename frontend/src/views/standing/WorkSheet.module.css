@@ -12,6 +12,8 @@
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s4); padding: var(--s3) 0; border-bottom: var(--hair); align-items: baseline; }
 .run p { grid-column: 1; }
+.cost { grid-column: 2; }
+.answers li { padding: var(--s2) 0; border-bottom: var(--hair); }
 .hook { display: grid; gap: var(--s4); padding-top: var(--s1); }
 
 @media (max-width: 960px) {

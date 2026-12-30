@@ -7,8 +7,10 @@ only go when nothing else uses them, and only when these are the files of this d
 import asyncio
 import logging
 from datetime import datetime, timedelta
+from typing import Any
 
-from sqlalchemy import ARRAY, Select, delete, func, select, union
+from sqlalchemy import ARRAY, Select, Text, cast, delete, func, select, union
+from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.core.clock import Clock
@@ -16,7 +18,7 @@ from dobby.core.clock import Clock
 from .blobs import Blobs
 from .pairing import Pairing
 from .session import Database
-from .tables import Base, FileRow, LookRow
+from .tables import Base, FileRow, LookRow, ToolCallRow
 
 log = logging.getLogger(__name__)
 
@@ -67,11 +69,17 @@ async def _used(session: AsyncSession) -> set[str]:
     return {str(name) for name in found.scalars()}
 
 
-def _references() -> list[Select[tuple[str]]]:
-    """One query for each column marked as a blob reference in the tables."""
+def _references() -> list[Select[Any]]:
+    """One query for each column marked as a blob reference in the tables, and one for pictures
+    that an agent looked at, which stand in the data of the call that brought them."""
+    each = cast("$.pictures[*].sha256", JSONPATH)
+    pictures = func.jsonb_path_query(ToolCallRow.data, each, type_=JSONB)
     return [
-        select(func.unnest(column) if isinstance(column.type, ARRAY) else column)
-        for table in Base.metadata.sorted_tables
-        for column in table.columns
-        if column.info.get("blob")
+        select(pictures.op("#>>", return_type=Text)(cast([], ARRAY(Text)))),
+        *(
+            select(func.unnest(column) if isinstance(column.type, ARRAY) else column)
+            for table in Base.metadata.sorted_tables
+            for column in table.columns
+            if column.info.get("blob")
+        ),
     ]

@@ -5,7 +5,8 @@ import { TextButton } from "./Button";
 import styles from "./Panel.module.css";
 
 export interface PanelProps {
-  title: string;
+  /** Its name, which may open something. */
+  title: ReactNode;
   /** Beside the title: a count, or a link such as "1 to confirm". */
   aside?: ReactNode;
   /** On a phone only: whether it covers the lower part of the sheet. */

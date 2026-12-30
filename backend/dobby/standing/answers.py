@@ -1,0 +1,53 @@
+"""Answers that also hold for later runs, so that nobody is asked the same thing every morning."""
+
+from datetime import datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dobby.contract import Effect, KeptAnswer, Person
+from dobby.core.errors import Invalid, NotFound
+from dobby.store.tables import JobRow, QuestionRow, StandingWorkRow
+
+from .records import require_standing
+
+
+async def keep(
+    session: AsyncSession, job: JobRow, question: QuestionRow, person: Person, at: datetime
+) -> None:
+    """In the transaction of the answer. The same question again replaces what was said before."""
+    if job.standing_id is None:
+        raise Invalid("This job is not part of work that repeats, so there are no later runs.")
+    row = await require_standing(session, person, job.standing_id, change=True)
+    said = KeptAnswer(question=question.text, answer=question.answer or "", by=person.name, at=at)
+    others = [each for each in row.answers if _plain(each["question"]) != _plain(said.question)]
+    row.answers = [*others, said.model_dump(mode="json")]
+
+
+def forget(row: StandingWorkRow, number: int) -> None:
+    """`number` counts from 1, in the order in which they are shown."""
+    if not 1 <= number <= len(row.answers):
+        raise NotFound("That answer is not kept any more. Reload the page.")
+    row.answers = [each for place, each in enumerate(row.answers, start=1) if place != number]
+
+
+def give(session: AsyncSession, row: StandingWorkRow, job: JobRow) -> None:
+    """The new run knows them from the start, as questions that somebody has answered."""
+    for number, each in enumerate(map(KeptAnswer.model_validate, row.answers), start=1):
+        session.add(
+            QuestionRow(
+                job_id=job.id,
+                number=number,
+                text=each.question,
+                why="",
+                changes=Effect.RESULT,
+                asked=True,
+                answer=each.answer,
+                answered_by=each.by,
+                asked_at=each.at,
+                answered_at=each.at,
+            )
+        )
+
+
+def _plain(question: str) -> str:
+    return " ".join(question.split()).casefold()

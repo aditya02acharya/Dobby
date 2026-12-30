@@ -1,5 +1,6 @@
 """Finding and opening material. What is opened becomes a numbered source of the job."""
 
+from collections.abc import Sequence
 from urllib.parse import urlsplit
 
 from pydantic import Field
@@ -99,8 +100,8 @@ class OpenPage(BuiltIn):
 class ReadSourceArguments(Arguments):
     source: int = Field(ge=1, description="Number of the source: 7 for [source 7].")
     find: str = Field(default="", description="Words to look for. Returns the passages.")
-    section: str = Field(default="", description="A section, page or sheet named in the source.")
-    start: int = Field(default=0, ge=0, description="Character to start from.")
+    section: str = Field(default="", description="A section, page or sheet.")
+    start: int = Field(default=0, ge=0, description="First character.")
 
 
 class ReadSource(BuiltIn):
@@ -115,14 +116,24 @@ class ReadSource(BuiltIn):
         if args.find:
             return await self._find(ctx, args)
         part = await self._sources.read(
-            ctx.job_id, args.source, section=args.section, start=args.start, length=_FIRST_READ
+            ctx.job_id,
+            args.source,
+            section=args.section,
+            start=args.start,
+            length=_FIRST_READ,
+            strand_id=ctx.strand_id,
         )
         await ctx.say(f"Reading {part.source.title}")
-        return ToolResult(_slice(part), _source_data(part.source) | {"start": part.start})
+        text = _slice(part)
+        data = _source_data(part.source) | {"start": part.start}
+        pieces = [(part.start, part.end, part.text)]
+        return ToolResult(text, data | shown(text, pieces, part.source.id))
 
     async def _find(self, ctx: ToolContext, args: ReadSourceArguments) -> ToolResult:
         await ctx.say(f"Looking for “{args.find}” in source {args.source}")
-        passages = await self._sources.find(ctx.job_id, args.source, args.find)
+        passages = await self._sources.find(
+            ctx.job_id, args.source, args.find, strand_id=ctx.strand_id
+        )
         data = {"source": args.source, "find": args.find, "passages": len(passages)}
         if not passages:
             return ToolResult(
@@ -177,6 +188,17 @@ def _slice(part: Slice) -> str:
             f"read_source, source {source.number}, start {part.end}, or use find."
         )
     return "\n".join(lines)
+
+
+def shown(result: str, pieces: Sequence[tuple[int, int, str]], source_id: str) -> dict[str, object]:
+    """Which part of a source stands where in a result, so that the engine can count what a model
+    was really sent. `pieces` are start and end in the source, and the words as they are shown."""
+    found = []
+    for start, end, words in pieces:
+        at = result.find(words)
+        place = (at, at + len(words)) if at >= 0 else (0, len(result))  # a mark in it was changed
+        found.append({"source_id": source_id, "range": [start, end], "place": list(place)})
+    return {"shown": found}
 
 
 def describe_source(source: Source) -> str:

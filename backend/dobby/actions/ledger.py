@@ -4,6 +4,7 @@ An action is prepared by our code, fingerprinted, decided on, and carried out at
 bytes that were fingerprinted. Nothing here depends on what the model says about it.
 """
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -14,7 +15,6 @@ from dobby.contract import (
     Action,
     ActionDecision,
     ActionStatus,
-    EffectiveLimits,
     Permission,
     Person,
 )
@@ -29,12 +29,14 @@ from dobby.store.tables import ActionRow
 from .decisions import Decisions
 from .executors import Executors
 from .exposure import exposure_of, rows_of
+from .figures import too_old
 from .history import already, last_instruction, replaced_by
-from .policy import Policy, permission, refusal
+from .policy import Policy, for_action
 from .proposal import canonical_action
 from .records import (
     APPROVAL_LASTS,
     BY_LIMITS,
+    INSTRUCTION_TAKEN_BACK,
     OPEN,
     PROPOSAL_LASTS,
     WIDER_LIMITS_ENDED,
@@ -98,7 +100,7 @@ class Actions:
         prepared = await self._executors.get(tool).prepare(job_id, request)
         canonical = canonical_action(tool, prepared, terms)
         limits = await self._policy.effective(job_id)
-        allowed = permission(limits, prepared.verb, prepared.destination)
+        allowed, refused = for_action(limits, tool, prepared)
 
         async with self._database.session() as session:
             job = await lock_job(session, job_id)
@@ -109,10 +111,10 @@ class Actions:
             earlier = await rows_of(session, job_id)
             for row in earlier:
                 if row.id == action_id:
-                    return await view(session, row)
+                    return await view(session, row, self._clock.now())
             instructed_at = await last_instruction(session, job_id)
             if known := already(earlier, canonical, allowed, instructed_at):
-                return await view(session, known)
+                return await view(session, known, self._clock.now())
             replaced = replaced_by(earlier, tool, prepared, replaces_id)
             now = self._clock.now()
             if replaced is not None and replaced.status in OPEN:
@@ -148,29 +150,29 @@ class Actions:
             session.add(row)
             await session.flush()
             await self._record.say(session, row, "action.proposed")
-            await self._decide_by_limits(session, row, limits, allowed)
-            return await view(session, row)
+            old = await too_old(session, row, limits, now)
+            if old and allowed != Permission.DENY:  # before anybody reads it in vain
+                await self._record.close(session, row, ActionStatus.VOIDED, old, now)
+            else:
+                await self._decide_by_limits(session, row, allowed, refused)
+            return await view(session, row, self._clock.now())
 
     async def _decide_by_limits(
-        self,
-        session: AsyncSession,
-        row: ActionRow,
-        limits: EffectiveLimits,
-        allowed: Permission,
+        self, session: AsyncSession, row: ActionRow, allowed: Permission, refused: str
     ) -> None:
         """Refuse what is not permitted, and approve what needs no person. Both are recorded."""
         now = self._clock.now()
         exposure = await exposure_of(session, row)
         if allowed == Permission.DENY:
             row.status = ActionStatus.DENIED
-            row.guidance = refusal(limits, row.verb, row.destination)
+            row.guidance = refused
         elif allowed == Permission.ALLOW and not exposure.must_ask:
             row.status = ActionStatus.APPROVED
             row.expires_at = now + APPROVAL_LASTS
         else:
             return
         row.decided_by, row.decided_at = BY_LIMITS, now
-        row.exposure = exposure.lines()
+        row.exposure = exposure.lines(now)
         await self._record.say(session, row, "action.decided")
 
     async def decide(self, action_id: str, decision: ActionDecision, person: Person) -> Action:
@@ -207,17 +209,25 @@ class Actions:
             for row in await rows_of(session, job_id):
                 if row.status not in OPEN:
                     continue
-                allowed, now = permission(limits, row.verb, row.destination), self._clock.now()
+                (allowed, refused), now = for_action(limits, row.tool, row), self._clock.now()
                 if allowed == Permission.DENY:
-                    reason = refusal(limits, row.verb, row.destination)
-                    await self._record.close(session, row, ActionStatus.VOIDED, reason, now)
-                    changed.append(await view(session, row))
+                    await self._record.close(session, row, ActionStatus.VOIDED, refused, now)
+                    changed.append(await view(session, row, self._clock.now()))
                 elif allowed == Permission.ASK and is_by_limits(row):
                     await self._record.ask_again(session, row, WIDER_LIMITS_ENDED, now)
-                    changed.append(await view(session, row))
+                    changed.append(await view(session, row, self._clock.now()))
             if changed:
                 await self._record.wake(session, job, self._clock.now(), "engine")
         return changed
+
+    async def ask_again_since(self, session: AsyncSession, job_id: str, moment: datetime) -> None:
+        """A person took back an instruction of that moment. Whatever was asked for since may rest
+        on it, so an approval of it no longer counts. In the caller's transaction, which holds the
+        lock on the job: nothing may be carried out in between."""
+        for row in await rows_of(session, job_id):
+            if row.status == ActionStatus.APPROVED and row.proposed_at >= moment:
+                now = self._clock.now()
+                await self._record.ask_again(session, row, INSTRUCTION_TAKEN_BACK, now)
 
     async def void_open(self, job_id: str, reason: str) -> list[Action]:
         """The job ended or was cancelled, so nothing that waits may run any more."""
@@ -227,7 +237,7 @@ class Actions:
             for row in closed:
                 now = self._clock.now()
                 await self._record.close(session, row, ActionStatus.VOIDED, reason, now)
-            return [await view(session, row) for row in closed]
+            return [await view(session, row, self._clock.now()) for row in closed]
 
     async def expire(self) -> int:
         """Housekeeping: end what waited too long, and let its job continue. What a worker began
@@ -258,7 +268,8 @@ class Actions:
     async def of_job(self, job_id: str) -> list[Action]:
         """Every action of a job in the order proposed, with what each changed."""
         async with self._database.session() as session:
-            return [await view(session, row) for row in await rows_of(session, job_id)]
+            now = self._clock.now()
+            return [await view(session, row, now) for row in await rows_of(session, job_id)]
 
     async def job_of(self, action_id: str) -> str:
         async with self._database.session() as session:

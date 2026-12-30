@@ -1,8 +1,9 @@
 """The connection to the sandbox service: the token, long waits, and errors in plain words."""
 
 import asyncio
-from collections.abc import Callable
-from typing import Any
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
+from typing import Any, BinaryIO
 
 import httpx2
 from pydantic import ValidationError
@@ -25,6 +26,22 @@ _REFUSALS: dict[int, type[SandboxRefused]] = {
     404: SandboxFileMissing,
     413: SandboxTooLarge,
 }
+
+
+def _opened(path: Path) -> BinaryIO:
+    return path.open("rb")
+
+
+class Pieces:
+    """A file on this machine as the body of a request, from its beginning each time it is sent."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        with await asyncio.to_thread(_opened, self._path) as file:
+            while piece := await asyncio.to_thread(file.read, _MEGABYTE):
+                yield piece
 
 
 class Connection:

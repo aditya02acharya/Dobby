@@ -20,7 +20,7 @@ from dobby.contract import (
     Outcome,
     Support,
 )
-from dobby.jobs.brief import read_brief
+from dobby.jobs.agreement import read_brief
 from dobby.services import Services
 from dobby.store.tables import ActionRow, OutcomeRow, QuestionRow, SourceRow, ToolCallRow
 from tests.support import sandbox
@@ -126,13 +126,12 @@ async def test_the_demonstration_plays_a_whole_job(demo: Engine, mail: MailServe
     async with engine.services.database.session() as session:
         brief = await read_brief(session, job_id)
     assert {clause.origin for clause in brief.clauses} == {"read", "assumed"}
-    (question,) = await engine.questions(job_id)
-    assert question.asked
-    assert question.assumption
+    asked = [each for each in await engine.questions(job_id) if each.asked]
+    assert [(each.changes, bool(each.assumption)) for each in asked] == [("recipient", True)]
 
     assert len(await engine.rows(SourceRow, job_id)) == 5
     claims = await engine.services.evidences.of_job(job_id)
-    assert len(claims) == 8
+    assert len(claims) == 8, await about(engine, job_id)
     assert all(e.located == "exact" for claim in claims for e in claim.evidence), claims
     assert all(e.support == Support.SUPPORTED for claim in claims for e in claim.evidence)
 
@@ -197,7 +196,7 @@ async def test_no_email_is_prepared_when_the_person_wants_none(
     job_id = await add_job(engine, REQUEST)
 
     async def asked() -> QuestionRow | None:
-        return next(iter(await engine.questions(job_id)), None)
+        return next((each for each in await engine.questions(job_id) if each.asked), None)
 
     question = await engine.until(asked, "the question")
     answer = "Nobody: do not prepare an email"

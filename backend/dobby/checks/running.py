@@ -5,7 +5,15 @@ import logging
 from dataclasses import replace
 
 from dobby.contract import CheckStatus
-from dobby.core.errors import DobbyError, Unavailable
+from dobby.core.errors import DobbyError, LimitReached, Unavailable
+from dobby.gateway.errors import (
+    ContentRefused,
+    ContextOverflow,
+    ImagesUnsupported,
+    InvalidAnswer,
+    ModelError,
+    ModelNotAllowed,
+)
 from dobby.store.session import DATABASE_AWAY
 
 from .context import CannotCheck, CheckContext
@@ -15,6 +23,8 @@ log = logging.getLogger(__name__)
 
 _LONGEST = 20 * 60  # seconds; a check that takes longer is stuck
 
+# A model gave no usable answer, and another one or more money would be a new question.
+_ONLY_THIS_QUESTION = (InvalidAnswer, ContextOverflow, ContentRefused, ImagesUnsupported)
 _FINISHED = frozenset({CheckStatus.PASSED, CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN})
 
 
@@ -30,7 +40,11 @@ async def make(checker: Checker, ctx: CheckContext) -> CheckResult:
         return replace(could_not_run(reason), may_answer_later=True)
     except Unavailable as error:  # the sandbox or the gateway is down
         return replace(could_not_run(error.message), may_answer_later=True)
-    except DobbyError as error:  # the budget is used up, the model refused, …
+    except _ONLY_THIS_QUESTION as error:
+        return could_not_run(error.message)
+    except (LimitReached, ModelError, ModelNotAllowed) as error:  # a person can settle these
+        return replace(could_not_run(error.message), needs=error)
+    except DobbyError as error:
         return could_not_run(error.message)
     except Exception:
         if limit.expired():

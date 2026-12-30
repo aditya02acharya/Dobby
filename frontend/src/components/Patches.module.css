@@ -16,8 +16,3 @@
 .patch[data-status="waived"] { border-color: var(--ink); background: linear-gradient(var(--ink) 0 0) center / 100% 4px no-repeat; }
 
 .lone { display: inline-flex; padding-top: 0.2em; }
-.strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.patches { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.patches[data-many] { gap: 2px; }
-.patches[data-many] .patch { width: 8px; }
-.words { font-size: var(--t-small); }

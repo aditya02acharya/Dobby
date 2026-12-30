@@ -27,10 +27,10 @@ npm run dev              # the same, with /api from a backend on port 8000
 ```
 src/app/          routes, search params, the shell, titles, theme
 src/views/        one folder for each page, loaded when it is opened
-src/components/   marks (Stamp, Patches, RegistrationMark …) and controls (Button, Field, Popover …)
+src/components/   marks (Stamp, Patches …) and controls (Button, Field, Popover …)
 src/api/          typed client, query keys and one hook for each resource
 src/events/       the one event stream, what it refreshes, and text while it is being written
-src/lib/          words, times, money and the arithmetic of evidence, checks and margins
+src/lib/          words, times, money and what speaks and what is silent (`speaks.ts`)
 src/lib/manuscript/  Markdown to marked-up text
 src/styles/       fonts, tokens and base styles
 fixtures/         the fixture server. Never part of a build
@@ -75,6 +75,7 @@ export function JobView() {
 - Hooks return TanStack Query results. `<Loaded>` shows the data, or why there is none. A view of one job uses
   `<LoadedJob>`, which shows an ordinary page when the job is not there.
 - Any event about a job refreshes everything about that job and the desk. Views never poll and never refetch by hand.
+  Only the desk is read again every 30 seconds, because a worker that has stopped cannot send an event.
   A request that is on its way is not cancelled by the next event: it finishes, and is then sent once more.
 - `useTrace(id)` is the whole record of a job. When it is read again, only what happened since is asked for.
 - After an outage of the event stream everything on the page is read again, and after the database was replaced
@@ -97,14 +98,15 @@ export function JobView() {
 |---|---|
 | A web or email address | `<Address>`, so that a long one breaks after a slash or a dot |
 | The outcome of a job | `<Stamp job={job} />`, or `<StampButton>` as the trigger of a `<Popover>` |
-| Checks | `<PatchStrip checks={…} />`, `<PatchFor status=…/>` in lists, `<RequirementStrip>` when only totals are known |
-| A passage | `<RegistrationMark passage={evidence} />` beside `passageWords(evidence)` |
+| Checks | `<PatchFor status=…/>` beside its words |
+| What is wrong with a statement or a check | `speaks(claim)` or nothing: silence means that it is as it should be |
+| Why something is so | A search param (`claim`, `check`, `why`). The *Why* column does the rest |
 | Text with claims | `<Manuscript text marks claims currentClaim onClaim pictureAddress />`. Find a claim with `[data-claim~="4"]` |
 | Charts in a text | `Manuscript` does this: ```` ```chart ```` data becomes a table with a bar for each number. The real chart is on the rendered pages |
-| A line to the current note | `<Leader from to />` in an `<svg>`, and `placeNotes()` for the notes |
-| Money and time | `<Gauge used held />` with the numbers beside it; `<Hatching />` for work held up by a decision |
 | What will leave | `<Sheet crop="proposed">`. Crop marks go round the exact content and nothing else |
 | Limits | `<LimitsSentence value onChange defaults organisation />` |
+| A field for words | `<HandingField place value onChange>` wherever somebody may paste. A long text becomes a file under it. Send `asMaterials(itemsAt(place), words)` with the words, after `await hand.arrived()` |
+| What is handed over | `<MaterialList>` for what is still to be sent, `<Opened>` for what is in a file, `<UseBlank>` for what it is for |
 
 Colours have one meaning each. Blue (`--pencil-…`) is what the agent supplied and nobody has confirmed, `--ink` is the
 person's own, `--fail` is a failed check. A selection is neutral. A mark never stands without words.
@@ -141,6 +143,10 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 | `job_long` | About 60 pages with 150 claims, to see that the page stays quick |
 | `job_fares` | Material for each use: a paste, a look, a PDF with gaps, rules and a project with hidden secrets |
 | `job_chargers` | Its third round, with two assistants at work, a line that later words change, an instruction the brief covers and one that was withdrawn |
+| `job_repair` | A corrected program and a project: code, what changed, a test table |
+| `job_lesson` | An interactive page with questions, to point at |
+| `job_board` | Slides after the look of an example, with a file read in part |
+| `job_shelters` | Complete, with everything a finished job may have to say |
 | `job_blocked`, `job_cancelled` | The other ways to end |
 
 To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on

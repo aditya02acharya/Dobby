@@ -1,5 +1,7 @@
 import hashlib
+import io
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -55,6 +57,21 @@ def test_links_planted_by_a_program_are_not_followed(job: Job, other_job: Job) -
     assert job.get("file") == b"replaces the link, not its target"
     assert job.session.delete(f"{job.url}/files/other").status_code == 204
     assert list(other_job.files()) == ["secret.txt"]
+
+
+def test_an_archive_becomes_a_folder(job: Job) -> None:
+    written = io.BytesIO()
+    with zipfile.ZipFile(written, "w") as archive:
+        archive.writestr("src/app.py", "print(1)")
+    job.shell("mkdir -p work/B/gone; echo 1 > work/B/gone/x")
+    url = f"{job.url}/archives/work/B"
+    response = job.session.put(url, data=written.getvalue())
+    assert response.json() == {"files": 1, "total_bytes": 8}
+    assert list(job.files()) == ["work/B/src/app.py"]
+    assert job.shell("cd work/B && echo 2 > src/new && python src/app.py")["stdout"] == "1\n"
+    job.shell("chmod 000 work/B")
+    response = job.session.put(url, data=written.getvalue())
+    assert response.status_code == 403 and "chmod" in response.json()["error"]["message"]
 
 
 def test_names_and_permissions_a_program_may_leave(job: Job) -> None:

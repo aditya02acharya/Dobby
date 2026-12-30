@@ -1,4 +1,5 @@
 import type { Action } from "@/api/contract";
+import { downloadUrl } from "@/api/deliverables";
 
 // Reads the content of an action from `preview`, never from `payload`: the preview is what the
 // approval is bound to, and the server has written out every hidden character in it.
@@ -125,4 +126,19 @@ function plain(value: unknown): string | null {
   }
   if (typeof value === "boolean") return value ? "yes" : "no";
   return typeof value === "string" || typeof value === "number" ? String(value) : null;
+}
+
+/**
+ * Where each attached file can be fetched, in the order of the preview. The payload says which
+ * version of which result it was made from.
+ */
+export function attachedFiles(job: string, { payload }: Pick<Action, "payload">): (string | null)[] {
+  const attachments: unknown = payload["attachments"];
+  if (!Array.isArray(attachments)) return [];
+  return attachments.map((note: unknown) => {
+    if (typeof note !== "object" || note === null) return null;
+    const { deliverable_id: deliverable, version, format } = note as Record<string, unknown>;
+    if (typeof deliverable !== "string" || typeof version !== "number") return null;
+    return downloadUrl(job, deliverable, version, typeof format === "string" ? format : "");
+  });
 }

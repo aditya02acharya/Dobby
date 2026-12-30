@@ -1,6 +1,10 @@
 """Recording what a statement rests on, values that are used twice, and disagreements."""
 
-from pydantic import Field
+import re
+from collections.abc import Sequence
+from typing import Annotated
+
+from pydantic import BeforeValidator, Field
 from sqlalchemy import select
 
 from dobby.contract import Claim, ClaimKind, ConflictPosition, Located, Verb
@@ -8,17 +12,22 @@ from dobby.core.errors import NotFound
 from dobby.deliverables import Facts
 from dobby.evidence import Conflicts, Evidences, QuoteIn
 from dobby.store.session import Database
-from dobby.store.tables import SourceRow
+from dobby.store.tables import ClauseRow, QuestionRow, SourceRow
 
-from .base import ToolContext, ToolResult
+from .base import ToolContext, ToolFailed, ToolResult
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
+_REFERENCE = re.compile(r"\[?\^?(?P<kind>c|p|line(?=\s))?\s*(?P<number>\d{1,6})\]?")
 _FOUND = {
     Located.EXACT: "found word for word",
     Located.NORMALISED: "found, with other spacing or punctuation",
     Located.NEAR: "NOT found word for word; something similar is there",
     Located.NOT_FOUND: "NOT found in the source",
 }
+
+
+def _as_text(values: object) -> object:
+    return [str(each) for each in values] if isinstance(values, list) else values
 
 
 class CiteArguments(Arguments):
@@ -31,7 +40,10 @@ class CiteArguments(Arguments):
     quotes: list[QuoteIn] = Field(
         default=[], max_length=8, description="Needed for a finding or an estimate."
     )
-    follows_from: list[int] = Field(default=[], description="Numbers of claims it rests on.")
+    # Models write 12 as well as "c12". One type in the schema is easier for small ones.
+    follows_from: Annotated[list[str], BeforeValidator(_as_text)] = Field(
+        default=[], description="What it rests on: claims as c12, guesses as line 5 or p2."
+    )
     working: str = Field(default="", description="For a calculation: how it follows, with figures.")
 
 
@@ -41,20 +53,56 @@ class Cite(BuiltIn):
     verb = Verb.DRAFT
     roles = EVERY_AGENT
 
-    def __init__(self, evidences: Evidences) -> None:
+    def __init__(self, database: Database, evidences: Evidences) -> None:
+        self._database = database
         self._evidences = evidences
 
     async def __call__(self, ctx: ToolContext, args: CiteArguments) -> ToolResult:
+        claims, guesses = _apart(args.follows_from)
+        await self._require_guesses(ctx.job_id, guesses)
         claim = await self._evidences.claim(
             ctx.job_id,
             args.statement,
             args.kind,
             args.quotes,
             args.working,
-            inputs=args.follows_from,
+            inputs=claims,
+            guesses=guesses,
             strand_id=ctx.strand_id,
         )
         return ToolResult(_report(claim), {"claim": claim.number, "claim_id": claim.id})
+
+    async def _require_guesses(self, job_id: str, named: Sequence[str]) -> None:
+        async with self._database.session() as session:
+            points = await session.scalars(
+                select(QuestionRow.number).where(QuestionRow.job_id == job_id)
+            )
+            lines = await session.scalars(
+                select(ClauseRow.number).where(ClauseRow.job_id == job_id, ClauseRow.active)
+            )
+            known = {f"p{number}" for number in points} | {f"line {number}" for number in lines}
+        if missing := [name for name in named if name not in known]:
+            raise NotFound(
+                f"There is no {missing[0]}. Name a line of the brief as “line 5” and an open "
+                "point as “p2”."
+            )
+
+
+def _apart(follows_from: Sequence[str]) -> tuple[list[int], list[str]]:
+    """Claims and guesses. Models write 12, "12" and "c12" for the same claim."""
+    claims, guesses = [], []
+    for each in follows_from:
+        found = _REFERENCE.fullmatch(each.strip().lower())
+        if found is None:
+            raise ToolFailed(
+                f"“{each}” names nothing. Name claims as c12 and guesses as “line 5” or “p2”."
+            )
+        number = int(found["number"])
+        if found["kind"] in (None, "c"):
+            claims.append(number)
+        else:
+            guesses.append(f"p{number}" if found["kind"] == "p" else f"line {number}")
+    return claims, guesses
 
 
 def _report(claim: Claim) -> str:

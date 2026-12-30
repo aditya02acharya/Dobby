@@ -65,6 +65,10 @@ def test_strict_schemas_only_say_what_providers_accept() -> None:
         ("maker/model", "", True),
         ("maker/model", "maker/model-mini", False),
         ("maker/model-4", "maker/model-5", False),
+        ("maker/model-4.5", "eu.maker.model-4-5-20260101-v1:0", True),
+        ("Work/maker.model-r1-v1:0", "maker/model-r1", True),
+        ("maker/model-v3", "maker/model", False),
+        ("maker/model2.5-72b", "maker/model2.5-7b", False),
     ],
 )
 def test_another_model_is_noticed_and_another_spelling_is_not(

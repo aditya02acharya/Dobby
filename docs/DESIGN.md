@@ -1,6 +1,6 @@
 # Design
 
-The interface is called **Proof sheet**. It is drawn from print proofing: a job is a sheet on a viewing table, with the brief in the left margin, the evidence in the right margin and the limits along the bottom edge. It is not a conversation. There are no chat bubbles, avatars, message threads, "thinking" spinners, kanban boards or tiles of statistics.
+The interface is called **Proof sheet**. It is drawn from print proofing: a job is a sheet on a viewing table, with the brief in the left margin, why it is so in the right margin and the limits along the bottom edge. It is not a conversation. There are no chat bubbles, avatars, message threads, "thinking" spinners, kanban boards or tiles of statistics.
 
 It was chosen over two other directions after a side-by-side review. Where "Decisions after review" differs from the text above it, the decisions win.
 
@@ -24,9 +24,7 @@ Four more rules carry the rest:
 | Mark | Encodes | States |
 |---|---|---|
 | Crop marks | The exact bounds of what will leave Dobby | Blue: not agreed. Thick ink: a person approved these bytes. None: not a deliverable |
-| Registration mark | Two separate questions about a passage | Circle: located in the source. Cross: supports the claim. Centred cross: both. Cross out of register: located but overstated. Dashed cross: not judged. Dashed circle: near match only. Square: a calculation |
 | Patch strip | Checks, one patch each, in clause order. Only in the opened stamp and, as one red patch, on the tab of a file with a failed check | Solid passed, red with a cross failed, half blue running, outline not run, hatched could not run, dotted out of date, barred waived |
-| Leader line | Which passage a note belongs to | Blue evidence, ink your own mark, red a failed check. Thick for the current one |
 | Stamp | Outcome from the server | Solid Complete, double-ruled Partial, dashed Not finished and Waiting for you |
 
 Every mark is paired with words. None relies on colour alone.
@@ -56,34 +54,42 @@ Tokens are in `frontend/src/styles/tokens.css`. axe-core reports no violations, 
 Only a change of state moves, and it moves where it happened. Nothing animates on load.
 
 - 90ms: hover and press.
-- 180ms: selection. Notes slide to sit level with their passage and the current leader line is drawn.
+- 180ms: selection.
 - 320ms: pencil becomes ink, on a yes, a correction and approve. This is the one gesture with any ceremony.
 - The drafting caret blinks. There are no spinners; running work says what it is doing, and a stall says how many steps have found nothing new.
 - `prefers-reduced-motion` sets all durations to zero and stops the caret.
 
 ## Anatomy
 
-**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "From your preferences", "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, and *That is right* where Dobby assumed. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, opens the first claim and pulls the evidence level.
+**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "From your preferences", "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, and *That is right* where Dobby assumed. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
 
-**Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do. Notes never overlap: the current one sits level with its claim and the others make room.
+**Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do, and then the few other things that speak. The name of a source opens it at the passage. Up to 1240px the column comes only when something is selected; until then the trouble with a statement stands under its paragraph.
 
-**Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin, your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. In the workbook the margin holds the proof of the failed check, level with the cell.
+**Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin, your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
+
+**Code.** Numbered lines on the sheet, with a field to find something. *What changed* folds what is the same. A project has its files beside the code, those that run by themselves are named.
+
+**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become numbered corrections. On a phone a page opens in the full window.
+
+**How it went.** What the job turned on, in order, from its record. A tick adds everything else. Whatever is selected has the four rows of *Why*, and leads to the version as it was.
 
 **Limits strip.** Money, working time and deadline in words, *Pause*, *Stop*, *All limits*. Permissions and the source rule only when they differ from the usual. Dashed underlines are editable in place.
 
-**Limits sentence.** The same limits before a job starts, as prose with blanks. A dashed underline is a default; ink is a limit you changed for this job.
+**Limits sentence.** "Heron Large does the work, for up to $12.00 and 3 hours. *Change*". *Change* opens the same limits as prose with blanks. A dashed underline is a default; ink is a limit you changed for this job.
 
-**New job.** A ruled, numbered sheet. Each line is one requirement, Enter makes the next, pasting a list makes several, and `N` focuses it. The lines join with newlines into `JobCreate.request`; the blanks map to `Limits`. Assumptions appear only after triage, so the sheet does not pretend to know them yet.
+**New job.** A ruled, numbered sheet that starts with one line. Each line is one requirement, Enter makes the next, pasting a list makes several, and `N` focuses it. The lines join with newlines into `JobCreate.request`; the blanks map to `Limits`. Assumptions appear only after triage, so the sheet does not pretend to know them yet.
+
+**Material.** One row for each thing that is handed over: letter, name, what it is for, *Remove*. A second line only for what somebody has to know, in bold: what was not read, what is hidden. The name opens what Dobby found in it. A long text, code or a table that is pasted becomes such a row in every field for words, byte for byte, and the sentences beside it stay words.
 
 **Instruction.** Select words in the paper and choose *Change this*, or use *Tell Dobby* for the whole job. *After this step* or *Now, and drop what it is doing*. Then "Taken into account, 09:53". A short ledger, not a thread, and never an answer.
 
 **Approval.** Same three columns: terms, exact content in crop marks, then what changed and what it could give away. The agent's reason is last, in quotation marks and in blue. The scope of the approval is stated beside the button.
 
-**Answer.** One slip of white, two notes, a stamp, a cost. Nothing else of the job view appears.
+**Answer.** One slip of white with *Why* beside it, when it was and what it cost in one line, and the field to go on. The stamp appears only when the answer is not complete.
 
 ## Phone (below 960px)
 
-The sheet is the screen. The margins become panels over its lower part, opened from a bar at the thumb: *Brief*, *Why* (with "1 to look at" only when something speaks), the amount spent, *Tell Dobby*. Tapping a claim opens *Why* while the passage stays visible above. Leader lines go. The approval bar is Terms, changes, Decide, so sending takes two deliberate taps. The workbook shrinks to fit rather than scroll, because a clipped figure is a wrong figure. A wider sheet needs snapping by whole column. The desk becomes needs, new job, under way, finished, which is also its source order.
+The sheet is the screen. The margins become panels over its lower part, opened from a bar at the thumb: *Brief*, *Why* (with "1 to look at" only when something speaks), the amount spent, *Tell Dobby*. Tapping a claim opens *Why* while the passage stays visible above. The approval bar is Terms, changes, Decide, so sending takes two deliberate taps. The workbook shrinks to fit rather than scroll, because a clipped figure is a wrong figure. A wider sheet needs snapping by whole column. The desk becomes needs, new job, under way, finished, which is also its source order.
 
 ## Accessibility
 
@@ -101,7 +107,7 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 3. The stamp says one thing: *Not finished*, *Waiting for you*, *Complete*, *Partial*, *Blocked* or *Stopped*. It always opens, first on what would close each gap, then on every check with who judged it.
 4. Money, time, *Pause* and *Stop* are visible at every width. Permissions and sources are named at the foot only when they differ from the usual, with the line that set them.
 5. On a phone, the destination, whether it is outside the organisation and the number of changes sit directly above *Approve*.
-6. Marks always come with words. A patch strip or registration mark never appears without its label or a sentence beside it.
+6. Marks always come with words. A patch strip never appears without its label or a sentence beside it.
 
 **Colour**
 7. Blue means *supplied by Dobby and not confirmed*, and nothing else. That covers a use of material that Dobby guessed: a dashed blank in blue, plain for the default, ink once you chose. Ink comes from a person's words, a correction or a yes, never from an approval of something that contains it. Nobody is asked to confirm for its own sake, and nothing counts what is unconfirmed. Selection is neutral: a tint and an edge. Gateway statements, running checks and inserted text do not use blue.
@@ -110,7 +116,7 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 10. Removed code is struck through with a "−", never red. Added code has a tint and a "+". Red stays a failed check.
 
 **Trust**
-11. The underline of a claim carries its state. Located and supported: one thin line in `--text-2`. Not judged: dashed. Partly supported: dotted. Contradicted, overstated or not found: wavy red. All but the first also stand in the margin in words.
+11. The underline of a claim carries its state. Located and supported: one thin line in `--text-2`. Not judged: dashed. Partly supported: dotted. Contradicted, overstated or not found: wavy red. All but the first are also said in words, in *Why* or under the paragraph.
 12. *What is missing* lists each gap with what it does to the result and what closes it, above the sheet of an unfinished or partial job. While a job runs, the stamp holds it.
 13. A failed line or a disagreement opens in *Why*, with what each file or source says.
 14. Several passages under one claim are judged separately. Who judged stands in *Why*. It is in view only where the writer's own model is the only proof.

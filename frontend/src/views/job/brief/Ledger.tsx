@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import type { LedgerEntry } from "@/api/commands";
 import { useLedger } from "@/api/commands";
 import { useSendCommand } from "@/api/commands";
 import { TextButton } from "@/components/Button";
 import { When } from "@/components/When";
-import { commandWords } from "@/lib/words";
+import { commandWords, list } from "@/lib/words";
 import { useProof } from "../proof";
 import styles from "./Instruct.module.css";
 
@@ -39,10 +40,12 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   const send = useSendCommand(job.id);
   const { command, state } = entry;
   const line = job.brief.clauses.find((clause) => clause.id === command.clause_id);
+  const added = job.materials.filter(({ letter }) => entry.materials.includes(letter)).map(({ letter, path }) => `${letter}, ${path}`);
   return (
     <li>
       <p className={styles.told}>
         {command.text || commandWords[command.kind]}
+        {command.places?.map(({ words, path }) => ` (${words || path})`)}
         {line && ` (line ${line.number})`}
         {command.passage && (
           <>
@@ -51,25 +54,34 @@ function Entry({ entry }: { entry: LedgerEntry }) {
           </>
         )}
       </p>
+      {added.length > 0 && <p>{`With ${list(added)}`}</p>}
       <p className={styles.became}>
-        <When at={new Date(entry.at).toISOString()} />
-        {`. ${becameWords(entry)}`}{" "}
+        {becameWords(entry)}{" "}
         {state === "not_sent" && <TextButton onClick={() => send.mutate(command)}>Send it again</TextButton>}
       </p>
     </li>
   );
 }
 
-function becameWords({ state, appliedAtStep, problem, command }: LedgerEntry): string {
+function becameWords({ state, at, appliedAt, problem, command }: LedgerEntry): ReactNode {
   switch (state) {
     case "sending":
       return "Sending";
     case "not_sent":
       return `Not sent. ${problem ?? ""}`;
     case "received":
-      return command.timing === "now" ? "Received" : "Received, for after this step";
+      return (
+        <>
+          {command.timing === "now" ? "Received, " : "Received, for after this step, "}
+          <When at={new Date(at).toISOString()} />
+        </>
+      );
     case "applied":
-      return appliedAtStep === null ? "Applied" : `Applied at step ${appliedAtStep}`;
+      return (
+        <>
+          Taken into account, <When at={appliedAt ?? new Date(at).toISOString()} />
+        </>
+      );
     case "superseded":
       return "Overtaken by a later instruction";
     case "withdrawn":

@@ -32,11 +32,15 @@ export function SetupView() {
       <PartsHead
         title="Setup"
         label="Parts of the setup"
-        parts={(Object.keys(PARTS) as SetupPart[]).map((each) => ({
-          label: PARTS[each].label,
-          link: { to: "/setup", search: { part: each } },
-          current: each === part,
-        }))}
+        parts={[
+          ...(Object.keys(PARTS) as SetupPart[]).map((each) => ({
+            label: PARTS[each].label,
+            link: { to: "/setup" as const, search: { part: each } },
+            current: each === part,
+          })),
+          // What a person wants Dobby to know about them is there, so everybody has to find it.
+          { label: "Learning", link: { to: "/learning" as const }, current: false },
+        ]}
       />
       <Content />
     </Page>

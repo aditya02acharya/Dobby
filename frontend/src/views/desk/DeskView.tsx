@@ -1,10 +1,12 @@
 import { Navigate } from "@tanstack/react-router";
+import { useState } from "react";
 import type { Desk, Person } from "@/api/contract";
 import { useDesk } from "@/api/desk";
 import { useSession } from "@/api/session";
 import { useTitle } from "@/app/title";
 import { Loaded } from "@/components/Loaded";
 import { Page, PageHead } from "@/components/Page";
+import { useIsPhone } from "@/lib/useMediaQuery";
 import { JobSheet } from "@/views/new-job/JobSheet";
 import styles from "./DeskView.module.css";
 import { Finished } from "./Finished";
@@ -27,24 +29,47 @@ export function DeskView() {
 
 function OnTheDesk({ desk, me }: { desk: Desk; me: Person | null }) {
   const mayStart = me?.role !== "viewer";
-  // With nothing to decide, the blank sheet is the most useful thing on the desk, and the largest.
-  const calm = desk.attention.length === 0 && mayStart;
   // What stands above as a decision is not listed again below.
   const waiting = new Set(desk.attention.map((item) => item.job_id));
   const underWay = desk.running.filter((job) => !waiting.has(job.id));
-  const alone = calm && underWay.length + desk.finished.length === 0;
+  // With nothing to decide, the blank sheet is the most useful thing on the desk, and the largest.
+  // Settled when the desk is opened: news must not move the sheet while somebody writes on it.
+  const [opened] = useState({ calm: desk.attention.length === 0, empty: desk.running.length + desk.finished.length === 0 });
+  const calm = opened.calm && mayStart;
+  const alone = calm && opened.empty;
   const spent = daySpend(desk);
   const sheet = mayStart && <JobSheet me={me} layout={alone ? "page" : "docket"} size={calm ? "large" : "usual"} typical={desk.typical} />;
-  return (
-    <div className={styles.desk} data-alone={alone || undefined}>
-      <div className={styles.first}>
-        <PageHead title={headline(desk)}>{spent && <p>{spent}</p>}</PageHead>
-        <Needs items={desk.attention} jobs={desk.running} />
-        {calm && sheet}
+  const isPhone = useIsPhone();
+  const head = (
+    <>
+      <PageHead title={headline(desk)}>{spent && <p>{spent}</p>}</PageHead>
+      <Needs items={desk.attention} jobs={desk.running} />
+    </>
+  );
+  const rows = <UnderWay jobs={underWay} stoppedSince={desk.stopped_since} />;
+  const ended = <Finished desk={desk} />;
+  // One column has the sheet between the decisions and the lists. Two columns are read one after the other.
+  if (isPhone || alone) {
+    return (
+      <div className={styles.desk}>
+        {head}
+        {sheet}
+        {rows}
+        {ended}
       </div>
-      <div className={styles.second}>{!calm && sheet}</div>
-      <UnderWay jobs={underWay} />
-      <Finished desk={desk} />
+    );
+  }
+  return (
+    <div className={styles.desk} data-columns>
+      <div className={styles.column}>
+        {head}
+        {calm && sheet}
+        {rows}
+      </div>
+      <div className={styles.column}>
+        {!calm && sheet}
+        {ended}
+      </div>
     </div>
   );
 }

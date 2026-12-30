@@ -153,7 +153,7 @@ const detail = job({
     question(1, "Is the charging window 9 hours, 21:30 to 06:30?", {
       id: "qu_window",
       why: "Taken from the summer rota. At 7.5 hours, option B would need 1,332 kW and its connection gives 1,200.",
-      options: ["Yes, 9 hours", "No, it is shorter in winter"],
+      options: ["No, it is shorter in winter"],
       assumption: "9 hours, 21:30 to 06:30",
       clause_id: "cl_5",
       asked_at: at("09:14"),

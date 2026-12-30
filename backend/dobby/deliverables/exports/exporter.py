@@ -13,6 +13,7 @@ from dobby.store.tables import SourceRow
 
 from .deck import write_deck
 from .label import Label
+from .look import Pattern
 from .manuscript import Manuscript
 from .markup import parse, readable
 from .notes import SourceNotes
@@ -57,6 +58,7 @@ class Original:
     pictures: Mapping[str, bytes] = field(default_factory=dict)
     locked: Sequence[str] = ()  # passages that must still be there
     label: Label | None = None
+    pattern: Pattern | None = None  # what it should look like, when it is written here
     zone: tzinfo = UTC  # in which the reader's days begin and end
 
     @property
@@ -112,6 +114,7 @@ def _from_markdown(original: Original, fmt: str, notes: SourceNotes) -> tuple[by
         written_at=original.written_at,
         label=original.label,
         pictures=original.pictures,
+        pattern=original.pattern,
     )
     match fmt:
         case "docx":

@@ -131,8 +131,21 @@ Until the first release, the one migration that exists is still being edited in 
 made by an earlier development version may therefore not match a later one. Before the first
 release, start again with empty volumes (`docker compose down -v`) after an upgrade.
 
-`searxng` uses the image `searxng/searxng:latest`. `docker compose pull searxng` fetches a newer
-one. This was not run here.
+The search, `searxng`, uses the one version that Dobby was tested with, and a new version of Dobby
+may bring another. When a search engine changes and searches begin to fail before that, choose a
+newer tag of `searxng/searxng` from Docker Hub, write it in `compose.yaml`, and run
+`docker compose up -d searxng`. Moving on in this way was not tried here.
+
+## How large a file may be
+
+A file that is handed over may have up to 250 MB. A program that sends it as a form
+(`POST /api/files`) is limited to 50 MB; `PUT /api/files?name=…` with the file as the body takes the
+full size. Everything else that is sent to the API may have up to 2 MB. Of a long text, Dobby reads
+the first 5,000,000 characters itself, and the row of the file says so; programs in the sandbox have
+all of it.
+
+The API may use 2 GB of memory (`mem_limit` in `compose.yaml`). Files are not held in it. What takes
+memory is reading them, in at most two processes at a time.
 
 ## Changing keys
 

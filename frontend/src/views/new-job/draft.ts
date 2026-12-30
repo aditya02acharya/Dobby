@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { FileInfo, JobCreate, LimitsInput, StandingWrite } from "@/api/contract";
 import type { Line } from "@/lib/brief";
+import type { Item } from "@/components/material/handing";
+import { asMaterials, handTo, itemsAt } from "@/components/material/handing";
 import { countWritten, linesOf, requestOf } from "@/lib/brief";
 import type { Plan } from "@/lib/standing";
 
@@ -9,7 +11,6 @@ import type { Plan } from "@/lib/standing";
 
 export interface Draft {
   lines: Line[];
-  files: FileInfo[];
   /** Null follows the defaults. */
   model: string | null;
   reviewModel: string | null;
@@ -18,7 +19,12 @@ export interface Draft {
   approvers: string[];
   /** Set when it should start later or repeat. */
   plan: Plan | null;
+  /** The person took code back as text, so it is not offered as a file again. */
+  asText: boolean;
 }
+
+/** Where the material of this sheet is kept. */
+export const NEW_JOB = "new job";
 
 const KEY = "dobby-draft";
 const listeners = new Set<() => void>();
@@ -26,16 +32,20 @@ let owner: string | undefined;
 let draft: Draft = blank();
 
 export function blank(): Draft {
-  return { lines: linesOf(""), files: [], model: null, reviewModel: null, limits: {}, viewers: [], approvers: [], plan: null };
+  return { lines: linesOf(""), model: null, reviewModel: null, limits: {}, viewers: [], approvers: [], plan: null, asText: false };
 }
 
-function store(next: Draft): void {
-  draft = next;
+function keep(): void {
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ owner, draft }));
   } catch {
     // Storage can be blocked. The draft then lasts until the page is closed.
   }
+}
+
+function store(next: Draft): void {
+  draft = next;
+  keep();
   for (const listener of listeners) listener();
 }
 
@@ -46,10 +56,15 @@ export function claimDraft(person: string): void {
   draft = blank();
   try {
     const kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as { owner?: string; draft?: Partial<Draft> } | null;
-    if (kept?.owner === person) draft = { ...draft, ...kept.draft };
+    if (kept?.owner === person) {
+      draft = { ...draft, ...kept.draft };
+      return;
+    }
   } catch {
     // Unreadable or blocked: a blank sheet is right.
   }
+  handTo(NEW_JOB).clear();
+  keep(); // whose sheet it is, before there is a word on it: files alone belong to somebody too
 }
 
 /** The draft as it is this moment, for sending: a limit may have been set a moment ago. */
@@ -62,7 +77,15 @@ export function changeDraft(change: Partial<Draft> | ((now: Draft) => Partial<Dr
 }
 
 export function clearDraft(): void {
+  handTo(NEW_JOB).clear();
   store(blank());
+}
+
+/** A blank sheet with one thing on it, such as an earlier result to go on from. */
+export function startWith(file: FileInfo, person: string): void {
+  claimDraft(person); // the new sheet asks whose it is when it opens, and would empty one that is nobody's
+  clearDraft();
+  handTo(NEW_JOB).receive(file);
 }
 
 function subscribe(listener: () => void): () => void {
@@ -74,14 +97,24 @@ export function useDraft(): Draft {
   return useSyncExternalStore(subscribe, currentDraft);
 }
 
-export function isBlank({ lines, files }: Draft): boolean {
-  return countWritten(lines) === 0 && files.length === 0;
+/** Start was pressed, and files are still on their way. It holds for every sheet that shows the draft. */
+let starting = false;
+
+export function setStarting(on: boolean): void {
+  starting = on;
+  for (const listener of listeners) listener();
 }
 
-export function jobFrom({ lines, files, model, reviewModel, limits, viewers, approvers }: Draft): JobCreate {
+export const useStarting = (): boolean => useSyncExternalStore(subscribe, () => starting);
+
+export function isBlank({ lines }: Draft): boolean {
+  return countWritten(lines) === 0 && itemsAt(NEW_JOB).length === 0;
+}
+
+export function jobFrom({ lines, model, reviewModel, limits, viewers, approvers }: Draft, items: readonly Item[]): JobCreate {
   return {
     request: requestOf(lines),
-    file_ids: files.map((file) => file.id),
+    materials: asMaterials(items, requestOf(lines)),
     model,
     review_model: reviewModel,
     limits: Object.keys(limits).length > 0 ? limits : null,

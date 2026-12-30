@@ -8,7 +8,7 @@ import type { Effect } from "./effect";
 export interface Stage {
   /** Who acts next: a person decides, a person settles what nobody knows, or nobody. */
   asks: "decision" | "settling" | "nothing";
-  /** One line at the top: where the content stands. */
+  /** One line at the top: where the content stands. Nothing while it is asked about, because the question says it. */
   now: string;
   /** Crop marks go round what will leave, may have left or has left. */
   crop: { marks: "proposed" | "approved"; words: string } | null;
@@ -59,7 +59,7 @@ export function stageOf(action: Action, around: Around): Stage {
   const stages: Record<ActionStatus, () => Stage> = {
     proposed: () => ({
       asks: "decision",
-      now: effect.nothing,
+      now: "",
       crop: { marks: "proposed", words: "Not approved yet. This is exactly what would leave." },
       termsHeading: "What you would be agreeing to",
       whyHeading: "Why it has to ask",
@@ -99,7 +99,7 @@ export function stageOf(action: Action, around: Around): Stage {
     unknown: () => ({
       ...settled,
       asks: "settling",
-      now: "Nobody knows whether it happened.",
+      now: "",
       crop: approved,
       outcome: null,
     }),

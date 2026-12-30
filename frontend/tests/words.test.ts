@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { stampWords } from "@/components/Stamp";
 import { claimStanding, passageWords } from "@/lib/evidence";
-import { placeNotes } from "@/lib/margin";
-import { formatMoney, percentOf, readMoney } from "@/lib/money";
+import { formatMoney, readMoney } from "@/lib/money";
 import { triggerWords } from "@/lib/schedule";
 import { ago, duration, future, past } from "@/lib/time";
 import { asWritten } from "@/lib/findWords";
 import { sameTitles } from "@/lib/titles";
 import { askWords, nowWords, phrase } from "@/lib/words";
-import { check, passage } from "../fixtures/build.ts";
+import { passage } from "../fixtures/build.ts";
 import { standing } from "../fixtures/standing.ts";
 
 const NOW = "2026-12-30T10:40:00Z";
@@ -62,12 +60,6 @@ describe("money", () => {
     expect(readMoney("twelve")).toBeNull();
     expect(readMoney("-1")).toBeNull();
   });
-
-  it("never fills a bar past its end", () => {
-    expect(percentOf("15", "12")).toBe(100);
-    expect(percentOf("1", null)).toBe(0);
-    expect(percentOf("1", "0")).toBe(100);
-  });
 });
 
 describe("evidence", () => {
@@ -80,24 +72,6 @@ describe("evidence", () => {
   it("lets a contradiction outweigh support", () => {
     const evidence = [passage(1, "a"), passage(1, "b", { support: "contradicted" })];
     expect(claimStanding({ evidence })).toBe("wrong");
-  });
-});
-
-describe("stamp", () => {
-  const job = { status: "running", gaps: 0, failed_checks: 0 } as const;
-
-  it("names the worst first", () => {
-    const checks = [check("a", 1, "", "not_run"), check("b", 1, "", "failed"), check("c", 1, "", "running"), check("d", 1, "", "passed")];
-    expect(stampWords({ ...job, checks })).toBe("Not finished: 1 failed, 2 to run");
-  });
-
-  it("does not count checks that are not required", () => {
-    expect(stampWords({ ...job, checks: [check("a", 1, "", "failed", { required: false })] })).toBe("Not finished");
-  });
-
-  it("counts gaps", () => {
-    expect(stampWords({ status: "partial", gaps: 1, failed_checks: 0 })).toBe("Partial: 1 gap");
-    expect(stampWords({ status: "complete", gaps: 0, failed_checks: 0 })).toBe("Complete");
   });
 });
 
@@ -114,26 +88,6 @@ describe("schedule", () => {
   it("shows a line it cannot read as it is", () => {
     const trigger = { ...standing[0]!.trigger, cron: "*/7 3-5 * * 2" };
     expect(triggerWords(trigger, "Europe/London")).toBe("On the schedule */7 3-5 * * 2");
-  });
-});
-
-describe("placeNotes", () => {
-  const notes = [
-    { id: "a", anchor: 10, height: 50 },
-    { id: "b", anchor: 20, height: 50 },
-    { id: "c", anchor: 200, height: 50 },
-  ];
-
-  it("keeps notes apart and in order", () => {
-    const tops = placeNotes(notes, null);
-    expect([tops.get("a"), tops.get("b"), tops.get("c")]).toEqual([10, 72, 200]);
-  });
-
-  it("puts the current note level with its passage when there is room above", () => {
-    const tops = placeNotes(notes, "c");
-    expect(tops.get("c")).toBe(200);
-    expect(tops.get("b")! - tops.get("a")!).toBeGreaterThanOrEqual(62);
-    expect(Math.min(...tops.values())).toBeGreaterThanOrEqual(0);
   });
 });
 

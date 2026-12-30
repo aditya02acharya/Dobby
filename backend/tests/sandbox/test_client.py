@@ -46,6 +46,46 @@ async def test_a_token_that_the_service_renewed_is_read_again():
     assert seen == [("old", b"1"), ("old", b"2"), ("new", b"2")]
 
 
+async def test_a_file_from_the_disk_is_sent_again_from_its_beginning(tmp_path):
+    (tmp_path / "a").write_bytes(b"content")
+    tokens, seen = iter(["old", "old", "new"]), []
+
+    async def answer(request: httpx2.Request) -> httpx2.Response:
+        seen.append((await request.aread(), request.headers["content-length"]))
+        accepted = request.headers["authorization"] == "Bearer new" or len(seen) == 1
+        return httpx2.Response(
+            200 if accepted else 401, json={"path": "a", "size": 7, "sha256": ""}
+        )
+
+    client = Sandbox("http://sandbox", lambda: next(tokens), httpx2.MockTransport(answer))
+    next(tokens)
+    await client.put("job", "a", b"content")
+    await client.put("job", "a", tmp_path / "a")
+    assert seen == [(b"content", "7")] * 3
+
+
+async def test_the_service_says_how_large_a_file_may_be(monkeypatch):
+    monkeypatch.setattr("dobby.sandbox.client.LARGEST_UPLOAD", 10)
+    largest = 10
+    sent = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/health":
+            return httpx2.Response(200, json={"status": "ok", "max_file_bytes": largest})
+        sent.append(request.content)
+        return httpx2.Response(200, json={"path": "a", "size": 1, "sha256": "", "files": 1})
+
+    client = sandbox(answer)
+    with pytest.raises(SandboxTooLarge):
+        await client.put("job", "a", bytes(11))
+    largest = 11  # somebody has raised the setting
+    await client.put("job", "a", bytes(11))
+    await client.put_archive("job", "a", bytes(11))
+    with pytest.raises(SandboxTooLarge):
+        await client.put_archive("job", "a", bytes(12))
+    assert sent == [bytes(11)] * 2
+
+
 async def test_a_wrong_token_is_explained_and_not_tried_for_ever():
     requests = []
 

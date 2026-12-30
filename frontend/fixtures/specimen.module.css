@@ -1,12 +1,9 @@
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s6); padding-top: var(--s4); }
 .pair { display: inline-flex; align-items: center; gap: var(--s2); }
-.marks { display: grid; gap: var(--s2); padding-top: var(--s4); }
-.marks li { display: flex; align-items: center; gap: var(--s3); }
 .sheet { display: flex; padding-top: var(--s4); }
 .paper { flex: 1; min-width: 0; padding: var(--s8); }
 .crops { display: grid; gap: var(--s12); padding: var(--s10); }
 .fields { display: grid; gap: var(--s4); max-width: 420px; padding: var(--s5) 0; }
 @media (max-width: 960px) {
-  .sheet svg { display: none; }
   .paper { padding: var(--s4); }
 }
