@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import delete
 
-from dobby.contract import DeliverableKind
+from dobby.contract import DeliverableKind, FileOrigin
 from dobby.core.canonical import sha256
 from dobby.core.errors import DobbyError, NotFound
 from dobby.deliverables import Changes, Deliverables, NotReady
@@ -27,10 +27,15 @@ class Copies:
         self.original = Path()
 
     async def made(
-        self, name: str, before: bytes, after: bytes, kind=DeliverableKind.SOFTWARE
+        self,
+        name: str,
+        before: bytes,
+        after: bytes,
+        kind=DeliverableKind.SOFTWARE,
+        how: str = "uploaded",
     ) -> str:
         """The id of a deliverable whose first version is a changed copy."""
-        file = await self.services.files.intake(name, before)
+        file = await self.services.files.intake(name, before, origin=FileOrigin(how=how))
         async with self.services.database.session() as session:
             session.add(job_file(self.job, file.id, name, "A"))
             await session.flush()
@@ -47,9 +52,9 @@ def copies(services: Services, desk: Desk) -> Copies:
     return Copies(services, desk)
 
 
-def git_apply(folder: Path, patch: bytes) -> None:
+def git_apply(folder: Path, patch: bytes, command: str = "git apply changes.patch") -> None:
     (folder / "changes.patch").write_bytes(patch)
-    subprocess.run(["git", "apply", "changes.patch"], cwd=folder, check=True)
+    subprocess.run(command.split(), cwd=folder, check=True)
 
 
 async def test_a_patch_fits_the_very_bytes_that_were_given(
@@ -77,6 +82,29 @@ async def test_a_patch_fits_the_very_bytes_that_were_given(
     [ready] = [each for each in events if each.type == "changes.ready"]
     assert ready.data == {"deliverable_id": copy, "version": 1}
     assert await changes.make_waiting() == 0
+
+
+async def test_a_patch_of_pasted_text_says_how_it_fits_a_file_of_windows(
+    services: Services, copies: Copies, changes: Changes, tmp_path: Path
+):
+    """A paste has lost the line ends of the file that it came from."""
+    copy = await copies.made("rates.py", _unix(PROGRAM), _unix(REPAIRED), how="pasted")
+    await changes.make_waiting()
+    patch = await services.blobs.get(await services.changes.patch(copies.job, copy, 1))
+    (tmp_path / "rates.py").write_bytes(_unix(PROGRAM))
+    git_apply(tmp_path, patch)
+    assert (tmp_path / "rates.py").read_bytes() == _unix(REPAIRED)
+
+    (tmp_path / "rates.py").write_bytes(PROGRAM)
+    with pytest.raises(subprocess.CalledProcessError):
+        git_apply(tmp_path, patch)
+    [command] = [line for line in patch.decode().splitlines() if line.startswith("git -c ")]
+    git_apply(tmp_path, patch, command)
+    assert (tmp_path / "rates.py").read_bytes() == REPAIRED
+
+
+def _unix(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n")
 
 
 async def test_a_project_is_compared_without_what_is_made_again(

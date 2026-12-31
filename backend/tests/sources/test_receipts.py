@@ -117,6 +117,14 @@ async def test_templates_and_macros_are_named_for_what_they_are(services):
     assert deck.receipt.what == "2 slides, 11 layouts, with macros"
     assert deck.has_look
 
+    show = declared_as(
+        documents.slides(), SLIDES, SLIDES.replace(b"presentation.main", b"slideshow.main")
+    )
+    for name in ("q3.ppsx", "q3.ppsm", "brand.potm"):
+        file = await services.files.intake(name, show)
+        assert (file.receipt.what, file.has_look) == ("2 slides, 11 layouts", True), name
+    assert (await services.files.intake("letter.dotm", documents.word())).has_look
+
     letter = declared_as(documents.word(), WORD, WORD.replace(b"document.main", b"template.main"))
     said = await receipt(services, "letter.dotx", letter)
     assert said.what.startswith("Word template, ")

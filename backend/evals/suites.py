@@ -147,7 +147,8 @@ def _repair(prompt: PromptFile, case: Case) -> Question:
     )
     return Question(
         shipped()["lead"].system,
-        f"{material}\n\n{notice}\n\nHere you have no tools. Answer with the whole corrected text.",
+        f"{material}\n\n{notice}\n\nHere you have no tools. Answer with the whole corrected text. "
+        "Where you would call cite again, write [^new] for the marker that it would return.",
     )
 
 

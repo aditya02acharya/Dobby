@@ -54,6 +54,8 @@ function Unmade({ gaps }: { gaps: readonly Gap[] }) {
   );
 }
 
+const STAMPED = new Set(["Complete", "Stopped before it was finished"]);
+
 function Outcome() {
   const { job } = useProof();
   const isPhone = useIsPhone();
@@ -65,7 +67,7 @@ function Outcome() {
   return (
     <section className={styles.outcome} aria-label="How it came out">
       {/* Where nobody found better words, the stamp has said it already. */}
-      {outcome.headline !== "Complete" && <h2>{outcome.headline}</h2>}
+      {!STAMPED.has(outcome.headline) && <h2>{outcome.headline}</h2>}
       {isComplete && <Told />}
       <Sent actions={job.actions.filter((action) => outcome.sent.includes(action.id))} />
       {found.length > 0 && <GapList gaps={found} headline={outcome.headline} />}

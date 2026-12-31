@@ -199,3 +199,24 @@ async def test_a_file_without_full_stops_is_not_sent_whole(
 def test_the_two_halves_of_a_note_are_two_sentences() -> None:
     said = SupportJudgement(missing="„ca.“ fehlt", verdict="overstated", narrower="Etwa 25 %.")
     assert _note(said) == "„ca.“ fehlt. The passage does support: “Etwa 25 %.”"
+
+
+async def test_a_claim_behind_this_one_is_not_shown_as_a_passage(
+    desk: Desk, reviewer: ScriptedReviewer, reviewer_ref: str
+) -> None:
+    first = await _claim(desk)
+    await desk.services.evidences.claim(
+        desk.job.id,
+        "Most buses are in service.",
+        ClaimKind.FINDING,
+        [QuoteIn(source=2, quote=QUOTE)],
+        inputs=[first.number],
+    )
+    await desk.deliver("104 buses are in service.[^c1] Most buses are in service.[^c2]\n")
+
+    await desk.services.evidences.review(desk.job.id, reviewer_ref)
+
+    assert any(
+        "- Recorded claim it follows from: 104 buses are in service." in asked
+        for asked in reviewer.supports_asked
+    )

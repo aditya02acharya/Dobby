@@ -3,8 +3,11 @@
 import pytest
 
 from dobby.checks.kinds.analysis import _same
+from dobby.checks.kinds.designs import _targets_not_found
 from dobby.contract import CheckStatus, DeliverableKind, JobStatus
 from dobby.evidence.figures import figures
+from dobby.sandbox.browser_models import BrowseResult, StepResult, Viewport, Visit
+from tests.support import documents
 
 from .reviewer import ScriptedReviewer
 from .test_kinds import COSTS, SALES, _supply, archive
@@ -244,6 +247,20 @@ async def test_totals_are_worked_out_again(
     assert "Total sales" in prompt
 
 
+@pytest.mark.parametrize("answer", ["float('nan')", "float('inf')", "10**400"])
+async def test_a_recomputation_that_comes_to_no_number(
+    lab: World, reviewer: ScriptedReviewer, answer: str
+) -> None:
+    reviewer.program = f"import json\nprint(json.dumps({{'1': {answer}}}))"
+    await lab.job(clauses=["Totals the sales"])
+    await _supply(lab, "sales.csv", SALES)
+    report = await lab.deliver("Total sales were 50.\n", kind=DeliverableKind.ANALYSIS)
+    await lab.fact("Total sales", "50", [report])
+    check = (await lab.run())["totals_recomputed"]
+    assert check.status == COULD_NOT_RUN
+    assert "worked out 0 of 1" in check.summary
+
+
 async def test_a_recomputation_that_crashes(lab: World, reviewer: ScriptedReviewer) -> None:
     reviewer.program = "raise ValueError('no such column')"
     await lab.job(clauses=["Totals the sales"])
@@ -288,6 +305,46 @@ async def test_a_button_that_does_the_wrong_thing(lab: World, reviewer: Scripted
     checks = await _page(lab, PAGE.replace("STEP", "2"))
     assert checks["opens_in_browser"].status == PASSED
     assert checks["interactions_work"].status == FAILED
+
+
+def _done(size: str, *steps: StepResult) -> Visit:
+    return Visit(
+        viewport=Viewport(name=size, width=1, height=1), title="", text="", steps=list(steps)
+    )
+
+
+def test_a_step_is_told_once_and_one_that_was_not_tried_did_not_fail() -> None:
+    lost = StepResult(index=1, do="click", ok=False, error="There is no #ad.")
+    after = StepResult(index=2, do="fill", ok=False, error="Not tried, because step 1 failed.")
+    both = BrowseResult(result_id="r", visits=[_done("desktop", lost, after), _done("phone", lost)])
+    assert _targets_not_found(both) == ["step 1, click: There is no #ad."]
+    fine = lost.model_copy(update={"ok": True})
+    one = BrowseResult(result_id="r", visits=[_done("desktop", fine), _done("phone", lost)])
+    assert _targets_not_found(one) == ["On a phone: step 1, click: There is no #ad."]
+
+
+async def test_what_was_not_tried_is_no_fault_of_the_page(
+    lab: World, reviewer: ScriptedReviewer
+) -> None:
+    reviewer.steps = [STEPS[0] | {"target": "#no-such-button"}, STEPS[1]]
+    check = (await _page(lab, PAGE.replace("STEP", "1")))["interactions_work"]
+    assert check.status == COULD_NOT_RUN, check.summary
+
+
+async def test_the_page_that_opens_is_read_first_and_a_cut_is_told(
+    lab: World, reviewer: ScriptedReviewer
+) -> None:
+    reviewer.steps = STEPS
+    await lab.job("Make a counter page.", clauses=["Counts"])
+    site = {"index.html": PAGE.replace("STEP", "2"), "about.js": "// more\n" * 9_000}
+    await lab.deliver(documents.zipped(site), kind=DeliverableKind.DESIGN, filename="site.zip")
+    check = (await lab.run())["interactions_work"]
+    assert check.status == FAILED
+    assert check.proofs[0].content.count("expect_text") <= 1  # and not once for every size
+    asked = next(each for each in reviewer.shown if "the page that opens" in each)
+    assert "/* index.html, the page that opens */" in asked
+    assert asked.index("/* index.html") < asked.index("/* about.js")
+    assert "/* Cut here: the source goes on for longer. */" in asked
 
 
 async def test_steps_that_prove_nothing(lab: World, reviewer: ScriptedReviewer) -> None:

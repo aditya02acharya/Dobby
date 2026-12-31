@@ -172,7 +172,7 @@ class KeptSentences:
             row = await _require(session, kept_id, owner, lock=True)
             if row.person_id is not None:
                 raise Conflict("Everybody's jobs do not go by this any more.")
-            row.person_id = owner.id
+            row.person_id, row.by = owner.id, owner.name
             await self._tell(session, row, owner)
             return (await _views(session, [row], owner))[0]
 
@@ -211,7 +211,7 @@ class KeptSentences:
         row.updated_at = self._clock.now()
         if row.person_id is None and not await was_tried(session, row):
             # Everybody's jobs go by words that were tried, so these wait like any others.
-            row.person_id, row.offered = person.id, True
+            row.person_id, row.by, row.offered = person.id, person.name, True
         if row.offered:
             await self._try(session, row)
         await self._note(session, row, person)

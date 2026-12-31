@@ -47,7 +47,7 @@ class ModelRegistry:
         self._clock = clock
 
     async def find(self, query: str = "", gateway_id: str | None = None) -> list[ModelInfo]:
-        """Models that a gateway still offers or a person edited, by name."""
+        """Models that a gateway still offers or a person named or edited, by name."""
         wanted = select(ModelRow, GatewayRow.name, GatewayRow.preset).join(
             GatewayRow, GatewayRow.id == ModelRow.gateway_id
         )
@@ -66,7 +66,7 @@ class ModelRegistry:
         return [
             _info(model, gateway, preset, facts[model.ref])
             for model, gateway, preset in rows
-            if model.listed or _is_edited(facts[model.ref])
+            if model.listed or model.named or _is_edited(facts[model.ref])
         ]
 
     async def get(self, ref: str) -> ModelInfo:
@@ -199,6 +199,7 @@ class ModelRegistry:
     async def _add(self, session: AsyncSession, ref: str) -> ModelRow:
         row = await session.get(ModelRow, ref)
         if row is not None:
+            row.named = row.named or not row.listed
             return row
         gateway_id, _, model_id = ref.partition("/")
         # Locked, because its list may be arriving, which adds models too.
@@ -213,6 +214,7 @@ class ModelRegistry:
             model_id=model_id,
             name=model_id,
             family=family_of(model_id),
+            named=True,
             refreshed_at=self._clock.now(),
         )
         session.add(row)

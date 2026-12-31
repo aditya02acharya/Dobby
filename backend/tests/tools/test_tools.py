@@ -214,30 +214,40 @@ async def test_what_a_person_answered_is_not_asked_again(services, job, use) -> 
 LONG = " ".join(["word"] * 21)
 
 
-async def test_a_long_headline_is_sent_back_once_and_then_left_out(services, job, use) -> None:
+@pytest.fixture
+def sent_back(services, job):
+    """Keeps that `submit` was refused with these words, as the engine does."""
+
+    async def keep(words: str) -> None:
+        async with services.database.session() as session:
+            said = MessageRow(
+                job_id=job.id,
+                strand_id="str_1",
+                position=0,
+                role="assistant",
+                kind=MessageKind.SAID,
+                raw={},
+                step=1,
+                created_at=services.clock.now(),
+            )
+            session.add(said)
+            await session.flush()
+            session.add(
+                ToolCallRow(
+                    job_id=job.id, number=1, strand_id="str_1", message_id=said.id, call_id="c",
+                    step=1, tool="submit", arguments={}, effect=False, result=words,
+                )
+            )  # fmt: skip
+
+    return keep
+
+
+async def test_a_long_headline_is_sent_back_once_and_then_left_out(use, sent_back) -> None:
     short = await use("submit", headline="Option B is the only one that arrives in time.")
     assert short.data["headline"] == "Option B is the only one that arrives in time."
     with pytest.raises(ToolFailed, match="at most 20 words") as refused:
         await use("submit", headline=LONG)
-    async with services.database.session() as session:
-        said = MessageRow(
-            job_id=job.id,
-            strand_id="str_1",
-            position=0,
-            role="assistant",
-            kind=MessageKind.SAID,
-            raw={},
-            step=1,
-            created_at=services.clock.now(),
-        )
-        session.add(said)
-        await session.flush()
-        session.add(
-            ToolCallRow(
-                job_id=job.id, number=1, strand_id="str_1", message_id=said.id, call_id="c",
-                step=1, tool="submit", arguments={}, effect=False, result=refused.value.message,
-            )
-        )  # fmt: skip
+    await sent_back(refused.value.message)
     assert (await use("submit", headline=LONG)).data["headline"] == ""
 
 
@@ -538,3 +548,18 @@ async def test_a_value_that_changes_is_to_be_corrected_where_it_is_used(use, rep
     await use("write_deliverable", filename="Bus report.md", text="There are 120 buses.")
     changed = (await use("record_fact", name="Buses", value="104")).text
     assert changed.endswith("It is used in 1 deliverable. Correct what still says something else.")
+
+
+async def test_a_promised_file_that_is_empty_is_sent_back_once(
+    services, job, use, sent_back
+) -> None:
+    add = services.deliverables.create
+    await add(job.id, DeliverableKind.DOCUMENT, "Report")
+    await add(job.id, DeliverableKind.SPREADSHEET, "Prices", "prices.xlsx")
+    with pytest.raises(ToolFailed) as refused:
+        await use("submit", report="All is done.")
+    said = refused.value.message
+    assert "Report.md: write_deliverable" in said
+    assert "prices.xlsx: make it with run_code, then register_file" in said
+    await sent_back(said)
+    assert (await use("submit", report="The prices are missing.")).text == "Handed in for checking."

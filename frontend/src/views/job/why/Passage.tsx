@@ -54,8 +54,12 @@ export function Passage({ passage }: { passage: Evidence }) {
   );
 }
 
+/** Where the demonstration's invented pages are: a name inside Docker, which no browser can open. */
+const DEMONSTRATION = "mock-gateway:9000";
+
 export function OriginalLink({ source }: { source: Source }) {
   const host = source.url && /^https?:/i.test(source.url) ? hostOf(source.url) : "";
+  if (host === DEMONSTRATION) return null;
   if (source.url && host) {
     return (
       <a href={source.url} target="_blank" rel="noopener noreferrer">

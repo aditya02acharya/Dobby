@@ -265,6 +265,7 @@ test("a file that was refused is not offered to be sent again, and one that was 
   await expect(page.getByText("empty.csv is empty.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await give(page, ["lost.csv"]);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible(); // it has been lost by now
   await page.unroute("**/api/files?name=lost.csv**");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: "B, lost.csv", exact: true })).toBeVisible();

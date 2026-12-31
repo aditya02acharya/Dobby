@@ -184,6 +184,8 @@ def _choices(subject: Subject) -> list[Any]:
         found.append(
             [row.claim_number, choice.winner, choice.close, sorted(names)]
             + ([instead.model_dump()] if instead else [])
+            # They may have said that they do not want the comparison any more.
+            + [said.id for said in subject.records.said_since(row.changed_at)]
         )
     return found
 

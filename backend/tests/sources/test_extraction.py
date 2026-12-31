@@ -4,10 +4,13 @@ import io
 import json
 import zipfile
 from datetime import UTC, datetime
+from typing import Any
 
 import docx
+import pptx
 import pytest
 from PIL import Image
+from pptx.util import Inches
 
 from dobby.sources.extraction.dates import read_date, stated_date
 from dobby.sources.extraction.extractor import Extractor
@@ -252,11 +255,43 @@ async def test_slides_give_text_notes_tables_and_chart_data(extractor):
     assert read.note == "Slide 2 has no text."
 
 
+async def test_words_that_stand_on_the_master_of_a_deck_are_read(extractor):
+    deck = pptx.Presentation(io.BytesIO(documents.slides()))
+    box = (Inches(1), Inches(6), Inches(3), Inches(1))
+    for place in (deck.slide_master, deck.slide_layouts[1], deck.slide_layouts[3]):
+        place.shapes._spTree.append(deck.slides[1].shapes.add_textbox(*box)._element)
+    for place, words in (
+        (deck.slide_master, "Strictly confidential"),
+        (deck.slide_layouts[1], "Offer valid until 30 June"),
+        (deck.slide_layouts[3], "Of a layout that no slide has"),
+    ):
+        box_on_it: Any = list(place.shapes)[-1]
+        box_on_it.text_frame.text = words
+    saved = io.BytesIO()
+    deck.save(saved)
+    read = await extractor.extract(saved.getvalue(), name="deck.pptx")
+    assert labels(read)[-1] == "master slides"
+    on_all = part(read, "master slides")
+    assert "Strictly confidential" in on_all
+    assert "Offer valid until 30 June" in on_all
+    assert "no slide has" not in read.text
+    assert "Click to edit" not in read.text  # what a place says as long as it is empty
+
+
+async def test_a_photograph_called_pdf_is_a_picture(extractor):
+    photo = io.BytesIO()
+    Image.new("RGB", (30, 20)).save(photo, "JPEG")
+    read = await extractor.extract(photo.getvalue(), name="scan.pdf")
+    assert not read.readable
+    assert "picture" in read.receipt.what.lower()
+    assert "PDF" not in f"{read.receipt.what}{read.remark}{read.note}"
+
+
 async def test_text_formats_are_kept_as_written(extractor):
     csv = await extractor.extract(b"a;b\r\n" * 700, name="data.csv")
     assert csv.text == "a;b\n" * 700
-    assert labels(csv) == ["lines 1-500", "lines 501-1000"]
-    assert part(csv, "lines 501-1000") == "a;b\n" * 200
+    assert labels(csv) == ["lines 1-500", "lines 501-700"]
+    assert part(csv, "lines 501-700") == "a;b\n" * 200
 
     notes = await extractor.extract(b"# Plan\n```\n# no\n```\n## Next\nx", name="notes.md")
     assert (notes.title, labels(notes)) == ("Plan", ["Plan", "Next"])

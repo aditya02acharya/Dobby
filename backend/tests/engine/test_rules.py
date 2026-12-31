@@ -128,3 +128,38 @@ async def test_a_point_without_a_guess_stops_the_hand_in_and_nothing_before(
     assert "Merrin supplies" in await engine.text(job_id, "report.md")
     [row] = await engine.rows(JobFileRow, job_id)
     assert row.rules, "read before the work, which did not wait"
+
+
+@pytest.mark.parametrize(
+    ("request_text", "words", "binds"),
+    [
+        ("Write a report. Follow the rules in A.", "Follow the rules in A", True),
+        ("Write a report.", "", False),
+        ("Write a report.", "Follow the rules in A", False),  # which nobody said
+    ],
+)
+async def test_rules_bind_when_the_request_says_so_and_are_offered_otherwise(
+    engine: Engine, ruled: Script, request_text: str, words: str, binds: bool
+) -> None:
+    ruled.triage = substantial(uses=[{"letter": "A", "use": "follow", "words": words}])
+    job_id = await add_job(engine, request_text, await handed(engine, "scheme.txt", RULE))
+    engine.start()
+    outcome = await engine.until_done(job_id)
+    [item] = await engine.services.materials.of_job(job_id)
+    assert item.use == FOLLOW
+    assert item.use_origin == ("chosen" if binds else "inferred")
+    assert [each.quote for each in item.rules] == ([RULE] if binds else [])
+    offered = [each for each in outcome.guesses if each.ref == "A"]
+    facts = "“scheme.txt” is there for its facts."
+    assert [each.text for each in offered] == ([] if binds else [facts])
+    assert all("Follow its rules" in each.why for each in offered)
+
+
+async def test_a_suspicion_of_rules_takes_no_other_use_away(engine: Engine, ruled: Script) -> None:
+    ruled.triage = substantial(uses=[{"letter": "A", "use": "follow", "words": ""}])
+    file = await handed(engine, "scheme.txt", RULE, guess=MaterialUse.BACKGROUND)
+    job_id = await add_job(engine, "Write a report.", file)
+    engine.start()
+    await engine.until_done(job_id)
+    [item] = await engine.services.materials.of_job(job_id)
+    assert item.use == MaterialUse.BACKGROUND

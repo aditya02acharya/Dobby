@@ -56,7 +56,7 @@ _AGENTS = {"lead": "lead", "lead.guided": "lead", "direct_answer": "direct_answe
 }
 
 
-_LACKS = {"lead.guided": {"keep_in_view"}}  # a tool that such a model is not given
+_LACKS = {"lead.guided": {"keep_in_view", "direct_assistants"}}  # not given to such a model
 
 
 @cache

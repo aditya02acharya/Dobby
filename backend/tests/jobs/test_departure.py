@@ -6,6 +6,7 @@ from sqlalchemy import select
 from dobby.contract import (
     CommandKind,
     JobStatus,
+    KeptWrite,
     NotifyWhen,
     PersonWrite,
     Role,
@@ -56,6 +57,23 @@ async def test_the_unfinished_work_of_a_removed_person_stops(services, people, m
     assert standing.end_reason == "Paused: Ann, who set it up, was removed."
     [waiting] = (await services.desks.read(olga)).attention
     assert (waiting.kind, waiting.id) == ("standing", standing_id)
+
+
+async def test_a_new_name_does_not_make_a_stranger_of_anybody(services, people, model):
+    """The web app offers what somebody may do in a job by the name of whoever asked for it."""
+    ann = people["Ann"]
+    own = await add_job(services, ann)
+    other = await add_job(services, people["Max"])
+    kept = await services.kept.keep(KeptWrite(text="Write in British English."), ann)
+
+    renamed = await services.people.change(
+        ann.id, PersonWrite(name="Anna", role=ann.role), people["Olga"]
+    )
+
+    assert (await services.jobs.detail(own.id, renamed)).requested_by == "Anna"
+    assert (await services.jobs.detail(other.id, people["Max"])).requested_by == "Max"
+    [mine] = await services.kept.visible(renamed)
+    assert (mine.id, mine.by) == (kept.id, "Anna")
 
 
 async def test_somebody_else_takes_the_work_over(services, people, model):

@@ -1,6 +1,7 @@
 """The look of a presentation: its base, its colours, its letters and its layouts."""
 
 import io
+import re
 from collections import Counter
 from collections.abc import Mapping
 from itertools import count
@@ -17,12 +18,14 @@ from .faces import is_there
 from .layouts import Layout, SlideKind, Spot, chosen, read_layouts
 from .names import LONGEST_NAME, drop, drop_paths, full, local
 from .parts import Rules, cleaned, main_part, relations_of
+from .running import company_of, leave_out_others
 
 _KEPT = frozenset({"sldMasterIdLst", "sldSz", "notesSz", "defaultTextStyle"})
 _KEPT_FLAGS = frozenset({"firstSlideNum", "rtl"})
 _NOT_LOOK = frozenset({"timing", "transition", "custDataLst"})
 _OLD_WORDS = frozenset({"ftr", "dt", "hdr"})  # "Apply to all" writes them into the master
 _TITLES = frozenset({"title", "ctrTitle"})
+_EVERY_SLIDE = re.compile(r"(?:^|/)slide(?:Master|Layout)s/[^/]+\.xml$")
 _LONGEST = 120  # letters of what every slide says
 
 
@@ -94,7 +97,10 @@ RULES = Rules(
 
 
 def read_slides(files: Package) -> tuple[Look, bytes]:
-    base = write_package(cleaned(_most_used_first(files), RULES))
+    package = cleaned(_most_used_first(files), RULES)
+    drawn = {path: read_xml(each) for path, each in package.items() if _EVERY_SLIDE.search(path)}
+    leave_out_others(list(drawn.values()), company_of(files))
+    base = write_package(package | {path: write_xml(root) for path, root in drawn.items()})
     deck = Presentation(io.BytesIO(base))
     layouts = read_layouts(deck)
     master = deck.slide_master._element  # noqa: SLF001

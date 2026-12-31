@@ -17,6 +17,8 @@ from dobby.contract import (
     Limits,
     RoundStatus,
 )
+from dobby.engine.amending import _faithful
+from dobby.prompts.schemas import ReadLine
 
 from .harness import Engine
 from .script import Reply, Script, answer, is_met, submits, use, writes
@@ -166,6 +168,31 @@ async def test_a_not_that_stands_before_the_words_is_not_lost(
     script.work = follows(GOOD + " No names.", "drivers")
     detail = await round_two(engine, job_id, "Do not name the drivers.")
     assert len(detail.brief.clauses) == 1
+
+
+@pytest.mark.parametrize(
+    ("words", "text", "stays"),
+    [
+        # A denial from the sentence beside it, and "nothing else" for "just".
+        ("The names of drivers stay out", "It does not contain the names of drivers", True),
+        ("Just the number", "It gives the number and nothing else", True),
+        ("add a table of the costs", "It has no table of the costs", False),
+        ("add 5 pictures", "It has pictures", False),
+        ("Drop the prices", "It has no prices", True),
+        ("Compare the two towns", "It compares the two towns and no names of drivers", True),
+        # The opposite of what was said.
+        ("Use only the figures of 2026", "It does not use the figures of 2026", False),
+        ("Just send the number", "The number is not sent", False),
+        ("Drop the prices", "It must not drop the prices", False),
+        ("Print the names of streets", "Never print the names of streets", False),
+    ],
+)
+def test_a_sentence_of_the_model_stands_while_it_says_what_was_said(
+    words: str, text: str, stays: bool
+) -> None:
+    said = f"{words}. Never print the names of drivers in it."
+    wanted = ReadLine(words=words, text=text, how_checked="Look.")
+    assert (_faithful(wanted, words, said) == text) is stays
 
 
 async def test_a_short_answer_that_grows_gets_a_brief_and_its_files_first(

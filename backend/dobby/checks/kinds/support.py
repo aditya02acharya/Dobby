@@ -1,5 +1,6 @@
 """What a reviewer makes of the claims, and what the text leaves without a source."""
 
+import asyncio
 import re
 from base64 import b64encode
 from collections.abc import Mapping, Sequence
@@ -31,6 +32,8 @@ from dobby.contract import (
     Proof,
     Support,
 )
+from dobby.deliverables.exports.packages import read_package
+from dobby.deliverables.looks.words import words_of_look
 from dobby.evidence.figures import Figure, figures, spelled_figures
 from dobby.evidence.locate import SearchableText, locate
 from dobby.evidence.marks import statements, uncited, without_markers
@@ -249,12 +252,14 @@ class FactsAreCited(Checker):
         backed = {each.sentence for each in cited}
         # A marker that only says that something is not known gives the sentence no source.
         admitted = [each.sentence for each in marked if each.sentence not in backed]
+        given = await _said_by_look(ctx)
         known = _said(ctx) + [(stems(each.sentence), figures(each.words)) for each in cited]
         worked_out = figures_worked_out(without_markers(text))
         candidates = [
             sentence
             for sentence in dict.fromkeys([*_unmarked(text), *admitted])
             if not _explained(sentence, known, worked_out)
+            and " ".join(sentence.split()) not in given
         ]
         if not candidates:
             return passed("Every figure, date and name is cited, yours, or worked out in the text.")
@@ -269,7 +274,9 @@ class FactsAreCited(Checker):
         )
         how_checked = (
             "Quote the first sentence that states an outside fact. If there is none, quote the "
-            "one that comes closest to stating one."
+            "one that comes closest to stating one.\n"
+            "The person's request, to see what they said themselves: "
+            f"{ctx.records.job.request[:2000]}"
         )
 
         def ask(clause: str) -> Ask:
@@ -280,7 +287,7 @@ class FactsAreCited(Checker):
                 how_checked=how_checked,
                 deliverable="sentences without a citation, taken out of the deliverable by code",
                 content=part,
-                facts=f"The request was: {ctx.records.job.request[:2000]}",
+                facts="",
             )
 
         if pictures := await _looked_at(ctx):
@@ -310,6 +317,17 @@ class FactsAreCited(Checker):
             result.same_model_review,
             plain=_quote(result, "Nothing shows where this comes from:"),
         )
+
+
+async def _said_by_look(ctx: CheckContext) -> str:
+    """What the template that they gave writes on every slide or page, such as "Since 1982"."""
+    if ctx.deliverable.look_file_id is None:
+        return ""
+    look = await ctx.bench.looks.given(ctx.records.job.id, ctx.deliverable.look_file_id)
+    if look is None or look.pattern is None:
+        return ""
+    base = await asyncio.to_thread(read_package, look.pattern.base)
+    return " ".join(words_of_look(base).split())
 
 
 def _quote(result: CheckResult, about: str) -> str:

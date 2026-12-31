@@ -45,6 +45,7 @@ CHOICE = {"id": "q1", "kind": "choice", "ask": "?", "options": ["a", "b"], "answ
         (CHOICE | {"answer": ["c"]}, "not one of its `options`"),
         (CHOICE | {"options": ["a", "a"]}, "different `options`"),
         (CHOICE | {"answer": []}, "needs `ask` and `answer`"),
+        ({"id": "c", "kind": "card", "ask": "Why?", "answer": " "}, "needs `ask` and `answer`"),
         (CHOICE | {"kind": "number", "answer": ["many"]}, "needs a plain number"),
         (CHOICE | {"kind": "number", "answer": ["1/2"]}, "needs a plain number"),
         (CHOICE | {"answer": ["a", "a"]}, "the same `answer` twice"),
@@ -85,6 +86,18 @@ def test_numbers_in_the_block_may_be_written_as_numbers() -> None:
     content = content_of(with_block([item]))
     assert content is not None
     assert (content.items[0].answer, content.items[0].claims) == (["2.01"], ["3"])
+
+
+def test_one_answer_may_stand_without_a_list() -> None:
+    page = with_block(
+        [CHOICE | {"answer": "a"}, CHOICE | {"id": "q2", "kind": "number", "answer": 2}]
+    )
+    content = content_of(page)
+    assert content is not None
+    assert [each.answer for each in content.items] == [["a"], ["2"]]
+    note = content_of(with_block([{"id": "n", "kind": "note", "text": "Look.", "answer": ""}]))
+    assert note is not None
+    assert note.items[0].answer == []
 
 
 def test_a_hostile_page_does_not_hold_up_the_service() -> None:

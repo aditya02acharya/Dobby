@@ -77,7 +77,7 @@ _OFFICE_FOLDERS = {"word/": Kind.WORD, "xl/": Kind.WORKBOOK, "ppt/": Kind.SLIDES
 _OFFICE_ENDINGS = {
     **dict.fromkeys(("docx", "docm", "dotx", "dotm"), Kind.WORD),
     **dict.fromkeys(("xlsx", "xlsm", "xltx", "xltm"), Kind.WORKBOOK),
-    **dict.fromkeys(("pptx", "pptm", "potx", "potm", "ppsx"), Kind.SLIDES),
+    **dict.fromkeys(("pptx", "pptm", "potx", "potm", "ppsx", "ppsm"), Kind.SLIDES),
 }
 # Zips that are neither a document we read nor a project.
 _PACKED = {
@@ -103,7 +103,7 @@ def recognise(given: Given) -> Kind:
         return Kind.LOCKED if _ENCRYPTED in data else Kind.OTHER_DOCUMENT
     if data.startswith(_SQLITE):
         return Kind.DATABASE
-    if _is_image(data):
+    if is_image(data):
         return Kind.IMAGE
     if _is_media(data):
         return Kind.MEDIA
@@ -129,7 +129,8 @@ def _inside_zip(given: Given) -> Kind:
     return Kind.OTHER_DOCUMENT if "mimetype" in names else Kind.PROJECT  # OpenDocument and EPUB
 
 
-def _is_image(data: bytes) -> bool:
+def is_image(data: bytes) -> bool:
+    """`data` is the file, or its first bytes."""
     if data[4:8] == b"ftyp":
         return data[8:12] in _BOXED_IMAGES
     if data.startswith(b"BM"):  # like many a word, so the zeros in the header count as well

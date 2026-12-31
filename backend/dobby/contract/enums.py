@@ -66,7 +66,7 @@ class MaterialUse(StrEnum):
 class UseOrigin(StrEnum):
     DEFAULT = "default"
     GUESSED = "guessed"  # by Dobby, from the type of file and the words around it
-    CHOSEN = "chosen"  # by a person
+    CHOSEN = "chosen"  # by a person; for rules to follow, also in the words of the request
     INFERRED = "inferred"  # by a model, once the job had started: an assumption like any other
 
 

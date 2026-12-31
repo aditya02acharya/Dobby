@@ -308,7 +308,11 @@ def _others(pair: _Pair, claims: Sequence[ClaimRecord]) -> str:
         if each.id != pair.evidence.id and each.located is not Located.NOT_FOUND
     ]
     behind = set(pair.claim.row.input_ids)
-    parts += [each.row.text for each in claims if each.row.id in behind]
+    parts += [
+        f"Recorded claim it follows from: {each.row.text}"
+        for each in claims
+        if each.row.id in behind
+    ]
     return "\n".join(f"- {' '.join(part.split())}" for part in parts)
 
 

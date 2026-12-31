@@ -14,6 +14,11 @@ export interface TabsProps<T extends string> {
   children: (bar: ReactNode, panel: (content: ReactNode, className?: string) => ReactNode) => ReactNode;
 }
 
+/** On a phone the line is longer than the screen, and the current one may be off its end. The page itself stays where it is. */
+const intoView = (part: HTMLElement | null) => {
+  if (part?.parentElement) part.parentElement.scrollLeft = part.offsetLeft - (part.parentElement.clientWidth - part.offsetWidth) / 2;
+};
+
 /**
  * Tabs for things of one kind, such as the deliverables of a job. Left and right switch between
  * them.
@@ -22,7 +27,7 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, childre
   const bar = (
     <Base.List className={styles.line} aria-label={label} activateOnFocus>
       {tabs.map((tab) => (
-        <Base.Tab key={tab.id} value={tab.id} className={styles.tab}>
+        <Base.Tab key={tab.id} value={tab.id} ref={tab.id === current ? intoView : undefined} className={styles.tab}>
           {tab.label}
           {tab.mark}
         </Base.Tab>
@@ -54,9 +59,6 @@ export interface PartNavProps {
   label: string;
   parts: readonly { label: string; link: LinkProps; current: boolean }[];
 }
-
-/** On a phone the line of parts is longer than the screen, and the current one may be off its end. */
-const intoView = (part: HTMLElement | null) => part?.scrollIntoView({ block: "nearest", inline: "center" });
 
 /** The parts of a page that has several, such as Setup. Each has an address of its own. */
 function PartNav({ label, parts }: PartNavProps) {

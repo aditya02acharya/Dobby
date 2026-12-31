@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
+from pydantic import AliasChoices
+from pydantic.fields import FieldInfo
 
+from dobby.core.config import Settings
 from dobby.gateway.presets import PRESETS
 from dobby.organisation.preferences import first_settings
 
@@ -22,6 +25,13 @@ _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HEADING = re.compile(r"^#+ (.+)$", re.MULTILINE)
 _ROUTE = re.compile(r"`(GET|POST|PUT|PATCH|DELETE) (/[^`?]*)[^`]*`")
 _VARIABLE = re.compile(r"\$\{([A-Z_]+)")
+# In the container. On the computer, DOBBY_PORT is where the web app is found.
+_FIXED_BY_THE_IMAGE = ("DOBBY_BLOB_DIR", "DOBBY_KEY_FILE", "DOBBY_HOST", "DOBBY_PORT")
+_ONLY_FOR_THE_WORKER = (
+    "DOBBY_SANDBOX_URL",
+    "DOBBY_SANDBOX_TOKEN",
+    "DOBBY_SANDBOX_TOKEN_FILE",
+)
 
 
 def _read(name: str) -> str:
@@ -43,6 +53,48 @@ def _anchors(page: str) -> set[str]:
     """Headings as GitHub turns them into addresses."""
     headings = (heading.strip().lower() for heading in _HEADING.findall(page))
     return {re.sub(r"[^\w\- ]", "", heading).replace(" ", "-") for heading in headings}
+
+
+def test_every_setting_reaches_the_api_and_the_worker() -> None:
+    """One that is only documented, or only read, does nothing: compose hands over what it names."""
+    shared = _read("compose.yaml").split("environment: &backend-environment\n")[1]
+    shared = shared.split("\nservices:")[0]
+    handed_over = set(re.findall(r"^    ([A-Z_]+):", shared, re.MULTILINE))
+    read = {_variable(name, field) for name, field in Settings.model_fields.items()}
+
+    assert read - handed_over == set(_FIXED_BY_THE_IMAGE) | set(_ONLY_FOR_THE_WORKER)
+    assert handed_over <= read
+    # Those that a person may set come from .env under the same name, and the rest are fixed.
+    fixed = {"DOBBY_DATABASE_URL", "DOBBY_SEARXNG_URL", "DOBBY_DEMO_GATEWAY_URL"}
+    passed_on = {name for name in handed_over if f"{name}: ${{{name}:-}}" in shared}
+    assert handed_over - passed_on == fixed | {"NO_PROXY"}  # which has more in front of it
+
+
+def test_every_setting_that_is_offered_does_something() -> None:
+    used = set(_VARIABLE.findall(_read("compose.yaml")))
+
+    assert set(_settings_offered()) <= used
+
+
+def test_the_example_file_changes_nothing_by_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, field in Settings.model_fields.items():
+        monkeypatch.delenv(_variable(name, field), raising=False)
+        monkeypatch.delenv(_variable(name, field).lower(), raising=False)
+    usual = Settings()
+    for line in _read(".env.example").splitlines():
+        name, given, value = line.partition("=")
+        if given and not line.startswith("#") and name != "DOBBY_PORT":  # of the computer
+            monkeypatch.setenv(name, value)
+
+    assert Settings() == usual
+
+
+def _variable(name: str, field: FieldInfo) -> str:
+    """What a setting is called in the environment, in capitals."""
+    alias = field.validation_alias
+    if isinstance(alias, AliasChoices):
+        alias = alias.choices[0]
+    return str(alias or f"dobby_{name}").upper()
 
 
 def test_the_readme_explains_every_setting_that_is_offered() -> None:

@@ -65,7 +65,7 @@ function openedTitle({ outcome, if_stopped_now: now }: JobDetail): string {
   return now ? `If it stopped now: ${jobStatusWords[now.status].toLowerCase()}` : "What is still open";
 }
 
-const endWords: Partial<Record<JobDetail["status"], string>> = { cancelled: "Stopped", blocked: "Ended" };
+const endWords: Partial<Record<JobDetail["status"], string>> = { cancelled: "Ended", blocked: "Ended" };
 
 /** When it ended, what it cost, and the way to how it went. */
 export function Ended() {

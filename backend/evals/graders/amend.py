@@ -1,16 +1,13 @@
 """Was an instruction read rightly: what it adds, which lines it changes, and nothing else."""
 
-import re
 from typing import Any
 
+from dobby.engine.amending import with_its_not
 from dobby.evidence.carried import carried_by
-from dobby.evidence.guards import negation
 from dobby.learning.phrases import mentions, mentions_any
 from dobby.prompts.schemas import Amendment, ReadLine
 from evals.cases import Case
 from evals.grading import Grade, Marks
-
-_RESTRICTS = re.compile(r"\b(?:just|only|leave out|drop|nur|bloß)\b", re.IGNORECASE)
 
 
 def grade(case: Case, answer: Amendment) -> Grade:
@@ -47,20 +44,15 @@ def _new(marks: Marks, found: list[ReadLine], expect: dict[str, Any], said: str)
         f"It asks for something that nobody said: {[each.text for each in found]}.",
     )
     # A line that loses a figure or a "not" is replaced by the person's words, which read worse.
-    lost = [each.text for each in found if _loses(each, said)]
+    lost = [
+        each.text
+        for each in found
+        if not carried_by(with_its_not(each.text, each.words, said), each.text, each.text)
+    ]
     marks.give(
         not lost,
         f"This leaves out a figure or a date of the words, or changes their “not”: {lost[:1]}.",
     )
-
-
-def _loses(line: ReadLine, said: str) -> bool:
-    """A "not" may be added where the words restrict, or when it is elsewhere in what was said."""
-    words = line.words
-    may_deny = _RESTRICTS.search(words) or negation(said)
-    if may_deny and negation(line.text) and not negation(words):
-        words = f"not {words}"  # "nothing else" for "just the number" says the same
-    return not carried_by(words, line.text, line.text)
 
 
 def _changes(marks: Marks, found: list[ReadLine], expect: dict[str, Any]) -> None:

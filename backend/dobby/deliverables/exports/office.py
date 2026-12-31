@@ -3,15 +3,15 @@
 import io
 from typing import Any
 
-import docx
 from docx.document import Document
-from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.presentation import Presentation as Deck
 from pptx.util import Emu, Pt
 
 from dobby.evidence.marks import MARKER
+from dobby.sources.extraction.slides import open_slides
+from dobby.sources.extraction.word import open_word
 
 from .label import Label
 from .notes import Note, SourceNotes
@@ -28,7 +28,7 @@ _GROUND, _INK = RGBColor(0xFF, 0xFF, 0xFF), RGBColor(0x1C, 0x1F, 0x24)
 def finished_word(data: bytes, notes: SourceNotes, label: Label | None) -> bytes:
     if label is None and not _has_markers(data, "word/"):
         return data
-    document = docx.Document(io.BytesIO(data))
+    document = open_word(io.BytesIO(data))
     number_everything(document.element.body, notes)
     for part in document.part.package.iter_parts():  # footnotes, headers, comments and charts
         _number_part(part, notes)
@@ -82,7 +82,7 @@ def _has_markers(data: bytes, folder: str) -> bool:
 def finished_deck(data: bytes, notes: SourceNotes, label: Label | None) -> bytes:
     if label is None and not _has_markers(data, "ppt/"):
         return data
-    deck = Presentation(io.BytesIO(data))
+    deck = open_slides(io.BytesIO(data)).presentation
     for slide in deck.slides:
         before = len(notes.used)
         _number_part(slide.part, notes)

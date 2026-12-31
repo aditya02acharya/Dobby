@@ -89,6 +89,16 @@ test("somebody who leaves hands their unfinished work over", async ({ page }) =>
   await expect(page.getByRole("row", { name: /Tom Braddock/ })).toHaveCount(0);
 });
 
+test("making somebody a viewer says what it stops", async ({ page }) => {
+  await open(page, "/setup?part=people");
+  await page.getByRole("button", { name: "Change Tom Braddock" }).click();
+  const form = page.getByRole("dialog");
+  const said = form.getByText("Saving this stops their unfinished jobs and pauses their standing work.");
+  await expect(said).toHaveCount(0);
+  await form.getByRole("radio", { name: /Viewer/ }).check();
+  await expect(said).toBeVisible();
+});
+
 test("a tool that changed is held back until somebody has read the change", async ({ page }) => {
   await open(page, "/setup?part=connections");
   const changed = page.getByRole("listitem").filter({ hasText: "book_repair" });

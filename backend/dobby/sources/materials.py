@@ -152,12 +152,14 @@ class Materials:
 
 def infer_use(item: Item, use: MaterialUse, *, is_said: bool = False) -> None:
     """A model reads out of the request what an item is for. It never replaces what a person chose,
-    and counts as an assumption unless their words say it (`is_said`)."""
+    and counts as an assumption unless their words say it (`is_said`). Rules bind only when a person
+    says so: with their words it is their choice, and otherwise `Item.use` leaves it at facts."""
     row = item.row
     if row.use_origin != UseOrigin.CHOSEN:
         if row.quotable == (row.use not in _NOT_QUOTED):  # otherwise somebody set it by itself
             row.quotable = use not in _NOT_QUOTED
-        row.use, row.use_origin = use, UseOrigin.GUESSED if is_said else UseOrigin.INFERRED
+        said = UseOrigin.CHOSEN if use == MaterialUse.FOLLOW else UseOrigin.GUESSED
+        row.use, row.use_origin = use, said if is_said else UseOrigin.INFERRED
 
 
 async def require_own(

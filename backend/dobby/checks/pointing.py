@@ -9,6 +9,7 @@ import re
 from dobby.contract import Located
 from dobby.evidence.locate import SearchableText, locate
 
+from .headings import PUT_IN
 from .vouching import REMOVED
 
 _MARKS = re.compile(r"\[\^c\d+\]|[*_`#|>]+")
@@ -19,8 +20,6 @@ _PLACE = re.compile(
 _NUMBER = re.compile(r"\d+")
 _FEWEST = 8  # letters and digits; less could be anywhere
 _FEWEST_DIGITS = 3
-_WRITTEN_HERE = re.compile(rf"{re.escape(REMOVED)}|^=== File: .* ===$", re.MULTILINE)
-
 _HIDDEN = re.compile(r"\[hidden (?:\d+|in line \d+)\]")  # what a model reads in place of a secret
 
 
@@ -28,7 +27,7 @@ class Shown:
     """The material as the reviewer saw it."""
 
     def __init__(self, text: str) -> None:
-        text = _WRITTEN_HERE.sub("", text)  # code put it there, so it proves nothing
+        text = PUT_IN.sub("", text).replace(REMOVED, "")  # code put it there, so it proves nothing
         self.text = text
         self._plain = SearchableText(_plain(text))
         self._raw = SearchableText(text)

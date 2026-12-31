@@ -12,7 +12,7 @@ from dobby.deliverables.looks.service import looks_read
 from dobby.jobs.guesses import guesses_of
 from dobby.sources.coverage import Reading, readings
 from dobby.sources.material_rows import Item, items_of
-from dobby.sources.quotable import why_gone
+from dobby.sources.quotable import why_gone, withdrawn
 from dobby.store.tables import (
     ActionRow,
     BriefRow,
@@ -39,6 +39,7 @@ from dobby.store.tables import (
 )
 
 from .routing import came_back
+from .stall import SAYS_ONLY_DONE
 from .trail import Call
 from .view import Stored
 
@@ -79,6 +80,7 @@ class StrandRecords(Agreed):
     assistants: Sequence[StrandRow]  # of this round
     notes: Sequence[NoteRow]
     calls: Sequence[Call]  # of this agent, oldest first
+    earlier_calls: int  # that came before those and would have a line too
 
 
 @dataclass(frozen=True)
@@ -164,6 +166,7 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
         .where(NoteRow.strand_id == strand.id)
         .order_by(NoteRow.created_at, NoteRow.id)
     )
+    calls, gone = await _calls(session, strand.id), await withdrawn(session, job.id)
     return StrandRecords(
         **vars(agreed),
         read=await readings(session, job.id, agreed.material),
@@ -185,8 +188,9 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
         rounds=rounds.all(),
         outcomes={each.round: each for each in await rows(OutcomeRow, OutcomeRow.round)},
         assistants=assistants.all(),
-        notes=notes.all(),
-        calls=await _calls(session, strand.id),
+        notes=[note for note in notes if gone.keys().isdisjoint(note.refs)],
+        calls=calls,
+        earlier_calls=await _before(session, strand.id, calls),
     )
 
 
@@ -221,6 +225,18 @@ async def _calls(session: AsyncSession, strand_id: str) -> list[Call]:
         .limit(_CALLS)
     )  # fmt: skip
     return [Call(*each) for each in found][::-1]
+
+
+async def _before(session: AsyncSession, strand_id: str, calls: Sequence[Call]) -> int:
+    if len(calls) < _CALLS:
+        return 0
+    row = ToolCallRow
+    query = select(func.count()).where(
+        row.strand_id == strand_id,
+        row.number < calls[0].number,
+        row.tool.not_in(SAYS_ONLY_DONE),
+    )
+    return await session.scalar(query) or 0
 
 
 # --- the view -----------------------------------------------------------------------------------

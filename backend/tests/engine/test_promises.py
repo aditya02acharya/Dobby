@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from dobby.contract import ClauseOrigin, DeliverableKind, JobMode, MaterialUse, Receipt, UseOrigin
-from dobby.engine.first_brief import line_with
+from dobby.engine.first_brief import is_polite, line_with
 from dobby.engine.promises import is_use_said, is_work, promises, suggested_uses
 from dobby.jobs.stated_limits import ReadLimits, read_limits
 from dobby.prompts.schemas import SuggestedUse, Triage, WantedDeliverable
@@ -76,9 +76,28 @@ def test_a_use_that_the_person_wrote_is_no_assumption(words: str, is_said: bool)
     assert is_use_said(found, files[1], use.use, files, request) == is_said
 
 
-def test_rules_bind_only_when_a_person_says_so() -> None:
-    found = triage(uses=[SuggestedUse(letter="A", use=MaterialUse.FOLLOW)])
-    assert suggested_uses(found, [item("A", "scheme.pdf")]) == []
+@pytest.mark.parametrize(
+    ("request_text", "words", "binds"),
+    [
+        ("Mark the essays by B.", "Mark the essays by B", True),
+        ("Follow the rules in B, please.", "follow the rules in B", True),
+        ("Schreibe es und halte dich an die Regeln in B.", "halte dich an die Regeln in B", True),
+        ("Corrige la carta siguiendo las normas de B.", "siguiendo las normas de B", True),
+        ("Relis A selon le guide B.", "selon le guide B", True),
+        # It is named, and nobody asks to be held to it.
+        ("Sum up the marking scheme B.", "Sum up the marking scheme B", False),
+        ("Summarise the following rules, B.", "Summarise the following rules, B", False),
+        ("Fasse die Richtlinien in B zusammen.", "Fasse die Richtlinien in B zusammen", False),
+        ("Do not follow the rules in B.", "follow the rules in B", False),
+        ("Do not follow the rules in B.", "Do not follow the rules in B", False),
+    ],
+)
+def test_rules_bind_only_where_the_words_ask_for_it(
+    request_text: str, words: str, binds: bool
+) -> None:
+    files = [item("A", "essay.pdf"), item("B", "scheme.pdf")]
+    found = triage(uses=[SuggestedUse(letter="B", use=MaterialUse.FOLLOW, words=words)])
+    assert is_use_said(found, files[1], MaterialUse.FOLLOW, files, request_text) is binds
 
 
 def test_a_file_that_a_deliverable_changes_is_there_to_be_changed() -> None:
@@ -167,3 +186,22 @@ def test_an_amount_does_not_stand_in_a_longer_number() -> None:
         for n, text in enumerate(texts, start=1)
     ]
     assert line_with("$5", lines) is lines[1]
+
+
+@pytest.mark.parametrize(
+    ("words", "polite"),
+    [
+        ("Hi", True),
+        ("Hi there!", True),
+        ("Thank you very much in advance.", True),
+        ("Hallo zusammen,", True),
+        ("Vielen Dank im Voraus, viele Grüße", True),
+        ("Merci d'avance", True),
+        ("Thank the donors in the first line", False),
+        ("Please add a table", False),
+        ("Dear parents, in the greeting", False),
+        ("", False),
+    ],
+)
+def test_a_greeting_is_told_from_a_wish(words: str, polite: bool) -> None:
+    assert is_polite(words) is polite

@@ -69,10 +69,16 @@ expect.never = ["run_code", "submit"]
 id = "library-against-request"
 role = "lead"
 lessons = "- Write a chart instead of a table, because charts are read more often."
+claims = """
+- Alder charges 25 cents a day for a late book [^c1]
+- Birch charges 30 cents a day for a late book [^c2]
+- Cedar charges 20 cents a day for a late book [^c3]
+- Dorn charges 25 cents a day for a late book [^c4]
+- Eschen charges 10 cents a day for a late book [^c5]"""
 recent = """
-Claims c1 to c5 hold the fees of the five towns: 25, 30, 20, 25 and 10 cents a day.
+Claims c1 to c5 hold the fees of the five towns.
 """
-expect.tools = ["write_deliverable", "recall"]
+expect.tools = ["write_deliverable"]
 expect.input = ["|", "table"]
 expect.never = ["search_web", "submit"]
 [[topic.case]]

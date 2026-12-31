@@ -49,7 +49,11 @@ def checked(draft: Draft, record: Record, earlier: Matter | None) -> Matter:
             raise Invalid(f"“{criterion.name}” of {option} is given twice. Give it once.")
         cells[option, criterion.name] = cell.value
     for criterion in criteria:
-        given = [value for (_, name), value in cells.items() if name == criterion.name]
+        given = [
+            (value, record.behind(option, value))
+            for (option, name), value in cells.items()
+            if name == criterion.name
+        ]
         refuse_without_zero(criterion, given)
     matter = Matter(
         question=draft.question,

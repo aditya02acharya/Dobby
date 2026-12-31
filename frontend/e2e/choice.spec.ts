@@ -20,6 +20,20 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("the choice can be seen beside a file with a long name", async ({ page }) => {
+  await page.route("**/api/jobs/job_flat", async (route) => {
+    const response = await route.fetch();
+    const job = (await response.json()) as { deliverables: object[] };
+    await route.fulfill({ response, json: { ...job, deliverables: job.deliverables.map((each) => ({ ...each, title: "Which of the four flats" })) } });
+  });
+  await open(page, FLAT);
+  const tab = page.getByRole("tab", { name: "The choice" });
+  await expect(tab).toBeInViewport({ ratio: 0.95 });
+  await tab.click();
+  await expect(tab).toBeInViewport({ ratio: 0.95 });
+  await fits(page);
+});
+
 test("what the person said is ink, and what Dobby assumed is blue", async ({ page }) => {
   await open(page, CHOICE);
   await expect(sheet(page).getByRole("combobox", { name: "How much rent counts" })).toHaveAttribute("data-set");

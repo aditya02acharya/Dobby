@@ -2,26 +2,30 @@
 
 import io
 import json
+import re
 import zipfile
 from collections.abc import Callable
 from pathlib import PurePath
 
-import docx
 import openpyxl
-import pptx
 import pypdf
 from PIL import Image
 
 from dobby.contract import DeliverableKind
+from dobby.core.office import DECKS, WORD_FILES
 from dobby.deliverables.exports.packages import read_package
+from dobby.deliverables.formats import OFFICE
 from dobby.deliverables.looks.parts import loose_ends
+from dobby.sources.extraction.slides import open_slides
+from dobby.sources.extraction.word import open_word
 
 _MEDIA = (".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a")
 _OLD_OFFICE = b"\xd0\xcf\x11\xe0"
 _LARGEST = 1024 * 1024 * 1024  # bytes a package may unpack to
+_MAIN_TYPE = re.compile(r"ContentType=[\"']([^\"']+\.main\+xml)[\"']")
 _EXPECTED = {
     DeliverableKind.SPREADSHEET: (".xlsx", ".xlsm", ".ods", ".csv", ".tsv"),
-    DeliverableKind.SLIDES: (".md", ".pptx", ".odp", ".pdf", ".html"),
+    DeliverableKind.SLIDES: (*DECKS, ".md", ".odp", ".pdf", ".html"),
     DeliverableKind.INTERACTIVE: (".html", ".htm"),  # one file that opens by itself
 }
 
@@ -47,7 +51,7 @@ def trouble(filename: str, data: bytes, kind: DeliverableKind) -> str | None:
         return f"{filename} is not a file of the kind that was promised: {kind}."
     opener = _OPENERS.get(ending) or _by_content(ending, data)
     try:
-        return opener(data)
+        return opener(data) or (_misnamed(ending, data) if ending in OFFICE else None)
     except Exception as error:  # noqa: BLE001 (these libraries raise anything on a broken file)
         return f"The file does not open: {type(error).__name__}."
 
@@ -61,18 +65,40 @@ def _package(data: bytes) -> str | None:
         return None if package.namelist() else "The archive has no files in it."
 
 
+def _misnamed(ending: str, data: bytes) -> str | None:
+    """Our libraries do not mind it. Office refuses a template that is called .docx, or a workbook
+    called .xlsm that was saved without its macros."""
+    types = read_package(data).get("[Content_Types].xml", b"")
+    main = _MAIN_TYPE.search(types.decode("utf-8", "replace"))
+    if main is None:
+        return None
+    inside = main[1].lower()
+    for word, what, belongs in (
+        ("template", "a template", ending[1:4] in ("dot", "pot")),
+        ("macroenabled", "a file with macros", ending.endswith("m")),
+    ):
+        if (word in inside) != belongs:
+            return (
+                f"Its name ends in {ending}, and inside it is {'not ' if belongs else ''}{what}, "
+                "so Office does not open it."
+            )
+    return None
+
+
 def _document(data: bytes) -> str | None:
     if problem := _package(data):
         return problem
-    docx.Document(io.BytesIO(data))
+    open_word(io.BytesIO(data))
     return _loose_end(data)
 
 
 def _presentation(data: bytes) -> str | None:
     if problem := _package(data):
         return problem
-    slides = pptx.Presentation(io.BytesIO(data)).slides
-    return _loose_end(data) if len(slides) else "The presentation has no slides."
+    main = open_slides(io.BytesIO(data))
+    if not len(main.presentation.slides) and "template" not in main.content_type.lower():
+        return "The presentation has no slides."
+    return _loose_end(data)
 
 
 def _loose_end(data: bytes) -> str | None:
@@ -128,8 +154,8 @@ def _left_to_another_check(_: bytes) -> str | None:
 
 
 _OPENERS: dict[str, Callable[[bytes], str | None]] = {
-    ".docx": _document,
-    ".pptx": _presentation,
+    **dict.fromkeys(WORD_FILES, _document),
+    **dict.fromkeys(DECKS, _presentation),
     ".xlsx": _workbook,
     ".xlsm": _workbook,
     ".zip": _package,

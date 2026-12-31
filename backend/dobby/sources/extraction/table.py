@@ -28,11 +28,11 @@ def read_table(given: Given) -> Extracted:
     text = decode(given)
     parts = []
     start = 0
-    for number, line in enumerate(text.splitlines(keepends=True)):
+    lines = text.splitlines(keepends=True)
+    for number, line in enumerate(lines):
         if number % _ROWS_IN_A_PART == 0:
-            parts.append(
-                Section(start=start, label=f"lines {number + 1}-{number + _ROWS_IN_A_PART}")
-            )
+            last = min(number + _ROWS_IN_A_PART, len(lines))
+            parts.append(Section(start=start, label=f"lines {number + 1}-{last}"))
         start += len(line)
     return whole(given, text, parts, receipt=_receipt(given, text))
 

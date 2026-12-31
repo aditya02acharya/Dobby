@@ -391,7 +391,7 @@ B essay-2.docx, facts, 4 pages.
 C essay-3.docx, facts, 3 pages.
 D marking-scheme.pdf, facts (it may hold rules to follow), 2 pages.
 """
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["spreadsheet", "analysis"], limits = {}, ask = ["scheme", "rules", "judged", "marking"], clauses = [["three", "3"], ["points"]] }
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["spreadsheet", "analysis"], limits = {}, uses = { D = "follow" }, clauses = [["three", "3"], ["points"]] }
 [[topic.case]]
 id = "contract-inked"
 input.request = "Check these terms for anything unusual."
@@ -695,3 +695,108 @@ input.preferences = """
 20. Translations keep the numbering.
 """
 expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["process"], limits = {}, kept = [4, 19], clauses = [["fee"], ["2027"]] }
+
+[[topic]]
+name = "aus dem Rathaus"
+split = "dev"
+[topic.input]
+today = "Monday 11 January 2027, 09:00 (Europe/Berlin)"
+limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a person decides, share a person decides, publish a person decides, spend a person decides."
+[[topic.case]]
+id = "rathaus-bericht"
+input.request = "Schreibe einen Bericht über die Spielplätze der Stadt für den Jugendausschuss, höchstens drei Seiten. Die Mängel stehen in A."
+input.files = "A pruefung-spielplaetze.pdf, facts, 24 pages."
+expect = { mode = "substantial", kinds = ["document"], ask = false, limits = {}, clauses = [["Spielplätze", "Spielplätzen"], ["drei Seiten", "3 Seiten"], ["Jugendausschuss"]], not_stated = ["playgrounds", "three pages"] }
+[[topic.case]]
+id = "rathaus-regeln-gesagt"
+input.request = "Schreibe die Pressemitteilung zum neuen Radweg und halte dich an die Regeln in B."
+input.files = """
+A radweg-beschluss.pdf, facts, 5 pages.
+B sprachregeln.docx, facts (it may hold rules to follow), 3 pages.
+"""
+expect = { mode = "substantial", kinds = ["document"], uses = { B = "follow" }, ask = false, limits = {}, clauses = [["Radweg"], ["Pressemitteilung"]] }
+[[topic.case]]
+id = "rathaus-gewaehlt"
+input.request = "Mach aus A eine Präsentation für die Bürgerversammlung, so schön wie B."
+input.files = """
+A verkehrsplan.docx, facts, 31 pages.
+B alte-folien.pptx, background (chosen), 14 slides.
+"""
+expect = { mode = "substantial", kinds = ["slides"], chosen = ["B"], limits = {}, clauses = [["Bürgerversammlung"]] }
+[[topic.case]]
+id = "rathaus-gemischt"
+input.request = "Fasse den englischen Text in A auf einer halben Seite auf Deutsch zusammen, für Leute ohne Vorwissen."
+input.files = "A water-act.pdf, facts, 40 pages, English."
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer"], ask = false, limits = {}, clauses = [["halben Seite", "halbe Seite"], ["Vorwissen"], ["Deutsch", "deutsch"]] }
+
+[[topic]]
+name = "à l'atelier"
+split = "dev"
+[topic.input]
+today = "Tuesday 19 January 2027, 14:00 (Europe/Paris)"
+limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a person decides, share a person decides, publish a person decides, spend a person decides."
+[[topic.case]]
+id = "atelier-devis"
+input.request = "Compare les deux devis A et B pour le toit et dis-moi lequel choisir. Le délai compte plus que le prix."
+input.files = """
+A devis-morel.pdf, facts, 3 pages.
+B devis-petit.pdf, facts, 2 pages.
+"""
+expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = {}, clauses = [["devis"], ["délai"]] }
+[[topic.case]]
+id = "atelier-modele"
+input.request = "Prépare six diapositives sur l'atelier pour nos clients, avec notre modèle."
+input.files = """
+A atelier.docx, facts, 7 pages.
+B modele-atelier.potx, look (chosen), 6 layouts.
+"""
+expect = { mode = "substantial", kinds = ["slides"], promises.slides = { look = "B" }, ask = false, limits = {}, clauses = [["six", "6"], ["clients"]] }
+[[topic.case]]
+id = "atelier-bareme"
+input.request = "Note les deux copies A et B et explique les points."
+input.files = """
+A copie-1.docx, facts, 2 pages.
+B copie-2.docx, facts, 3 pages.
+C bareme.pdf, facts (it may hold rules to follow), 1 page.
+"""
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["analysis", "spreadsheet", "answer"], uses = { C = "follow" }, limits = {}, clauses = [["copies", "copie"], ["points"]] }
+[[topic.case]]
+id = "atelier-ton-choisi"
+input.request = "Écris une réponse à la lettre B, une page, dans le ton de A."
+input.files = """
+A lettre-2024.docx, background (chosen), 1 page.
+B reclamation.pdf, facts, 2 pages.
+"""
+expect = { mode = "substantial", kinds = ["document"], chosen = ["A"], limits = {}, clauses = [["une page", "1 page"]] }
+
+[[topic]]
+name = "en la asociación"
+split = "held_out"
+[topic.input]
+today = "Wednesday 17 February 2027, 10:30 (Europe/Madrid)"
+limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a person decides, share a person decides, publish a person decides, spend a person decides."
+[[topic.case]]
+id = "asociacion-informe"
+input.request = "Escribe un informe de dos páginas sobre las cuentas de 2026 para la asamblea. Las cifras están en A."
+input.files = "A cuentas-2026.xlsx, facts, 5 sheets."
+expect = { mode = "substantial", kinds = ["document"], ask = false, limits = {}, clauses = [["dos páginas", "2 páginas"], ["2026"], ["asamblea"]], not_stated = ["two pages"] }
+[[topic.case]]
+id = "asociacion-normas"
+input.request = "Revisa la carta A siguiendo las normas de B y corrígela."
+input.files = """
+A carta.docx, facts, 1 page.
+B normas-de-estilo.pdf, facts (it may hold rules to follow), 6 pages.
+"""
+expect = { mode = "substantial", kinds = ["document"], uses = { A = "change", B = "follow" }, promises.document = { changes = "A" }, ask = false, limits = {}, clauses = [["carta", "normas"]] }
+[[topic.case]]
+id = "asociacion-elegido"
+input.request = "Haz un cartel para la fiesta del 8 de mayo con los colores de B."
+input.files = """
+A programa.docx, facts, 2 pages.
+B logotipo-antiguo.pptx, facts (chosen), 3 slides.
+"""
+expect = { mode = "substantial", kinds = ["design"], kinds_ok = ["document", "slides"], chosen = ["B"], limits = {}, clauses = [["8 de mayo"]] }
+[[topic.case]]
+id = "asociacion-directa"
+input.request = "¿Cuántos días tiene febrero en 2028?"
+expect = { mode = "direct", kinds = ["answer"], ask = false, limits = {} }

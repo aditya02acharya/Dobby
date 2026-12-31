@@ -1878,6 +1878,8 @@ export interface components {
             checks: components["schemas"]["Check"][];
             /** @default [] */
             choices: components["schemas"]["Choice"][];
+            /** @default [] */
+            conflicts: components["schemas"]["Conflict"][];
             /** @default {} */
             versions: {
                 [key: string]: number;

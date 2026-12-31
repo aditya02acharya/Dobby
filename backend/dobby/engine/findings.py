@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import SpendPurpose, StrandRole
 from dobby.core.errors import DobbyError
 from dobby.core.tokens import text_tokens
+from dobby.gateway.types import Finish
 from dobby.store.tables import (
     ClaimRow,
     CommandRow,
@@ -27,7 +28,7 @@ from dobby.store.tables import (
     ToolCallRow,
 )
 
-from .equipment import Equipped
+from .equipment import Equipped, may
 from .kit import Hold
 from .records import View
 from .view import WIDE, Context, Stored, joined
@@ -38,13 +39,18 @@ _MUCH = 32_000  # tokens that leave the view, before it is worth a question
 _AT_AN_END = 2_000  # the same where a round ends or a new start is made
 _WORDS = 400
 _TOKENS_A_WORD = 4
+_THINKING = 8_000  # tokens more for a model that may think first, which counts as output
 _KINDS = {
     "found": NoteKind.FOUND, "failed": NoteKind.FAILED,
     "open": NoteKind.OPEN, "next": NoteKind.NEXT,
 }  # fmt: skip
 _LINE = re.compile(r"[\s*#-]*(found|failed|open|next)\W*?:\W*(\S.*)", re.IGNORECASE)
+_NUMBER = r"\d{1,6}\b(?![.,]\d)"  # the "4" of "4,500 pens" is none
 _REF = re.compile(
-    r"\[?(?:\b(?P<source>source \d{1,6})|\^?\b(?P<number>[rci]\d{1,9}))\b\]?", re.IGNORECASE
+    rf"\[?(?:\b(?P<source>source {_NUMBER})"
+    rf"|\bsources (?P<several>{_NUMBER}(?:(?:\s*,\s*(?:and\s+)?|\s*&\s*|\s+and\s+){_NUMBER})*)"
+    r"|\^?\b(?P<number>[rci]\d{1,9})\b)\]?",
+    re.IGNORECASE,
 )
 _NEEDS = {"source": SourceRow, "r": ToolCallRow, "c": ClaimRow, "i": CommandRow}
 
@@ -69,16 +75,20 @@ async def note_findings(
     prompt = hold.kit.prompts.render("findings", model=agent.strand.model, words=str(_WORDS))
     if context.tokens + text_tokens(prompt.text) > agent.window.room:
         return
+    most = _WORDS * _TOKENS_A_WORD + (_THINKING if may(agent.model.reasoning) else 0)
     asked = joined([*context.messages, {"role": "user", "content": prompt.text}])
     try:
         question = await agent.question(hold, asked, SpendPurpose.SUMMARY)
         answer = await hold.kit.models.complete(
-            replace(question, max_output=min(_WORDS * _TOKENS_A_WORD, agent.window.output))
+            replace(question, max_output=min(most, agent.window.output))
         )
     except DobbyError as error:
         log.warning("No findings of %s: %s", agent.strand.id, error.message)
         return
-    await _store(hold, agent, read_findings(answer.text), view.messages[-1].position)
+    text = answer.text
+    if answer.finish == Finish.LENGTH:  # the last line may end in half a figure
+        text = text.rpartition("\n")[0]
+    await _store(hold, agent, read_findings(text), view.messages[-1].position)
 
 
 def _leaving(messages: Sequence[Stored], covered: int) -> int:
@@ -91,18 +101,26 @@ def read_findings(answer: str) -> list[Finding]:
     found = []
     for line in answer.splitlines():
         if match := _LINE.match(line):
-            refs = [_plain(each) for each in _REF.finditer(match[2])]
+            refs = [ref for each in _REF.finditer(match[2]) for ref in _plain(each)]
             found.append(Finding(_KINDS[match[1].lower()], match[2].strip(), refs))
     return found
 
 
-def _plain(ref: re.Match[str]) -> str:
-    return (ref["source"] or ref["number"]).lower()
+def _plain(ref: re.Match[str]) -> list[str]:
+    """ "sources 2 and 4" are two."""
+    if ref["several"]:
+        return [f"source {number}" for number in re.findall(r"\d+", ref["several"])]
+    return [(ref["source"] or ref["number"]).lower()]
 
 
 def checked(finding: Finding, known: set[str]) -> Finding | None:
     """Without references to what does not exist. A fact that then has none was made up."""
-    text = _REF.sub(lambda ref: ref[0] if _plain(ref) in known else "", finding.text)
+
+    def kept(ref: re.Match[str]) -> str:
+        there = [each for each in _plain(ref) if each in known]
+        return ref[0] if len(there) == len(_plain(ref)) else " and ".join(there)
+
+    text = _REF.sub(kept, finding.text)
     refs = [ref for ref in finding.refs if ref in known]
     if finding.kind == NoteKind.FOUND and not refs:
         return None

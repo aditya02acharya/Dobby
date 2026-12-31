@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, MaterialUse, Verb
+from dobby.core.office import DECKS
 from dobby.deliverables import Deliverables
 from dobby.deliverables.formats import WEB_PAGES, ending
 from dobby.deliverables.looks.service import Looks
@@ -23,7 +24,6 @@ from .workspace import given_items
 _NAME = Field(min_length=1, max_length=200, description="File name, such as report.md.")
 _USUAL = DeliverableKind.DOCUMENT
 _MOST_NAMED = 5  # sentences or paragraphs
-_DECKS = frozenset({".pptx", ".potx", ".pptm"})
 
 
 async def _existing(deliverables: Deliverables, job_id: str, filename: str) -> Deliverable:
@@ -99,7 +99,8 @@ class WriteDeliverable(BuiltIn):
         if content.text is not None and content.text != args.text:
             said += _not_taken(missing(args.text, content.text))
         if before and content.text:
-            said += _changed(*await asyncio.to_thread(changed_paragraphs, before, content.text))
+            changed = await asyncio.to_thread(changed_paragraphs, before, content.text)
+            said += _changed(*changed, deliverable.current_version)
         return replace(result, text=" ".join(said))
 
 
@@ -113,13 +114,13 @@ def _not_taken(sentences: list[str]) -> list[str]:
     ]
 
 
-def _changed(count: int, of: int, first: list[str]) -> list[str]:
+def _changed(count: int, of: int, first: list[str], version: int) -> list[str]:
     """In a later round, so that it notices what it wrote anew without having been asked to."""
     if not count:
         return []
     return [
         f"This changed {count} of {of} paragraphs, among them {_named(first)}. Put back what the "
-        "instruction does not concern."
+        f"instruction does not concern: read_file with version {version} has it as it was."
     ]
 
 
@@ -186,7 +187,7 @@ def _require_fitting(item: Item, filename: str, kind: DeliverableKind) -> None:
     """Slides are built on slides, and other text on Word files. A page only takes the colours."""
     if ending(filename) in WEB_PAGES:
         return
-    is_deck, needs_deck = ending(item.name) in _DECKS, kind == DeliverableKind.SLIDES
+    is_deck, needs_deck = ending(item.name) in DECKS, kind == DeliverableKind.SLIDES
     if is_deck != needs_deck:
         raise ToolFailed(
             f"{item.letter} is {'slides' if is_deck else 'a Word document'}, and "

@@ -5,11 +5,11 @@ import { useRound } from "@/api/rounds";
 import { useSession } from "@/api/session";
 import type { JobPanel, JobSearch } from "@/app/search";
 import { useTitle } from "@/app/title";
+import { TextButton } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { LoadedJob } from "@/components/LoadedJob";
-import { Page } from "@/components/Page";
+import { Page, PageHead } from "@/components/Page";
 import { PanelBar } from "@/components/Panel";
-import { Problem } from "@/components/Said";
 import { formatMoney } from "@/lib/money";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { DirectAnswer } from "./answer/DirectAnswer";
@@ -24,6 +24,7 @@ import type { About, ProofValue } from "./proof";
 import { Proof, useProof } from "./proof";
 import { asItWas } from "./rounds/asItWas";
 import { EarlierActs } from "./rounds/Earlier";
+import { nothingChosen } from "./rounds/Rounds";
 import { SourceReader } from "./why/SourceReader";
 import { spokenCount, spokenOf } from "./why/Speaking";
 
@@ -86,12 +87,14 @@ function Job({ job: newest }: { job: JobDetail }) {
   );
 
   // The job of now in its place would be taken for that round, and could be changed by a quick hand.
-  if (wanted !== undefined && opened.isPending) {
+  if (wanted !== undefined && !earlier) {
     return (
       <Page>
+        <PageHead title={job.title} />
         <Loaded query={opened} reading={`Reading round ${wanted}`}>
           {() => null}
         </Loaded>
+        {opened.error && <TextButton onClick={() => go({ ...nothingChosen, round: undefined })}>Back to now</TextButton>}
       </Page>
     );
   }
@@ -107,7 +110,6 @@ function Job({ job: newest }: { job: JobDetail }) {
     <Proof value={value}>
       <div className={styles.view} data-covered={covered || undefined}>
         <JobHead />
-        {opened.error && <Problem error={opened.error} onRetry={() => void opened.refetch()} />}
         {isPhone && (
           <div ref={controls} className={styles.controls}>
             <Stamped />

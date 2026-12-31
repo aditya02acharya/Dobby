@@ -27,9 +27,9 @@ class Call(NamedTuple):
     size: int  # characters of what it brought
 
 
-def trail(calls: Sequence[Call], most_tokens: int) -> str:
-    """`calls` oldest first. Failures come first, with their reason, then programs, then the rest.
-    Where there is no room for all, the newest of each stay."""
+def trail(calls: Sequence[Call], most_tokens: int, earlier: int = 0) -> str:
+    """`calls` oldest first, and how many came `earlier` than those. Failures come first, with their
+    reason, then programs, then the rest. Where there is no room for all, the newest stay."""
     calls = [each for each in calls if each.tool not in SAYS_ONLY_DONE]
     failed = [each for each in calls if each.state in _WENT_WRONG]
     programs = [each for each in calls if each.tool in _PROGRAMS and each.state not in _WENT_WRONG]
@@ -41,7 +41,7 @@ def trail(calls: Sequence[Call], most_tokens: int) -> str:
         fitting = _newest(group, int(left * share))
         left -= sum(text_tokens(line) + 1 for line in fitting)
         lines += fitting
-    if hidden := len(calls) - len(lines):
+    if hidden := earlier + len(calls) - len(lines):
         lines.append(f"- and {hidden} more, which recall finds by words")
     return "\n".join(lines)
 

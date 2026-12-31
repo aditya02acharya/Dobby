@@ -30,6 +30,7 @@ from dobby.jobs.state import is_final
 from dobby.sources.coverage import Reading, readings
 from dobby.sources.material_rows import Item, items_of
 from dobby.sources.quotable import not_quotable
+from dobby.sources.said import in_force
 from dobby.store.tables import (
     ActionRow,
     Base,
@@ -116,6 +117,10 @@ class JobRecords:
     @property
     def active_clauses(self) -> list[ClauseRow]:
         return [clause for clause in self.clauses if clause.active]
+
+    def said_since(self, moment: datetime) -> list[CommandRow]:
+        """Instructions that somebody gave later and has not taken back."""
+        return [each for each in in_force(self.instructions) if each.text and each.at > moment]
 
     @property
     def waiting_instructions(self) -> list[CommandRow]:

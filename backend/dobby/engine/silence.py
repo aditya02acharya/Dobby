@@ -19,6 +19,8 @@ LEAST_TEXT = 200  # characters; a shorter text is a remark and not a result
 MOST_SILENT = 2  # turns without a tool call before the work is taken as handed in
 TEXT_FILES = (".md", ".txt")
 _TELLING = re.compile(r"\w{5,}|\d+")
+_FIGURE = re.compile(r"\d+")
+_LITTLE = re.compile(r"\b[^\W\d_]{1,4}\b")  # "the", "is", "of": shared within one language
 _WRITING = (WriteDeliverable.name, EditDeliverable.name)
 
 
@@ -40,7 +42,7 @@ async def silent_turns(session: AsyncSession, strand_id: str, after_step: int = 
 async def remind(
     hold: Hold, session: AsyncSession, strand: StrandRow, prompt: str, *, step: int
 ) -> None:
-    """Say what the prompt `cut_off`, `nudge` or `wrap_up` says."""
+    """Say what the prompt `cut_off`, `nudge`, `wrap_up` or `write_down` says."""
     text = hold.kit.prompts.render(prompt, model=strand.model).text
     await tell(session, strand, text, MessageKind.REMINDER, step=step, at=hold.kit.clock.now())
 
@@ -54,9 +56,12 @@ async def keep_text(hold: Hold, text: str) -> bool:
     return True
 
 
-async def keep_better_text(hold: Hold, text: str) -> bool:
+async def keep_better_text(hold: Hold, text: str, *, again: bool) -> bool:
     """The next version of an answer that the agent gave in plain text, as it does again when it is
-    sent back to correct it. Whoever has used a tool to write only talks about the work here."""
+    sent back to correct it. Whoever has used a tool to write only talks about the work here.
+
+    `again` says that it was reminded and gave no tool call once more: then a text of the same size
+    and with the same figures is the answer too when it is in another language."""
     texts, text = await _texts(hold), text.strip()
     async with hold.kit.database.session() as session:
         with_a_tool = await session.scalar(
@@ -72,7 +77,8 @@ async def keep_better_text(hold: Hold, text: str) -> bool:
         return False
     [answer] = texts
     before = await hold.kit.deliverables.text(hold.job_id, answer.id, answer.current_version)
-    if text == before.strip() or not _is_same_answer(before, text):
+    is_answer = _is_same_answer(before, text) or (again and _may_be_translated(before, text))
+    if text == before.strip() or not is_answer:
         return False  # such as "I have looked at it again, and it is right as it stands"
     try:
         await hold.kit.deliverables.write(hold.job_id, answer.id, text.encode())
@@ -85,6 +91,17 @@ def _is_same_answer(before: str, after: str) -> bool:
     """Whether half of the longer words and figures of the first are in the second too."""
     then, now = (set(_TELLING.findall(each.casefold())) for each in (before, after))
     return 2 * len(then & now) >= len(then)
+
+
+def _may_be_translated(before: str, after: str) -> bool:
+    if len(after) < LEAST_TEXT or not len(before) / 2 <= len(after) <= 2 * len(before):
+        return False  # a remark about the work
+    then, now = (set(_FIGURE.findall(each)) for each in (before, after))
+    if not then or 2 * len(then & now) < len(then):
+        return False
+    # Without names, which are the same in every language.
+    then, now = ({w for w in _LITTLE.findall(each) if w.islower()} for each in (before, after))
+    return 3 * len(then & now) < min(len(then), len(now)) or not (then and now)
 
 
 async def _texts(hold: Hold) -> list[Deliverable]:

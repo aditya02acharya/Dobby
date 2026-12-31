@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from dobby.contract import (
     Effect,
+    MaterialChange,
     MaterialUse,
     Missing,
     Receipt,
@@ -19,20 +20,24 @@ from dobby.contract import (
 )
 from dobby.core.canonical import sha256
 from dobby.core.errors import Invalid, NotFound
+from dobby.engine.records import load_strand
 from dobby.sandbox.errors import SandboxFileMissing
 from dobby.sandbox.models import FileList, SandboxFile
 from dobby.store.tables import (
     FileRow,
     JobFileRow,
+    JobRow,
     MessageKind,
     MessageRow,
+    NoteKind,
+    NoteRow,
     QuestionRow,
     SourceRow,
     StrandRow,
     ToolCallRow,
     ToolCallState,
 )
-from dobby.tools.base import ToolFailed
+from dobby.tools.base import ToolFailed, ToolResult
 from dobby.tools.files import ReadFile, ReadFileArguments
 from dobby.tools.workspace import Workspace
 from tests.support import documents
@@ -390,3 +395,61 @@ async def test_what_is_taken_away_leaves_the_workspace_too(
         (await session.get_one(JobFileRow, (job.id, third))).use = MaterialUse.BACKGROUND
     await workspace.prepare(job.id)
     assert set(sandbox.files) == {"supplied/kept.txt", "supplied/deck.pptx"}
+
+
+async def test_what_a_file_showed_goes_with_it(services, job, tools, context, give) -> None:
+    async def use(tool: str, **args: object) -> ToolResult:
+        ctx = replace(context(), working=200_000)
+        return await tools[tool](ctx, tools[tool].schema.model_validate(args))
+
+    await give("A", "offer.txt", OFFER)
+    asked = [
+        ("read_file", {"name": "A"}),
+        ("read_source", {"source": 1, "find": "euros"}),
+        ("recall", {"id": "r1"}),  # what repeats it goes with it
+        ("recall", {"words": "offer valid 30 March 2027"}),
+        ("keep_in_view", {"keep": ["A"]}),
+        ("recall", {"id": "r5"}),
+    ]
+    async with services.database.session() as session:
+        said = MessageRow(
+            job_id=job.id, strand_id="str_1", position=0, role="assistant", kind=MessageKind.SAID,
+            raw={"role": "assistant", "content": ""}, step=1, created_at=MOMENT,
+        )  # fmt: skip
+        session.add(said)
+    for number, (tool, args) in enumerate(asked, start=1):
+        result = await use(tool, **args)
+        assert "84,000 euros" in result.text, tool
+        async with services.database.session() as session:
+            session.add(
+                ToolCallRow(
+                    job_id=job.id, number=number, strand_id="str_1", message_id=said.id,
+                    call_id=f"c{number}", step=1, tool=tool, arguments=args, effect=False,
+                    state=ToolCallState.DONE, result=result.text, data=result.data,
+                )
+            )  # fmt: skip
+
+    async def noted() -> list[str]:
+        """What its opening says that it had written down."""
+        async with services.database.session() as session:
+            strand = await session.get_one(StrandRow, "str_1")
+            loaded = await load_strand(session, await session.get_one(JobRow, job.id), strand)
+            return [each.text for each in loaded.notes]
+
+    async with services.database.session() as session:
+        for text, refs in (("84,000 euros [r2]", ["r2"]), ("Buses run [r99]", ["r99"])):
+            session.add(
+                NoteRow(
+                    job_id=job.id, strand_id="str_1", kind=NoteKind.FOUND, text=text, refs=refs,
+                    round=1, created_at=MOMENT,
+                )
+            )  # fmt: skip
+    assert len(await noted()) == 2
+
+    owner = (await services.people.everyone())[0]
+    await services.materials.change(job.id, "A", MaterialChange(removed=True), owner)
+    assert await noted() == ["Buses run [r99]"]
+    for number in range(1, len(asked) + 1):
+        with pytest.raises(ToolFailed, match=f"A was taken away, so r{number} is not opened again"):
+            await use("recall", id=f"r{number}")
+    assert "84,000" not in (await use("recall", words="offer valid 30 March 2027")).text

@@ -6,9 +6,11 @@ from typing import Any
 import pytest
 
 from dobby.contract import SpendPurpose
+from dobby.engine import findings, records
 from dobby.engine.cutting import ViewState, reason_to_cut
 from dobby.engine.equipment import equip
 from dobby.engine.turn import ask
+from dobby.gateway.types import Finish, ModelCall, ModelTurn
 from dobby.store.tables import (
     CutRow,
     JobRow,
@@ -194,3 +196,45 @@ async def test_findings_of_steps_that_leave_are_kept_with_where_they_stand(engin
     opening = str(walk.call.messages[0]["content"])
     assert "Found: The grid is the limit [r3]." in opening
     assert "Next: Compare the depots." in opening
+
+
+async def test_an_answer_that_was_cut_off_loses_its_last_line_and_thinking_has_room(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walk = Walk(engine, "mock/200k", rounds=2, steps=8, result=9_000)
+    room = list[int | None]()
+    whole = walk.complete
+
+    async def cut_off(call: ModelCall, *more: Any) -> ModelTurn:
+        turn = await whole(call, *more)
+        if call.purpose == SpendPurpose.WORK:
+            return turn
+        room.append(call.max_output)
+        return replace(turn, text=f"{turn.text}\nNEXT: Pay 4", finish=Finish.LENGTH)
+
+    monkeypatch.setattr(walk, "complete", cut_off)
+    monkeypatch.setattr(findings, "may", lambda _: True)  # nobody said that it does not think
+    async for asked in walk.asked():
+        if asked.step == 9:
+            break
+    notes = [each.text for each in await engine.rows(NoteRow, walk.job_id)]
+    assert "Compare the depots." in notes
+    assert "Pay 4" not in notes
+    assert room
+    assert all(each and each > 8_000 for each in room)
+
+
+async def test_steps_too_old_to_be_loaded_are_counted(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(records, "_CALLS", 3)
+    walk = Walk(engine, "mock/200k", rounds=2, steps=8, result=9_000)
+    async for asked in walk.asked():
+        if asked.step == 6:
+            break
+    async with engine.services.database.session() as session:
+        job = await session.get_one(JobRow, walk.job_id)
+        loaded = await records.load_strand(session, job, walk.agent.strand)
+    numbers = [each.number for each in await engine.rows(ToolCallRow, walk.job_id)]
+    assert len(loaded.calls) == 3
+    assert loaded.earlier_calls == len(numbers) - 3

@@ -36,7 +36,7 @@ export function asItWas(job: JobDetail, round: RoundDetail): JobDetail {
     actions: job.actions.filter(({ proposed_at: proposed }) => wasThere(proposed)),
     spend: { ...job.spend, spent_usd: round.spent_usd, round_usd: round.spent_usd },
     time: { ...job.time, working_seconds: round.working_seconds, round_working_seconds: round.working_seconds, waiting_seconds: 0 },
-    conflicts: [],
+    conflicts: round.conflicts,
     commands: [],
     strands: [],
     stall: null,

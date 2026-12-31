@@ -27,6 +27,7 @@ test("an earlier round opens as it was, and one press leads back to now", async 
   await expect(page.getByRole("button", { name: /^Stop/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Go back to this" }), "not while the job works").toHaveCount(0);
   await page.goto("/jobs/job_chargers?round=1");
+  await expect(page.getByText("Round 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("article").getByText("Chargers", { exact: true })).toHaveCount(0);
   await inPanel(page, "Brief");
   await expect(brief(page).getByText("A table lists the depots with their chargers.")).toHaveCount(0);
@@ -44,10 +45,47 @@ test("while an earlier round is read, the job of now does not stand in its place
   });
   await open(page, "/jobs/job_tickets?round=7");
   await expect(page.getByText("Reading round 7")).toBeVisible();
+  await accessible(page);
   await expect(page.getByRole("button", { name: "Go on", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Go on with this job" })).toHaveCount(0);
   held.resolve();
   await expect(page.getByRole("button", { name: "Back to now" })).toBeVisible();
+});
+
+test("a round that cannot be read says so alone, and leads back to now", async ({ page }) => {
+  let down = true;
+  await page.route("**/api/jobs/job_tickets/rounds/7", (route) =>
+    down ? route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Dobby cannot read this round." } } }) : route.continue(),
+  );
+  await open(page, "/jobs/job_tickets?round=7");
+  // The page asks a few times by itself before it says that something is wrong
+  await expect(page.getByRole("alert")).toContainText("Dobby cannot read this round.", { timeout: 20_000 });
+  await expect(page.getByRole("tablist", { name: "Files" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Go on with this job" })).toHaveCount(0);
+  await accessible(page);
+  down = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Round 7", { exact: true })).toBeVisible();
+  down = true;
+  await page.reload();
+  await page.getByRole("button", { name: "Back to now" }).click({ timeout: 20_000 });
+  await expect(page).not.toHaveURL(/round=/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Files" })).toBeVisible();
+});
+
+test("an earlier round shows the disagreement it had", async ({ page }) => {
+  await page.route("**/api/jobs/job_chargers/rounds/2", async (route) => {
+    const response = await route.fetch();
+    const positions = ["28 February", "Second quarter"].map((value) => ({ value, source_id: null, deliverable_id: null, note: "" }));
+    const conflict = { id: "cf_then", summary: "Two dates for the connection", effect: "", claim_ids: [], source_ids: [], positions, resolved: false, resolution: "", settled_by: "" };
+    await route.fulfill({ response, json: { ...(await response.json()), conflicts: [conflict] } });
+  });
+  await open(page, "/jobs/job_chargers?round=2");
+  await inPanel(page, "Why");
+  const disagreement = page.getByRole("group").filter({ hasText: "Two dates for the connection", visible: true }).last();
+  await disagreement.getByText("Two dates for the connection").first().click();
+  await expect(disagreement.getByRole("table")).toContainText("Second quarter");
 });
 
 test("a short answer that was asked for again leads to the earlier one", async ({ page }) => {
@@ -60,7 +98,7 @@ test("a short answer that was asked for again leads to the earlier one", async (
   await page.route("**/api/jobs/job_lease/rounds/1", async (route) => {
     const job = (await (await page.request.get("/api/jobs/job_lease")).json()) as JobDetail;
     const first = jobRound(1, "2026-12-29 14:02", { closed_at: "2026-12-29T14:03:00Z", outcome: job.outcome, spent_usd: "0.01" });
-    await route.fulfill({ json: { ...first, brief: job.brief, limits: job.limits, checks: job.checks, choices: [], versions: { del_answer: 1 }, sources: [1] } });
+    await route.fulfill({ json: { ...first, brief: job.brief, limits: job.limits, checks: job.checks, choices: [], conflicts: [], versions: { del_answer: 1 }, sources: [1] } });
   });
   await open(page, "/jobs/job_lease");
   await page.getByRole("button", { name: "Open round 1 as it was" }).click();

@@ -53,10 +53,7 @@ def _said(planned: PlannedCheck) -> str:
         whether = f"{quoted(clause.text, most=_LINE)} is met"
     match planned.status:
         case CheckStatus.FAILED if row:
-            said = _what_is_wrong(planned, words)
-            if row.accepted_in:
-                said += f" You accepted it in round {row.accepted_in}, as it was then."
-            return said
+            return _what_is_wrong(planned, words)
         case CheckStatus.COULD_NOT_RUN if row and row.judged_again:
             return f"Two readings disagree on whether {whether}."
         case CheckStatus.COULD_NOT_RUN if row and row.lacks:
@@ -90,7 +87,10 @@ def _to_do(planned: PlannedCheck) -> str:
     row, words = planned.row, _words_of(planned)
     match planned.status:
         case CheckStatus.FAILED if row and row.accepted_in:
-            return "Accept it again, or tell Dobby to correct it."
+            return (
+                f"You accepted it in round {row.accepted_in}, as it was then. "
+                "Accept it again, or tell Dobby to correct it."
+            )
         case CheckStatus.FAILED:
             return (row.to_do if row else "") or words.to_do
         case CheckStatus.COULD_NOT_RUN if row and row.to_do:

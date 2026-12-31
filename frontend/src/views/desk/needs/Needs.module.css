@@ -8,6 +8,7 @@
 .about { display: flex; align-items: center; gap: 10px; font-size: var(--t-small); color: var(--text-2); }
 .about a { font-weight: 600; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: 6px; }
+.instead { margin-top: var(--s2); font-size: var(--t-small); }
 .own { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s2); }
 .own > div { width: 100%; }
 

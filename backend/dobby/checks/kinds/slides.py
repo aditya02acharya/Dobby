@@ -17,6 +17,7 @@ from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, failed, passed
 from dobby.checks.words import count, every, quoted
 from dobby.contract import DeliverableKind, Proof
+from dobby.core.office import DECKS
 from dobby.deliverables.exports.shades import light, ratio
 from dobby.deliverables.looks.service import Given
 
@@ -34,12 +35,13 @@ _NOTES = re.compile(
 
 
 async def _deck(ctx: CheckContext) -> list[Slide]:
-    if suffix(ctx.deliverable.filename) not in {".md", ".pptx"}:
+    ending = suffix(ctx.deliverable.filename)
+    if ending not in DECKS | {".md"}:
         raise CannotCheck(
             "This check reads PowerPoint files, and the deck is another kind of file.",
             resolution="the deck is delivered as an editable PowerPoint file",
         )
-    data = await ctx.delivered("pptx")
+    data = await ctx.delivered("pptx" if ending == ".md" else ending[1:])
 
     async def read() -> list[Slide]:
         return await asyncio.to_thread(read_deck, data)

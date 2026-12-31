@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as NoFreeConnection
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -17,6 +17,9 @@ from dobby.core.errors import DobbyError
 from dobby.core.ids import new_id
 
 log = logging.getLogger(__name__)
+
+# What Postgres calls a row that refers to nothing, and one that there may be only once.
+_GONE_OR_TWICE = frozenset({"23503", "23505"})
 
 
 def error_response(
@@ -30,6 +33,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.exception_handler(DobbyError)(_dobby_error)
     app.exception_handler(RequestValidationError)(_invalid_request)
     app.exception_handler(HTTPException)(_http_error)
+    app.exception_handler(IntegrityError)(_changed_meanwhile)
     app.exception_handler(OperationalError)(_no_database)
     app.exception_handler(NoFreeConnection)(_no_database)
 
@@ -47,6 +51,20 @@ async def _no_database(request: Request, error: Exception) -> JSONResponse:
         "unavailable",
         "Dobby could not reach its database, so a change may not have been saved. Reload in a "
         "moment. If this goes on, check that the db service is running.",
+    )
+
+
+async def _changed_meanwhile(request: Request, error: Exception) -> JSONResponse:
+    """What a route has checked can be gone, or there twice, by the time it is stored. The database
+    then refuses it, and nothing of the request was kept. Whatever else it refuses is our fault."""
+    if getattr(getattr(error, "orig", None), "sqlstate", None) not in _GONE_OR_TWICE:
+        return _unexpected(request.url.path, error)
+    log.warning("The database refused a change", exc_info=error, extra={"path": request.url.path})
+    return error_response(
+        409,
+        "conflict",
+        "Somebody changed or removed something this needs at the same moment, so nothing was "
+        "saved. Reload and try again.",
     )
 
 

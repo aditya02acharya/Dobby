@@ -12,6 +12,9 @@ from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 
 from dobby.contract import DeliverableKind, JobMode, MaterialUse, UseOrigin
+from dobby.core.office import DECKS, WORD_FILES
+from dobby.evidence.carried import carried_by
+from dobby.evidence.guards import negation
 from dobby.jobs.stated_limits import ReadLimits
 from dobby.prompts.schemas import Triage, WantedDeliverable
 from dobby.sources.material_rows import Item
@@ -19,12 +22,25 @@ from dobby.sources.material_rows import Item
 from .first_brief import said_in
 
 _KINDS = {
-    DeliverableKind.SLIDES: (".pptx", ".potx", ".pptm"),
-    DeliverableKind.DOCUMENT: (".docx", ".dotx", ".docm", ".md", ".txt", ".rtf", ".odt", ".pdf"),
+    DeliverableKind.SLIDES: tuple(DECKS),
+    DeliverableKind.DOCUMENT: (*WORD_FILES, ".md", ".txt", ".rtf", ".odt", ".pdf"),
     DeliverableKind.SPREADSHEET: (".xlsx", ".xlsm", ".csv", ".tsv"),
     DeliverableKind.INTERACTIVE: (".html", ".htm"),
 }
 _WITH_A_LOOK = frozenset({DeliverableKind.SLIDES, DeliverableKind.DOCUMENT})
+# Words that ask to be held to a file. Where they are missing, or in another language, its rules are
+# offered: "sum up the marking scheme" names it too.
+_ASKS_TO_FOLLOW = re.compile(
+    r"\b(?:(?<!\bthe )follow(?:s|ing)?|obey|comply|complies|adhere|abide|conform|stick to|keep to"
+    r"|according to|accordance|in line with|respect(?! to)|as (?:set out|laid down|required) in"
+    r"|(?:judge|mark|grade|score|rate|assess|check|evaluate|measure)\b.{0,60}\b(?:by|against|with)"
+    r"|(?:use|apply)\b.{0,60}\b(?:rules?|scheme|rubric|criteria|standards?)"
+    r"|(?:be)?folg(?:e|en|t)|gemäß|laut|nach|entsprechend|beachten?|halte[nt]?|hält|einhalten"
+    r"|selon|suis|suiv(?:re|ez|ant)|respecte[rz]?|conformément"
+    r"|según|sigue|siga|siguiendo|cumpl(?:e|a|ir)|respetar?|conforme"
+    r"|secondo|segui(?:re|ndo)?|rispetta(?:re|ndo)?)\b",
+    re.IGNORECASE,
+)
 _DUE = frozenset({"deadline_at", "budget_usd"})
 _OUTSIDE = frozenset({DeliverableKind.PROCESS, DeliverableKind.MONITORING})
 
@@ -45,10 +61,7 @@ class Promise:
 
 
 def suggested_uses(found: Triage, items: Sequence[Item]) -> list[tuple[Item, MaterialUse]]:
-    """For items whose use nobody has chosen, and only where it would be another one.
-
-    Rules bind the result only when a person says so, so `follow` is never taken from a model.
-    """
+    """For items whose use nobody has chosen, and only where it would be another one."""
     wanted = {each.letter: each.use for each in found.uses}
     for each in found.deliverables:
         wanted |= {each.look: MaterialUse.LOOK, each.changes: MaterialUse.CHANGE}
@@ -57,7 +70,7 @@ def suggested_uses(found: Triage, items: Sequence[Item]) -> list[tuple[Item, Mat
         (item, use)
         for item in items
         if (use := by_letter.get(item.letter))
-        and use not in (MaterialUse.FOLLOW, item.row.use)
+        and use != item.row.use
         and item.row.use_origin != UseOrigin.CHOSEN
         # A file that is there for its look is read by nobody, so a wrong guess hides its facts.
         and (use != MaterialUse.LOOK or item.file.has_look)
@@ -67,14 +80,24 @@ def suggested_uses(found: Triage, items: Sequence[Item]) -> list[tuple[Item, Mat
 def is_use_said(
     found: Triage, item: Item, use: MaterialUse, items: Sequence[Item], request: str
 ) -> bool:
-    """Whether the person wrote it, as in "Use B as background". It is no assumption then."""
+    """Whether the person wrote it, as in "Use B as background". It is no assumption then. Rules
+    bind from then on, so there the words have to ask for it."""
     stem = PurePosixPath(item.name).stem
     name = re.compile(rf"\b(?:{item.letter}|(?i:{re.escape(stem)}))\b")  # "a" is also a word
     return any(
-        said_in(each.words, request) and (len(items) == 1 or name.search(each.words) is not None)
+        said_in(each.words, request)
+        and (len(items) == 1 or name.search(each.words) is not None)
+        and (use != MaterialUse.FOLLOW or _asks_to_follow(each.words, request))
         for each in found.uses
         if _letter(each.letter) == item.letter and each.use == use
     )
+
+
+def _asks_to_follow(words: str, request: str) -> bool:
+    """And not to leave the rules alone, also where the "not" was left behind before the words."""
+    words, request = " ".join(words.split()).casefold(), request.casefold()
+    asks = _ASKS_TO_FOLLOW.search(words) is not None
+    return asks and not negation(words) and carried_by(words, words, request)
 
 
 def is_work(found: Triage, limits: ReadLimits, items: Sequence[Item]) -> bool:

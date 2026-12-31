@@ -105,5 +105,5 @@ def built_in_tools(services: Services) -> tuple[Tool, ...]:
         KeepInView(database, references),
         ProposeEmail(services.actions, services.mailer),
         ProposeRequest(services.actions),
-        Submit(database),
+        Submit(database, services.deliverables),
     )

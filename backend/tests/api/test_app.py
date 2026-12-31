@@ -6,11 +6,13 @@ from urllib.parse import urlsplit
 
 import httpx2
 import pytest
+from sqlalchemy import text
 
 from dobby import main
 from dobby.core.errors import Conflict
 from dobby.main import create_app
 from dobby.store.session import Database
+from dobby.store.tables import JobGrantRow
 
 
 @pytest.mark.parametrize("host", ["evil.example", "localhost.evil.example", "", "evil:localhost"])
@@ -65,6 +67,30 @@ async def test_every_error_has_the_same_shape(app, client):
             "detail": {"version": 3},
         }
     }
+
+
+async def test_what_the_database_refuses_is_said_in_words(app, client, services):
+    """Somebody was removed after the route had looked, and before it stored."""
+
+    @app.post("/api/late")
+    async def late() -> None:
+        async with services.database.session() as session:
+            session.add(JobGrantRow(job_id="job_x", person_id="per_gone", can_approve=False))
+
+    response = await client.post("/late")
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "conflict")
+    assert "Reload" in response.json()["error"]["message"]
+    assert "per_gone" not in response.text
+
+
+async def test_a_fault_of_our_own_is_not_blamed_on_somebody_else(app, client, services):
+    @app.post("/api/fault")
+    async def fault() -> None:
+        async with services.database.session() as session:
+            await session.execute(text("UPDATE people SET name = NULL"))
+
+    response = await client.post("/fault")
+    assert (response.status_code, response.json()["error"]["code"]) == (500, "internal")
 
 
 async def test_an_invalid_request_names_the_field_and_not_the_value(client):

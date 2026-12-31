@@ -21,6 +21,7 @@ from dobby.contract import (
     CommandStatus,
     DeliverableKind,
     JobMode,
+    MaterialUse,
     Phase,
     SpendPurpose,
 )
@@ -246,7 +247,10 @@ async def _settle_uses(
     hold: Hold, session: AsyncSession, found: Triage, items: Sequence[Item], said: str
 ) -> None:
     for item, use in suggested_uses(found, items):
-        infer_use(item, use, is_said=is_use_said(found, item, use, items, said))
+        is_said = is_use_said(found, item, use, items, said)
+        if use == MaterialUse.FOLLOW and not is_said and item.use != MaterialUse.FACTS:
+            continue  # it would take away a use that does something, for one that only asks
+        infer_use(item, use, is_said=is_said)
         data = {"letter": item.letter, "fields": ["use"]}
         await hold.kit.events.append(session, hold.job_id, "material.changed", data)
 

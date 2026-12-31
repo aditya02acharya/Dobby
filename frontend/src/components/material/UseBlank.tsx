@@ -27,6 +27,9 @@ export function UseBlank({ name, handed, use, origin, together = 1, onChoose }: 
   const [forAll, setForAll] = useState(false);
   const [more, setMore] = useState(false);
   const { suits, others } = usesFor(handed);
+  // Rules bind only once a person says so. Until then the file is there for its facts.
+  const mayBind = use === "follow" && origin !== "chosen";
+  const now = mayBind ? "May hold rules to follow" : materialWords[use];
   // What it is used for now is always among them, also where it is an unusual choice.
   const shown = more ? [...suits, ...others] : suits.includes(use) ? suits : [...suits, use];
   return (
@@ -36,8 +39,8 @@ export function UseBlank({ name, handed, use, origin, together = 1, onChoose }: 
       align="end"
       onOpenChange={(open) => !open && setMore(false)}
       trigger={
-        <BlankButton set={origin === "chosen"} guessed={isGuess(origin)} aria-label={`${name}: ${materialWords[use]}${isGuess(origin) ? ", guessed by Dobby" : ""}`}>
-          {materialWords[use]}
+        <BlankButton set={origin === "chosen"} guessed={isGuess(origin)} aria-label={`${name}: ${now}${isGuess(origin) ? ", guessed by Dobby" : ""}`}>
+          {now}
         </BlankButton>
       }
     >
@@ -48,7 +51,7 @@ export function UseBlank({ name, handed, use, origin, together = 1, onChoose }: 
               <li key={each}>
                 <button
                   type="button"
-                  aria-pressed={each === use}
+                  aria-pressed={each === (mayBind ? "facts" : use)}
                   onClick={() => {
                     onChoose(each, together > 1 && forAll);
                     close();

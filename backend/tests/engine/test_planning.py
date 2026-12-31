@@ -57,6 +57,7 @@ def ground(messages: Sequence[Stored], **changes: Any) -> Ground:
         "found": [],
         "known": [],
         "calls": calls,
+        "earlier_calls": 0,
         "messages": messages,
         "said": {},
         "let_go": frozenset(),

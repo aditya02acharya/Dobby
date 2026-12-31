@@ -7,7 +7,17 @@ from pathlib import PurePosixPath
 
 from dobby.contract import DeliverableKind
 from dobby.core.errors import DobbyError, Invalid
-from dobby.deliverables.formats import MARKDOWN, TABLES, WEB_PAGES, ending, formats_of, media_type
+from dobby.core.office import DECKS, WORD_FILES
+from dobby.deliverables.formats import (
+    MARKDOWN,
+    OFFICE,
+    TABLES,
+    WEB_PAGES,
+    WORKBOOKS,
+    ending,
+    formats_of,
+    media_type,
+)
 from dobby.evidence.records import ClaimRecord
 from dobby.store.tables import SourceRow
 
@@ -27,7 +37,6 @@ from .word import write_word
 from .workbook import finished_workbook
 
 _STATUS_FILE = "NOT COMPLETE.txt"
-_OFFICE = {"docx", "pptx", "xlsx", "xlsm"}
 
 
 class ExportIncomplete(DobbyError):
@@ -78,7 +87,7 @@ def export(original: Original, fmt: str) -> Exported:
     notes = SourceNotes(original.claims, original.sources, original.files, original.zone)
     written = _from_markdown(original, fmt, notes) if original.is_markdown else None
     data, actual = written or _from_file(original, fmt, notes)
-    if actual in _OFFICE:
+    if f".{actual}" in OFFICE:
         data = settled(data, original.written_at)
     if notes.used or original.is_markdown:
         missing = losses(data, actual, notes.used, original.locked, original.text)
@@ -127,11 +136,11 @@ def _from_markdown(original: Original, fmt: str, notes: SourceNotes) -> tuple[by
 
 def _from_file(original: Original, fmt: str, notes: SourceNotes) -> tuple[bytes, str]:
     data, label, suffix = original.data, original.label, ending(original.filename)
-    if suffix == ".docx":
+    if suffix in WORD_FILES:
         return finished_word(data, notes, label), fmt
-    if suffix == ".pptx":
+    if suffix in DECKS:
         return finished_deck(data, notes, label), fmt
-    if suffix in {".xlsx", ".xlsm"}:
+    if suffix in WORKBOOKS:
         return finished_workbook(data, original.text, notes, label), fmt
     if suffix in WEB_PAGES:
         return finished_page(data.decode("utf-8", "replace"), notes, label).encode(), fmt

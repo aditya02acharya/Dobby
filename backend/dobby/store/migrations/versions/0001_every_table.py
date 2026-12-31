@@ -245,6 +245,7 @@ def upgrade() -> None:
         sa.Column("family", sa.Text(), nullable=False),
         sa.Column("enabled", sa.Boolean(), nullable=False),
         sa.Column("listed", sa.Boolean(), nullable=False),
+        sa.Column("named", sa.Boolean(), nullable=False),
         sa.Column("raw", postgresql.JSONB(), nullable=False),
         sa.Column("probed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("probe_notes", postgresql.ARRAY(sa.Text()), nullable=False),
@@ -895,6 +896,7 @@ def upgrade() -> None:
         sa.Column("choices", postgresql.JSONB(), nullable=False),
         sa.Column("materials", postgresql.JSONB(), nullable=False),
         sa.Column("checks", postgresql.JSONB(), nullable=False),
+        sa.Column("conflicts", postgresql.JSONB(), nullable=False),
         sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
         sa.Column("working_seconds", sa.Double(), nullable=False),
         sa.ForeignKeyConstraint(

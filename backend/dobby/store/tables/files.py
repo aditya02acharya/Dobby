@@ -7,6 +7,7 @@ from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dobby.contract import MaterialUse, UseOrigin
+from dobby.core.office import DECKS, WORD_FILES
 
 from .base import (
     Base,
@@ -17,8 +18,6 @@ from .base import (
     owned_by,
     refers_to,
 )
-
-_WITH_A_LOOK = frozenset({".pptx", ".potx", ".pptm", ".docx", ".dotx", ".docm"})
 
 
 class FileRow(Base):
@@ -50,7 +49,7 @@ class FileRow(Base):
     @property
     def has_look(self) -> bool:
         """Whether it is of a kind whose look can be taken. Reading it may still fail."""
-        return PurePosixPath(self.name).suffix.lower() in _WITH_A_LOOK
+        return PurePosixPath(self.name).suffix.lower() in DECKS | WORD_FILES
 
 
 class JobFileRow(Base):

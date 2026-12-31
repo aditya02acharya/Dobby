@@ -138,11 +138,11 @@ newer tag of `searxng/searxng` from Docker Hub, write it in `compose.yaml`, and 
 
 ## How large a file may be
 
-A file that is handed over may have up to 250 MB. A program that sends it as a form
-(`POST /api/files`) is limited to 50 MB; `PUT /api/files?name=…` with the file as the body takes the
-full size. Everything else that is sent to the API may have up to 2 MB. Of a long text, Dobby reads
-the first 5,000,000 characters itself, and the row of the file says so; programs in the sandbox have
-all of it.
+A file that is handed over may have up to 250 MB, or less if you set `DOBBY_MAX_UPLOAD_MB` in
+`.env`. A program that sends it as a form (`POST /api/files`) is limited to 50 MB;
+`PUT /api/files?name=…` with the file as the body takes the full size. Everything else that is sent to
+the API may have up to 2 MB. Of a long text, Dobby reads the first 5,000,000 characters itself, and
+the row of the file says so; programs in the sandbox have all of it.
 
 The API may use 2 GB of memory (`mem_limit` in `compose.yaml`). Files are not held in it. What takes
 memory is reading them, in at most two processes at a time.

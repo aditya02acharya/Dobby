@@ -58,6 +58,7 @@ class ModelRow(Base):
     family: Mapped[str] = mapped_column(default="")
     enabled: Mapped[bool] = mapped_column(default=True)
     listed: Mapped[bool] = mapped_column(default=True)  # still offered at the last refresh
+    named: Mapped[bool] = mapped_column(default=False)  # by a person, whatever the gateway lists
     raw: Mapped[JsonDict] = mapped_column(default_factory=dict)  # the gateway's own description
     probed_at: Mapped[datetime | None] = mapped_column(default=None)
     probe_notes: Mapped[list[str]] = mapped_column(default_factory=list)

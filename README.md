@@ -175,6 +175,7 @@ of Docker Compose are easy to trip over:
 | `DOBBY_ALLOWED_PRIVATE_HOSTS` | `[]` | Hosts in your own network that jobs may read, such as `["wiki.internal"]` or `[".corp.example"]`. All other private addresses are refused. |
 | `HTTPS_PROXY`, `HTTP_PROXY` | none | A company proxy for what Dobby reads outside. Your shell's value comes first. |
 | `NO_PROXY` | none | More hosts to reach without the proxy, separated by commas. Dobby's own parts are always exempt. |
+| `DOBBY_MAX_UPLOAD_MB` | `250` | The largest file that can be handed over, in megabytes. More than 250 is not possible. |
 | `DOBBY_DB_PASSWORD` | `dobby` | Password of the database, which only Dobby's own services can reach. Set it before the first start; to change it later, see [OPERATIONS.md](docs/OPERATIONS.md#changing-the-database-password). Use letters, digits, `-` and `_` only: it becomes part of an address. |
 | `DOBBY_SANDBOX_MEMORY` | `3g` | The most memory the sandbox may use. |
 | `DOBBY_SANDBOX_CPUS` | `2` | The most processor cores the sandbox may use. |

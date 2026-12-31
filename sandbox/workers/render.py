@@ -22,6 +22,11 @@ from report import Unusable, answer
 
 _MAX_SIDE = 6000  # pixels
 _LOAD_MS = 20_000
+_OFFICE = (
+    "docx docm dotx dotm doc odt rtf pptx pptm potx potm ppsx ppsm ppt odp "
+    "xlsx xlsm xls ods csv tsv"
+)
+_IMAGES = (b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"II*\x00", b"MM\x00*")
 _PAGE_STYLE = """
 @page { size: A4; margin: 20mm 18mm }
 body { font: 11pt/1.55 Inter, 'Noto Sans', sans-serif; color: #1a1a1a; overflow-wrap: anywhere }
@@ -40,7 +45,7 @@ _SVG_SIZE = """() => {
 
 def render(request: dict[str, Any], out: Path) -> dict[str, Any]:
     source, root = Path(request["source"]), Path(request["root"])
-    engine, make = _ENGINES.get(source.suffix.lower(), (None, None))
+    engine, make = _ENGINES.get(_ending(source), (None, None))
     if engine is None or make is None:
         kinds = " ".join(sorted(_ENGINES))
         raise Unusable(f"Files of type {source.suffix or 'unknown'} cannot be shown as pages. "
@@ -64,6 +69,15 @@ def render(request: dict[str, Any], out: Path) -> dict[str, Any]:
                 {"name": path.name, "number": number, "width": image.width, "height": image.height}
             )
     return {"pages": pages, "page_count": total, "engine": engine, "notes": notes}
+
+
+def _ending(source: Path) -> str:
+    """By its first bytes where they say it: a photograph is often called scan.pdf."""
+    with source.open("rb") as file:
+        start = file.read(1024)
+    if start.startswith(_IMAGES) or (start.startswith(b"RIFF") and start[8:12] == b"WEBP"):
+        return ".png"
+    return ".pdf" if start.startswith(b"%PDF-") else source.suffix.lower()
 
 
 def _from_pdf(source: Path, root: Path, out: Path) -> list[str]:
@@ -203,7 +217,7 @@ type _Make = Callable[[Path, Path, Path], list[str]]
 
 def _engines() -> dict[str, tuple[str, _Make]]:
     groups: list[tuple[str, _Make, str]] = [
-        ("libreoffice", _from_office, "docx doc odt rtf pptx ppt odp xlsx xlsm xls ods csv tsv"),
+        ("libreoffice", _from_office, _OFFICE),
         ("chromium", _from_html, "html htm"),
         ("chromium", _from_markdown, "md markdown"),
         ("chromium", _from_text, "txt log json yaml yml xml toml py sql"),

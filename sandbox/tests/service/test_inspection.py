@@ -1,5 +1,6 @@
 import io
 import json
+import zipfile
 from typing import Any
 
 import openpyxl
@@ -118,6 +119,25 @@ def _document() -> bytes:
     return _saved(document)
 
 
+def _picture() -> bytes:
+    stream = io.BytesIO()
+    Image.new("RGB", (40, 30), "blue").save(stream, "PNG")
+    return stream.getvalue()
+
+
+def _of_kind(data: bytes, usual: str, kind: str) -> bytes:
+    """A template or a slide show differs from an ordinary file by one word inside."""
+    made = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as old, zipfile.ZipFile(made, "w") as new:
+        for name in old.namelist():
+            content = old.read(name)
+            if name == "[Content_Types].xml":
+                assert usual.encode() in content
+                content = content.replace(usual.encode(), kind.encode())
+            new.writestr(name, content)
+    return made.getvalue()
+
+
 def _slides() -> bytes:
     deck = Presentation()
     for title in ("One", "Two", "Three"):
@@ -134,6 +154,9 @@ height="200" fill="red"/></svg>'
     [
         ("a.docx", _document(), "libreoffice", 2),
         ("a.pptx", _slides(), "libreoffice", 3),
+        ("a.dotx", _of_kind(_document(), "document.main", "template.main"), "libreoffice", 2),
+        ("a.potx", _of_kind(_slides(), "presentation.main", "template.main"), "libreoffice", 3),
+        ("a.ppsx", _of_kind(_slides(), "presentation.main", "slideshow.main"), "libreoffice", 3),
         ("a.xlsx", _workbook(), "libreoffice", 2),
         ("a.csv", "name,value\nü,1\n", "libreoffice", 1),
         ("a.html", "<h1>Hi</h1><p style='break-before:page'>Two", "chromium", 2),
@@ -145,14 +168,11 @@ height="200" fill="red"/></svg>'
         ),
         ("sub/a #1 50%.svg", SVG, "chromium", 1),
         ("a.txt", "plain <text>", "chromium", 1),
-        ("a.png", b"", "pillow", 1),
+        ("a.png", _picture(), "pillow", 1),
+        ("scan.pdf", _picture(), "pillow", 1),
     ],
 )
 def test_render(job: Job, name: str, content: str | bytes, engine: str, pages: int) -> None:
-    if engine == "pillow":
-        stream = io.BytesIO()
-        Image.new("RGB", (40, 30), "blue").save(stream, "PNG")
-        content = stream.getvalue()
     job.put(name, content)
     done = job.post("render", path=name)
     assert (done["engine"], done["page_count"], len(done["pages"])) == (engine, pages, pages), done
@@ -173,6 +193,8 @@ def test_render_a_pdf_and_limit_its_pages(job: Job) -> None:
     done = job.post("render", path="b.pdf", max_pages=2, dpi=50)
     assert (done["page_count"], len(done["pages"]), done["engine"]) == (3, 2, "original")
     assert "first 2 of 3" in done["notes"][0]
+    job.put("photo.jpg", job.result(first["result_id"], "document.pdf"))
+    assert job.post("render", path="photo.jpg")["page_count"] == 3
 
 
 def test_render_explains_what_it_cannot_do(job: Job) -> None:

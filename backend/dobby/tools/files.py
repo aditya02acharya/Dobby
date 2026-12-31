@@ -106,6 +106,7 @@ class ReadFileArguments(Arguments):
     start: int = Field(default=0, ge=0, description="First character.")
     lines: str = Field(default="", description="Such as 80-120.")
     pages: str = Field(default="", description="Such as 40-55.")
+    version: int = Field(default=0, ge=0)  # `tools.writing` says when it is of use
 
 
 class ReadFile(BuiltIn):
@@ -212,12 +213,13 @@ class ReadFile(BuiltIn):
     async def _read_deliverable(
         self, ctx: ToolContext, deliverable: Deliverable, args: ReadFileArguments
     ) -> ToolResult:
-        """What the reader will get, also when a person has changed it since."""
+        """What the reader will get, also when a person has changed it since. Or what it was."""
         await ctx.say(f"Reading {deliverable.title} through")
-        text = await self._deliverables.text(ctx.job_id, deliverable.id)
-        head = f"{deliverable.filename}, version {deliverable.current_version}, by "
-        head += deliverable.versions[-1].author if deliverable.versions else "agent"
-        data = {"deliverable_id": deliverable.id, "version": deliverable.current_version}
+        number = args.version or deliverable.current_version
+        text = await self._deliverables.text(ctx.job_id, deliverable.id, number)
+        by = next((each.author for each in deliverable.versions if each.number == number), "agent")
+        head = f"{deliverable.filename}, version {number}, by {by}"
+        data = {"deliverable_id": deliverable.id, "version": number}
         return ToolResult(f"{head}:\n{_piece(text, args)}", data)
 
     async def _read_workspace(

@@ -141,6 +141,13 @@ async def test_reading_a_picture_leads_to_looking_at_it(give, use) -> None:
         await use("cite", statement="It cost 16.80.", kind="calculation", follows_from=["A"])
 
 
+async def test_a_photograph_called_pdf_is_looked_at(services, give, use) -> None:
+    photo = io.BytesIO()
+    Image.new("RGB", (30, 20)).save(photo, "JPEG")
+    await give("A", "scan.pdf", photo.getvalue())
+    assert await size_of(services, await use("look_at", name="A")) == (30, 20)
+
+
 async def test_the_pages_of_a_scan_in_one_picture_file(services, give, use) -> None:
     pages = [Image.new("L", size, 255) for size in ((200, 300), (300, 200))]
     scan = io.BytesIO()

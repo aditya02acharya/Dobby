@@ -52,6 +52,7 @@ REPORT = "# Buses\n\n120 were delivered[^c1].\n\n## By depot\n\n- One\n- Two\n\n
 NOON = datetime(2026, 12, 30, 12, tzinfo=UTC)
 WORD, SLIDES = DeliverableKind.DOCUMENT, DeliverableKind.SLIDES
 TEMPLATE = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
+SHOW = TEMPLATE.replace("template.main", "slideshow.main")
 MACROS = "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml"
 
 
@@ -84,7 +85,7 @@ async def built(desk: Desk, given: FileRow | None, text: str, kind: DeliverableK
 # --- the base ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("main_type", ["", TEMPLATE, MACROS])
+@pytest.mark.parametrize("main_type", ["", TEMPLATE, MACROS, SHOW])
 def test_nothing_planted_in_a_deck_is_in_its_base(main_type: str) -> None:
     data = looks.deck(main_type=main_type)
     assert looks.found_in(data) == list(looks.PLANTED)  # each is really there at first
@@ -165,6 +166,25 @@ def test_what_word_fills_in_leaves_its_paragraph_behind() -> None:
         ("Lot at 12 Harbour Street | Mietobjekt Bahnhofstraße 5", ""),
         ("Nordwind GmbH | Objekt: Lindenweg 7, 22087 Hamburg", "Nordwind GmbH"),
         ("Standard Freight Ltd, VAT No. GB123456789", "Standard Freight Ltd, VAT No. GB123456789"),
+        ("Due Diligence Nordwind GmbH", ""),
+        ("Jahresabschluss Nordwind GmbH | info@nordwind.example", "info@nordwind.example"),
+        ("Audit & Rat GmbH, www.audit-rat.example", "Audit & Rat GmbH, www.audit-rat.example"),
+        ("Acme Ltd, info@acme.example | anna@nordwind.example", "Acme Ltd, info@acme.example"),
+        ("Acme Ltd | anna@nordwind.example", "Acme Ltd"),
+        ("Lieferant: Nordwind GmbH, Hafenstr. 3, 20457 Hamburg, www.nordwind.example", ""),
+        (
+            "Nordwind Lift AG, Hafenstr. 3, 20457 Hamburg | Acme GmbH, www.acme.example",
+            "Acme GmbH, www.acme.example",
+        ),
+        ("Acme GmbH | Zanzibar | www.acme.example", "Acme GmbH  www.acme.example"),
+        ("Müller GmbH, info@mail.mueller.co.uk", "Müller GmbH, info@mail.mueller.co.uk"),
+        ("Müller GmbH & Co. KG, Hafenstr. 3", "Müller GmbH & Co. KG, Hafenstr. 3"),
+        ("Acme GmbH | Anna Berg, Nordwind GmbH, anna@nordwind.example", ""),
+        ("Offer to Nordwind GmbH | Attn: anna@nordwind.example", ""),
+        ("Acme Client Service AG | www.acme.example", "Acme Client Service AG | www.acme.example"),
+        ("Client Nordwind GmbH | Acme GmbH, www.acme.example", "Acme GmbH, www.acme.example"),
+        ("Cafe Huber | cafe.huber@gmail.com", "Cafe Huber | cafe.huber@gmail.com"),
+        ("Acme GmbH, www.acme.example | anna.berg@gmail.com", "Acme GmbH, www.acme.example"),
     ],
 )  # fmt: skip
 def test_a_header_keeps_the_letterhead_and_not_the_words_of_one_document(
@@ -202,16 +222,59 @@ def test_a_header_of_endless_blanks_is_read_at_once() -> None:
     assert "Vertrag" not in docx.Document(io.BytesIO(base)).sections[0].header.paragraphs[0].text
 
 
-def test_a_company_that_the_file_names_as_its_own_stays_in_the_header() -> None:
+@pytest.mark.parametrize(
+    ("company", "kept"),
+    [
+        ("Stadtwerke Velmora", f"{looks.LETTERHEAD} | Stadtwerke Velmora"),
+        # A full name is no "Home" or "Private", so what does not fit it is another party's.
+        ("Stadtwerke Velmora GmbH", "Stadtwerke Velmora"),
+    ],
+)
+def test_a_company_that_the_file_names_as_its_own_stays_in_the_header(
+    company: str, kept: str
+) -> None:
     made = docx.Document(io.BytesIO(looks.letter()))
     made.sections[0].header.paragraphs[0].add_run(" | Stadtwerke Velmora | Haushaltsplan")
     files = read_package(_saved(made))
-    named = "<Company>Stadtwerke Velmora</Company>"
+    named = f"<Company>{company}</Company>"
     space = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
     files["docProps/app.xml"] = f'<Properties xmlns="{space}">{named}</Properties>'.encode()
     _, base = look_of(write_package(files))
     text = docx.Document(io.BytesIO(base)).sections[0].header.paragraphs[0].text
-    assert " ".join(text.split()) == f"{looks.LETTERHEAD} | Stadtwerke Velmora"
+    assert " ".join(text.split()) == kept
+
+
+def test_the_footer_says_whose_the_header_is() -> None:
+    made = docx.Document(io.BytesIO(looks.letter()))
+    made.sections[0].header.paragraphs[0].add_run(" | Acme GmbH")
+    made.sections[0].footer.paragraphs[0].add_run(" | www.acme.example | 10115 Berlin Mitte")
+    _, base = look_of(_saved(made))
+    section = docx.Document(io.BytesIO(base)).sections[0]
+    assert section.header.paragraphs[0].text.strip() == "Acme GmbH"
+    footer = section.footer.paragraphs[0].text
+    assert "www.acme.example | 10115 Berlin Mitte" in footer
+
+
+@pytest.mark.parametrize(
+    ("written", "kept"),
+    [
+        ("Acme GmbH | www.acme.example | anna@nordwind.example", "Acme GmbH | www.acme.example"),
+        ("Angebot | Kunde: Nordwind GmbH", "Angebot"),
+        ("Customers come first. Since 1982", "Customers come first. Since 1982"),
+        ("Acme | Prepared for Nordwind", "Acme"),
+        ("Acme | Offer to Nordwind GmbH", "Acme"),
+        ("Müller GmbH & Co. KG", "Müller GmbH & Co. KG"),
+    ],
+)
+def test_the_master_of_a_deck_does_not_name_another_party(written: str, kept: str) -> None:
+    made = pptx.Presentation(io.BytesIO(looks.deck()))
+    [line] = [s for s in made.slide_master.shapes if s.has_text_frame and not s.is_placeholder]
+    line.text_frame.text = written
+    look, base = look_of(_saved(made))
+    master = pptx.Presentation(io.BytesIO(base)).slide_master
+    [line] = [s for s in master.shapes if s.has_text_frame and not s.is_placeholder]
+    assert line.text_frame.text.strip() == kept
+    assert look.notes[0] == f"Every slide will say “{kept}”."
 
 
 def _saved(made: Any) -> bytes:

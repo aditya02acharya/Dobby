@@ -107,7 +107,7 @@ class SuggestedUse(Answer):
     use: MaterialUse = Field(
         description="facts: statements may be taken from it. change: the result is a changed copy "
         "of it. look: only its colours, letters and layouts. follow: the result is judged by its "
-        "rules. background: to be known and not quoted."
+        "rules, once the person says so. background: to be known and not quoted."
     )
     words: str = Field(
         default="",

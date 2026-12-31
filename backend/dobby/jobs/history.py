@@ -27,6 +27,7 @@ from dobby.contract import (
     RoundDetail,
     RoundStatus,
 )
+from dobby.contract import Conflict as Disagreement
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, NotFound
 from dobby.deliverables.passages import changed_paragraphs
@@ -40,6 +41,7 @@ from dobby.store.tables import (
     ChoiceRow,
     ClauseRow,
     CommandRow,
+    ConflictRow,
     DeliverableVersionRow,
     JobBudgetRow,
     JobFileRow,
@@ -102,6 +104,9 @@ class RoundHistory:
                 limits=Limits.model_validate(row.limits),
                 checks=[Check.model_validate(_row(CheckRow, check)) for check in row.checks],
                 choices=await self._choices(session, row),
+                conflicts=[
+                    Disagreement.model_validate(_row(ConflictRow, each)) for each in row.conflicts
+                ],
                 versions=row.versions_after,
                 sources=list(sources),
             )
@@ -192,6 +197,7 @@ async def _load(session: AsyncSession, job: JobRow) -> _Records:
         row.materials,
         row.checks,
         row.choices,
+        row.conflicts,
     )
     of_job = select(RoundRow).where(RoundRow.job_id == job.id).order_by(RoundRow.number)
     # The page reads this every few seconds. How everything stood is for whoever opens a round.

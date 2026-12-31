@@ -3,7 +3,7 @@
 from .base import Contract, Money, Timestamp
 from .choices import Choice
 from .enums import RoundStatus
-from .jobs import Brief, Check, JobDetail, Limits, Outcome
+from .jobs import Brief, Check, Conflict, JobDetail, Limits, Outcome
 
 
 class ChangedPassages(Contract):
@@ -43,6 +43,7 @@ class RoundDetail(Round):
     limits: Limits
     checks: list[Check] = []
     choices: list[Choice] = []
+    conflicts: list[Conflict] = []
     versions: dict[str, int] = {}  # deliverable id to version
     sources: list[int] = []  # numbers of the sources that existed
 

@@ -65,7 +65,16 @@ async def test_in_a_later_round_it_hears_what_it_wrote_anew(use, report, in_a_la
     changed = [f"At depot {n} there are {n + 10} buses." for n in range(1, 15)]
     said = await in_a_later_round("\n\n".join([*changed, *PARAGRAPHS[14:]]))
     assert "This changed 14 of 30 paragraphs, among them “At depot 1 there are 11 buses.”" in said
-    assert "Put back what the instruction does not concern." in said
+    assert "Put back what the instruction does not concern: read_file with version 1 has" in said
+
+
+async def test_an_earlier_version_can_be_read_again(use, report) -> None:
+    for text in ("It opens in May.", "It opens in June."):
+        await use("write_deliverable", filename="report.md", text=text)
+    before = (await use("read_file", name="report.md", version=1)).text
+    assert "version 1, by agent" in before
+    assert "May" in before
+    assert "June" in (await use("read_file", name="report.md")).text
 
 
 async def test_in_the_first_round_a_draft_is_simply_written_again(use, report) -> None:

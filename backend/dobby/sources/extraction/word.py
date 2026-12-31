@@ -50,7 +50,7 @@ PartFactory.part_type_for |= dict.fromkeys(_ALSO_WORD, DocumentPart)
 
 def read_word(given: Given) -> Extracted:
     with given.open() as file:
-        document = _open(file)
+        document = open_word(file)
     writer = Writer(given.until)
     note = ""
     try:
@@ -103,7 +103,7 @@ def _comments(document: Document) -> str:
     return ""
 
 
-def _open(file: BinaryIO) -> Document:
+def open_word(file: BinaryIO) -> Document:
     """`docx.Document` turns away files with macros and templates, which hold text all the same."""
     main = Package.open(file).main_document_part
     if not isinstance(main, DocumentPart):

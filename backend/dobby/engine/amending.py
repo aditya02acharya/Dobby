@@ -7,6 +7,7 @@ and it can say which line the words change. Code looks the words up and keeps th
 
 import asyncio
 import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -25,6 +26,7 @@ from dobby.contract import (
 )
 from dobby.core.errors import DobbyError
 from dobby.evidence.carried import carried_by
+from dobby.evidence.guards import negation
 from dobby.evidence.normalise import normalise
 from dobby.gateway.errors import InvalidAnswer
 from dobby.gateway.types import ModelCall
@@ -35,6 +37,7 @@ from dobby.store.tables import ClauseRow, CommandRow, DecisionRow, JobRow
 from dobby.tools.pointed import pointed_at
 
 from . import wording
+from .first_brief import is_polite
 from .kit import Hold
 from .lease import LeaseLost
 
@@ -43,6 +46,18 @@ log = logging.getLogger(__name__)
 _MOST_LINES = 6
 _MOST_FILES = 6
 _PATIENCE = 60.0  # seconds; then the checks go on without
+_RESTRICTS = re.compile(r"\b(?:just|only|nur|bloß|lediglich)\b", re.IGNORECASE)
+_BESIDES = re.compile(
+    r"\b(?:else|others?|besides|beyond|except|more|sonst|ander\w*|außer\w*|weiter\w*|mehr)\b",
+    re.IGNORECASE,
+)
+_LEAVES_OUT = re.compile(
+    r"\b(?:(?:leaves?|left|stays?|keeps?) (?:\w+ ){0,4}?out|(?:drop|omit|remov|delet)\w*"
+    r"|weg\w*|draußen)\b",
+    re.IGNORECASE,
+)
+_TELLING = re.compile(r"[^\W\d_]{4,}")
+_SENTENCES = re.compile(r"[.!?;:\n]")
 _LONGEST_LINE = 2_000  # characters of an instruction that has to stand in the brief as it is
 
 
@@ -276,22 +291,46 @@ def _read(lines: _Lines, found: Amendment) -> None:
     by_number = {each.number: each for each in lines.rows if each.active}
     for wanted in found.lines[:_MOST_LINES]:
         words = " ".join(wanted.words.split())
-        if not carried_by(words, words, said):
+        if is_polite(words) or not carried_by(words, words, said):
             continue  # not their words, or a "not" was left behind before them
         if wanted.line and (clause := by_number.get(wanted.line)):
             lines.note(clause, words, " ".join(wanted.text.split()))
         elif not wanted.line:
-            lines.add(_faithful(wanted, words), words, wanted.how_checked)
+            lines.add(_faithful(wanted, words, said), words, wanted.how_checked)
     pointed_at = next((each for each in lines.rows if each.id == lines.command.clause_id), None)
     if pointed_at and pointed_at.active and pointed_at not in lines.touched:
         lines.note(pointed_at, said)  # the person said which line it is about
 
 
-def _faithful(wanted: ReadLine, words: str) -> str:
+def _faithful(wanted: ReadLine, words: str, said: str) -> str:
     """The model's sentence, unless it lost or added something that can be checked."""
     text = " ".join(wanted.text.split())
-    keeps_all = text and carried_by(text, words, words) and carried_by(words, text, text)
+    meant = with_its_not(text, words, said)
+    keeps_all = text and carried_by(text, meant, meant) and carried_by(meant, text, text)
     return text if keeps_all else words
+
+
+def with_its_not(text: str, words: str, said: str) -> str:
+    """The `words` that `text` was read from, with the "not" that it adds, where it may."""
+    adds = negation(text) and not negation(words) and _may_deny(text, words, said)
+    return f"not {words}" if adds else words
+
+
+def _may_deny(text: str, words: str, said: str) -> bool:
+    """ "Nothing else" for "just the number", "has no prices" for "drop the prices", or a denial
+    that it takes over from another sentence of what was said, with most of what only that sentence
+    speaks of. "Do not send the number" is none of these."""
+    if _RESTRICTS.search(words) and _BESIDES.search(text):
+        return True
+    if _LEAVES_OUT.search(words) and not _LEAVES_OUT.search(text):
+        return True
+    has, own = _telling(text), _telling(words)
+    denied = [_telling(each) - own for each in _SENTENCES.split(said) if negation(each)]
+    return any(2 * len(each & has) > len(each) for each in denied)
+
+
+def _telling(text: str) -> set[str]:
+    return {word for word in _TELLING.findall(text.casefold()) if not negation(word)}
 
 
 async def _promise(

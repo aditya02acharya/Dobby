@@ -182,6 +182,7 @@ async def _standing_still(
         )
     )
     found = []
+    for_the_sandbox = []
     for job, actor, model in await session.execute(query):
         kind = needs_somebody(job, now, actor or _DOBBY)
         if kind not in _WAITS and kind not in ("fault", "outage", "away"):
@@ -206,8 +207,21 @@ async def _standing_still(
             item.text = f"{_who(job, model)} has not answered since {since}. Dobby goes on trying."
             if job.status == JobStatus.RUNNING:
                 item.detail = ""  # it says what is being tried now
-        found.append(item)
-    return found
+        (for_the_sandbox if kind == "away" and job.trouble_with == "sandbox" else found).append(
+            item
+        )
+    return found + _as_one(for_the_sandbox)
+
+
+def _as_one(waiting: list[Attention]) -> list[Attention]:
+    """While the sandbox is down every job that needs it waits, and one thing has to be done about
+    it. A model is another matter: each job can go on with a different one."""
+    if len(waiting) < 2:
+        return waiting
+    first = min(waiting, key=lambda item: item.since)
+    detail = f"{len(waiting)} jobs wait for it, and go on by themselves once it answers."
+    shared = {"id": "sandbox", "job_id": None, "job_title": "", "detail": detail}
+    return [first.model_copy(update=shared)]
 
 
 def _who(job: JobRow, model: str | None) -> str:

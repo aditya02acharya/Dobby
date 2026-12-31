@@ -1,6 +1,6 @@
 ---
 name: amend
-version: 1
+version: 2
 purpose: Find in an instruction what it adds to the brief of a job, or changes in it.
 inputs: request, brief, files, instruction, about, short_answer
 ---
@@ -9,7 +9,7 @@ A person has said something more about work that is under way or was delivered. 
 Go through the instruction and make one entry for each thing that the result has to meet and that can be checked by looking at it.
 - words: copied exactly from the instruction, in one piece, with a "not", "never" or "only" that belongs to them.
 - line: the number of the line of the brief that these words change, narrow, widen or contradict. 0 when no line speaks of it.
-- text: for a new requirement, the requirement in one sentence, with every figure, date, unit and "not" of the words. For a changed line, how the whole line could read now; whatever the words do not touch stays in it.
+- text: in the language of the brief, or of the instruction when there is none. For a new requirement, the requirement in one sentence, with every figure, date, unit and "not" of the words. For a changed line, how the whole line could read now; whatever the words do not touch stays in it.
 
 No entry
 - for a way of working, a remark, a question, praise, or a wish that is too vague to check, such as "make it better";

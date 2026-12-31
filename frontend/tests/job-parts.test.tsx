@@ -5,16 +5,17 @@ import { describe, expect, it, vi } from "vitest";
 import type { Gap, JobDetail, Outcome, Why } from "@/api/contract";
 import { keys } from "@/api/keys";
 import type { JobSearch } from "@/app/search";
+import { UseBlank } from "@/components/material/UseBlank";
 import { Brief } from "@/views/job/brief/Brief";
 import { Limits } from "@/views/job/limits/Limits";
 import { OutcomeOrNotice } from "@/views/job/Outcome";
 import { ClauseNumbers } from "@/views/job/sheet/ClauseNumbers";
 import { WorkbookSheet } from "@/views/job/sheet/WorkbookSheet";
-import { sourceWords } from "@/views/job/why/Passage";
+import { OriginalLink, sourceWords } from "@/views/job/why/Passage";
 import { Rows } from "@/views/job/why/Why";
 import type { ProofValue } from "@/views/job/proof";
 import { Proof } from "@/views/job/proof";
-import { check } from "../fixtures/build.ts";
+import { check, file as fileOf } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { fares } from "../fixtures/jobs/material.ts";
 import { settings } from "../fixtures/setup.ts";
@@ -39,6 +40,16 @@ const chosen = () => document.querySelector<HTMLElement>("td[aria-selected='true
 
 const why = (rests_on: Why["rests_on"]): Why => ({ title: "", by: "Heron large", at: null, event_seq: null, rests_on, checked: "Quarry 2 compared it with the passage.", if_wrong: "Option B misses the first buses.", open_ref: "" });
 const rest = (more: Partial<Why["rests_on"][number]>) => ({ text: "", source_id: null, evidence_id: null, ref: "", guess: false, ...more });
+
+describe("OriginalLink", () => {
+  it("offers a page on the web, and no page of the demonstration, which no browser can open", () => {
+    const source = depot.detail.sources[0]!;
+    render(<OriginalLink source={{ ...source, url: "https://city.example/buses" }} />);
+    expect(screen.getByRole("link").textContent).toBe("Open city.example");
+    const { container } = render(<OriginalLink source={{ ...source, url: "http://mock-gateway:9000/web/buses" }} />);
+    expect(container.textContent).toBe("");
+  });
+});
 
 describe("Why", () => {
   it("has the same four rows for everything, and leaves out one with nothing in it", () => {
@@ -155,6 +166,12 @@ describe("OutcomeOrNotice", () => {
     const wrong = found.map(({ id }, index) => ({ text: `Total ${index} is wrong.`, to_do: "Tell Dobby to correct the total, or accept it.", finding: "", check_id: id, clause_id: null, also: [], resolution: "" }));
     return { ...depot.detail, status: "partial", claims: [], checks: found, outcome: { ...outcome, headline: "Total 0 is wrong, and more is open.", gaps: wrong } };
   };
+
+  it("leaves it to the stamp to say that a job was stopped", () => {
+    const stopped: Outcome = { ...outcome, status: "cancelled", headline: "Stopped before it was finished", gaps: [] };
+    draw(<OutcomeOrNotice />, { job: { ...depot.detail, status: "cancelled", checks: [], claims: [], outcome: stopped }, ended: true });
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  });
 
   it("shows three gaps and says how many more there are, and never hides a single one", () => {
     draw(<OutcomeOrNotice />, { job: partial(7), ended: true });
@@ -359,5 +376,15 @@ describe("What a finished job lacks", () => {
   it("offers no proof that is not there", () => {
     draw(<OutcomeOrNotice />, lacking([{ ...untried, proofs: [] }]));
     expect(screen.queryByRole("button", { name: /^Why/ })).toBeNull();
+  });
+});
+
+describe("UseBlank", () => {
+  const handed = { file: fileOf("f", "scheme.pdf") };
+
+  it("does not say that rules are followed before somebody has said so", () => {
+    render(<UseBlank name="A" handed={handed} use="follow" origin="inferred" onChoose={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "A: May hold rules to follow, guessed by Dobby" }));
+    expect(screen.getByRole("button", { pressed: true }).textContent).toContain("facts");
   });
 });

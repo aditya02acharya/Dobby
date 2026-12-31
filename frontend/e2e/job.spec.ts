@@ -213,7 +213,7 @@ test("pause and stop are always on the screen", async ({ page }) => {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop this job" }).click();
   await expect(page.getByRole("button", { name: "Stopped", exact: true })).toBeVisible();
-  await expect(page.getByText(/^Stopped at 10:40|^Finished at 10:40/)).toBeVisible();
+  await expect(page.getByText(/^Ended at 10:40|^Finished at 10:40/)).toBeVisible();
 });
 
 test("a limit is changed where it stands", async ({ page }) => {

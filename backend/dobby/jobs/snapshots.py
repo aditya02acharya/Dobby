@@ -18,6 +18,7 @@ from dobby.store.tables import (
     CheckRow,
     ChoiceRow,
     ClauseRow,
+    ConflictRow,
     FactRow,
     JobBudgetRow,
     JobFileRow,
@@ -96,6 +97,10 @@ async def keep_state(session: AsyncSession, job: JobRow, row: RoundRow) -> None:
     row.materials = {each.letter: _values(each, _MATERIAL) for each in materials}
     checks = select(CheckRow).where(CheckRow.job_id == job.id).order_by(CheckRow.id)
     row.checks = _stored(await session.scalars(checks))
+    conflicts = select(ConflictRow).where(ConflictRow.job_id == job.id)
+    row.conflicts = _stored(
+        await session.scalars(conflicts.order_by(ConflictRow.created_at, ConflictRow.id))
+    )
     budget = await session.get(JobBudgetRow, job.id)
     row.spent_usd = budget.spent_usd - budget.round_from_usd if budget else Decimal(0)
     row.working_seconds = job.working_seconds - job.round_worked_from

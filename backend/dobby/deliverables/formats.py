@@ -6,16 +6,18 @@ import unicodedata
 from pathlib import PurePosixPath
 
 from dobby.contract import DeliverableKind
+from dobby.core.office import DECKS, WORD_FILES
 
 MARKDOWN = frozenset({".md", ".markdown"})
 TABLES = {".csv": ",", ".tsv": "\t"}
 WORKBOOKS = frozenset({".xlsx", ".xlsm"})
+OFFICE = DECKS | WORD_FILES | WORKBOOKS  # each a zip of XML files
 WEB_PAGES = frozenset({".html", ".htm"})
 PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
 # Kinds the sandbox can turn into pages.
-WITH_PAGES = frozenset(
-    {".docx", ".doc", ".odt", ".rtf", ".pptx", ".ppt", ".odp", ".xls", ".ods", ".pdf", ".zip"}
-) | (MARKDOWN | WORKBOOKS | WEB_PAGES | TABLES.keys() | PICTURES)
+WITH_PAGES = frozenset({".doc", ".odt", ".rtf", ".ppt", ".odp", ".xls", ".ods", ".pdf", ".zip"}) | (
+    MARKDOWN | OFFICE | WEB_PAGES | TABLES.keys() | PICTURES
+)
 
 _MEDIA_TYPES = {
     ".md": "text/markdown",
@@ -60,7 +62,7 @@ def formats_of(kind: DeliverableKind, filename: str) -> list[str]:
         if kind is DeliverableKind.SLIDES:
             return ["pptx", "pdf", "md"]
         return ["docx", "pdf", "html", "md"]
-    if suffix in {".docx", ".pptx"}:
+    if suffix in DECKS | WORD_FILES:
         return [suffix[1:], "pdf"]
     return [suffix[1:] or "file"]
 

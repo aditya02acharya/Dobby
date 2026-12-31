@@ -37,7 +37,10 @@ _START_PATIENCE_S = 60
 _STARTS = 3
 _PIPES = "/tmp/OSL_PIPE_"  # LibreOffice insists on this place
 _MAX_FORMULAS = 20_000
-_PACKAGES = {".docx", ".pptx", ".xlsx", ".xlsm", ".odt", ".odp", ".ods"}
+_PACKAGES = {
+    *(".docx", ".docm", ".dotx", ".dotm", ".xlsx", ".xlsm", ".odt", ".odp", ".ods"),
+    *(".pptx", ".pptm", ".potx", ".potm", ".ppsx", ".ppsm"),
+}
 _FORMULA = 16  # CellFlags.FORMULA
 _SAVE_AS = {
     ".ods": (".ods", "calc8"),

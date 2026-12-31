@@ -33,6 +33,12 @@ def test_a_failure_comes_first_and_says_why_so_that_nobody_repeats_it() -> None:
     assert text_tokens("\n".join(lines)) <= 420
 
 
+def test_calls_too_old_to_be_loaded_are_counted_all_the_same() -> None:
+    assert trail([call(1_001)], 500, earlier=1_000).splitlines()[-1] == (
+        "- and 1000 more, which recall finds by words"
+    )
+
+
 def test_a_call_that_only_says_that_it_was_done_needs_no_line() -> None:
     assert trail([call(1, "take_note"), call(2, "record_fact")], 500) == ""
 

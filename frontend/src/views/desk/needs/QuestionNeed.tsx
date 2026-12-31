@@ -77,14 +77,6 @@ export function QuestionNeed({ item, onSettled }: NeedProps) {
             {option}
           </Button>
         ))}
-        {!assumption && (
-          <Button
-            busy={busy}
-            onClick={() => afterwards(finish.mutateAsync({ kind: "finish", text: "" }), () => onSettled("It finishes with what it has, and says what is missing."))}
-          >
-            Finish with what it has
-          </Button>
-        )}
         {!writing && <TextButton onClick={() => setWriting(true)}>Answer in your own words</TextButton>}
       </div>
       {writing && (
@@ -110,6 +102,17 @@ export function QuestionNeed({ item, onSettled }: NeedProps) {
         </form>
       )}
       {repeats && <Tick label="Also for later runs" checked={forLater} onChange={(event) => setForLater(event.target.checked)} />}
+      {/* No answer to the question, so it does not stand among them */}
+      {!assumption && (
+        <p className={styles.instead}>
+          <TextButton
+            disabled={busy}
+            onClick={() => afterwards(finish.mutateAsync({ kind: "finish", text: "" }), () => onSettled("It finishes with what it has, and says what is missing."))}
+          >
+            Finish with what it has
+          </TextButton>
+        </p>
+      )}
       {(lost !== null || answer.error || finish.error) && <Problem error={answer.error ?? finish.error ?? new Error(lost ?? "")} />}
     </>
   );

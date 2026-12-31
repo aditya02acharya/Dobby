@@ -93,11 +93,16 @@ _IN_AUTH = re.compile(
     r"(?:username\s{0,3}=\s{0,3})?(?:[\"'][^\"'\n]{0,200}[\"']|[\w.]{1,60}),\s{0,20}(?:password\s{0,3}=\s{0,3})?"
     r"(?P<quote>[\"'])(?P<value>[^\s\"']{8,200})(?P=quote)"
 )
-# curl -u me:..., also on a line of its own behind a backslash
-_FOR_CURL = re.compile(
-    r"(?<![\w-])(?:-[a-zA-Z]{0,6}u\s{0,3}|--(?:proxy-)?user[\s=]\s{0,3})"
-    r"(?P<quote>[\"']?)[^\s:\"']{1,100}:"
-    r"(?P<value>[^\s\"']{8,200})(?P=quote)"
+# curl -u me:..., also on a line of its own behind a backslash. Quotes stand round the pair or round
+# the password alone. What they, or a backslash, protect may be a blank or a quote too.
+_USER = r"[^\s:\"']{1,100}"
+_FOR_CURL = tuple(
+    re.compile(r"(?<![\w-])(?:-[a-zA-Z]{0,6}u\s{0,3}|--(?:proxy-)?user[\s=]\s{0,3})" + pair)
+    for pair in (
+        rf"(?:'{_USER}:|{_USER}:')(?P<value>[^'\n]{{8,200}})'",
+        rf"(?:\"{_USER}:|{_USER}:\")(?P<value>(?:\\.|[^\"\\\n]){{8,200}})\"",
+        rf"{_USER}:(?P<value>(?:\\.|[^\s\"'\\]){{8,200}})",
+    )
 )
 # A line of an .env file, whose value goes to its end whatever is in it.
 _SETTING = re.compile(
@@ -113,7 +118,7 @@ _WITHIN = (
     (TOKEN, "uthorization", _IN_HEADER),
     (PASSWORD, "ogin(", _IN_LOGIN),
     (PASSWORD, "uth", _IN_AUTH),
-    (PASSWORD, "curl", _FOR_CURL),
+    *((PASSWORD, "curl", each) for each in _FOR_CURL),
 )
 _SMALL_LETTERS = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 # NAME=value, name: value, "name": "value", <name>value</name>, in small letters. The name has to
@@ -132,7 +137,9 @@ _ASSIGNED = re.compile(
 _PASSWORDS = ("pass", "pwd", "kennwort", "mot", "contrase", "clave")
 _PLACEHOLDER = re.compile(
     # "my-secret-key-1", and not "my_S3cr3t!": only words, with a number at the most behind them.
+    # With blanks between them, those that begin with "my" or "the" may be a passphrase.
     r"(?i)(?:your|my|the|some|insert|change|replace|enter|put|add)[-_.][a-z_.-]*\d{0,4}$"
+    r"|(?:your|insert|change|replace|enter|put|add) [a-z_. -]*\d{0,4}$"
     r"|(?:change|replace)me"
     r"|(?:todo|dummy|none|null|undefined|process\.env|os\.environ|env\.|https?:)|.*(?:\$\{|\{\{|%\(|\$\(|\.\.\.|xxxx|\*\*\*)"
     r"|<|\$[a-z_]\w*$|%[a-z_]\w*%$|@\w+@$|@microsoft\."

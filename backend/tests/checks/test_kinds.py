@@ -469,6 +469,10 @@ async def test_an_uncited_fact(world: World, reviewer: ScriptedReviewer) -> None
     check = (await world.run())["facts_are_cited"]
     assert check.status == FAILED
     assert fact in check.proofs[-1].content
+    # What they asked for was not looked up by code, so it is not shown as a fact.
+    [asked] = [each for each in reviewer.shown if "Every listed sentence can stand" in each]
+    before = asked.partition("Compare the two suppliers.")[0]
+    assert before.endswith("to see what they said themselves: ")
 
 
 async def test_a_calculation_needs_its_working(world: World) -> None:

@@ -87,7 +87,7 @@ async def test_an_owner_decides_about_what_is_offered(services, people):
     with pytest.raises(Forbidden):
         await services.kept.forget(own.id, pat)
     mine = await services.kept.unshare(own.id, olga)
-    assert (mine.yours, mine.everybody) == (True, False)
+    assert (mine.yours, mine.everybody, mine.by) == (True, False, olga.name)
     assert await texts(services, people["Max"]) == []
 
 
@@ -104,6 +104,7 @@ async def test_everybodys_sentence_in_new_words_waits_like_any_other(services, p
     changed = wish("Name the photographer and the year.", kinds=[NO_TRIAL])
     after = await services.kept.change(kept.id, changed, people["Olga"])
     assert (after.everybody, after.offered, after.yours) == (False, True, True)
+    assert after.by == people["Olga"].name
     assert await texts(services, people["Max"]) == []
     assert (await services.kept.share(kept.id, people["Olga"])).everybody
     # These words have been tried, so nothing has to wait.

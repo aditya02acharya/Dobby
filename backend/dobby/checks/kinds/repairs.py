@@ -29,6 +29,7 @@ from dobby.sandbox.models import ExecResult
 from dobby.sandbox.patches import AFTER, BEFORE, apply, patch
 from dobby.sources.material_rows import Item
 from dobby.sources.projects import open_project
+from dobby.sources.said import in_force
 from dobby.sources.traces import Trace
 from dobby.store.tables import ReproductionRow
 from dobby.tools.attempts import attempt, home_of, target_of, traces_about
@@ -211,7 +212,9 @@ class FailsThenPasses(Checker):
     )
     closes_when = "what showed the fault on your version runs without it on this one"
     stage = Stage.SANDBOX
-    watches = frozenset({Watch.FILE, Watch.PROMISES, Watch.REPRODUCTIONS, Watch.SUPPLIED})
+    watches = frozenset(
+        {Watch.FILE, Watch.PROMISES, Watch.REPRODUCTIONS, Watch.SUPPLIED, Watch.BRIEF}
+    )
     since = 2
 
     def applies(self, subject: Subject) -> bool:
@@ -235,7 +238,8 @@ class FailsThenPasses(Checker):
         ctx.version_of(ctx.deliverable)  # there is one
         every = _reproductions(records, base)
         if showing := _different([each for each in every if each.failed]):
-            result = _verdict([await self._try(ctx, item, each) for each in showing], item)
+            tried = [await self._try(ctx, item, each) for each in showing]
+            result = _verdict(tried, item)
             is_proved = result.status == CheckStatus.PASSED
             if is_proved and (again := await _reported_since(ctx, item, showing)):
                 return failed(
@@ -246,6 +250,17 @@ class FailsThenPasses(Checker):
                     plain=f"{again.name.partition(', ')[2]} shows an error that came after this "
                     "version, and nothing was changed since.",
                     to_do="Tell Dobby to repair that one too.",
+                )
+            if is_proved and await _told_again(ctx, item, tried):
+                return failed(
+                    "The person showed the same error again after this version, and nothing was "
+                    "changed since. Here it does not show on this version.",
+                    *result.proofs,
+                    resolution="a new version was made for it, or you agree that this one is right",
+                    plain="You showed the same error again, and nothing was changed since. Here it "
+                    "does not show on this version.",
+                    to_do="Look whether this version is the one that ran. If it is, tell Dobby how "
+                    "you ran it.",
                 )
             return result
         if needs := _needed(every, item):
@@ -345,6 +360,33 @@ async def _reported_since(
         ):
             return _Again(f"{each.letter}, {each.name}", traces[-1])
     return None
+
+
+async def _told_again(ctx: CheckContext, item: Item, tried: Sequence[_Tried]) -> bool:
+    """Whether an instruction that is younger than this version shows a fault that it was made for,
+    and that was shown before or is said of the result of an earlier round. What runs here cannot
+    settle that: the person runs it somewhere else."""
+    records, made_at = ctx.records, ctx.version_of(ctx.deliverable).created_at
+    later = [each for each in in_force(records.instructions) if each.at > made_at]
+    if not later:
+        return False
+    letters = {letter for each in later for letter in each.materials_added}
+    _, paths = await home_of(ctx.bench.blobs, item)
+    target = target_of(item, records.material, paths, [])
+
+    async def is_shown(written: Sequence[str], brought: Sequence[Item]) -> bool:
+        shown = await traces_about(ctx.bench.blobs, written, brought, target)
+        mended = [each.failure for each in tried if each.failure]
+        return any(is_same(failure, trace, target) for failure in mended for trace in shown)
+
+    brought = [each for each in records.material if each.letter in letters]
+    if not await is_shown([each.text for each in later], brought):
+        return False
+    if made_at < records.opened_at:
+        return True
+    earlier = [each.text for each in in_force(records.instructions) if each.at <= made_at]
+    there = [each for each in records.material if each.row.added_at <= made_at]
+    return await is_shown([records.job.request, *earlier], there)
 
 
 def _reproductions(records: JobRecords, file_id: str) -> list[ReproductionRow]:

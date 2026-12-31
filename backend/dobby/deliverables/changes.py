@@ -13,7 +13,7 @@ from weakref import WeakValueDictionary
 
 from sqlalchemy import select
 
-from dobby.contract import CodeChanges, Member, ProjectText
+from dobby.contract import CodeChanges, FileOrigin, Member, ProjectText
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError, Invalid, NotFound
 from dobby.sandbox.client import Sandbox
@@ -27,7 +27,7 @@ from dobby.store.session import Database
 from dobby.store.tables import DeliverableRow, DeliverableVersionRow, FileRow, JobFileRow
 
 from .comparing import LONGEST_PARAGRAPH, changed_files
-from .formats import WORKBOOKS, ending
+from .formats import OFFICE, ending
 from .pages import NotReady
 from .records import load_record
 from .words import words_of
@@ -37,8 +37,16 @@ log = logging.getLogger(__name__)
 _WAITING_AT_ONCE = 20
 _STRIKES = 3  # as with pages: a file that breaks a sandbox which is well is not tried for ever
 _LONGEST_TEXT = 2_000_000  # bytes
+# git passes over what stands before the first file. Pasting loses the ends that Windows writes, so
+# nobody here can know which ones the file has that the patch is for.
+_FOR_WINDOWS = b"""\
+This was made from text that was pasted. If git says that the patch does not apply, your file has
+the line ends of Windows. This applies it and keeps them:
+git -c core.autocrlf=true apply changes.patch
+
+"""
 # Nobody can read a difference between the bytes of these, so their words are compared.
-BY_WORDS = WORKBOOKS | {".docx", ".docm", ".pptx", ".pptm", ".pdf", ".odt", ".rtf"}
+BY_WORDS = OFFICE | {".pdf", ".odt", ".rtf"}
 
 type _Key = tuple[str, int]  # deliverable and version
 
@@ -51,6 +59,7 @@ class Original:
     letter: str
     name: str  # in the job
     sha256: str
+    was_pasted: bool = False
 
     @property
     def is_project(self) -> bool:
@@ -137,7 +146,8 @@ class Changes:
             file = await session.get(FileRow, deliverable.base_file_id)
         if item is None or file is None:
             return None
-        return Original(file.id, item.letter, item.path, file.sha256)
+        was_pasted = FileOrigin.model_validate(file.origin).how == "pasted"
+        return Original(file.id, item.letter, item.path, file.sha256, was_pasted)
 
     async def top(self, original: Original, sha: str) -> str:
         """The folder in which the patch from the original to that version is applied."""
@@ -174,7 +184,8 @@ class Changes:
             changed_files, found.files, found.drawn, *([LONGEST_PARAGRAPH] if by_words else [])
         )
         changes = CodeChanges(against=original.name, files=files, shortened=shortened)
-        return _Made(None if by_words else found.patch, changes)
+        patch = _FOR_WINDOWS + found.patch if found.patch and original.was_pasted else found.patch
+        return _Made(None if by_words else patch, changes)
 
     async def _put(self, workspace: str, side: str, original: Original, sha: str) -> None:
         """Both sides have the name of the original, which is what a patch for it has to name."""

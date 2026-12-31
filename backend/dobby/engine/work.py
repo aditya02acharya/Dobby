@@ -174,7 +174,10 @@ async def _only_text(hold: Hold, crew: Crew, agent: Equipped, said: ModelTurn) -
     if await crew.is_busy():
         return True  # "I am waiting for my assistants" is no answer, and it need not say it twice
     answers = agent.job.mode == JobMode.DIRECT and said.finish == Finish.STOP and said.text.strip()
-    if answers and (await keep_text(hold, said.text) or await keep_better_text(hold, said.text)):
+    again = silent >= MOST_SILENT
+    if answers and (
+        await keep_text(hold, said.text) or await keep_better_text(hold, said.text, again=again)
+    ):
         return True  # a small model often just answers, and that is checked like any other answer
     if silent < MOST_SILENT:
         await _remind(hold, agent, "nudge")

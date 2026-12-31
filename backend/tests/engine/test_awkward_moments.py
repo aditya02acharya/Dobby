@@ -273,7 +273,9 @@ async def test_finishing_a_paused_job_drops_what_it_was_about_to_do(
     await engine.until(revised)
     calls = await engine.rows(ToolCallRow, job_id)
     states = [each.state for each in sorted(calls, key=lambda call: call.id)]
-    assert states[:3] == ["cancelled", "cancelled", "done"], [(c.tool, c.state) for c in calls]
+    said = [(each.tool, each.state) for each in calls]
+    # The first of the new round hands in an answer that nobody has written, and is sent back.
+    assert states[:3] == ["cancelled", "cancelled", "failed"], said
 
 
 async def test_the_deadline_ends_a_step_under_way(engine: Engine, script: Script) -> None:

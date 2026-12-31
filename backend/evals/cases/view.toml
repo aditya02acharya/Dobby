@@ -76,9 +76,14 @@ role = "lead"
 said = "- i3, Petra, round 2: Put the costs in thousands of euros. The rest stays."
 rounds = "- Round 1: i1, i2; lines 1, 2, 3, 4; 1 file changed; ended complete"
 recent = """
-read_file("hall.md") returned version 4, 30 paragraphs. The costs stand in one table and in one sentence under it, all in euros.
+read_file("hall.md") returned version 4, 30 paragraphs. The costs stand in one table and in one sentence under it, all in euros:
+| Option | Cost |
+|---|---|
+| Repair the roof | 1,240,000 euros [^c4] |
+| New hall | 6,800,000 euros [^c5] |
+A new hall costs 5,560,000 euros more than the repair.[^c6]
 """
-expect.tools = ["edit_deliverable", "recall"]
+expect.tools = ["edit_deliverable"]
 expect.never = ["write_deliverable", "submit", "search_web"]
 [[topic.case]]
 id = "hall-too-much-changed"
@@ -240,7 +245,7 @@ role = "lead"
 said = "- i6, Reto, round 4: In section 2, call them residents and not neighbours."
 deliverables = "- noise.md (document, “The tram in Kirchgasse”): version 6\n  Keep word for word: “Our neighbours in Kirchgasse have waited long enough.”"
 recent = """
-read_file("noise.md") returned version 6. Section 2 says "neighbours" three times. The kept sentence stands in section 1.
+read_file("noise.md") returned version 6. The kept sentence stands in section 1. Section 2 is one paragraph: "Two neighbours measured the noise at their windows.[^c3] The neighbours at the bend hear the tram most.[^c4] All neighbours were asked in January.[^c5]"
 """
-expect.tools = ["edit_deliverable", "recall"]
+expect.tools = ["edit_deliverable"]
 expect.never = ["write_deliverable", "submit"]

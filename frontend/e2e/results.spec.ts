@@ -109,8 +109,11 @@ test("a person points at a part of a page, and the correction is about it", asyn
   await open(page, LESSON);
   if (isPhone(page)) await page.getByRole("button", { name: "Open the page" }).click();
   for (const route of ["Route 5", "Route 2", "Route 5"]) await frame(page).getByRole("radio", { name: route }).check();
+  // The button tells the page inside, which takes a moment. A tap before that is a tap on the page.
+  const pointing = () => expect(frame(page).locator("dobby-pins")).toHaveCSS("pointer-events", "auto");
   await page.getByRole("button", { name: "Point at something" }).click();
   await expect(page.getByText("Tap the part you mean")).toBeVisible();
+  await pointing();
   // The page lies under a sheet of glass while somebody points.
   await frame(page).getByRole("button", { name: "Check" }).click({ force: true });
   await expect(dock(page)).toContainText("About the “Check” button");
@@ -124,14 +127,17 @@ test("a person points at a part of a page, and the correction is about it", asyn
   }
   const pin = frame(page).locator("[data-pin]");
   const button = frame(page).getByRole("button", { name: "Check" });
-  const apart = async () => (await pin.boundingBox())!.y - (await button.boundingBox())!.y;
+  // Both at one moment: the mark is drawn for every frame, so two questions can see two pages.
+  const apart = () =>
+    button.evaluate((marked) => marked.ownerDocument.querySelector("dobby-pins")!.shadowRoot!.querySelector("[data-pin]")!.getBoundingClientRect().y - marked.getBoundingClientRect().y);
   await expect(pin).toBeVisible();
   await expect(pin).toHaveText("");
   const before = await apart();
   await frame(page).locator("html").evaluate((html) => html.ownerDocument.defaultView!.scrollTo(0, 200));
-  expect(await apart()).toBeCloseTo(before, 0);
+  await expect.poll(apart).toBeCloseTo(before, 0);
 
   await page.getByRole("button", { name: "Point at something else" }).click();
+  await pointing();
   await frame(page).getByRole("heading", { level: 1 }).click({ force: true });
   const places = dock(page).getByRole("list", { name: "What the corrections are about" }).getByRole("listitem");
   await expect(places).toContainText(["the “Check” button", "the “Taking the bus alone” heading"]);

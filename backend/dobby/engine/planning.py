@@ -61,6 +61,7 @@ class Ground:
     found: Sequence[Part]  # what has to be written down now, shortened if it must be
     known: Sequence[Known]
     calls: Sequence[Call]
+    earlier_calls: int  # that are not among them
     messages: Sequence[Stored]  # that were in view, without the opening
     said: Mapping[str, str]  # other inputs of the prompt `opening`
     let_go: frozenset[str]
@@ -112,7 +113,8 @@ def plan(ground: Ground, sizes: Sizes, render: Render) -> CutPlan:
         taken = _with_older(ground, steps, taken, limit, opening, sizes)
     shown = [each.ref for each in taken if each.is_result]
     if for_trail > _TRAIL_HEADING:
-        done = trail(out_of_view(ground.calls, shown), for_trail - _TRAIL_HEADING)
+        calls = out_of_view(ground.calls, shown)
+        done = trail(calls, for_trail - _TRAIL_HEADING, ground.earlier_calls)
         parts += [Part("trail", done, "trail", "what you did", group=WORK)] if done else []
     text = opening_text([*must, *parts], said, render)
     after = ground.messages[-1].position + 1 if ground.messages else 1

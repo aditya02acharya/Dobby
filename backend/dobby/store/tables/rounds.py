@@ -32,7 +32,7 @@ class RoundRow(Base):
     first_step: Mapped[int] = mapped_column(default=0)
     versions_before: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {deliverable: number}
     versions_after: Mapped[JsonDict] = mapped_column(default_factory=dict)
-    # As they stood at the end. Going back needs them, and nothing else reads them.
+    # As they stood at the end, for going back and for looking at the round.
     clauses: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     answers: Mapped[JsonDict] = mapped_column(default_factory=dict)
     locks: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
@@ -40,6 +40,7 @@ class RoundRow(Base):
     choices: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {id: how it stood}
     materials: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {letter: what it was for}
     checks: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
+    conflicts: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     spent_usd: Mapped[Usd] = mapped_column(default=Decimal(0))
     working_seconds: Mapped[float] = mapped_column(default=0.0)
 

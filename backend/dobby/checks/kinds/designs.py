@@ -3,6 +3,7 @@
 import asyncio
 import io
 import re
+from collections.abc import Callable
 from dataclasses import replace
 
 from PIL import Image
@@ -149,21 +150,29 @@ class InteractionsWork(WebChecker):
         if site.start_page is None:
             return _no_page(ctx)
         code = [path for path in site.files if suffix(path) in {".html", ".htm", ".js", ".mjs"}]
-        source = "\n\n".join(f"/* {path} */\n{own_code(site.text(path))}" for path in sorted(code))
+        # The plan is for the page that opens, so that one comes first and is cut last.
+        code.sort(key=lambda path: (path != site.start_page, path))
+        source = "\n\n".join(
+            f"/* {path}{', the page that opens' if path == site.start_page else ''} */\n"
+            f"{own_code(site.text(path))}"
+            for path in code
+        )
         if not _INTERACTIVE.search(source):
             return passed("There is nothing on the page to operate.")
-        page = without_vouching(source)[:_LONGEST_PAGE]
+        page = without_vouching(source)
+        if len(page) > _LONGEST_PAGE:
+            page = f"{page[:_LONGEST_PAGE]}\n/* Cut here: the source goes on for longer. */"
         steps = await self._plan(ctx, page, "")
         result = await visit(ctx, steps)
         if lost := _targets_not_found(result):
             steps = await self._plan(ctx, page, "\n".join(lost))
             result = await visit(ctx, steps)
         done = [each for seen in result.visits for each in seen.steps] if result else []
-        lines = [_told(each, steps) for each in done]
-        proof = text_proof("Steps", lines)
-        broken = [
-            _told(each, steps) for each in done if not each.ok and each.do.startswith("expect")
-        ]
+        proof = text_proof("Steps", _by_size(result, lambda each: _told(each, steps)))
+        broken = _by_size(
+            result,
+            lambda each: _told(each, steps) if _failed(each) and _is_expected(each) else "",
+        )
         proven = [each for each in done if each.ok and each.do.startswith("expect")]
         used = any(each.ok and each.do in _ACTS for each in done)
         if broken:
@@ -203,11 +212,35 @@ class InteractionsWork(WebChecker):
 
 def _targets_not_found(result: BrowseResult | None) -> list[str]:
     """Actions that failed. Expectations that failed are findings instead."""
-    done = [each for seen in result.visits for each in seen.steps] if result else []
+
+    def told(each: StepResult) -> str:
+        is_lost = _failed(each) and not _is_expected(each)
+        return f"step {each.index}, {each.do}: {each.error}" if is_lost else ""
+
+    return _by_size(result, told)
+
+
+def _is_expected(step: StepResult) -> bool:
+    return step.do.startswith("expect")
+
+
+def _failed(step: StepResult) -> bool:
+    """After an action that failed the rest is not tried, which says nothing about the page."""
+    return not step.ok and not step.error.startswith("Not tried")
+
+
+def _by_size(result: BrowseResult | None, told: Callable[[StepResult], str]) -> list[str]:
+    """What there is to tell of the steps, once where it was the same at every size."""
+    if result is None:
+        return []
+    sizes: dict[tuple[int, str], list[str]] = {}
+    for seen in result.visits:
+        for each in seen.steps:
+            if line := told(each):
+                sizes.setdefault((each.index, line), []).append(seen.viewport.name)
     return [
-        f"step {each.index}, {each.do}: {each.error}"
-        for each in done
-        if not each.ok and not each.do.startswith("expect") and each.error != "Not tried"
+        line if len(names) == len(result.visits) else f"On a {listed(names)}: {line}"
+        for (_, line), names in sorted(sizes.items(), key=lambda item: item[0][0])
     ]
 
 

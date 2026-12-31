@@ -44,7 +44,8 @@
 @media (max-width: 960px) {
   .bench, .bench[data-why] { display: block; }
   .scroll { container-type: normal; overflow: visible; padding: 0; }
-  .bar { position: static; padding: 0 var(--s4); box-shadow: none; height: 48px; }
+  /* What can be done with a file goes under the names of the files when both do not fit in one line */
+  .bar { position: static; flex-wrap: wrap; gap: 0 var(--s5); padding: 0 var(--s4); box-shadow: none; height: auto; min-height: 48px; }
   .work { padding: var(--s3) 14px var(--s8); }
   .tools > * { padding-block: 10px; }
   .version :is(button, a), .formats a { padding-block: 8px; }

@@ -32,8 +32,8 @@ class Item:
 
     @property
     def use(self) -> MaterialUse:
-        """What it is used for now. Only a person can make rules binding, so a guess of `follow`
-        counts as `facts` until somebody chooses it."""
+        """What it is used for now. Only a person can make rules binding, on the page or in the
+        words of the request, so a guess of `follow` counts as `facts` until then."""
         if self.row.use == MaterialUse.FOLLOW and self.row.use_origin != UseOrigin.CHOSEN:
             return MaterialUse.FACTS
         return self.row.use

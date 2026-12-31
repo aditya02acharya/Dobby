@@ -16,7 +16,7 @@ class Attention(Contract):
     # | "outage" (of a model) | "away" (something else that is down)
     # | "tool_change" | "unknown_action" | "standing"
     kind: str
-    job_id: str | None
+    job_id: str | None  # none for what concerns no job, or several of them
     job_title: str
     text: str
     detail: str = ""

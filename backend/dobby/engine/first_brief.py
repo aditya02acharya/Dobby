@@ -23,6 +23,17 @@ from .kit import Hold
 
 _MOST_POINTS = 8
 _ENFORCED = "The server enforces this limit."
+# Nothing but a greeting or thanks, in the languages that Dobby is used in most.
+_POLITE = re.compile(
+    r"(?:(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|thanks|thank you|many thanks"
+    r"|cheers|please|(?:kind|best|warm) regards"
+    r"|hallo|moin|servus|guten (?:tag|morgen|abend)|danke|vielen dank|bitte"
+    r"|(?:viele|liebe|beste) grüsse|mit freundlichen grüssen"
+    r"|bonjour|bonsoir|salut|merci|cordialement|hola|buenos días|buenas tardes|gracias|saludos"
+    r"|ciao|buongiorno|grazie)"
+    r"(?: (?:there|all|everyone|team|dobby|again|(?:very|so) much|a lot|in advance|for your help"
+    r"|schön|sehr|zusammen|im voraus|beaucoup|d avance|à tous|a todos|muchas|mille))*(?: |$))+"
+)
 
 
 @dataclass(frozen=True)
@@ -101,7 +112,8 @@ def add_clauses(
     points: Sequence[OpenPoint],
 ) -> None:
     """What the request says, what is kept for all jobs, and what is assumed."""
-    for wanted in [each for each in found.clauses if each.text] or [whole(lines.request)]:
+    wishes = [each for each in found.clauses if each.text and not is_polite(each.words)]
+    for wanted in wishes or [whole(lines.request)]:
         lines.read(wanted)
     for each in kept:
         lines.add(each.text, ClauseOrigin.KEPT, required=False, kept_by=each.by)
@@ -190,6 +202,10 @@ def line_with(words: str, clauses: Sequence[ClauseRow]) -> ClauseRow | None:
     # "$5" does not stand in "15 pages".
     within = re.compile(rf"(?<!\d){re.escape(plain)}(?!\d)")
     return next((clause for clause in clauses if within.search(_plain(clause.text))), None)
+
+
+def is_polite(words: str) -> bool:
+    return _POLITE.fullmatch(_plain(words)) is not None
 
 
 def said_in(words: str, request: str) -> bool:

@@ -8,14 +8,13 @@ from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Any
 
-import pptx
-
 from dobby.checks.context import CheckContext
 from dobby.checks.opening import suffix
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Watch, could_not_run, failed, passed
 from dobby.checks.words import count, quoted
 from dobby.contract import DeliverableKind, Look, MaterialUse
+from dobby.core.office import DECKS, WORD_FILES
 from dobby.deliverables.exports.look import CODE_FONT
 from dobby.deliverables.exports.packages import Package, read_package, read_xml
 from dobby.deliverables.exports.shades import parts_of
@@ -25,10 +24,10 @@ from dobby.deliverables.looks.slides import read_slides
 from dobby.deliverables.looks.word import read_word
 from dobby.deliverables.looks.words import words_apart_from_look, words_of_look
 from dobby.evidence.marks import without_markers
+from dobby.sources.extraction.slides import open_slides
 
 from .every_file import text_proof
 
-_OFFICE = frozenset({".pptx", ".docx"})
 _LOOSE_WORDS = 25  # in boxes of their own, on a slide whose layout has places for them
 _SMALL_PRINT = 12.0  # points: sources and captions stand where there is room
 _NEAR = 24  # between two colours that look the same, of the 441 between black and white
@@ -58,11 +57,11 @@ async def _given(ctx: CheckContext) -> Given | None:
 
 
 def _format(ctx: CheckContext) -> str:
-    """As what the recipient gets it: "pptx", "docx", or empty for anything else."""
+    """As what the recipient gets it: "pptx", "docm", or empty for what has no look."""
     ending = suffix(ctx.deliverable.filename)
     if ending == ".md":
         return "pptx" if ctx.deliverable.kind == DeliverableKind.SLIDES else "docx"
-    return ending[1:] if ending in _OFFICE else ""
+    return ending[1:] if ending in DECKS | WORD_FILES else ""
 
 
 class LookFollowed(Checker):
@@ -100,7 +99,7 @@ class LookFollowed(Checker):
                 "documents can be compared with it."
             )
             return replace(result, not_tried=(words,))
-        if (made == "docx") != given.pattern.is_word:
+        if (f".{made}" in WORD_FILES) != given.pattern.is_word:
             return failed(
                 f"{letter} is a {'Word document' if given.pattern.is_word else 'presentation'}, "
                 "and the result is not, so it was not built on it.",
@@ -180,7 +179,7 @@ def _pictures(files: Package) -> set[bytes]:
 
 def _on_slides(look: Look, base: Package, data: bytes) -> Iterator[str]:
     known = _Known.of(look, base)
-    for number, slide in enumerate(pptx.Presentation(io.BytesIO(data)).slides, start=1):
+    for number, slide in enumerate(open_slides(io.BytesIO(data)).presentation.slides, start=1):
         places = [each for each in slide.placeholders if each.has_text_frame]
         filled = [each for each in places if each.text_frame.text.strip()]
         loose = sum(_loose_words(shape) for shape in slide.shapes)

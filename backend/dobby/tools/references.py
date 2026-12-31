@@ -11,6 +11,7 @@ from dobby.core.errors import DobbyError
 from dobby.deliverables import Deliverables
 from dobby.sources.library import Slice, Sources
 from dobby.sources.material_rows import Item, named
+from dobby.sources.quotable import withdrawn
 from dobby.store.session import Database
 from dobby.store.tables import (
     ClaimRow,
@@ -141,6 +142,8 @@ async def _recorded(session: AsyncSession, ctx: ToolContext, ref: str) -> Found 
         )
         if call is None or not (ctx.role == StrandRole.LEAD or call.strand_id == ctx.strand_id):
             raise ToolFailed(f"There is no result r{number}. Find it by words instead.")
+        if why := (await withdrawn(session, ctx.job_id)).get(f"r{number}"):
+            raise ToolFailed(f"{why}, so r{number} is not opened again.")
         about = f" “{call.about}”" if call.about else ""
         return Found(f"r{number}", f"{call.tool}{about}", call.result)
     if found := _CLAIM.fullmatch(ref):

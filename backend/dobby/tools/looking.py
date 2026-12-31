@@ -1,5 +1,6 @@
 """Looking at a page or a picture, instead of reading its words."""
 
+import asyncio
 import base64
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -9,8 +10,9 @@ from typing import Any
 from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, SpendPurpose
+from dobby.core.office import DECKS
 from dobby.deliverables import Deliverables
-from dobby.deliverables.formats import MARKDOWN, WEB_PAGES, ending
+from dobby.deliverables.formats import MARKDOWN, OFFICE, WEB_PAGES, ending
 from dobby.deliverables.preview import AS_SHOWN
 from dobby.gateway.client import ModelClient
 from dobby.gateway.errors import ImagesUnsupported
@@ -19,6 +21,7 @@ from dobby.gateway.types import ModelCall
 from dobby.prompts.registry import Prompts
 from dobby.sandbox.browser_models import BrowseRequest, Viewport
 from dobby.sandbox.errors import SandboxFileMissing
+from dobby.sources.extraction.kinds import is_image
 from dobby.sources.library import Sources
 from dobby.sources.material_rows import Item, items_of, named, unpacked
 from dobby.sources.quotable import why_not_read
@@ -32,12 +35,11 @@ from .seeing import as_picture
 from .workspace import SUPPLIED, Workspace, given_items
 
 _PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"})
-_MANY_PAGES = frozenset({".tif", ".tiff"})  # what a scanner or a fax writes
+_TIFF = (b"II*\x00", b"MM\x00*")  # what a scanner or a fax writes, with many pages
 _DRAWN = frozenset(
-    {".pdf", ".svg", ".docx", ".doc", ".odt", ".rtf", ".pptx", ".ppt", ".odp"}
-    | {".xlsx", ".xlsm", ".xls", ".ods"}
+    OFFICE | {".pdf", ".svg", ".doc", ".odt", ".rtf", ".ppt", ".odp", ".xls", ".ods"}
 )
-_LOOKED_AT = _PICTURES | WEB_PAGES | {".pdf", ".svg", ".pptx", ".ppt", ".odp"}
+_LOOKED_AT = _PICTURES | WEB_PAGES | DECKS | {".pdf", ".svg", ".ppt", ".odp"}
 _DESIGNED = {DeliverableKind.SLIDES, DeliverableKind.DESIGN, DeliverableKind.INTERACTIVE}
 _SIZES = (  # of a web page: "page 1" and "page 2"
     Viewport(name="desktop", width=1280, height=800),
@@ -139,7 +141,7 @@ class LookAt(BuiltIn):
         name = member or item.name
         words = in_one_line(f"{item.letter}/{member}" if member else item.letter)
         await ctx.say(f"Looking at {in_one_line(name)}")
-        if ending(name) in _PICTURES - _MANY_PAGES and not member:  # no program has to open it
+        if not member and can_be_seen(name) and await self._is_one_picture(item):
             page = 1
             await self._sources.mark_read(
                 ctx.job_id, private=item.file.private, untrusted=True, epoch=ctx.epoch
@@ -151,6 +153,20 @@ class LookAt(BuiltIn):
             seen = await self._in_workspace(ctx, path, words, page)
             data, words = seen.data, seen.words
         return _Seen(data, words, {"file_id": item.file.id, "member": member, "page": page})
+
+    async def _is_one_picture(self, item: Item) -> bool:
+        """Then no program has to open it. A photograph is often called scan.pdf, so the name does
+        not say."""
+
+        def first_bytes() -> bytes:
+            with self._blobs.path(item.file.sha256).open("rb") as file:
+                return file.read(16)
+
+        data = await asyncio.to_thread(first_bytes)
+        if data.startswith(_TIFF):
+            return False
+        named_so = ending(item.name) in _PICTURES and not data.startswith(b"%PDF-")
+        return is_image(data) or named_so
 
     async def _delivered(self, ctx: ToolContext, given: Deliverable, page: int) -> _Seen:
         await ctx.say(f"Looking at {given.title}")

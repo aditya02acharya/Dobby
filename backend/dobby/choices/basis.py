@@ -58,6 +58,19 @@ class Record:
                 "reason why you judge it so. Leave the value out if nobody knows it."
             )
 
+    def behind(self, option: str, value: Value) -> str:
+        """The words that a value rests on."""
+        if value.claim is not None and (claim := self.claims.get(value.claim)):
+            return "\n".join([claim.row.text, *(each.quote for each in claim.evidence)])
+        if value.reason:
+            return value.reason
+        return "\n".join(
+            sentence
+            for each in self.said
+            for sentence in _SENTENCE.split(each.text)
+            if named_in(sentence, [option])
+        )
+
     def _require_in_claim(
         self, option: str, criterion: Criterion, value: Value, options: Sequence[str]
     ) -> None:

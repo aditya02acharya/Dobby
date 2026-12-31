@@ -20,6 +20,7 @@ from dobby.prompts.registry import RenderedPrompt
 from dobby.prompts.schemas import ClauseJudgement, Problem, Review, RuleJudgement, RulesReview
 
 from .context import CannotCheck, CheckContext, Reviewer
+from .headings import of_part
 from .pointing import Shown
 from .records import JobRecords
 from .registry import CheckResult, could_not_run, failed, passed
@@ -235,7 +236,7 @@ async def _ask[T: BaseModel](
             "role": "user",
             "content": "These words are not in the content, or are too few to show one place:\n"
             f"{listed}\n"
-            "Lines that start with === name a file and are not part of it. "
+            "Lines that start with === are headings put in by code and are not part of it. "
             "Answer again. Copy the words exactly, or change your answer if they are not there.",
         },
     ]
@@ -275,11 +276,17 @@ async def _over_parts[T](material: str, one: Callable[[str], Awaitable[T]]) -> l
                 resolution="a review model with a larger context has read it",
             )
         try:
-            return [await one(part) for part in parts]
+            return [await one(part) for part in _headed(parts)]
         except ContextOverflow:
             size = min(size, len(material)) // 2
             if size < _SMALLEST_PART:
                 raise
+
+
+def _headed(parts: Sequence[str]) -> list[str]:
+    if len(parts) == 1:
+        return list(parts)
+    return [f"{of_part(n, len(parts))}\n{part}" for n, part in enumerate(parts, start=1)]
 
 
 def _split(material: str, size: int) -> list[str]:

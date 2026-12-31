@@ -16,6 +16,7 @@ from dobby.checks.opening import suffix
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, could_not_run, failed, passed
 from dobby.checks.words import count, quoted
 from dobby.contract import DeliverableKind, SourceKind
+from dobby.deliverables.formats import OFFICE
 from dobby.evidence.marks import without_markers
 from dobby.sources.fetched import Fetched, FetchOutcome
 from dobby.sources.known import Known
@@ -28,7 +29,6 @@ _LINK = re.compile(
 )
 _RELATION = re.compile(r"<Relationship\b[^>]*>")
 _TARGET = re.compile(r"\bTarget=\"([^\"]+)\"")
-_OFFICE = (".docx", ".pptx", ".xlsx", ".xlsm")
 _WEB = ("http://", "https://")
 _AT_ONCE = 6
 _MOST = 60  # addresses tried
@@ -110,7 +110,7 @@ def _embedded(filename: str, data: bytes) -> list[_Link]:
             for note in page.get("/Annots") or ()
         ]
         found = [str(note["/A"]["/URI"]) for note in notes if "/URI" in (note.get("/A") or {})]
-    elif ending in _OFFICE:
+    elif ending in OFFICE:
         with zipfile.ZipFile(io.BytesIO(data)) as package:
             relations = [
                 relation

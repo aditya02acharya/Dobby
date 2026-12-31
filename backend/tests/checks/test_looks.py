@@ -14,6 +14,7 @@ from pptx.util import Inches
 from dobby.checks.context import CheckContext
 from dobby.checks.kinds.looks import LookFollowed, NothingLeftOver, _left
 from dobby.checks.kinds.slides import SlidesLegible
+from dobby.checks.kinds.support import FactsAreCited
 from dobby.contract import CheckStatus, DeliverableKind, MaterialUse, UseOrigin
 from dobby.deliverables.exports.packages import read_package, write_package
 from dobby.deliverables.looks.child import words_in
@@ -71,6 +72,27 @@ async def test_neither_is_asked_where_no_look_was_given(world: World) -> None:
     await world.job("Make slides.")
     await world.deliver(TALK, kind=SLIDES, filename="talk.md")
     assert {FOLLOWED, NOTHING_LEFT}.isdisjoint(await world.run())
+
+
+async def test_what_the_look_says_on_every_slide_needs_no_source(world: World) -> None:
+    world = replace(world, services=with_few_checks(world.services, FactsAreCited()))
+    template = pptx.Presentation(io.BytesIO(looks.deck()))
+    [line] = [
+        each
+        for each in template.slide_master.shapes
+        if each.has_text_frame and not each.is_placeholder
+    ]
+    line.text_frame.text = "Zanzibar Lines has 1,200 people since 1982"
+    out = io.BytesIO()
+    template.save(out)
+    given = await start(world, out.getvalue())
+    made = await deliver(world, given, TALK)
+    built = await exported(world, made)
+    deck = await deliver(world, given, built, "built.pptx")
+    assert "1982" in await world.services.deliverables.text(world.job_id, deck, 1)
+    check = (await world.run())["facts_are_cited"]
+    assert check.status == PASSED, check
+    assert "1982" not in str(check.proofs)  # so no reviewer was asked about it
 
 
 async def test_slides_that_an_agent_built_without_the_deck_fail(world: World) -> None:

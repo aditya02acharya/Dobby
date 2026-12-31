@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 from dobby.core.errors import Invalid
+from dobby.core.office import DECKS, WORD_FILES
 from dobby.sandbox.client import Sandbox
 from dobby.sandbox.errors import SandboxFileMissing, SandboxRefused, SandboxUnavailable
 from dobby.sandbox.models import CellValue
@@ -18,7 +19,12 @@ from .exports.packages import read_package
 from .exports.pictures import measure
 from .formats import MARKDOWN, WORKBOOKS, ending
 
-_FOLDERS = {".docx": "word/", ".pptx": "ppt/", ".xlsx": "xl/", ".xlsm": "xl/", ".zip": ""}
+_FOLDERS = {
+    **dict.fromkeys(WORD_FILES, "word/"),
+    **dict.fromkeys(DECKS, "ppt/"),
+    **dict.fromkeys(WORKBOOKS, "xl/"),
+    ".zip": "",
+}
 _LARGEST_PICTURE = 20 * 1024 * 1024
 # Made again by the tools that need them, and never what somebody asked for.
 _CACHES = frozenset(

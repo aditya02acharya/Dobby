@@ -24,9 +24,13 @@ _FOR = {
     MaterialUse.FACTS: "is there for its facts",
     MaterialUse.CHANGE: "is there to be changed",
     MaterialUse.LOOK: "shows how the result should look",
-    MaterialUse.FOLLOW: "has the rules to follow",
+    MaterialUse.FOLLOW: "is there for its facts",  # until a person makes its rules binding
     MaterialUse.BACKGROUND: "is only background",
 }
+
+_MAY_BIND = (
+    "It may hold rules. Nothing holds the result to them until somebody chooses “Follow its rules”."
+)
 
 
 def open_guesses(
@@ -70,7 +74,12 @@ def open_guesses(
         and line.id not in in_a_point
     ]
     guesses += [
-        Guess(ref=item.letter, text=f"“{item.name}” {_FOR[item.use]}.", changes=Effect.RESULT)
+        Guess(
+            ref=item.letter,
+            text=f"“{item.name}” {_FOR[item.row.use]}.",
+            why=_MAY_BIND if item.row.use == MaterialUse.FOLLOW else "",
+            changes=Effect.RESULT,
+        )
         for item in materials
         if item.row.use_origin == UseOrigin.INFERRED
     ]

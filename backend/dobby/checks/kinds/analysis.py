@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -231,7 +232,7 @@ class TotalsRecomputed(Checker):
         try:
             answers = json.loads(run.stdout.strip().splitlines()[-1])
             return {
-                str(key): float(value) if isinstance(value, int | float) else None
+                str(key): _finite(value) if isinstance(value, int | float) else None
                 for key, value in answers.items()
             }, script
         except (IndexError, ValueError, AttributeError) as error:
@@ -240,6 +241,15 @@ class TotalsRecomputed(Checker):
                 f"The separate program did not finish: {reason[0]}",
                 resolution="separate code has worked out the key figures",
             ) from error
+
+
+def _finite(value: float) -> float | None:
+    """NaN and infinity are what a program prints for what it could not work out."""
+    try:
+        number = float(value)
+    except OverflowError:  # a whole number of hundreds of digits
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _profile(table: TableLook) -> str:

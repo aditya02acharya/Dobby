@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Protocol
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Person, PersonWrite, Role
@@ -12,7 +12,7 @@ from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import PersonRow, SessionRow
+from dobby.store.tables import JobRow, KeptRow, PersonRow, SessionRow
 
 from .passcodes import hash_passcode
 
@@ -77,7 +77,7 @@ class People:
         passcode_hash = await hash_passcode(write.passcode) if write.passcode else None
         async with self._one_at_a_time() as session:
             row = await _find(session, person_id)
-            row.name = await _usable_name(session, write.name, except_id=person_id)
+            await _rename(session, row, await _usable_name(session, write.name, person_id))
             if write.role == Role.VIEWER != row.role:
                 await self._leaving.withdraw(session, row, by)
             row.role = write.role
@@ -135,6 +135,19 @@ async def _find(session: AsyncSession, person_id: str) -> PersonRow:
     if row is None:
         raise NotFound("That person is no longer here. Reload the list of people.")
     return row
+
+
+async def _rename(session: AsyncSession, person: PersonRow, name: str) -> None:
+    """What is still theirs goes by the new name, or they would count as a stranger to it. What
+    happened stays recorded under the name of that day."""
+    if name == person.name:
+        return
+    person.name = name
+    for table, whose, named in (
+        (JobRow, JobRow.requested_by_id, JobRow.requested_by),
+        (KeptRow, KeptRow.person_id, KeptRow.by),
+    ):
+        await session.execute(update(table).where(whose == person.id).values({named: name}))
 
 
 async def _usable_name(session: AsyncSession, name: str, except_id: str = "") -> str:

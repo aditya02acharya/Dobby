@@ -12,7 +12,8 @@ from dobby.contract import (
     Trigger,
     TriggerKind,
 )
-from dobby.store.tables import SourceRow
+from dobby.engine.silence import _may_be_translated
+from dobby.store.tables import ClauseRow, SourceRow
 from tests.support.rows import job_file
 
 from .harness import Engine
@@ -131,6 +132,26 @@ async def test_an_answer_in_plain_text_is_corrected_in_plain_text(
     assert len(script.work_requests) == 2, "nobody had to remind it"
 
 
+async def test_an_answer_that_is_corrected_in_another_language_is_kept(
+    engine: Engine, script: Script
+) -> None:
+    """Hardly a word of it stood in the first one. It is taken once the agent stays with it."""
+    english = (
+        "Velmora runs 104 electric buses in passenger service. The depot at Harrow Lane holds 16 "
+        "of them, and the other 88 stand in the old tram shed beside the river. "
+    ) * 2 + "[TODO: say where this is from]"
+    german = (
+        "In Velmora fahren 104 Elektrobusse im Linienverkehr. Im Betriebshof Harrow Lane stehen 16 "
+        "davon, die anderen 88 in der alten Wagenhalle am Fluss. "
+    ) * 2
+    said = iter([english])
+    script.work = lambda _: Reply(text=next(said, german))
+    engine.start()
+    job_id = await engine.add_job()
+    await engine.until_done(job_id)
+    assert (await engine.text(job_id)).strip() == german.strip()
+
+
 async def test_talk_about_an_answer_in_plain_text_does_not_replace_it(
     engine: Engine, script: Script
 ) -> None:
@@ -143,6 +164,26 @@ async def test_talk_about_an_answer_in_plain_text_does_not_replace_it(
     job_id = await engine.add_job()
     assert (await engine.until_done(job_id)).status == JobStatus.PARTIAL
     assert await engine.text(job_id) == faulty
+
+
+def test_talk_with_the_figures_of_an_answer_is_no_translation() -> None:
+    answer = (
+        "Velmora runs 104 electric buses in passenger service. The depot at Harrow Lane holds 16 "
+        "of them, and the other 88 stand in the old tram shed beside the river. This is what the "
+        "city said in its report of May."
+    )
+    talk = (
+        "I have checked the answer again and it is right as it stands: the 104 buses, the 16 at "
+        "the depot and the 88 in the shed are all in the report that you gave me. There is nothing "
+        "that I would change in it."
+    )
+    german = (
+        "In Velmora fahren 104 Elektrobusse im Linienverkehr. Im Betriebshof Harrow Lane stehen 16 "
+        "davon, die anderen 88 in der alten Wagenhalle am Fluss. So steht es im Bericht der "
+        "Stadt vom Mai, und seitdem hat sich nichts geändert."
+    )
+    assert not _may_be_translated(answer, talk)
+    assert _may_be_translated(answer, german)
 
 
 async def test_talk_about_an_answer_that_was_written_does_not_replace_it(
@@ -423,3 +464,17 @@ async def test_assistants_report_to_the_lead(engine: Engine, script: Script) -> 
         "costs",
         "depots",
     ]
+
+
+async def test_a_greeting_in_a_request_is_no_line_of_the_brief(
+    engine: Engine, script: Script
+) -> None:
+    request = "Hi! How many buses are electric? Thank you!"
+    wishes = substantial()["clauses"]
+    polite = [{"text": each, "words": each, "how_checked": ""} for each in ("Hi!", "Thank you!")]
+    script.triage = substantial(clauses=[polite[0], *wishes, polite[1]])
+    script.work = writes_then_submits(filename="Bus report.md")
+    engine.start()
+    job_id = await engine.add_job(request)
+    await engine.until_done(job_id)
+    assert [each.text for each in await engine.rows(ClauseRow, job_id)] == [wishes[0]["text"]]

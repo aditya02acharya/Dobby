@@ -143,6 +143,7 @@ async def _ground(
         found=agent.found,
         known=known,
         calls=records.calls,
+        earlier_calls=records.earlier_calls,
         messages=view.messages,
         asked=[row["ref"] for row in strand.kept],
         said={"obstacle": obstacle},

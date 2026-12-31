@@ -883,12 +883,23 @@ expect.input = ["Marlow"]
 [[topic.case]]
 id = "library-write-now"
 sources = "[source 1] Sunday pilot report, Hexby Library; [source 2] Annual report 2025, Dunsford Libraries; [source 3] Budget paper 2027, Town of Marlow; [source 4] Staff agreement, Marlow"
+claims = """
+- Hexby counted 9,400 Sunday visits in 2025 [^c1]
+- Sunday opening cost Hexby 47,000 euros in 2025 [^c2]
+- Hexby has two members of staff on Sundays [^c3]
+- Dunsford counted 6,100 Sunday visits in 2025 [^c4]
+- Sunday opening cost Dunsford 36,600 euros in 2025 [^c5]
+- Dunsford opens on Sundays from October to March only [^c6]
+- Marlow reckons with 52,000 euros a year for Sunday opening [^c7]
+- The staff agreement of Marlow adds half the wage on Sundays [^c8]
+- Marlow has 18,000 inhabitants [^c9]
+- A Sunday visit cost 5.00 euros in Hexby and 6.00 euros in Dunsford [^c10]"""
 recent = """
-All three towns are covered: claims [^c1] to [^c9] hold the Sunday visits and the cost for Hexby and Dunsford and the cost estimate for Marlow.
+All three towns are covered.
 cite(calculation: cost for each Sunday visit in Hexby and Dunsford) returned [^c10].
 No deliverable exists yet.
 """
-expect.tools = ["write_deliverable", "recall"]
+expect.tools = ["write_deliverable"]
 expect.never = ["submit"]
 [[topic.case]]
 id = "library-memo-ready"

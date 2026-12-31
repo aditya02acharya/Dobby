@@ -18,6 +18,7 @@ x-backend: &backend
     DOBBY_DEMO_GATEWAY_URL: http://mock-gateway:9000
     DOBBY_ALLOWED_HOSTS: ${DOBBY_ALLOWED_HOSTS:-}
     DOBBY_ALLOWED_PRIVATE_HOSTS: ${DOBBY_ALLOWED_PRIVATE_HOSTS:-}
+    DOBBY_MAX_UPLOAD_MB: ${DOBBY_MAX_UPLOAD_MB:-}
     DOBBY_LOG_LEVEL: ${DOBBY_LOG_LEVEL:-}
     # A company proxy, when there is one. The neighbours are never reached through it.
     HTTPS_PROXY: ${HTTPS_PROXY:-}

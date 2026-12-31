@@ -178,13 +178,21 @@ def own_notes(rows: Iterable[NoteRow]) -> list[str]:
 
 
 def findings(rows: Sequence[NoteRow], round_number: int) -> list[str]:
-    """What the agent wrote down of steps that left its view. What was open and next then only
-    counts until it wrote down more."""
-    of_round = [row for row in rows if row.round == round_number]
-    lines = [f"- {_FOUND[row.kind]}: {row.text}" for row in of_round if row.kind in _FOUND]
-    last = max((row.through_position or 0 for row in of_round if row.kind in _AHEAD), default=0)
+    """What the agent wrote down of steps that left its view. What it found holds in later rounds
+    too. What was open and next then only counts until it wrote down more."""
+    lines = [
+        f"- {_FOUND[row.kind]}{_when(row, round_number)}: {row.text}"
+        for row in rows
+        if row.kind in _FOUND
+    ]
+    written = [row for row in rows if row.round == round_number and row.kind != NoteKind.RUNNING]
+    last = max((row.through_position or 0 for row in written), default=0)
     return lines + [
         f"- {_AHEAD[row.kind]}: {row.text}"
-        for row in of_round
+        for row in written
         if row.kind in _AHEAD and row.through_position == last
     ]
+
+
+def _when(row: NoteRow, round_number: int) -> str:
+    return "" if row.round == round_number else f" in round {row.round}"

@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import PurePosixPath
 
 from dobby.deliverables.charts import SETTING
+from dobby.deliverables.formats import OFFICE
 from dobby.deliverables.passages import COMMENT
 from dobby.evidence.marks import MARKER, markers
 
@@ -82,7 +83,7 @@ def lost_citations(data: bytes, fmt: str, written: str, notes: Sequence[Note]) -
 
 def _reopened(data: bytes, fmt: str) -> tuple[str, set[int]]:
     """The words of the file, and the numbers of the notes that its text refers to."""
-    if fmt in {"docx", "pptx", "xlsx", "xlsm"}:
+    if f".{fmt}" in OFFICE:
         return _office(data)
     if fmt == "zip":
         texts = [

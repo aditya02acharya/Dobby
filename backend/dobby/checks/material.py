@@ -13,6 +13,7 @@ from dobby.store.tables import ClauseRow, CommandRow, DeliverableRow
 from dobby.tools.pointed import pointed_at
 
 from .context import CannotCheck, CheckContext
+from .headings import ABOVE, of_file
 from .nature import WITHOUT_WORDS, kinds_of
 from .opening import suffix
 from .records import JobRecords
@@ -36,8 +37,6 @@ _FOCUS = {
     DeliverableKind.INTERACTIVE: "whether it suits the people it is for, what they learn or do "
     "with it, and whether its explanations are right",
 }
-HEADLINE = "=== The result in one sentence, as the person reads it above the work ==="
-_ABOVE = "=== What the person reads above the work ==="
 _OTHERS = 20_000  # characters of the other files
 _CHANGED = 12_000  # characters of the lines that differ from what the person gave
 _SIGNS = {"added": "+", "removed": "-"}
@@ -62,13 +61,13 @@ async def shown_text(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) 
         text = without_vouching(await _words(ctx, each)).strip()
         if not text:
             text = "(this file has no words that can be read)"
-        parts.append(text if len(written) == 1 else f"=== File: {described(each)} ===\n{text}")
+        parts.append(text if len(written) == 1 else f"{of_file(described(each))}\n{text}")
     return "\n\n".join(parts)
 
 
 def told_above(records: JobRecords, deliverables: Sequence[DeliverableRow]) -> str:
     said = without_vouching(records.told_above(deliverables)).strip()
-    return f"{_ABOVE}\n{said}" if said else ""
+    return f"{ABOVE}\n{said}" if said else ""
 
 
 async def _words(ctx: CheckContext, deliverable: DeliverableRow) -> str:

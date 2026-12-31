@@ -37,7 +37,7 @@ PartFactory.part_type_for |= dict.fromkeys(_ALSO_SLIDES, PresentationPart)
 
 def read_slides(given: Given) -> Extracted:
     with given.open() as file:
-        main = _open(file)
+        main = open_slides(file)
     deck = main.presentation
     is_template = "template" in main.content_type.lower()
     writer = Writer(given.until)
@@ -47,6 +47,7 @@ def read_slides(given: Given) -> Extracted:
         for number, slide in enumerate(deck.slides, 1):
             if not _write_slide(writer, slide, number):
                 without_text.append(number)
+        _write_masters(writer, deck)
     except TextFull:
         notes.append("The presentation is very long, and its end was not read.")
     what = _what(deck, is_template, "macro" in main.content_type.lower())
@@ -85,7 +86,7 @@ def _what(deck: Presentation, is_template: bool, has_macros: bool) -> str:
     return ", ".join(filter(None, parts))
 
 
-def _open(file: BinaryIO) -> PresentationPart:
+def open_slides(file: BinaryIO) -> PresentationPart:
     """`pptx.Presentation` turns away slide shows and templates, which are the same inside."""
     main = Package.open(file).main_document_part
     if not isinstance(main, PresentationPart):
@@ -110,6 +111,23 @@ def _write_slide(writer: Writer, slide: Slide, number: int) -> bool:
     found = bool(title) or writer.length > before
     writer.line("")
     return found
+
+
+def _write_masters(writer: Writer, deck: Presentation) -> None:
+    """What stands on the slides without being part of any, such as a name or "Confidential".
+    The placeholders there only say where to click."""
+    layouts = {slide.slide_layout.part.partname: slide.slide_layout for slide in deck.slides}
+    masters = {each.slide_master.part.partname: each.slide_master for each in layouts.values()}
+    lines = dict.fromkeys(
+        line
+        for each in [*masters.values(), *layouts.values()]
+        for line in _lines(shape for shape in each.shapes if not shape.is_placeholder)
+    )
+    if lines:
+        writer.section("master slides")
+        writer.paragraph("## On the master slides")
+        for line in lines:
+            writer.line(line)
 
 
 def _lines(shapes: Iterable[BaseShape]) -> Iterator[str]:

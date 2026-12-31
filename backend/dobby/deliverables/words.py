@@ -13,12 +13,13 @@ from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from dobby.contract import SheetPreview
 from dobby.core.errors import Invalid
+from dobby.core.office import DECKS, WORD_FILES
 from dobby.sources.extraction.extractor import Extractor
 
 from .exports.packages import read_package
 from .formats import MARKDOWN, TABLES, WEB_PAGES, WORKBOOKS, ending, media_type
 
-_EXTRACTED = WEB_PAGES | {".docx", ".pptx", ".pdf", ".odt", ".rtf"}
+_EXTRACTED = WEB_PAGES | WORD_FILES | DECKS | {".pdf", ".odt", ".rtf"}
 _PLAIN = (
     MARKDOWN
     | TABLES.keys()

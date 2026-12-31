@@ -11,7 +11,7 @@ import re
 from collections.abc import Iterator
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 from dobby.core.errors import Invalid
 
@@ -36,12 +36,19 @@ _NUMBER = re.compile(
 type _Words = Annotated[str, Field(max_length=4_000, coerce_numbers_to_str=True)]
 
 
+def _in_a_list(answer: object) -> object:
+    """One answer means the same without a list around it, and an empty one is none."""
+    if answer == "":
+        return []
+    return [answer] if isinstance(answer, str | int | float) else answer
+
+
 class ContentItem(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     kind: Literal["choice", "number", "text", "card", "note"]
     ask: _Words = ""
     options: list[_Words] = Field(default=[], max_length=20)
-    answer: list[_Words] = Field(default=[], max_length=20)
+    answer: Annotated[list[_Words], BeforeValidator(_in_a_list)] = Field(default=[], max_length=20)
     tolerance: float = Field(default=0, ge=0)
     unit: str = Field(default="", max_length=40)
     explain: _Words = ""
@@ -51,7 +58,9 @@ class ContentItem(BaseModel):
     @model_validator(mode="after")
     def _can_be_answered(self) -> ContentItem:
         problem = ""
-        if self.kind != "note" and not (self.ask.strip() and self.answer):
+        if self.kind != "note" and not (
+            self.ask.strip() and self.answer and all(each.strip() for each in self.answer)
+        ):
             problem = "needs `ask` and `answer`"
         elif self.kind == "choice" and len(set(self.options)) < max(2, len(self.options)):
             problem = "needs two or more different `options`"

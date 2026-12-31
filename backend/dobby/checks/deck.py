@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-import pptx
 from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.oxml.ns import qn
+
+from dobby.sources.extraction.slides import open_slides
 
 _POINT = 12_700  # EMU
 _USUAL_SIZE = 18.0  # points, when the file leaves it to the theme
@@ -77,7 +78,7 @@ class Slide:
 
 def read_deck(data: bytes) -> list[Slide]:
     """Slow for large decks: run it in a thread."""
-    deck = pptx.Presentation(io.BytesIO(data))
+    deck = open_slides(io.BytesIO(data)).presentation
     size = (deck.slide_width or 1, deck.slide_height or 1)
     return [_slide(number, slide, size) for number, slide in enumerate(deck.slides, start=1)]
 

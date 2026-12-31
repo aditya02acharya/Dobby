@@ -21,6 +21,7 @@ export function roundOf(detail: JobDetail, number: number): RoundDetail {
     limits: detail.limits,
     checks: detail.checks.filter((each) => each.clause_id === null || lines.has(each.clause_id)).map((each) => Object.assign({}, each, { status: "passed" })),
     choices: detail.choices,
+    conflicts: detail.conflicts,
     versions: Object.fromEntries(versions),
     sources: detail.sources.filter((each) => Date.parse(each.retrieved_at) <= until).map((each) => each.number),
   };

@@ -328,6 +328,23 @@ async def test_the_heading_names_what_is_down(services, people, model, missed, p
     assert said(await services.desks.read(ann)) == [(kind, text, why)]
 
 
+async def test_a_sandbox_that_is_down_is_said_once_for_all_jobs(services, people, model):
+    ann, began = people["Ann"], services.clock.now()
+    down = {"trouble_with": "sandbox", "outages": 3}
+    await add_job(services, ann, trouble_since=began + timedelta(minutes=5), **down)
+    await add_job(services, ann, trouble_since=began, **down)
+    of_model = {"trouble_with": "model", "outages": 3, "trouble_since": began}
+    other = await add_job(services, ann, **of_model)
+    services.clock.advance(HOUR)
+    desk = await services.desks.read(ann)
+    assert {item.job_id for item in desk.attention} == {None, other.id}
+    [item] = [item for item in desk.attention if item.kind == "away"]
+    assert (item.since, item.job_title) == (began, "")
+    assert item.text == f"The sandbox has not answered since {began:%H:%M}. Dobby goes on trying."
+    assert item.detail == "2 jobs wait for it, and go on by themselves once it answers."
+    assert len(desk.running) == 3
+
+
 async def test_another_model_does_not_bring_the_sandbox_back(services, people, model):
     ann = people["Ann"]
     more = {"trouble_since": services.clock.now(), "trouble_with": "sandbox", "outages": 2}

@@ -45,6 +45,9 @@ export function PersonForm({ person, onDone }: { person?: Person; onDone: () => 
         onChange={setRole}
         options={(Object.keys(may) as Role[]).map((value) => ({ value, label: roleWords[value], hint: may[value] }))}
       />
+      {person && person.role !== "viewer" && role === "viewer" && (
+        <p role="status">Saving this stops their unfinished jobs and pauses their standing work.</p>
+      )}
       <TextField
         label="Passcode"
         type="password"

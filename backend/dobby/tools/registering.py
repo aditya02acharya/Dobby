@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, Verb
+from dobby.core.office import DECKS, WORD_FILES
 from dobby.deliverables import Deliverables
 from dobby.sandbox.errors import SandboxRefused
 from dobby.sources.material_rows import Item, named
@@ -142,13 +143,16 @@ def _is_named_like(copy: _Copy) -> bool:
 
 
 def _usual_kind(name: str) -> DeliverableKind:
-    match PurePosixPath(name).suffix.lower():
+    suffix = PurePosixPath(name).suffix.lower()
+    if suffix in DECKS | WORD_FILES:
+        return DeliverableKind.SLIDES if suffix in DECKS else DeliverableKind.DOCUMENT
+    match suffix:
         case ".xlsx" | ".xlsm" | ".xls" | ".ods" | ".csv" | ".tsv":
             return DeliverableKind.SPREADSHEET
-        case ".pptx" | ".ppt" | ".odp":
+        case ".ppt" | ".odp":
             return DeliverableKind.SLIDES
         case ".png" | ".jpg" | ".jpeg" | ".svg" | ".webp" | ".gif" | ".mp4" | ".webm":
             return DeliverableKind.DESIGN
-        case ".docx" | ".doc" | ".odt" | ".pdf" | ".md" | ".txt" | ".rtf":
+        case ".doc" | ".odt" | ".pdf" | ".md" | ".txt" | ".rtf":
             return DeliverableKind.DOCUMENT
     return DeliverableKind.SOFTWARE

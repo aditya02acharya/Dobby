@@ -3,7 +3,8 @@ import type { PasteKind } from "./paste";
 
 // What something handed over is for, guessed from its type and the person's words. When in doubt it
 // is there for its facts: a fact that is quoted by mistake can be seen, one that is hidden cannot.
-// The rules read English only. The model reads the request once more, in any language.
+// The rules read English, and what German asks of code. The model reads the request once more, in
+// any language.
 
 export interface Handed {
   file: Pick<FileInfo, "name" | "has_look">;
@@ -16,10 +17,10 @@ export interface Handed {
 const CODE = /\.(?:py|ipynb|[cm]?[jt]sx?|java|kt|go|rs|c|cc|cpp|h|hpp|cs|rb|php|swift|scala|sh|sql|r|lua|pl|html?|css|vue|svelte)$/i;
 /** Kinds that Dobby reads and cannot write again as they were. */
 const FIXED = /\.(?:pdf|png|jpe?g|gif|webp|heic|tiff?|mp3|wav|m4a|ogg|mp4|eml|msg|mbox|sqlite3?|db|zip)$/i;
-const TEMPLATE = /\.(?:potx|dotx)$/i;
+const TEMPLATE = /\.(?:pot|dot)[xm]$/i;
 
-const CHANGES = /\b(?:fix|repair|debug|correct(?!\s*\?)|refactor|rewrite|extend|update|refresh|change|edit|translate|shorten|simplify|clean up|roll(?: it)? forward|speed up|(?:fail|crash|break)(?:s|ing)?|(?:does|is)(?: not|n[’']t) work\w*)\b/i;
-const EXPLAINS = /\b(?:explain|compare|summari[sz]e|describe|understand|review|what (?:does|is)|how does)\b/i;
+const CHANGES = /\b(?:fix|repair|debug|correct(?!\s*\?)|refactor|rewrite|extend|update|refresh|change|edit|translate|shorten|simplify|clean up|roll(?: it)? forward|speed up|(?:fail|crash|break)(?:s|ing)?|(?:does|is)(?: not|n[’']t) work\w*)\b|(?<!\p{L})(?:reparier|beheb|korrigier|verbesser|(?:ver)?änder(?!ung)|erweiter|ergänz|übersetz|funktioniert nicht|stürzt|bricht)/iu;
+const EXPLAINS = /\b(?:explain|compare|summari[sz]e|describe|understand|review|what (?:does|is)|how does)\b|(?<!\p{L})(?:erkläre?|erklären|vergleichen?|fasse?|zusammenfassen|beschreiben?|beschreib|verstehen|prüfen?|was (?:macht|tut|ist))(?!\p{L})/iu;
 /** A question in any language wants an answer, and no file back. */
 const ASKS = /[?？؟][\s"”»)]*$/;
 const LOOKS = /\b(?:look and feel|house style|corporate design|brand(?:ing)?|template|in (?:our|the|this|its|the same|a similar) (?:\w+ )?(?:look|style|design|format|layout)|(?:look|looks|styled?|designed) like)\b/i;
@@ -33,7 +34,7 @@ const CHANGES_IT = /\b(?:fix|correct|update|refresh|change|edit|translate|shorte
 /** "translate this", which says what it means only where there is one thing. */
 const CHANGES_THIS = /\b(?:fix|correct|update|refresh|change|edit|translate|shorten|simplify) (?:it|this)\b/i;
 
-const isDeck = ({ file }: Handed): boolean => /\.p[op]t[xm]$/i.test(file.name);
+const isDeck = ({ file }: Handed): boolean => /\.(?:pp[ts]|pot)[xm]$/i.test(file.name);
 
 /** Whether the words ask to change this one. `beside` is everything that is handed over, this one too. */
 function asksToChange(handed: Handed, words: string, beside: readonly Handed[]): boolean {

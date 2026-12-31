@@ -6,7 +6,7 @@ comes first. An assistant only finds its own steps, and what the job has recorde
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +25,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import StrandRole
+from dobby.sources.quotable import withdrawn
 from dobby.store.tables import (
     CheckRow,
     ClaimRow,
@@ -84,7 +85,8 @@ async def search(
     *,
     skip: int = 0,
 ) -> Hits:
-    every = union_all(*_texts(ctx)).subquery()
+    gone = await withdrawn(session, ctx.job_id)
+    every = union_all(*_texts(ctx, gone)).subquery()
     lowered = func.lower(every.c.text)
     has = [(func.strpos(lowered, word) > 0).label(f"w{at}") for at, word in enumerate(words)]
     of_all = select(func.count()).select_from(every)
@@ -137,8 +139,8 @@ def _best_place(text: str, words: dict[str, float]) -> int:
     return text.find(" ", start, best) + 1 or start if start else 0
 
 
-def _texts(ctx: ToolContext) -> list[Select[Any]]:
-    """What is searched. Every text has the same columns."""
+def _texts(ctx: ToolContext, gone: Iterable[str]) -> list[Select[Any]]:
+    """What is searched, without the results that are in `gone`. Every text has the same columns."""
     call, said = ToolCallRow, MessageRow
     is_lead = ctx.role == StrandRole.LEAD
 
@@ -164,7 +166,8 @@ def _texts(ctx: ToolContext) -> list[Select[Any]]:
         of(
             "results", call, literal("r") + cast(call.number, Text), call.result,
             func.coalesce(call.finished_at, func.now()), call.result != "",
-            call.tool.not_in(("recall", "keep_in_view")), *own,
+            call.tool.not_in(("recall", "keep_in_view")),
+            call.number.not_in([int(ref[1:]) for ref in gone if ref.startswith("r")]), *own,
             step=call.step, about=call.tool + " " + call.about,
         ),
         of(

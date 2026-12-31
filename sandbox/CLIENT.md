@@ -111,8 +111,9 @@ class RenderResult:
     notes: list[str]            # sentences to show: missing images, scaled sheets, pages left out
 ```
 
-Accepted: docx doc odt rtf pptx ppt odp xlsx xlsm xls ods csv tsv, html htm, md markdown, txt log
-json yaml yml xml toml py sql, svg, png jpg jpeg gif webp bmp tif tiff, pdf.
+Accepted: docx docm dotx dotm doc odt rtf pptx pptm potx potm ppsx ppsm ppt odp xlsx xlsm xls ods
+csv tsv, html htm, md markdown, txt log json yaml yml xml toml py sql, svg, png jpg jpeg gif webp bmp
+tif tiff, pdf. A picture or a PDF is known by its first bytes, whatever its name says.
 
 ```python
 class RecalculateRequest:

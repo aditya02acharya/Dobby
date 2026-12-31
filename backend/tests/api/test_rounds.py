@@ -2,7 +2,7 @@
 
 import pytest
 
-from dobby.contract import JobStatus, Phase
+from dobby.contract import ConflictPosition, JobStatus, Phase
 from dobby.store.tables import JobGrantRow, JobRow
 from tests.support.company import add_job, become, model, need_sign_in, owner, people
 
@@ -33,6 +33,22 @@ async def test_a_round_is_opened_with_its_terms_and_read_as_it_was(client, ended
     assert first.json()["text"] == job["request"]
     assert (await client.get(f"/jobs/{ended}/rounds/2")).status_code == 409
     assert (await client.get(f"/jobs/{ended}/rounds/7")).status_code == 404
+
+
+async def test_an_earlier_round_keeps_its_disagreements_as_they_were(
+    client, services, people, model, clock
+):
+    job = await add_job(services, people["Ann"], status=JobStatus.RUNNING, phase=Phase.WORK)
+    sides = [ConflictPosition(value="£9"), ConflictPosition(value="£8")]
+    found = await services.conflicts.record(job.id, "Two prices", sides, by="agent")
+    await services.gate.decide(job.id)
+    clock.advance(60)
+    await client.post(f"/jobs/{job.id}/commands", json={"kind": "revise", "text": "In French."})
+    await services.conflicts.resolve(job.id, found.id, "The newer list counts.", by="Ann")
+    [then] = (await client.get(f"/jobs/{job.id}/rounds/1")).json()["conflicts"]
+    assert (then["summary"], then["resolved"]) == ("Two prices", False)
+    [now] = (await client.get(f"/jobs/{job.id}")).json()["conflicts"]
+    assert now["resolved"]
 
 
 async def test_going_back_needs_no_words(client, services, ended, clock):

@@ -18,11 +18,24 @@ from sqlalchemy import select
 
 from dobby.checks.context import CheckContext
 from dobby.checks.given import added_words
-from dobby.contract import CheckStatus, DeliverableKind, JobStatus, MaterialUse
+from dobby.contract import (
+    CheckStatus,
+    CommandKind,
+    CommandTiming,
+    DeliverableKind,
+    JobStatus,
+    MaterialUse,
+)
 from dobby.core.errors import Conflict
 from dobby.deliverables.changes import Changes
 from dobby.services import Services
-from dobby.store.tables import CheckRow, DeliverableVersionRow, JobFileRow, ReproductionRow
+from dobby.store.tables import (
+    CheckRow,
+    CommandRow,
+    DeliverableVersionRow,
+    JobFileRow,
+    ReproductionRow,
+)
 from tests.support import documents
 from tests.support.faults import (
     COMMAND,
@@ -164,6 +177,61 @@ async def test_what_was_proved_before_is_no_answer_to_a_new_report(lab: World) -
     async with lab.services.database.session() as session:
         rows = await session.scalars(select(ReproductionRow))
         next(each for each in rows if each.files).created_at = later + timedelta(minutes=1)
+    assert (await lab.run())["fails_then_passes"].status == PASSED
+
+
+@pytest.mark.parametrize("pasted", [True, False])
+async def test_the_same_error_again_is_not_answered_with_the_same_version(
+    lab: World, pasted: bool
+) -> None:
+    """The file that was handed over at first, once more, or the trace among the words."""
+    program = long_program(40)
+    await lab.job("Repair it.")
+    file = await given(lab, "A", "rates.py", program)
+    await given(lab, "B", "pasted-error.txt", trace(program), MaterialUse.FACTS)
+    copy = await copied(lab, file, "rates.py", repaired(program))
+    async with lab.services.database.session() as session:
+        made_at = (await session.get_one(DeliverableVersionRow, (copy, 1))).created_at
+    again = CommandRow(
+        job_id=lab.job_id, number=1, round=2, kind=CommandKind.REVISE, by="Owner",
+        timing=CommandTiming.AFTER_STEP, text="Still the same.", at=made_at + timedelta(minutes=5),
+    )  # fmt: skip
+    if pasted:
+        again.materials_added = ["B"]
+    else:
+        again.text = f"Still the same:\n{trace(program)}"
+    await lab.add(again)
+    await seen(lab, file, COMMAND)
+    async with lab.services.database.session() as session:
+        for each in await session.scalars(select(ReproductionRow)):
+            each.created_at = again.at + timedelta(minutes=1)  # the agent looked, and it passes
+    found = (await lab.run())["fails_then_passes"]
+    assert (found.status, "the same error again" in found.summary) == (FAILED, True)
+
+    again.text, again.materials_added = "Thank you.", []
+    async with lab.services.database.session() as session:
+        await session.merge(again)
+    assert (await lab.run())["fails_then_passes"].status == PASSED
+
+
+async def test_an_error_shown_for_the_first_time_while_it_works_is_not_the_same_again(
+    lab: World,
+) -> None:
+    """Nobody had seen this version. That it does not show there is the proof that was wanted."""
+    program = long_program(40)
+    await lab.job("rates.py breaks for some zones. Repair it.")
+    file = await given(lab, "A", "rates.py", program)
+    copy = await copied(lab, file, "rates.py", repaired(program))
+    async with lab.services.database.session() as session:
+        made_at = (await session.get_one(DeliverableVersionRow, (copy, 1))).created_at
+    await lab.add(
+        CommandRow(
+            job_id=lab.job_id, number=1, round=1, kind=CommandKind.STEER, by="Owner",
+            timing=CommandTiming.AFTER_STEP, text=f"This is the error:\n{trace(program)}",
+            at=made_at + timedelta(minutes=5),
+        )
+    )  # fmt: skip
+    await seen(lab, file, COMMAND)
     assert (await lab.run())["fails_then_passes"].status == PASSED
 
 

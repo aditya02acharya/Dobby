@@ -48,6 +48,20 @@ test("a question can be answered in one's own words", async ({ page }) => {
   await expect(page.getByText("You answered: Seven hours from November to March")).toBeVisible();
 });
 
+test("ending the job is not offered as an answer to its question", async ({ page }) => {
+  await page.route("**/api/desk", async (route) => {
+    const response = await route.fetch();
+    const desk = (await response.json()) as Desk;
+    const item = desk.attention.find(({ question }) => question)!;
+    await route.fulfill({ response, json: { ...desk, attention: [{ ...item, question: { ...item.question!, assumption: "", options: ["Yes", "No"] } }] } });
+  });
+  await open(page, "/");
+  const answers = page.getByRole("button", { name: "Yes", exact: true }).locator("..");
+  await expect(answers.getByRole("button")).toHaveText(["Yes", "No", "Answer in your own words"]);
+  await page.getByRole("button", { name: "Finish with what it has" }).click();
+  await expect(page.getByText("It finishes with what it has, and says what is missing.")).toBeVisible();
+});
+
 test("a job at its limit gets the amount that was written", async ({ page }) => {
   await open(page, "/");
   const raise = page.waitForRequest((request) => request.method() === "PATCH");

@@ -10,7 +10,7 @@ from dobby.deliverables.exports.packages import Package, read_xml, write_package
 from .colours import SLOTS, theme_colours
 from .names import drop, drop_paths, full, local
 from .parts import Rules, cleaned
-from .running import keep_letterhead
+from .running import company_of, keep_letterhead
 from .slides import letters
 
 _KEPT_SETTINGS = frozenset(
@@ -208,12 +208,10 @@ RULES = Rules(
 
 def read_word(files: Package) -> tuple[Look, bytes]:
     package = cleaned(files, RULES)
-    company = _company(files)
-    for path, content in package.items():
-        if _RUNNING.search(path):
-            root = read_xml(content)
-            keep_letterhead(root, company)
-            package[path] = write_xml(root)
+    company = company_of(files)
+    running = {path: read_xml(each) for path, each in package.items() if _RUNNING.search(path)}
+    keep_letterhead(list(running.values()), company)
+    package |= {path: write_xml(root) for path, root in running.items()}
     roots = {path: read_xml(content) for path, content in package.items() if path.endswith(".xml")}
     theme = next((root for root in roots.values() if local(root) == "theme"), None)
     styles = _Styles(next((root for root in roots.values() if local(root) == "styles"), None))
@@ -239,13 +237,6 @@ def read_word(files: Package) -> tuple[Look, bytes]:
         notes=_notes(roots.values()),
     )
     return look, write_package(package)
-
-
-def _company(files: Package) -> str:
-    """As Word keeps it from whoever the program is registered to."""
-    properties = files.get("docProps/app.xml")
-    root = read_xml(properties) if properties else ()
-    return next((node.text or "" for node in root if local(node) == "Company"), "")
 
 
 def _notes(roots: Iterable[Any]) -> list[str]:

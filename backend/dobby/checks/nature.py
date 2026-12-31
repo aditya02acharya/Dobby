@@ -5,6 +5,7 @@ workbook that is registered as a document, still gets the checks that its file n
 """
 
 from dobby.contract import DeliverableKind
+from dobby.core.office import DECKS, WORD_FILES
 from dobby.deliverables.formats import ending
 
 # Statements in these need no citation. A page to learn from is judged by its questions and says so.
@@ -18,7 +19,7 @@ PROGRAMS = frozenset(
     | {".go", ".rs", ".java", ".kt", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".r", ".swift"}
     | {".sh", ".ps1", ".sql", ".lua", ".pl", ".scala"}
 )
-_TEXTS = frozenset({".md", ".markdown", ".txt", ".docx", ".doc", ".odt", ".rtf", ".pdf"})
+_TEXTS = WORD_FILES | {".md", ".markdown", ".txt", ".doc", ".odt", ".rtf", ".pdf"}
 
 
 def kinds_of(kind: DeliverableKind, filename: str) -> frozenset[DeliverableKind]:
@@ -27,7 +28,7 @@ def kinds_of(kind: DeliverableKind, filename: str) -> frozenset[DeliverableKind]
     kinds = {kind}
     if suffix in WORKBOOKS:
         kinds.add(DeliverableKind.SPREADSHEET)
-    elif suffix in {".pptx", ".ppt", ".odp"}:
+    elif suffix in DECKS | {".ppt", ".odp"}:
         kinds.add(DeliverableKind.SLIDES)
     elif suffix in {".html", ".htm"}:
         kinds.add(DeliverableKind.DESIGN)

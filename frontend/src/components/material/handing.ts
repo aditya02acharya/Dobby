@@ -269,7 +269,7 @@ export const keyOf = (letter: string): number => letter.split("").reduce((sum, e
 export const isProgram = ({ receipt }: Pick<FileInfo, "receipt">): boolean => receipt.unit === "file";
 
 export const asHanded = ({ name, file, what, project }: Item): Handed => ({
-  file: { name, has_look: file?.has_look ?? /\.(?:pp|po|do)[tc]?[xm]$/i.test(name) },
+  file: { name, has_look: file?.has_look ?? /\.(?:pp[ts]|pot|do[ct])[xm]$/i.test(name) },
   what,
   project: project || (file !== null && isProgram(file)),
 });

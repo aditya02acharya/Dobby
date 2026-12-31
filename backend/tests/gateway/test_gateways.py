@@ -149,6 +149,15 @@ async def test_a_model_that_is_not_listed_can_be_added(
         await services.models.edit("gtw_none/x", ModelEdit(), owner)
 
 
+async def test_a_model_added_by_nothing_but_its_name_stays_after_a_refresh(
+    services: Services, owner: Person, gateway_id: str
+) -> None:
+    ref = f"{gateway_id}/hidden/model"
+    await services.models.edit(ref, ModelEdit(enabled=True), owner)
+    await services.gateways.refresh(gateway_id)
+    assert [model.ref for model in await services.models.find("hidden")] == [ref]
+
+
 async def test_stale_lists_are_asked_for_again(
     services: Services, gateway_id: str, clock: FakeClock
 ) -> None:

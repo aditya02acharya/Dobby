@@ -4,13 +4,16 @@ import time
 
 import pytest
 
+from dobby.checks.headings import ABOVE, HEADLINE, of_file, of_part
 from dobby.checks.kinds.arithmetic import figures_worked_out
 from dobby.checks.kinds.confidence import unfounded_confidence
 from dobby.checks.kinds.documents import headings
 from dobby.checks.kinds.links import _written
 from dobby.checks.pointing import Shown
+from dobby.checks.reviewing import _over_parts
 from dobby.checks.vouching import vouching_lines, without_vouching
 from dobby.checks.words import count, listed
+from dobby.gateway.errors import ContextOverflow
 from dobby.sources.programs import reads
 
 
@@ -225,3 +228,30 @@ def test_figures_that_are_cited_measured_or_about_something_else(sentence: str) 
 )
 def test_a_project_is_read_by_its_folder(code: str, read: bool) -> None:
     assert (reads(code, "supplied/shop") or reads(code, "work/shop")) == read
+
+
+@pytest.mark.parametrize(
+    "heading", [ABOVE, HEADLINE, of_file("report.md, a document"), of_part(2, 5)]
+)
+def test_a_heading_that_code_put_in_is_no_place_in_the_work(heading: str) -> None:
+    shown = Shown(f"{heading}\nThe total is 512 euros.")
+    assert not shown.has(heading)
+    assert shown.has("The total is 512 euros")
+
+
+async def test_a_part_of_a_long_work_says_that_it_is_one() -> None:
+    asked: list[str] = []
+
+    async def one(part: str) -> str:
+        if len(part) > 20_000:
+            raise ContextOverflow("too long")
+        asked.append(part)
+        return part
+
+    work = "\n".join(f"Line {number} of the long report." for number in range(1_000))
+    await _over_parts(work, one)
+    assert len(asked) > 1
+    assert [each.splitlines()[0] for each in asked] == [
+        of_part(number, len(asked)) for number in range(1, len(asked) + 1)
+    ]
+    assert await _over_parts("Short.", one) == ["Short."]

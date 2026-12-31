@@ -22,7 +22,7 @@ from dobby.engine import wording
 from dobby.store.tables import ChoiceRow
 from tests.support.choosing import PRICE, WAIT, matter, value
 
-from .test_rounds import say
+from .test_rounds import revise, say
 from .world import World
 
 REQUEST = "Which supplier should we take? Price matters a lot, and time a bit."
@@ -208,3 +208,24 @@ async def test_a_name_that_looks_like_a_formula_stays_a_name() -> None:
     data = choice_workbook(odd, hostile, datetime(2026, 12, 30, tzinfo=UTC))
     sheet = openpyxl.load_workbook(io.BytesIO(data))["Choice"]
     assert (sheet["A9"].value, sheet["A9"].data_type) == ("=1+1", "s")
+
+
+@pytest.mark.parametrize(
+    ("said", "text", "status"),
+    [
+        ("Forget the comparison, just list what a lift needs.", "It needs a shaft.", "passed"),
+        ("No comparison. Write the order to Kranz.", "Dear Kranz, we order the lift.", "passed"),
+        # Their words did not ask for these, so nobody may leave the mark out.
+        ("Shorter, please.", "Take Kranz.", "failed"),
+        ("Why not Kranz?", "Take Kranz.", "failed"),
+        ("Shorter, please.", "Brandt is quicker, and Kranz is cheaper. Take Kranz.", "failed"),
+    ],
+)
+async def test_a_comparison_that_they_drop_needs_no_recommendation(
+    world, reviewer, clock, said: str, text: str, status: str
+) -> None:
+    await finished(world)
+    clock.advance(60)
+    await revise(world, clock, said)
+    await world.deliver(f"# Lift\n\n{text}\n", filename="letter.txt")
+    assert (await world.run())["recommendation_matches"].status == status

@@ -5,9 +5,9 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from dobby.checks.context import CheckContext
+from dobby.checks.headings import HEADLINE
 from dobby.checks.later import requirement_words
 from dobby.checks.material import (
-    HEADLINE,
     agreed_words,
     brief_text,
     described,

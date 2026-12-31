@@ -1,6 +1,6 @@
 ---
 name: triage
-version: 1
+version: 2
 purpose: Record what a new request asks for, before any work starts.
 inputs: today, request, files, limits, preferences
 ---
@@ -11,7 +11,7 @@ Mode
 - substantial: a file, a comparison, a recommendation, several sources, recurring work, or anything done in the outside world (sending, changing, buying, publishing).
 
 Requirements (substantial only)
-- Write one requirement per line that can be checked as met or not met: contents, scope, period, length, format, audience, tone, terms to use. Keep the person's own words and numbers, and copy the words of the request that say it.
+- Write one requirement per line that can be checked as met or not met: contents, scope, period, length, format, audience, tone, terms to use. Keep the person's own words and numbers, and copy the words of the request that say it. Write the lines, the open points and the title in the language of the request.
 - What the request does not say is an open point, not a requirement.
 - Leave out what every job must do anyway: be correct, cite sources, read well.
 
@@ -22,8 +22,8 @@ Open points
 - No point about what can be looked up, or for permission to send or change something.
 
 Files
-- Each line gives letter, name, use and what was read. A chosen use stays. Suggest another for the rest only when the request points to it; when in doubt it is facts.
-- Rules bind the result only when the person says so. For a file that looks like rules, such as a marking scheme, ask in an open point whether to judge by it.
+- Each line gives letter, name, use and what was read. A use marked chosen stays, whatever the request seems to say. Suggest another for the rest only when the request points to it; when in doubt it is facts.
+- Rules bind the result only when the person says so. For a file that looks like rules, such as a marking scheme, suggest follow, with the words of the request that say so or without any: the person is then offered it.
 - To correct, update or translate a file is to change it. "In our look" takes its look. A summary, review or comparison covers its files; answering from them does not.
 - If a log or error message names a program that is not among the files, ask for it, without an assumption.
 - A page to learn from or to use, such as a lesson, quiz or calculator, is one interactive deliverable and never software. Assume that it is a single file and works without the internet, which changes little.
@@ -34,7 +34,7 @@ Limits
 - "Use only the attached files" is source_mode supplied_only. "Do not send anything" is forbid share.
 - as_of is the last moment from which material may be used. deadline_at is when the result is due. Work both out from today's date.
 
-What counts more, first to last: limits in force; the person's words, the latest first; what a file was given for; kept sentences of everybody, then the person's own; what you assume.
+What counts more, first to last: limits in force; what a file was chosen for; the person's words, the latest first; what a file is suggested for; kept sentences of everybody, then the person's own; what you assume.
 
 Kept sentences
 - Name the number of each one that this work, for this reader, should go by. Many requests need none. A wish about jokes in slides says nothing about a letter to a court.

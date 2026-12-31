@@ -4,25 +4,79 @@ One rule for `cite`, for the reviewers and for the checks. What a person changes
 counts at once, also for what was quoted before.
 """
 
-from sqlalchemy import select
+import re
+from collections.abc import Sequence
+
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import MaterialUse
-from dobby.store.tables import JobFileRow, SourceRow
+from dobby.store.tables import JobFileRow, SourceRow, ToolCallRow
+
+_REPEATING = ("recall", "keep_in_view")  # tools that show what other results showed
+_REPEATED = re.compile(r'<outside from="(r\d+|source \d+)"')  # as those mark each of them
 
 
 async def not_quotable(session: AsyncSession, job_id: str) -> dict[str, str]:
     """The ids of sources that support nothing, each with the reason in one clause:
     "B is here for its look"."""
+    rows = await _with_their_items(session, job_id)
+    return {source.id: why for source, row in rows if (why := why_not_quoted(row))}
+
+
+async def _with_their_items(
+    session: AsyncSession, job_id: str
+) -> Sequence[tuple[SourceRow, JobFileRow]]:
     rows = await session.execute(
-        select(SourceRow.id, JobFileRow)
+        select(SourceRow, JobFileRow)
         .join(
             JobFileRow,
             (JobFileRow.file_id == SourceRow.file_id) & (JobFileRow.job_id == SourceRow.job_id),
         )
         .where(SourceRow.job_id == job_id)
     )
-    return {source_id: why for source_id, row in rows if (why := why_not_quoted(row))}
+    return [(source, row) for source, row in rows]
+
+
+async def withdrawn(session: AsyncSession, job_id: str) -> dict[str, str]:
+    """What nobody opens again, by its number, such as "source 7" or "r41": sources of an item that
+    is not read any more, and results that showed one or repeated such a result. Each with the
+    reason. What a program printed is not among them, because nothing says what it read."""
+    files = {
+        row.file_id: why
+        for row in await session.scalars(select(JobFileRow).where(JobFileRow.job_id == job_id))
+        if (why := why_not_read(row))
+    }
+    if not files:
+        return {}
+    sources = {
+        source.id: (f"source {source.number}", why)
+        for source, row in await _with_their_items(session, job_id)
+        if (why := why_not_read(row))
+    }
+    found = dict(sources.values())
+    data = ToolCallRow.data
+    again = ToolCallRow.tool.in_(_REPEATING)
+    calls = await session.execute(
+        select(
+            ToolCallRow.number,
+            data["source"].as_string(),
+            data["shown"],
+            data["looked"]["file_id"].as_string(),
+            data["id"].as_string(),
+            case((again, ToolCallRow.result), else_=""),
+        )
+        .where(ToolCallRow.job_id == job_id)
+        .order_by(ToolCallRow.number)
+    )
+    for number, source, shown, looked, opened, repeated in calls:
+        refs = [f"source {source}", opened, *_REPEATED.findall(repeated)]
+        refs += [
+            sources[each["source_id"]][0] for each in shown or [] if each["source_id"] in sources
+        ]
+        if why := next((found[ref] for ref in refs if ref in found), files.get(looked)):
+            found[f"r{number}"] = why
+    return found
 
 
 def why_not_quoted(row: JobFileRow) -> str:

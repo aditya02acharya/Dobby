@@ -6,7 +6,9 @@ from typing import Annotated, Protocol
 from pydantic import Field
 from sqlalchemy import select
 
-from dobby.contract import StrandRole, Verb
+from dobby.contract import Deliverable, StrandRole, Verb
+from dobby.deliverables import Deliverables
+from dobby.deliverables.formats import media_type
 from dobby.store.session import Database
 from dobby.store.tables import StrandRow, ToolCallRow
 
@@ -39,29 +41,55 @@ class Submit(BuiltIn):
     verb = Verb.DRAFT
     roles = EVERY_AGENT
 
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, deliverables: Deliverables) -> None:
         self._database = database
+        self._deliverables = deliverables
 
     async def __call__(self, ctx: ToolContext, args: SubmitArguments) -> ToolResult:
         if ctx.role != StrandRole.LEAD:
             return ToolResult("Reported.", {"report": args.report})
+        empty = [
+            each for each in await self._deliverables.of_job(ctx.job_id) if not each.current_version
+        ]
+        # Once, because what goes into it may rest on an answer that the job waits for.
+        if empty and not await self._was_told(ctx, said := _still_empty(empty)):
+            raise ToolFailed(said)
         headline = " ".join(args.headline.split())
         if len(headline) > _LONGEST_HEADLINE or len(headline.split()) > _MOST_WORDS:
-            if not await self._was_told(ctx):
+            if not await self._was_told(ctx, _TOO_LONG):
                 raise ToolFailed(_TOO_LONG)
             headline = ""  # code words the result then: a sentence is not worth another step
         return ToolResult("Handed in for checking.", {"report": args.report, "headline": headline})
 
-    async def _was_told(self, ctx: ToolContext) -> bool:
-        """Whether this agent has been asked for a shorter one before."""
+    async def _was_told(self, ctx: ToolContext, words: str) -> bool:
+        """Whether this agent has been sent back with these words before."""
         told = select(ToolCallRow.id).where(
             ToolCallRow.strand_id == ctx.strand_id,
             ToolCallRow.tool == self.name,
             ToolCallRow.id != ctx.call_id,
-            ToolCallRow.result.contains(_TOO_LONG),
+            ToolCallRow.result.contains(words, autoescape=True),
         )
         async with self._database.session() as session:
             return await session.scalar(told.limit(1)) is not None
+
+
+def _still_empty(files: list[Deliverable]) -> str:
+    """Which promised files nobody has written, and what fills each."""
+    named = "; ".join(f"{each.filename}: {_filled_by(each)}" for each in files)
+    return (
+        f"Promised and still empty: {named}. Do that first. If it cannot be done, or has to wait "
+        "for an answer, submit again and say so in the report."
+    )
+
+
+def _filled_by(file: Deliverable) -> str:
+    if file.base:
+        return (
+            f"change its copy in work/ with run_code, then register_file with changes {file.base}"
+        )
+    if media_type(file.filename).startswith("text/"):
+        return "write_deliverable"
+    return "make it with run_code, then register_file"
 
 
 LineNumber = Annotated[int, Field(ge=1, le=10_000)]
