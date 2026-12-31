@@ -4,15 +4,18 @@
 // pictures inside, and without anything that would end the block early. The hash of every block is
 // in libraries.json, and the build stops when one differs. Reviewers leave out exactly these
 // blocks, so after a change the list in the backend (dobby/deliverables/libraries.py) changes too.
+// Dobby's own two blocks are made by bundle.mjs from the files in page/.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { bundled } from './bundle.mjs';
 
 const [listFile, target] = process.argv.slice(2);
 const libraries = JSON.parse(readFileSync(listFile, 'utf8'));
 const work = mkdtempSync(join(tmpdir(), 'shelf-'));
+process.on('exit', () => rmSync(work, { recursive: true }));
 const folders = new Map();
 
 function unpacked({ package: name, version, integrity }) {
@@ -37,15 +40,20 @@ function withFonts(css, folder) {
       `url(data:font/woff2;base64,${readFileSync(join(folder, file)).toString('base64')})`);
 }
 
-function block(library) {
+/** A library as its makers published it, with its licence. */
+function published(library) {
   const folder = unpacked(library);
   const source = join(folder, library.from);
   let code = readFileSync(source, 'utf8').replace(/^\s*\/\/# sourceMappingURL=.*$/gm, '').trim();
   if (library.file.endsWith('.css')) code = withFonts(code, dirname(source));
   const licence = readFileSync(join(folder, library.licence), 'utf8').trim();
-  const whole = `/*! ${library.name} ${library.version}\n\n${licence}\n*/\n${code}`;
+  return `/*! ${library.name} ${library.version}\n\n${licence}\n*/\n${code}`;
+}
+
+async function block(library) {
+  const whole = library.ours ? await bundled(library) : published(library);
   if (/<\/(script|style)/i.test(whole)) throw new Error(`${library.file} would end its own block.`);
-  if (/url\((?!["']?data:)/i.test(library.file.endsWith('.css') ? code : '')) {
+  if (/url\((?!["']?data:)/i.test(library.file.endsWith('.css') ? whole : '')) {
     throw new Error(`${library.file} still loads something.`);
   }
   return whole;
@@ -54,10 +62,12 @@ function block(library) {
 mkdirSync(target, { recursive: true });
 const wrong = [];
 for (const library of libraries) {
-  const text = block(library);
+  const text = await block(library);
   const hash = createHash('sha256').update(text).digest('hex');
   if (hash !== library.sha256) wrong.push(`${library.file}: ${hash}`);
   writeFileSync(join(target, library.file), text);
 }
 if (wrong.length) throw new Error(`These differ from libraries.json:\n${wrong.join('\n')}`);
 writeFileSync(join(target, 'libraries.json'), JSON.stringify(libraries));
+// inline-libs names the words that a page in another language has to bring.
+copyFileSync(new URL('page/phrases.json', import.meta.url), join(target, 'phrases.json'));

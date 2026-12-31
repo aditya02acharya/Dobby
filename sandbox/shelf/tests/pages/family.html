@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Who was who</title><link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
+<main><h1>Five people, and one link that stays open</h1>
+<p>Open is <button class="line" data-show='{"link":"3"}'>whose son Emil was</button>.</p>
+<figure data-links="#links"></figure>
+<ol class="places" id="links" data-pick="link">
+<li data-link="ada otto" data-as="beside"><h3>Ada and Otto were married</h3><p>They sign together.</p></li>
+<li data-link="ada+otto rosa" data-as="over"><h3>Rosa was their daughter</h3><p>“Our girl.”</p></li>
+<li data-link="otto emil" data-as="over" data-word="father?"><h3>Emil was Otto’s son</h3><p class="unsure">No letter names his mother.</p></li>
+<li data-link="rosa pia" data-as="over"><h3>Pia was Rosa’s daughter</h3><p>A card of 1931.</p></li></ol></main>
+<script type="application/json" id="data">{"things":{"ada":["Ada","died 1911"],"otto":["Otto","the baker"],"rosa":["Rosa","left in 1904"],"emil":["Emil","born 1908"],"pia":["Pia","born 1930"]}}</script>
+<script>function calc() { return {link: '2'}; }</script></html>

@@ -1,0 +1,42 @@
+[data-c],
+[data-why] {
+  cursor: pointer;
+}
+[data-c]:hover,
+[data-why]:hover,
+.open:is([data-c], [data-why]) {
+  background: var(--now);
+  box-shadow: 0 0 0 2px var(--now);
+}
+sup.c {
+  margin-inline-start: 0.12em;
+  color: var(--text-2);
+  font: 600 0.72em/0 var(--sans);
+}
+.slip {
+  position: absolute;
+  z-index: 9;
+  width: min(360px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border: 1px solid var(--strong);
+  background: var(--sheet);
+  font: 400 0.9375rem/1.4 var(--sans);
+}
+.slip dl {
+  margin: 0;
+}
+.slip dt {
+  font-weight: 600;
+}
+.slip dd {
+  margin: 0 0 8px;
+}
+.slip q,
+.notes q {
+  font-family: var(--serif);
+}
+.notes li {
+  max-width: 46em;
+  padding: 8px 0;
+  font: 400 0.9375rem/1.45 var(--sans);
+}

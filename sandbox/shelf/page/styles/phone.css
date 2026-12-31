@@ -1,0 +1,98 @@
+/* `screen`: a sheet of A4 is as narrow as this too. */
+@media screen and (max-width: 760px) {
+  body {
+    background: var(--sheet);
+    font-size: 1.0625rem;
+  }
+  main,
+  .framed main {
+    margin: 0;
+    padding: 22px 18px 40px;
+    outline: 0;
+  }
+  h1 {
+    font-size: 1.6875rem;
+  }
+  aside,
+  .framed aside {
+    margin: 18px 18px 14px;
+  }
+  .beside {
+    display: block;
+  }
+  .beside > .stay {
+    position: relative; /* and not static: a button may stand on it */
+    top: 0;
+    margin-block: 8px 20px;
+  }
+
+  /* room for a finger */
+  button.line {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  button.box {
+    min-height: 44px;
+  }
+  .by {
+    width: 44px;
+    height: 44px;
+  }
+  summary {
+    min-height: 44px;
+    padding: 10px 0;
+  }
+  a.call {
+    padding: 10px 0;
+  }
+
+  /* A map goes from edge to edge. */
+  figure[data-map] {
+    margin-inline: -18px;
+  }
+  figure[data-map] figcaption {
+    margin-inline: 18px;
+  }
+  .places {
+    margin-top: 16px;
+  }
+  .links-name {
+    font-size: 14px;
+  }
+  svg .links-more {
+    font-size: 12px;
+  }
+
+  .slip {
+    position: fixed;
+    /* `left` and `top` were set for a slip beside its words. */
+    inset: auto 0 0 !important;
+    width: auto;
+    max-height: 70vh;
+    padding: 18px 18px 26px;
+    overflow: auto;
+    border-width: 2px 0 0;
+  }
+
+  body:has(main.paper) {
+    background: var(--booth);
+  }
+  main.paper:not(.whole),
+  .framed main.paper:not(.whole) {
+    width: auto;
+    min-height: 0;
+    padding: 24px 20px 36px;
+  }
+  main.paper.whole,
+  .framed main.paper.whole {
+    margin: 0 auto 24px;
+    padding: 17mm 18mm;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

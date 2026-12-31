@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A bench in the shade</title><link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
+<main><div class="beside"><div>
+<h1><span data-when="where=oak">Sit under the oak</span><span data-when="!where=oak">Another bench will do</span> at <select name="at" class="blank" aria-label="Hour"><option>12:00<option selected>14:00<option>18:00</select></h1>
+<p>It has shade all afternoon.</p></div>
+<figure class="stay" data-map="#places" data-ground="streets" data-from="The gate"></figure>
+<ol class="places" id="places" data-pick="where">
+<li data-place="oak"><h3>The oak</h3><p>Round bench, two minutes. <a href="tel:+4400001111">0000 1111</a></p></li>
+<li data-place="pond"><h3>By the pond</h3><p>Low and sunny.</p><p class="unsure" data-note="in the sun by then" data-when="hot">No shade at this hour.</p></li>
+<li data-place="old"><h3>The old bandstand</h3><p>Named in a letter of 1911.</p></li>
+<li data-place="lost"><h3>The bench of the poet</h3><p>Only the poem speaks of it.</p></li></ol></div></main>
+<script>function calc({at}) { return {hot: at !== '18:00', where: 'oak'}; }</script>
+<!-- record places.json as streets --></html>

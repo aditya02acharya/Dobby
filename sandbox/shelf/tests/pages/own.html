@@ -1,0 +1,20 @@
+<!doctype html><html lang="fi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rain by region</title><link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
+<style>:root{--own:var(--one)}</style>
+<main><h1>The north has lost a fifth of its rain</h1>
+<p>Up to <output name="end" data-plain></output>: <input type="range" name="end" min="2016" max="2025" value="2025" aria-label="Last year"></p>
+<figure id="map"></figure><figure id="years"></figure>
+<p><button class="box" id="save">Tallenna</button> <button class="box" id="picture">Kopioi kuva</button></p>
+<svg id="drawn" viewBox="0 0 40 40" style="width:40px" role="img" aria-label="A blue square"><rect width="40" height="40" fill="#2255cc"/></svg></main>
+<script type="application/json" id="regions">[{"id":"n","name":"North","shape":[[[10,59],[12,59],[12,60],[10,60]]]},{"id":"s","name":"South","shape":[[[10,58],[12,58],[12,59],[10,59]]]}]</script>
+<script>
+const byId = (id) => document.getElementById(id), regions = dobby.read('regions');
+const map = dobby.map(byId('map'), {ground: {regions}, label: 'Two regions', height: () => 300,
+  colour: (id) => id === 'n' ? 'var(--a3)' : 'var(--b1)', outline: (id) => id === dobby.now.region,
+  words: ({name}) => [{text: name}, {text: '−20 %', weight: 700}], pick: (region) => dobby.set({region})});
+const years = dobby.plot(byId('years'), () => ({label: 'Rain by year', x: [2015, 2026], y: [0, 100], height: 200,
+  bars: [2016, 2020, 2025].map((x, i) => ({x, y: 90 - i * 10, width: .7, colour: x <= dobby.values().end ? 'var(--one)' : 'var(--quiet)'}))}));
+dobby.on(() => { map.again(); years.again(); });
+byId('save').onclick = (event) => dobby.save('rain.csv', new Blob(['year,mm\n2025,70\n'], {type: 'text/csv'}), event.target);
+byId('picture').onclick = async (event) => { const {target} = event; dobby.copyPicture(await dobby.photograph(byId('drawn'), 80, 80), target); };
+</script>
+<script type="application/json" id="shelf-words">{"Copied":"Kopioitu","Saved":"Tallennettu"}</script></html>

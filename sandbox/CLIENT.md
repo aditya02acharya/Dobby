@@ -200,7 +200,9 @@ browser can see was different, apart from what moves by itself; that is no fault
 
 Programs in the workspace find libraries for single-file pages with the command `inline-libs`:
 without arguments it lists them, and `inline-libs page.html` replaces `<script src="shelf/chart.js">`
-by the library. What it writes is known by its hash (`sandbox/shelf/libraries.json`, and
+by the library. `<!-- record rain.json as rain -->` becomes the JSON file of that name beside the page,
+in a block with the id `rain`. It ends with 1 when something is missing or would still be loaded from
+elsewhere, and says what. What it writes is known by its hash (`sandbox/shelf/libraries.json`, and
 `backend/dobby/deliverables/libraries.py`).
 
 A failed `expect_*` is a finding and the steps go on. A failed action stops the rest, which are

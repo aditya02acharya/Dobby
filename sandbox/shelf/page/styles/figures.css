@@ -1,0 +1,84 @@
+figure {
+  position: relative;
+  margin: 0;
+}
+figcaption {
+  margin-top: 8px;
+  color: var(--text-2);
+  font: 400 0.875rem/1.4 var(--sans);
+}
+/* A drawing has its own left and right, in every language. */
+svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  direction: ltr;
+  font-size: 14px;
+}
+svg text {
+  fill: var(--text);
+  font-family: var(--sans);
+  unicode-bidi: plaintext;
+}
+.halo {
+  paint-order: stroke;
+  stroke: var(--sheet);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.lead {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+svg .chart-axis {
+  fill: var(--text-2);
+}
+.chart-pull {
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+[data-chart] input[type='range'] {
+  direction: ltr;
+}
+
+.links-finger,
+.links-line {
+  fill: none;
+  cursor: pointer;
+}
+.links-finger {
+  stroke: transparent;
+  stroke-width: 18;
+}
+.links-line {
+  stroke: var(--text-2);
+  stroke-width: 1.75;
+}
+.links-line.on {
+  stroke: var(--own);
+  stroke-width: 4;
+}
+.links-line.doubtful {
+  stroke-dasharray: 6 5;
+}
+.links-word {
+  font-style: italic;
+}
+.links-thing {
+  fill: var(--sheet);
+  stroke: var(--text-2);
+}
+.links-thing.on {
+  stroke: var(--own);
+  stroke-width: 3;
+}
+.links-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+svg .links-more {
+  fill: var(--text-2);
+  font-size: 13px;
+}

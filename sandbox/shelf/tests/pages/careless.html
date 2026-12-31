@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Which loan</title><link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
+<main><h1><span data-when="best=a">Take ten years</span><span data-when="best=b">Take five years</span></h1>
+<p id="cost">It costs <output name="diff"></output> less in all.</p>
+<p><button class="line" data-show="{rate:6}">At 6 percent it turns.</button> The rate is <input type="number" name="rate" value="4" aria-label="Rate"> percent.</p>
+<p>You save <output name="saving"></output> a month. <span data-c="c9">The bank says so.</span></p>
+<figure data-chart="across" data-x="interest" data-y="gap"></figure>
+<figure data-map="#banks" data-ground="city"></figure>
+<ol class="places" id="banks" data-pick="bank"><li data-place="north"><h3>North Bank</h3><p>Open on Saturday.</p></li></ol>
+<figure data-links="#nothing"></figure>
+<p>North Bank answers the <output name="days"></output> day.</p></main>
+<script>function calc({rate}) { return {best: rate > 5 ? 'five' : 'ten', diff: rate * undefined, days: 'same'}; }</script></html>

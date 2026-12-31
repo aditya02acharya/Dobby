@@ -10,12 +10,12 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     tar -xzf axe-core-*.tgz --strip-components=1 package/axe.min.js package/LICENSE && \
     rm axe-core-*.tgz
 
-# Libraries that the agent may put into a page. libraries.json pins each by its hash.
+# Libraries that the agent may put into a page, and Dobby's own, made from shelf/page. libraries.json pins each by its hash.
 FROM node:24-slim AS shelf
 COPY shelf /src
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
-    node /src/build.mjs /src/libraries.json /shelf
+    cd /src && npm ci --silent --omit=dev --ignore-scripts && node build.mjs libraries.json /shelf
 
 # The Playwright image supplies Chromium for both architectures. Its Firefox, WebKit and desktop
 # Chromium (1 GB) stay behind.

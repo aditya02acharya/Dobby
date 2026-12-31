@@ -1,0 +1,26 @@
+{
+  "name": "dobby-shelf",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc",
+    "test": "node --test 'tests/unit/*.test.ts'",
+    "test:frame": "node --test --test-concurrency=1 'tests/frame/*.test.ts'",
+    "check": "npm run typecheck && npm run test"
+  },
+  "dependencies": {
+    "@fontsource-variable/faustina": "6.0.1",
+    "@fontsource-variable/rosario": "6.0.1",
+    "esbuild-wasm": "0.28.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "axe-core": "4.14.1",
+    "playwright-core": "1.63.0",
+    "typescript": "7.1.2"
+  }
+}

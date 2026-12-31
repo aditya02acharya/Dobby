@@ -31,6 +31,7 @@ python="uv run ruff check . && uv run ruff format --check . && uv run ty check"
 start backend backend "$python"
 start mock_gateway mock_gateway "$python && uv run pytest -q"
 start sandbox sandbox "$python && uv run pytest -q"
+start shelf sandbox/shelf "npm run -s check"
 start frontend frontend "npm run -s check && npm run -s check:api"
 finish
 

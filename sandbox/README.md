@@ -15,6 +15,7 @@ dobby_sandbox/   the service
   isolation.py                   tries to get out and reports what it finds
 workers/         fixed programs that inspect deliverables; run confined, like any other
 shelf/           libraries for single-file pages, pinned by hash, and the command `inline-libs`
+  page/          Dobby's own: `dobby.js` and `dobby.css`, made into one file each by `bundle.mjs`
 fonts/           stand-ins for Office fonts
 ```
 
@@ -54,6 +55,22 @@ What Landlock does not cover, even when it is on:
 - **`chmod`** works on any folder, as all programs have the service's user id. The service reopens its
   folders before each use, so this can disturb a neighbour but not lock the sandbox.
 - **UDP and Multipath TCP** escape its rules, so `socket_filter.py` leaves programs ordinary TCP only.
+
+## The shelf
+
+A page is ordinary HTML that asks for `shelf/dobby.js` and `shelf/dobby.css`. They read a few attributes
+and give it values that a person can change, sources, a map, charts, a sheet for paper, and the ways out
+of the sealed frame. `page/main.ts` lists what a script of a page may use. A part that cannot be drawn
+is left out and named in `dobby.faults`, and the rest of the page stands.
+
+```bash
+cd shelf && npm ci && npm run check      # types, and what needs no browser
+npm run test:frame                       # in Chromium, in the frame and under the policy of the product
+```
+
+`npx playwright-core install chromium-headless-shell` gets the browser. After a change to `page/`, the
+tests name the new hash. It belongs into `libraries.json` and into
+`backend/dobby/deliverables/libraries.py`, and the image has to be built again.
 
 ## Tests
 

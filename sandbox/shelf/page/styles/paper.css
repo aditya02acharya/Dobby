@@ -1,0 +1,28 @@
+/* A sheet of A4, white in both modes, as it comes out of the printer. */
+main.paper {
+  color-scheme: light;
+  --sheet: #fff;
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  margin: 32px auto;
+  padding: 17mm 18mm;
+  background: var(--sheet);
+  color: var(--text);
+  outline: 1px solid var(--edge);
+}
+.framed body:has(main.paper) {
+  background: var(--booth);
+}
+main.paper + main.paper {
+  margin-top: 24px;
+}
+aside:has(+ main.paper) {
+  width: min(210mm, 100vw - 36px);
+  margin-inline: auto;
+}
+/* `whole` keeps its layout and is made smaller, by page/paper.ts. */
+main.paper.whole {
+  max-width: none;
+  zoom: var(--fit, 1);
+}

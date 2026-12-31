@@ -1,0 +1,13 @@
+/* Dobby's sheet for a page. A page may overrule everything here, except what blue, ink and red
+   mean: blue is a guess of Dobby's, ink is what a person set, red is a failed check. */
+@import './fonts.css';
+@import './colours.css';
+@import './sheet.css';
+@import './words.css';
+@import './controls.css';
+@import './figures.css';
+@import './places.css';
+@import './sources.css';
+@import './paper.css';
+@import './phone.css';
+@import './print.css';

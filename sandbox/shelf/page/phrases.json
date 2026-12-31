@@ -1,0 +1,77 @@
+{
+  "Copied": {
+    "ar": "نُسخ", "de": "Kopiert", "es": "Copiado", "fr": "Copié"
+  },
+  "Saved": {
+    "ar": "حُفظ", "de": "Gespeichert", "es": "Guardado", "fr": "Enregistré"
+  },
+  "Close": {
+    "ar": "إغلاق", "de": "Schließen", "es": "Cerrar", "fr": "Fermer"
+  },
+  "Less": {
+    "ar": "أقل", "de": "Weniger", "es": "Menos", "fr": "Moins"
+  },
+  "More": {
+    "ar": "أكثر", "de": "Mehr", "es": "Más", "fr": "Plus"
+  },
+  "Closer": {
+    "ar": "أقرب", "de": "Näher heran", "es": "Más cerca", "fr": "Plus près"
+  },
+  "All of it": {
+    "ar": "الكل", "de": "Alles zeigen", "es": "Verlo todo", "fr": "Tout voir"
+  },
+  "somewhere in here": {
+    "ar": "في مكان ما هنا", "de": "irgendwo hier", "es": "en algún punto de aquí", "fr": "quelque part ici"
+  },
+  "Not on the map: where it is was not found": {
+    "ar": "ليس على الخريطة: لم يُعثر على مكانه",
+    "de": "Nicht auf der Karte: Der Ort wurde nicht gefunden",
+    "es": "No está en el mapa: no se encontró dónde queda",
+    "fr": "Absent de la carte : l’emplacement n’a pas été trouvé"
+  },
+  "Find a name": {
+    "ar": "ابحث عن اسم", "de": "Einen Namen finden", "es": "Buscar un nombre", "fr": "Chercher un nom"
+  },
+  "The other #": {
+    "ar": "البقية (#)", "de": "Die anderen #", "es": "Los otros #", "fr": "Les # autres"
+  },
+  "Map of # places. Arrow keys go from one to the next. The list says the same in words.": {
+    "ar": "خريطة الأماكن (#). تنتقل مفاتيح الأسهم من مكان إلى آخر. وتقول القائمة الشيء نفسه بالكلمات.",
+    "de": "Karte mit # Orten. Die Pfeiltasten gehen von einem zum nächsten. Die Liste sagt dasselbe in Worten.",
+    "es": "Mapa de # lugares. Las flechas van de uno al siguiente. La lista dice lo mismo con palabras.",
+    "fr": "Carte de # lieux. Les flèches passent de l’un à l’autre. La liste dit la même chose en mots."
+  },
+  "How # things hang together. The list says the same in words.": {
+    "ar": "كيف ترتبط هذه الأشياء (#) بعضها ببعض. وتقول القائمة الشيء نفسه بالكلمات.",
+    "de": "Wie # Dinge zusammenhängen. Die Liste sagt dasselbe in Worten.",
+    "es": "Cómo se relacionan # elementos. La lista dice lo mismo con palabras.",
+    "fr": "Comment # éléments sont liés. La liste dit la même chose en mots."
+  },
+  "#, for every value of the field. The words say the same for the value that is set.": {
+    "ar": "#، لكل قيمة من قيم الحقل. وتقول الكلمات الشيء نفسه للقيمة المختارة.",
+    "de": "#, für jeden Wert des Feldes. Die Worte sagen dasselbe für den eingestellten Wert.",
+    "es": "#, para cada valor del campo. El texto dice lo mismo para el valor elegido.",
+    "fr": "#, pour chaque valeur du champ. Le texte dit la même chose pour la valeur choisie."
+  },
+  "#: no difference": {
+    "ar": "#: لا فرق", "de": "#: kein Unterschied", "es": "#: ninguna diferencia", "fr": "# : aucune différence"
+  },
+  "What this rests on": {
+    "ar": "ما يستند إليه هذا", "de": "Worauf das beruht", "es": "En qué se basa esto", "fr": "Sur quoi cela repose"
+  },
+  "What this rests on (#)": {
+    "ar": "ما يستند إليه هذا (#)", "de": "Worauf das beruht (#)", "es": "En qué se basa esto (#)", "fr": "Sur quoi cela repose (#)"
+  },
+  "Worked out": {
+    "ar": "طريقة الحساب", "de": "So berechnet", "es": "Cómo se calculó", "fr": "Mode de calcul"
+  },
+  "Rests on": {
+    "ar": "يستند إلى", "de": "Beruht auf", "es": "Se basa en", "fr": "Repose sur"
+  },
+  "read": {
+    "ar": "قُرئ", "de": "gelesen", "es": "leído", "fr": "lu"
+  },
+  "If wrong": {
+    "ar": "إن لم يصحّ", "de": "Falls falsch", "es": "Si es erróneo", "fr": "Si c’est faux"
+  }
+}

@@ -1,0 +1,78 @@
+[hidden],
+.broken {
+  display: none !important;
+}
+*,
+*::before {
+  box-sizing: border-box;
+  /* A shorthand for the font sets these back, and Rosario then writes old figures. */
+  font-variant-numeric: lining-nums tabular-nums !important;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--booth);
+  color: var(--text);
+  font: 400 1.125rem/1.55 var(--serif);
+}
+main {
+  max-width: 1120px;
+  margin: 32px auto;
+  padding: 48px 56px 40px;
+  background: var(--sheet);
+  outline: 1px solid var(--edge);
+}
+/* In Dobby the desk is around the page already. */
+.framed body {
+  background: var(--sheet);
+}
+.framed main {
+  max-width: none;
+  margin: 0;
+  padding: 32px 36px;
+  outline: 0;
+}
+
+/* The words, then `.stay` (the thing itself), then at most one more block. This is also the order
+   on a phone. */
+.beside {
+  display: grid;
+  grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr);
+  gap: 0 44px;
+  align-items: start;
+}
+.beside > * {
+  grid-column: 1;
+}
+.beside > .stay {
+  position: sticky;
+  top: 20px;
+  grid-area: 1 / 2 / span 2;
+}
+
+/* Beside the thing and not part of it: never printed, copied or sent. */
+aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  align-items: center;
+  max-width: 1120px;
+  margin: 28px auto -8px;
+  font: 400 1.0625rem/1.4 var(--sans);
+}
+.framed aside {
+  margin-inline: 36px;
+}
+aside p {
+  flex: 1 1 24em;
+  max-width: 46em;
+  margin: 0;
+}
+aside button.box {
+  flex: none;
+}
+aside p + button.box {
+  margin-inline-start: auto;
+}

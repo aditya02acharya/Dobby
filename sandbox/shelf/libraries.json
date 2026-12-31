@@ -1,4 +1,10 @@
 [
+  {"file": "dobby.js", "name": "Dobby's page", "global": "dobby", "use": "values that a person changes, sources, maps, charts; needs dobby.css",
+   "ours": "page/main.ts", "version": "1",
+   "sha256": "f9bd087097d662012991c59ee14c3d281223eba10f3a485a644ddbc410d14be5"},
+  {"file": "dobby.css", "name": "Dobby's page styles", "global": "", "use": "with dobby.js, or alone for a text; the fonts are inside",
+   "ours": "page/styles/main.css", "version": "1",
+   "sha256": "4c93ef92001d208d5c24b0e860fab545cd59b7f02bacba6aa71020e4bce3d8ed"},
   {"file": "chart.js", "name": "Chart.js", "global": "Chart", "use": "ordinary charts",
    "package": "chart.js", "version": "4.6.4", "from": "dist/chart.umd.min.js", "licence": "LICENSE.md",
    "integrity": "sha512-gY/VvLgTTN1lLn3CPDjkaNp3SGj8rYbE0mQy3DAGJO4Gi8wyRz3045j8srUntjZpJCwErHBJ/bww1X9OGnZdAQ==",

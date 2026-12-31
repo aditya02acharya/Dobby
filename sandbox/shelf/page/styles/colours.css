@@ -1,0 +1,46 @@
+/* Each colour once, for light and for dark. A sheet of paper is always light: see paper.css. */
+:root {
+  color-scheme: light dark;
+  --sans: Rosario, 'Gill Sans', 'Trebuchet MS', sans-serif;
+  --serif: Faustina, Charter, Georgia, serif;
+
+  --booth: light-dark(#d5dbde, #2e3539);
+  --sheet: light-dark(#fcfdfd, #101417);
+  --tint: light-dark(#eff2f3, #1d2328);
+  --edge: light-dark(#aab4ba, #56626a);
+  --text: light-dark(#23292d, #e6ebed);
+  --text-2: light-dark(#465159, #b7c1c6);
+  --rule: light-dark(#a9b4ba, #566168);
+  --strong: light-dark(#23292d, #d3dadd);
+  --now: light-dark(#cbd4d9, #39444c);
+
+  --guess: light-dark(#0b5474, #a4dded);
+  --guess-line: light-dark(#1f7f9f, #6cc3de);
+  --ink: light-dark(#1a2d63, #d9e2ff);
+  --on-ink: light-dark(#fcfdfd, #141d3a);
+
+  /* the page's one colour of its own, taken from its subject */
+  --own: light-dark(#8a2f63, #f0a3cb);
+
+  /* a map */
+  --land: light-dark(#f4efe4, #25231e);
+  --water: light-dark(#a9cdcf, #12333a);
+  --green: light-dark(#cbdcb2, #2c3a24);
+  --street: light-dark(#fffefa, #57534a);
+  --main: light-dark(#fbe5ae, #7a6638);
+  --street-edge: light-dark(#cfc3aa, #1b1916);
+  --house: light-dark(#e5dac6, #332f27);
+  --path: light-dark(#b9a98a, #6b6350);
+
+  /* figures: on both sides of a middle, two that are compared, and what is only there beside them */
+  --a3: light-dark(#7d4a12, #f0b566);
+  --a2: light-dark(#c08a3e, #a8712b);
+  --a1: light-dark(#e6cfa4, #5b4526);
+  --mid: light-dark(#e7ebea, #333c40);
+  --b1: light-dark(#a9cfc2, #23493f);
+  --b2: light-dark(#4b9684, #3b8f7c);
+  --b3: light-dark(#155a4c, #7fd9c3);
+  --one: light-dark(#8a5313, #e6ac5e);
+  --two: light-dark(#1d6b5b, #6fcab5);
+  --quiet: light-dark(#8b979d, #7f8c93);
+}

@@ -1,0 +1,138 @@
+/* A map, and the list that says the same in words. */
+:is(.map-mark, .map-dot, .map-area, .map-region) {
+  cursor: pointer;
+}
+.map-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map-name {
+  paint-order: stroke;
+  stroke: var(--street);
+  stroke-width: 3px;
+  font-size: 12px;
+}
+svg .map-name {
+  fill: var(--text-2);
+}
+.map-dot {
+  fill: var(--text);
+  stroke: var(--sheet);
+}
+.map-start {
+  fill: var(--text);
+}
+.map-mark circle {
+  fill: var(--sheet);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.map-mark.doubtful circle {
+  stroke: var(--quiet);
+}
+.map-mark.on circle {
+  fill: var(--own);
+  stroke: var(--sheet);
+}
+.map-mark circle.map-finger {
+  fill: transparent;
+  stroke: none;
+}
+.map-mark text {
+  font-size: 15px;
+  font-weight: 700;
+}
+.map-mark.on text {
+  fill: var(--sheet);
+}
+/* An area is no point: nobody may take its middle for the place. */
+.map-area {
+  fill: var(--own);
+  fill-opacity: 0.05;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.map-area.on {
+  fill-opacity: 0.16;
+  stroke: var(--own);
+}
+.map-walk-under,
+.map-walk {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map-walk-under {
+  stroke: var(--sheet);
+  stroke-width: 9;
+}
+.map-walk {
+  stroke: var(--own);
+  stroke-width: 4;
+  stroke-dasharray: 0.5 8;
+}
+.map-region {
+  stroke: var(--sheet);
+  stroke-linejoin: round;
+}
+.map-region.on {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+.near {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.places {
+  margin-top: 6px;
+}
+.places > li {
+  position: relative;
+  padding-block: 12px 10px;
+  padding-inline-start: 42px;
+  border-top: 1px solid var(--rule);
+  cursor: pointer;
+}
+.places > li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.places p {
+  margin: 2px 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.42;
+}
+.places .small,
+.places .unsure {
+  font-size: 0.9375rem;
+}
+.places .no {
+  position: absolute;
+  top: 13px;
+  inset-inline-start: 0;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  font: 700 15px/24px var(--sans);
+  text-align: center;
+}
+.places .on > .no {
+  border-color: var(--own);
+  background: var(--own);
+  color: var(--sheet);
+}
+.places .about > .no {
+  border-style: dashed;
+}
+.places .about.on > .no {
+  background: var(--sheet);
+  color: var(--own);
+}
+.more {
+  margin-top: 0;
+  border: 0;
+}

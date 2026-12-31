@@ -1,9 +1,11 @@
 #!/opt/agent/bin/python
-"""Puts libraries from the shelf into a page, so that it is one file and needs no internet.
+"""Puts libraries from the shelf, and records, into a page: one file that needs no internet.
 
     inline-libs                 what is on the shelf
     inline-libs page.html ...   replaces <script src="shelf/chart.js"></script>
-                                and <link rel="stylesheet" href="shelf/katex.css">
+                                and <link rel="stylesheet" href="shelf/katex.css">,
+                                and puts the file rain.json, which stands beside the page,
+                                where <!-- record rain.json as rain --> is
 
 It also names what the page would still load from elsewhere.
 """
@@ -16,12 +18,15 @@ from pathlib import Path
 SHELF = Path(__file__).resolve().parent.parent / "shelf"
 _SCRIPT = re.compile(r"<script\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)[^>]*>\s*</script\s*>", re.I)
 _LINK = re.compile(r"<link\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)[^>]*>", re.I)
+_RECORD = re.compile(r"<!--\s*record\s+(.+?\.json)(?:\s+as\s+([\w-]+))?\s*-->", re.I)
 _LOADED = re.compile(
     r"<(?:script|img|iframe|audio|video|source|link|embed|image|use)\b[^>]*?"
     r"\b(?:src|href)\s*=\s*[\"']?(?!data:|blob:|#)([^\"'\s>]+)",
     re.I,
 )
 _IMPORTED = re.compile(r"@import\s+(?:url\()?[\"']?([^\"')\s;]+)", re.I)
+_LANGUAGE = re.compile(r"<html\b[^>]*?\blang\s*=\s*[\"']?([a-z]+)", re.I)
+_OWN_WORDS = re.compile(r"<script\b[^>]*?\bid\s*=\s*[\"']?shelf-words\b", re.I)
 
 
 def main(pages: list[str]) -> int:
@@ -40,30 +45,67 @@ def _libraries() -> dict[str, dict[str, str]]:
 
 
 def _inline(page: Path) -> int:
-    libraries, put_in, unknown = _libraries(), [], []
+    libraries, put_in, wrong = _libraries(), [], []
 
     def block(found: re.Match[str]) -> str:
         folder, _, name = found[1].rpartition("/")
         if folder.rpartition("/")[2] != "shelf":
             return found[0]
         if name not in libraries:
-            unknown.append(name)
+            wrong.append(f"there is no {name} on the shelf. It has {', '.join(libraries)}.")
             return found[0]
         put_in.append(name)
         tag = "style" if name.endswith(".css") else "script"
         return f"<{tag}>\n{(SHELF / name).read_text(encoding='utf-8')}\n</{tag}>"
 
-    text = page.read_text(encoding="utf-8")
+    def record(found: re.Match[str]) -> str:
+        name, as_ = found.groups()
+        if not as_:
+            wrong.append(f"the record {name} needs a name: <!-- record {name} as rain -->")
+            return found[0]
+        try:
+            data = json.loads((page.parent / name).read_text(encoding="utf-8-sig"))
+            text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            text.encode()  # half a sign would only fail while the page is written, and empty it
+        except (OSError, ValueError) as error:
+            wrong.append(f"the record {name} cannot be put in: {error}")
+            return found[0]
+        put_in.append(name)
+        # Inside a script only "<" could end the block or begin another one.
+        text = text.replace("<", "\\u003c")
+        return f'<script type="application/json" id="{as_}">{text}</script>'
+
+    # The records come first: what a library says about records in its own code is no request.
+    text = _RECORD.sub(record, page.read_text(encoding="utf-8"))
     text = _LINK.sub(block, _SCRIPT.sub(block, text))
     page.write_text(text, encoding="utf-8")
     print(f"{page}: " + (f"put in {', '.join(put_in)}." if put_in else "nothing to put in."))
-    for name in unknown:
-        print(f"{page}: there is no {name} on the shelf. It has {', '.join(libraries)}.")
     own = _without_blocks(text)
-    elsewhere = dict.fromkeys(_LOADED.findall(own) + _IMPORTED.findall(own))
-    for address in elsewhere:
-        print(f"{page}: it still loads {address[:200]}. Put it into the page.")
-    return 1 if unknown or elsewhere else 0
+    wrong += [
+        f"it still loads {address[:200]}. Put it into the page."
+        for address in dict.fromkeys(_LOADED.findall(own) + _IMPORTED.findall(own))
+    ]
+    for each in wrong:
+        print(f"{page}: {each}")
+    if "dobby.js" in put_in and (missing := _words_missing(text)):
+        print(f"{page}: {missing}")
+    return 1 if wrong else 0
+
+
+def _words_missing(text: str) -> str:
+    """The page works without them, so this is no fault: a few of its words stay English."""
+    found = _LANGUAGE.search(text)
+    language = found[1].lower() if found else "en"
+    phrases = json.loads((SHELF / "phrases.json").read_text(encoding="utf-8"))
+    known = {"en", *(each for words in phrases.values() for each in words)}
+    if language in known or _OWN_WORDS.search(text):
+        return ""
+    empty = json.dumps(dict.fromkeys(phrases, ""), ensure_ascii=False)
+    return (
+        f"dobby.js has its own few words in {', '.join(sorted(known))}, and not in {language}. "
+        "Translate them in this block, where # is a number or a name: "
+        f'<script type="application/json" id="shelf-words">{empty}</script>'
+    )
 
 
 def _without_blocks(text: str) -> str:

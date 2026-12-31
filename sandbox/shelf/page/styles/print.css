@@ -1,0 +1,54 @@
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  * {
+    print-color-adjust: exact;
+  }
+  :root {
+    color-scheme: light;
+    --booth: #fff;
+    --sheet: #fff;
+  }
+  body {
+    font-size: 11pt;
+  }
+  main,
+  .framed main,
+  main.paper,
+  main.paper.whole {
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    outline: 0;
+    zoom: 1;
+  }
+  main.paper + main.paper {
+    break-before: page;
+  }
+  aside,
+  .slip,
+  .noprint,
+  .by,
+  button.line:not([data-show]) {
+    display: none !important;
+  }
+  button[data-show] {
+    text-decoration: none !important;
+  }
+  .beside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .beside > .stay {
+    position: relative;
+    top: 0;
+  }
+  figure,
+  li,
+  tr {
+    break-inside: avoid;
+  }
+}
