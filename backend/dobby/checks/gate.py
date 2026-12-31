@@ -200,7 +200,7 @@ class Gate:
         renewed: bool = False,
     ) -> None:
         job = records.job
-        values = outcome.model_dump(mode="json", include={"gaps", "guesses"})
+        values = outcome.model_dump(mode="json", include={"gaps", "guesses", "digest"})
         row = await _outcome_of(session, job, job.round)
         if row is None:
             row = OutcomeRow(
@@ -217,6 +217,7 @@ class Gate:
         row.disclosures = outcome.disclosures
         row.said, row.shown = outcome.said, outcome.shown
         row.not_tried, row.usual = outcome.not_tried, outcome.usual
+        row.digest = values["digest"]
         row.decided_at = outcome.decided_at
 
         job.headline, job.activity = outcome.headline, ""

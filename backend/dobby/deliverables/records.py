@@ -61,6 +61,7 @@ class Record:
             look=self.letters.get(row.look_file_id or ""),
             repairs=row.repairs,
             covers=[self.letters[each] for each in row.covers_file_ids if each in self.letters],
+            same_as=row.same_as,
         )
 
 

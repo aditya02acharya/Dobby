@@ -68,7 +68,32 @@ class OutcomeRow(Base):
     shown: Mapped[list[str]] = mapped_column(default_factory=list)
     not_tried: Mapped[list[str]] = mapped_column(default_factory=list)
     usual: Mapped[list[str]] = mapped_column(default_factory=list)
+    digest: Mapped[JsonDict] = mapped_column(default_factory=dict)  # contract.Digest
+    # Hash of the records it was made from. Empty: none was made, as for jobs of earlier versions.
+    digest_basis: Mapped[str] = mapped_column(default="")
     decided_at: Mapped[datetime]
+
+
+class AskAnswerRow(Base):
+    """What somebody answered to a question of an ended round. Nothing starts with it, so it is
+    kept until the next round takes it up."""
+
+    __tablename__ = "ask_answers"
+    __table_args__ = (UniqueConstraint("job_id", "round", "ask_id"),)
+
+    id: Mapped[str] = id_column("ans")
+    job_id: Mapped[str] = job_column(index=False)
+    round: Mapped[int]
+    ask_id: Mapped[str]
+    asked: Mapped[JsonDict]  # contract.Ask, as it was shown
+    answer: Mapped[int | None] = mapped_column(default=None)  # index of a ready one
+    words: Mapped[str] = mapped_column(default="")
+    materials: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.MaterialIn
+    for_later_runs: Mapped[bool] = mapped_column(default=False)
+    before: Mapped[JsonDict] = mapped_column(default_factory=dict)  # the rows it settled, for undo
+    by: Mapped[str]
+    at: Mapped[datetime]
+    command_id: Mapped[str | None] = mapped_column(default=None)  # the revision that took it up
 
 
 class VerdictRow(Base):

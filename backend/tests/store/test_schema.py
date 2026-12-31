@@ -77,7 +77,7 @@ async def test_an_unreachable_database_is_named_in_the_error():
 async def test_deleting_a_job_removes_all_of_its_data(database):
     """Fills every table that belongs to a job, so a new one that is forgotten fails here."""
     async with database.session() as session:
-        session.add_all(_everything_a_job_can_have())
+        session.add_all(everything_a_job_can_have())
     owned = {
         table.name
         for table in t.Base.metadata.sorted_tables
@@ -184,7 +184,7 @@ async def _count(session, table: str) -> int:
     return await session.scalar(select(func.count()).select_from(t.Base.metadata.tables[table]))
 
 
-def _everything_a_job_can_have() -> list[t.Base]:
+def everything_a_job_can_have() -> list[t.Base]:
     job, at = "job_x", MOMENT
     return [
             t.PersonRow(id="per_x", name="Ann", role=Role.MEMBER, created_at=at),
@@ -200,6 +200,7 @@ def _everything_a_job_can_have() -> list[t.Base]:
             ),
             t.MilestoneRow(job_id=job, text="x", at=at),
             t.DecisionRow(job_id=job, text="x", rationale="x", by="agent", at=at),
+            t.AskAnswerRow(job_id=job, round=1, ask_id="x", asked={}, by="Ann", at=at),
             t.ChoiceRow(job_id=job, number=1, matter={}, claim_number=1, changed_at=at),
             t.OutcomeRow(
                 id="out_x", job_id=job, round=1, status=JobStatus.PARTIAL, headline="x",

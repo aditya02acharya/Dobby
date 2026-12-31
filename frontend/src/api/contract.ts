@@ -4,6 +4,11 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description What a ready answer to a question about an ended job does.
+         * @enum {string}
+         */
+        Act: "settle" | "change" | "hand_over" | "propose" | "go_on" | "happened" | "did_not_happen";
         /** @description An effect outside the workspace. Approval binds to `fingerprint`; what runs is these exact bytes. */
         Action: {
             id: string;
@@ -58,6 +63,41 @@ export interface components {
         };
         /** @enum {string} */
         ActionStatus: "proposed" | "approved" | "denied" | "voided" | "expired" | "executing" | "confirmed" | "failed" | "unknown";
+        /** @description A question that only a person can settle. */
+        Ask: {
+            id: string;
+            text: string;
+            /** @default  */
+            look_for: string;
+            /** @default  */
+            run: string;
+            /** @default [] */
+            answers: components["schemas"]["ReadyAnswer"][];
+            /** @default false */
+            only_they_have_it: boolean;
+            /** @default [] */
+            spots: components["schemas"]["Spot"][];
+            /** @default [] */
+            passages: components["schemas"]["Passage"][];
+            /** @default [] */
+            clause_ids: string[];
+            covers: string[];
+            /** @default [] */
+            may_answer: string[];
+            /** @default null */
+            given: components["schemas"]["Given"] | null;
+        };
+        /** @description An answer to an `Ask`: one of the ready ones, or words and files. */
+        AskAnswer: {
+            /** @default null */
+            answer?: number | null;
+            /** @default  */
+            words?: string;
+            /** @default [] */
+            materials?: components["schemas"]["MaterialIn"][];
+            /** @default false */
+            for_later_runs?: boolean;
+        };
         /**
          * @description Something that stands still until a person does something. Computed from records, never
          *     stored.
@@ -521,6 +561,8 @@ export interface components {
             repairs: boolean;
             /** @default [] */
             covers: string[];
+            /** @default null */
+            same_as: string | null;
         };
         /** @description Text of one version, when it has any. Binary files are viewed through rendered pages. */
         DeliverableContent: {
@@ -577,6 +619,18 @@ export interface components {
             before: string;
             /** @default  */
             after: string;
+        };
+        Digest: {
+            /** @default [] */
+            asks: components["schemas"]["Ask"][];
+            /** @default [] */
+            still_to_do: components["schemas"]["StillToDo"][];
+            /** @default [] */
+            look_at: components["schemas"]["LookAt"][];
+            /** @default [] */
+            minor: components["schemas"]["Minor"][];
+            /** @default  */
+            came_of_it: string;
         };
         /**
          * @description What would come out differently if a guess were wrong, the heaviest first.
@@ -907,6 +961,20 @@ export interface components {
             /** @default false */
             zero_retention?: boolean;
         };
+        /** @description The answer that somebody gave. */
+        Given: {
+            /** @default null */
+            answer: number | null;
+            /** @default  */
+            words: string;
+            /** @default [] */
+            files: string[];
+            by: string;
+            /** Format: date-time */
+            at: string;
+            /** @default null */
+            command_id: string | null;
+        };
         /** @description An assumption that still holds only because nobody has said otherwise. */
         Guess: {
             ref: string;
@@ -963,6 +1031,10 @@ export interface components {
             gaps: number;
             /** @default 0 */
             needs: number;
+            /** @default [] */
+            not_ready: string[];
+            /** @default [] */
+            not_checked: string[];
             spent_usd: string;
             /** @default null */
             limit_usd: string | null;
@@ -1025,6 +1097,10 @@ export interface components {
             gaps: number;
             /** @default 0 */
             needs: number;
+            /** @default [] */
+            not_ready: string[];
+            /** @default [] */
+            not_checked: string[];
             spent_usd: string;
             /** @default null */
             limit_usd: string | null;
@@ -1086,6 +1162,8 @@ export interface components {
             outcome: components["schemas"]["Outcome"] | null;
             /** @default null */
             if_stopped_now: components["schemas"]["Outcome"] | null;
+            /** @default null */
+            news: string | null;
             /** @default null */
             verdict: components["schemas"]["Verdict"] | null;
             /** @default [] */
@@ -1330,6 +1408,20 @@ export interface components {
             /** @default [] */
             notes: string[];
         };
+        /** @description What a person must not read past. Nothing is wrong there. */
+        LookAt: {
+            head: string;
+            /** @default  */
+            short: string;
+            /** @default  */
+            note: string;
+            /** @default null */
+            act_by: string | null;
+            /** @default null */
+            spot: components["schemas"]["Spot"] | null;
+            /** @default [] */
+            covers: string[];
+        };
         /** @description Where a layout puts something, as shares of its width and height. */
         LookBox: {
             role: string;
@@ -1460,6 +1552,14 @@ export interface components {
             text: string;
             /** Format: date-time */
             at: string;
+        };
+        /** @description Nothing anybody has to do. */
+        Minor: {
+            text: string;
+            /** @default [] */
+            findings: string[];
+            /** @default [] */
+            covers: string[];
         };
         /** @description Something in the file that Dobby could not read or use. */
         Missing: {
@@ -1599,8 +1699,37 @@ export interface components {
             not_tried: string[];
             /** @default [] */
             usual: string[];
+            /**
+             * @default {
+             *       "asks": [],
+             *       "still_to_do": [],
+             *       "look_at": [],
+             *       "minor": [],
+             *       "came_of_it": ""
+             *     }
+             */
+            digest: components["schemas"]["Digest"];
             /** Format: date-time */
             decided_at: string;
+        };
+        /** @description Something to compare before answering, word for word. */
+        Passage: {
+            title: string;
+            /** @default  */
+            about: string;
+            /** @default  */
+            text: string;
+            /** @default [] */
+            lit: [
+                number,
+                number
+            ][];
+            /** @default null */
+            source_id: string | null;
+            /** @default null */
+            action_id: string | null;
+            /** @default  */
+            url: string;
         };
         /** @description Wording that is there already and has to stay as it is. */
         PassageLock: {
@@ -1797,6 +1926,19 @@ export interface components {
             name: string;
             step: number;
         };
+        ReadyAnswer: {
+            label: string;
+            follows: string;
+            act: components["schemas"]["Act"];
+            /** @default  */
+            does: string;
+            /** @default  */
+            says: string;
+            /** @default [] */
+            shows: components["schemas"]["Shows"][];
+            /** @default  */
+            reason: string;
+        };
         /** @description What Dobby found in a file when it arrived. */
         Receipt: {
             /** @default  */
@@ -1842,6 +1984,11 @@ export interface components {
             spent_usd: string;
             /** @default 0 */
             working_seconds: number;
+        };
+        /** @description Starts the round that makes what was decided and what Dobby still has to do. */
+        RoundCreate: {
+            /** @default null */
+            limits?: components["schemas"]["LimitsInput"] | null;
         };
         /** @description As it was when it ended. */
         RoundDetail: {
@@ -1981,6 +2128,14 @@ export interface components {
             /** @default false */
             truncated: boolean;
         };
+        /** @description What an answer would put into the work at one of the places. */
+        Shows: {
+            spot: number;
+            /** @default null */
+            becomes: string | null;
+            /** @default  */
+            adds: string;
+        };
         SignIn: {
             name: string;
             /** @default  */
@@ -2067,6 +2222,38 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * @description A place in one version of a file.
+         *
+         *     `kind` is that of `Place`, or "words", or "file" for all of it. Code has looked up everything
+         *     but `part`: `text_start` and `text_end` are offsets into `DeliverableContent.text`, in UTF-16
+         *     units, and None where the place is not in a text.
+         */
+        Spot: {
+            kind: string;
+            /** @default  */
+            words: string;
+            /** @default  */
+            path: string;
+            /** @default null */
+            start: number | null;
+            /** @default null */
+            end: number | null;
+            /** @default  */
+            cells: string;
+            /** @default  */
+            selector: string;
+            /** @default [] */
+            steps: string[];
+            deliverable_id: string;
+            version: number;
+            /** @default null */
+            text_start: number | null;
+            /** @default null */
+            text_end: number | null;
+            /** @default  */
+            part: string;
+        };
         /** @description Shown as its own state: the job is running but is learning nothing new. */
         Stall: {
             /** Format: date-time */
@@ -2135,6 +2322,23 @@ export interface components {
             max_runs?: number | null;
             /** @default true */
             active?: boolean;
+        };
+        /** @description What Dobby has to do before the job is complete, and needs nobody's decision for. */
+        StillToDo: {
+            id: string;
+            names: string[];
+            does: string;
+            /** @default  */
+            note: string;
+            /** @default false */
+            unchecked: boolean;
+            /** @default false */
+            may_leave: boolean;
+            /** @default [] */
+            spots: components["schemas"]["Spot"][];
+            /** @default [] */
+            clause_ids: string[];
+            covers: string[];
         };
         /** @description An agent working on the job. The lead stays accountable for the combined result. */
         Strand: {
@@ -2358,10 +2562,13 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type Act = components['schemas']['Act'];
 export type Action = components['schemas']['Action'];
 export type ActionChange = components['schemas']['ActionChange'];
 export type ActionDecision = components['schemas']['ActionDecision'];
 export type ActionStatus = components['schemas']['ActionStatus'];
+export type Ask = components['schemas']['Ask'];
+export type AskAnswer = components['schemas']['AskAnswer'];
 export type Attention = components['schemas']['Attention'];
 export type Brief = components['schemas']['Brief'];
 export type Capability = components['schemas']['Capability'];
@@ -2404,6 +2611,7 @@ export type DeliverableKind = components['schemas']['DeliverableKind'];
 export type DeliverableVersion = components['schemas']['DeliverableVersion'];
 export type Desk = components['schemas']['Desk'];
 export type DiffPart = components['schemas']['DiffPart'];
+export type Digest = components['schemas']['Digest'];
 export type Effect = components['schemas']['Effect'];
 export type EffectiveLimits = components['schemas']['EffectiveLimits'];
 export type EndedBy = components['schemas']['EndedBy'];
@@ -2420,6 +2628,7 @@ export type GatewayPreset = components['schemas']['GatewayPreset'];
 export type GatewaySignIn = components['schemas']['GatewaySignIn'];
 export type GatewaySignInWrite = components['schemas']['GatewaySignInWrite'];
 export type GatewayWrite = components['schemas']['GatewayWrite'];
+export type Given = components['schemas']['Given'];
 export type Guess = components['schemas']['Guess'];
 export type Health = components['schemas']['Health'];
 export type Importance = components['schemas']['Importance'];
@@ -2446,6 +2655,7 @@ export type LiveEvent = components['schemas']['LiveEvent'];
 export type Located = components['schemas']['Located'];
 export type LockedPassage = components['schemas']['LockedPassage'];
 export type Look = components['schemas']['Look'];
+export type LookAt = components['schemas']['LookAt'];
 export type LookBox = components['schemas']['LookBox'];
 export type LookColour = components['schemas']['LookColour'];
 export type LookLayout = components['schemas']['LookLayout'];
@@ -2455,6 +2665,7 @@ export type MaterialIn = components['schemas']['MaterialIn'];
 export type MaterialUse = components['schemas']['MaterialUse'];
 export type Member = components['schemas']['Member'];
 export type Milestone = components['schemas']['Milestone'];
+export type Minor = components['schemas']['Minor'];
 export type Missing = components['schemas']['Missing'];
 export type ModelChange = components['schemas']['ModelChange'];
 export type ModelEdit = components['schemas']['ModelEdit'];
@@ -2463,6 +2674,7 @@ export type NotifyWhen = components['schemas']['NotifyWhen'];
 export type OrganisationPolicy = components['schemas']['OrganisationPolicy'];
 export type OrganisationPolicyInput = components['schemas']['OrganisationPolicyInput'];
 export type Outcome = components['schemas']['Outcome'];
+export type Passage = components['schemas']['Passage'];
 export type PassageLock = components['schemas']['PassageLock'];
 export type PastedSecret = components['schemas']['PastedSecret'];
 export type Peek = components['schemas']['Peek'];
@@ -2483,9 +2695,11 @@ export type Question = components['schemas']['Question'];
 export type QuestionAnswer = components['schemas']['QuestionAnswer'];
 export type Rate = components['schemas']['Rate'];
 export type ReadBy = components['schemas']['ReadBy'];
+export type ReadyAnswer = components['schemas']['ReadyAnswer'];
 export type Receipt = components['schemas']['Receipt'];
 export type Role = components['schemas']['Role'];
 export type Round = components['schemas']['Round'];
+export type RoundCreate = components['schemas']['RoundCreate'];
 export type RoundDetail = components['schemas']['RoundDetail'];
 export type RoundStatus = components['schemas']['RoundStatus'];
 export type Rule = components['schemas']['Rule'];
@@ -2497,6 +2711,7 @@ export type Session = components['schemas']['Session'];
 export type Settings = components['schemas']['Settings'];
 export type SettingsInput = components['schemas']['SettingsInput'];
 export type SheetPreview = components['schemas']['SheetPreview'];
+export type Shows = components['schemas']['Shows'];
 export type SignIn = components['schemas']['SignIn'];
 export type SignInMethod = components['schemas']['SignInMethod'];
 export type Source = components['schemas']['Source'];
@@ -2506,10 +2721,12 @@ export type SourceText = components['schemas']['SourceText'];
 export type SpendEntry = components['schemas']['SpendEntry'];
 export type SpendPurpose = components['schemas']['SpendPurpose'];
 export type SpendSummary = components['schemas']['SpendSummary'];
+export type Spot = components['schemas']['Spot'];
 export type Stall = components['schemas']['Stall'];
 export type Standing = components['schemas']['Standing'];
 export type StandingWork = components['schemas']['StandingWork'];
 export type StandingWrite = components['schemas']['StandingWrite'];
+export type StillToDo = components['schemas']['StillToDo'];
 export type Strand = components['schemas']['Strand'];
 export type StrandRole = components['schemas']['StrandRole'];
 export type Suggestion = components['schemas']['Suggestion'];

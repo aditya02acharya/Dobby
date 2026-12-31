@@ -3,6 +3,7 @@
 from .base import Amount, Contract, ErrorBody, ErrorDetail, Money, Timestamp
 from .choices import *
 from .desk import *
+from .digest import *
 from .enums import *
 from .jobs import *
 from .material import *

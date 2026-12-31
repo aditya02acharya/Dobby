@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, inspect, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Clause, CommandKind, CommandStatus, StrandRole
@@ -289,10 +289,12 @@ async def _put_back_checks(back: _Back) -> None:
         if check.id not in ids and _subject(vars(check)) in subjects:  # planned anew since
             await back.session.delete(check)
     for values in before:
-        if check := now.get(values["id"]):
-            _set(check, values)
+        then = CheckRow(**values)
+        if check := now.get(then.id):
+            # All of it: what is younger than the snapshot would keep a later round's finding.
+            _set(check, {each.key: getattr(then, each.key) for each in inspect(CheckRow).columns})
         else:
-            back.session.add(CheckRow(**values))
+            back.session.add(then)
 
 
 def _subject(values: Mapping[str, Any]) -> tuple[Any, ...]:

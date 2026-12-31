@@ -8,12 +8,15 @@ from typing import Any
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import event, text
+from sqlalchemy import delete, event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from dobby.contract import Digest, JobStatus, RoundStatus
+from dobby.services import Services
 from dobby.store import tables as t
 from dobby.store.migrate import upgrade
 from dobby.store.session import Database
+from tests.store.test_schema import everything_a_job_can_have
 from tests.support.earlier_shapes import COMMITS, go_back
 from tests.support.rows import MOMENT
 
@@ -315,3 +318,43 @@ async def test_memories_in_use_are_kept_and_proposals_wait_for_a_yes(upgraded):
     assert await _read(upgraded, "SELECT person_id, job_id, text, refused FROM suggestions") == [
         ("per_1", "job_1", "Rule new. (for: letters)", False)
     ]
+
+
+async def test_what_0002_left_is_kept_and_says_that_nothing_more_was_recorded(services: Services):
+    database = services.database
+    async with database.session() as session:
+        rows = everything_a_job_can_have()
+        session.add_all(row for row in rows if not isinstance(row, t.AskAnswerRow))
+        session.add(t.StandingWorkRow(id="stw_x", title="x", request="x", trigger={}, limits={},
+            created_at=MOMENT))  # fmt: skip
+        session.add(t.TriggerDeliveryRow(standing_id="stw_x", delivery_key="x", job_id="job_x",
+            at=MOMENT))  # fmt: skip
+    counted = " UNION ALL ".join(
+        f"SELECT '{name}', count(*) FROM {name}"
+        for name in t.Base.metadata.tables
+        if name != "ask_answers"
+    )
+    before = await _read(database, counted)
+    async with database.engine.begin() as connection:
+        await go_back(connection, "a0d373d")
+        await connection.execute(text("UPDATE alembic_version SET version_num = '0002'"))
+    await upgrade(database)
+    assert await _read(database, counted) == before
+    assert await _read(
+        database,
+        "SELECT digest, digest_basis, spots, about, other_reading, own_fault, same_as, news"
+        " FROM outcomes, checks, deliverables, trigger_deliveries",
+    ) == [({}, "", [], [], "", False, None, None)]
+    async with database.session() as session:
+        await session.execute(delete(t.ChoiceRow))  # the one above has nothing to choose from
+    detail = await services.jobs.detail("job_x")
+    assert detail.if_stopped_now is not None
+    assert detail.if_stopped_now.digest == Digest()
+    async with database.session() as session:
+        (await session.get_one(t.JobRow, "job_x")).status = JobStatus.PARTIAL
+        (await session.get_one(t.RoundRow, ("job_x", 1))).status = RoundStatus.DONE
+    detail = await services.jobs.detail("job_x")
+    [round_one] = detail.rounds
+    assert detail.outcome is not None
+    assert detail.outcome.digest == Digest()
+    assert round_one.outcome == detail.outcome

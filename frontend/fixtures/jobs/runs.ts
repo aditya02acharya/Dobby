@@ -1,4 +1,4 @@
-import { check, clause, content, deliverable, job, source, spend, version } from "../build.ts";
+import { check, clause, content, deliverable, job, nothingToDigest, source, spend, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -17,7 +17,7 @@ function run(id: string, title: string, work: string, date: string, cost: string
       created_at: from,
       updated_at: until,
       spend: spend(cost, "0", "1.00"),
-      outcome: { status: "complete", headline, summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", guesses: [], sent: [], decided_at: until },
+      outcome: { status: "complete", headline, summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", digest: nothingToDigest, guesses: [], sent: [], decided_at: until },
       brief: { version: 1, purpose: "", audience: "Operations", success: "", clauses: [clause(1, title)] },
       checks: [check("source", 1, "Every figure is in its source", "passed")],
       deliverables: [deliverable(`del_${id}`, "answer", "Note", "note.md", [version(1, `2026-12-${date}`)])],

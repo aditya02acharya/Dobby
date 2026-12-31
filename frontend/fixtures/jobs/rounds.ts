@@ -1,5 +1,5 @@
 import type { Outcome } from "../../src/api/contract.ts";
-import { check, claim, clause, command, content, deliverable, job, jobRound, material, passage, receipt, source, spend, strand, version } from "../build.ts";
+import { check, claim, clause, command, content, deliverable, job, jobRound, material, nothingToDigest, passage, receipt, source, spend, strand, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -25,6 +25,7 @@ const done = (headline: string, decided: string): Outcome => ({
   not_tried: [],
   usual: [],
   ended_by: "handed_in",
+  digest: nothingToDigest,
   guesses: [],
   sent: [],
   decided_at: at(decided),

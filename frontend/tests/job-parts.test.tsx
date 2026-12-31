@@ -15,7 +15,7 @@ import { OriginalLink, sourceWords } from "@/views/job/why/Passage";
 import { Rows } from "@/views/job/why/Why";
 import type { ProofValue } from "@/views/job/proof";
 import { Proof } from "@/views/job/proof";
-import { check, file as fileOf } from "../fixtures/build.ts";
+import { check, file as fileOf, nothingToDigest } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { fares } from "../fixtures/jobs/material.ts";
 import { settings } from "../fixtures/setup.ts";
@@ -145,7 +145,7 @@ describe("Brief", () => {
 describe("OutcomeOrNotice", () => {
   const checks = [check("cost", null, "The total is right", "failed"), check("opens", null, "The file opens", "stale"), check("links", null, "Links lead somewhere", "stale")];
   const gaps: Gap[] = checks.map((each) => ({ text: `${each.name}: open`, to_do: "", finding: "", check_id: each.id, clause_id: null, also: [], resolution: "" }));
-  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", guesses: [], sent: [], decided_at: "2026-12-30T10:00:00Z" };
+  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", digest: nothingToDigest, guesses: [], sent: [], decided_at: "2026-12-30T10:00:00Z" };
 
   it("makes one thing to do of the checks that a change put out of date", () => {
     draw(<OutcomeOrNotice />, { job: { ...depot.detail, status: "partial", checks, outcome }, ended: true });

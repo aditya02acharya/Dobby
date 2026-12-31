@@ -4,6 +4,7 @@ import { card } from "./build.ts";
 import { at } from "./clock.ts";
 import { deskOf, emptyDesk } from "./desk.ts";
 import { decisionJobs } from "./jobs/decisions.ts";
+import { endedJobs } from "./jobs/digest.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { jobs } from "./jobs/index.ts";
 import { emptyReport, kept, keptVersions, prompts, promptTrials, report } from "./learning.ts";
@@ -20,6 +21,7 @@ export const SCENARIOS = {
   company: "Gateways of a company, signed in to with Microsoft Entra ID",
   "signed-out": "Several people use Dobby and nobody is signed in",
   approvals: "One job with an action of every kind and in every state",
+  ended: "Six jobs that ended, with what each asks of a person",
   broken: "The worker and the sandbox have stopped",
   offline: "Pages load, but the event stream does not answer",
 } as const;
@@ -54,6 +56,8 @@ export function newWorld(scenario: Scenario): World {
       return { ...world, gateways: [...world.gateways.slice(0, 1), ...structuredClone(companyGateways)] };
     case "approvals":
       return { ...world, jobs: [structuredClone(approvals)] };
+    case "ended":
+      return { ...world, jobs: structuredClone([...endedJobs]) };
     case "decisions":
       return { ...world, jobs: [...structuredClone(Object.values(decisionJobs)), ...world.jobs] };
     case "viewer":

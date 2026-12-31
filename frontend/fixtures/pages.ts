@@ -38,6 +38,7 @@ export function pagePicture(job: JobFixture, deliverable: string, version: numbe
   const pages = known?.versions.find((each) => each.number === version)?.page_count ?? 0;
   const text = job.contents.find((each) => each.deliverable_id === deliverable && each.version === version)?.text ?? "";
   if (!known || page < 1 || page > pages) return null;
+  if (job.pictures?.[deliverable]) return job.pictures[deliverable];
   return known.kind === "slides" ? slide(text.split("\n---\n")[page - 1] ?? "") : sheetOfPaper(text, page);
 }
 

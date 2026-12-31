@@ -1,6 +1,7 @@
 import pytest
+from pydantic import ValidationError
 
-from dobby.contract import Effect
+from dobby.contract import AskAnswer, Effect, MaterialIn
 from dobby.jobs.asking import AT_START, LATER, Point, asked, guess_in
 
 RECIPIENT, COST, RESULT, LITTLE = Effect
@@ -46,3 +47,10 @@ def test_a_word_for_no_guess_is_no_guess(said: str):
 
 def test_a_guess_keeps_its_words():
     assert guess_in(" None of the old buses. ") == "None of the old buses."
+
+
+def test_an_answer_says_something():
+    assert AskAnswer(answer=0).words == ""
+    assert AskAnswer(materials=[MaterialIn(file_id="fil_1")]).answer is None
+    with pytest.raises(ValidationError, match="Choose an answer, write one, or hand over a file"):
+        AskAnswer(words="  ")

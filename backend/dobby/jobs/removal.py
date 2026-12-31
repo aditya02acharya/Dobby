@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import ColumnElement, delete, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from dobby.budget.ledger import Budget
 from dobby.contract import (
@@ -31,6 +32,7 @@ from dobby.store.tables import (
     JobFileRow,
     JobRow,
     KeptRow,
+    StandingWorkRow,
     SuggestionRow,
     TriggerDeliveryRow,
 )
@@ -132,10 +134,11 @@ class Removal:
         await session.execute(delete(SuggestionRow).where(suggested, ~SuggestionRow.refused))
         await session.execute(update(SuggestionRow).where(suggested).values(words=""))
         await session.execute(update(KeptRow).where(KeptRow.job_id == job.id).values(evidence=""))
+        await _forget_last_change(session, job)
         await session.execute(
             update(TriggerDeliveryRow)
             .where(TriggerDeliveryRow.job_id == job.id)
-            .values(payload={}, reported_at=self._clock.now())
+            .values(payload={}, news=None, reported_at=self._clock.now())
         )
         await self._budget.keep_open_calls(session, job.id)
         await session.delete(job)
@@ -158,6 +161,22 @@ class Removal:
 def _in_use(job: JobRow, at: datetime) -> bool:
     """Whether a worker is in the middle of something that deleting would cut off unsettled."""
     return held_by_worker(job, at) and not is_final(job)
+
+
+async def _forget_last_change(session: AsyncSession, job: JobRow) -> None:
+    """What the standing work says of its last run, when this was it."""
+    run, later = TriggerDeliveryRow, aliased(TriggerDeliveryRow)
+    newer = exists().where(
+        later.standing_id == run.standing_id,
+        later.job_id.is_not(None),
+        later.reported_at > run.reported_at,
+    )
+    of_job = select(run.standing_id).where(
+        run.job_id == job.id, run.reported_at.is_not(None), ~newer
+    )
+    await session.execute(
+        update(StandingWorkRow).where(StandingWorkRow.id.in_(of_job)).values(last_change="")
+    )
 
 
 async def _require_settled_actions(session: AsyncSession, job_id: str) -> None:

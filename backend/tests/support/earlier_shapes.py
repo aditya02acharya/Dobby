@@ -1,6 +1,7 @@
 """What earlier versions of the migration 0001 made, said as the differences from the next one.
 
-0001 used to be changed in place. This leads from its last form back to any of the earlier ones.
+0001 used to be changed in place. This leads from the present tables, without what later migrations
+add, back to any of its earlier forms.
 """
 
 from collections.abc import Iterator
@@ -49,6 +50,13 @@ _FEWER_INDEXES = (
 # The newest first: each commit with the tables and columns that it did not have yet, and with what
 # it still had.
 _STEPS = (
+    (
+        "a0d373d",  # what 0002 leaves
+        "ask_answers",
+        "checks: about other_reading own_fault spots; deliverables: same_as;"
+        "outcomes: digest digest_basis; trigger_deliveries: news",
+        (),
+    ),
     ("79ea07c", "", "models: named; rounds: conflicts", ()),
     (
         "923f876",  # and 191f99f

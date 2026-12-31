@@ -66,3 +66,4 @@ class TriggerDeliveryRow(Base):
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     reported_at: Mapped[datetime | None] = mapped_column(default=None)
     told: Mapped[bool] = mapped_column(default=False)  # its result was news for people
+    news: Mapped[str | None] = mapped_column(default=None)  # what it found, as people were told

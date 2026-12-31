@@ -7,6 +7,7 @@ from pydantic_core import PydanticCustomError
 
 from .base import Amount, Contract, Money, Timestamp
 from .choices import Choice
+from .digest import Digest
 from .enums import (
     ActionStatus,
     CheckMethod,
@@ -177,6 +178,7 @@ class Deliverable(Contract):
     look: str | None = None  # it looks like this
     repairs: bool = False  # something in `base` was broken and has to work
     covers: list[str] = []  # it deals with all of these
+    same_as: str | None = None  # another form of that deliverable, such as a picture as SVG
 
 
 class DeliverableContent(Contract):
@@ -378,6 +380,7 @@ class Outcome(Contract):
     shown: list[str] = []  # what was proved, the most telling first
     not_tried: list[str] = []  # what nobody tried, particular to this result
     usual: list[str] = []  # what holds for every result of this kind, or made with these models
+    digest: Digest = Digest()
     decided_at: Timestamp
 
 
@@ -584,6 +587,10 @@ class JobCard(Contract):
     clauses_total: int = 0
     gaps: int = 0
     needs: int = 0  # questions put to a person and approvals
+    # Of a job that ended, for the line that its page has under the title: `StillToDo.names` of
+    # what is wrong or unfinished, and of what nobody has checked.
+    not_ready: list[str] = []
+    not_checked: list[str] = []
     spent_usd: Money
     limit_usd: Money | None = None
     failed_checks: int = 0
@@ -620,6 +627,7 @@ class JobDetail(JobCard):
     stall: Stall | None = None
     outcome: Outcome | None = None
     if_stopped_now: Outcome | None = None  # what the gate would decide at this moment
+    news: str | None = None  # what a run found that the one before did not; None: not recorded
     verdict: "Verdict | None" = None
     kept_used: list["KeptUsed"] = []
     suggestion: "Suggestion | None" = None  # only for whoever asked for the job
@@ -753,6 +761,29 @@ class QuestionAnswer(Contract):
     answer: Said = Field(min_length=1)
     for_later_runs: bool = False  # of the same standing work
     materials: list[MaterialIn] = []
+
+
+class AskAnswer(Contract):
+    """An answer to an `Ask`: one of the ready ones, or words and files."""
+
+    answer: int | None = Field(default=None, ge=0)  # index in `Ask.answers`
+    words: Said = ""
+    materials: list[MaterialIn] = []
+    for_later_runs: bool = False  # of the same standing work
+
+    @model_validator(mode="after")
+    def _says_something(self) -> Self:
+        if self.answer is None and not self.words.strip() and not self.materials:
+            raise PydanticCustomError(
+                "no_answer", "Choose an answer, write one, or hand over a file."
+            )
+        return self
+
+
+class RoundCreate(Contract):
+    """Starts the round that makes what was decided and what Dobby still has to do."""
+
+    limits: Limits | None = None  # None: as the round before
 
 
 class ActionDecision(Contract):

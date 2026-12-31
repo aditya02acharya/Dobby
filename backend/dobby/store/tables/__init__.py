@@ -20,7 +20,14 @@ from .learning import (
     TrialRow,
 )
 from .people import PersonRow, SessionRow, SettingsRow
-from .progress import ChoiceRow, DecisionRow, MilestoneRow, OutcomeRow, VerdictRow
+from .progress import (
+    AskAnswerRow,
+    ChoiceRow,
+    DecisionRow,
+    MilestoneRow,
+    OutcomeRow,
+    VerdictRow,
+)
 from .rounds import CutRow, RoundRow
 from .spend import DayBudgetRow, JobBudgetRow, SpendEntryRow
 from .standing import StandingWorkRow, TriggerDeliveryRow
@@ -37,6 +44,7 @@ from .strands import (
 
 __all__ = [
     "ActionRow",
+    "AskAnswerRow",
     "Base",
     "BriefRow",
     "CheckRow",

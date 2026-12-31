@@ -1,4 +1,4 @@
-import { check, claim, clause, content, deliverable, job, passage, source, spend, version } from "../build.ts";
+import { check, claim, clause, content, deliverable, job, nothingToDigest, passage, source, spend, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -47,6 +47,7 @@ export const longReport: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("2026-12-02 15:20"),

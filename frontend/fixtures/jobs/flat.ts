@@ -1,6 +1,6 @@
 import type { Choice, ChoiceCriterion, ChoiceOption, ChoiceValue } from "../../src/api/contract.ts";
 import type { JobFixture } from "../build.ts";
-import { check, claim, clause, content, deliverable, job, material, passage, quoted, receipt, source, spend, version } from "../build.ts";
+import { check, claim, clause, content, deliverable, job, material, nothingToDigest, passage, quoted, receipt, source, spend, version } from "../build.ts";
 import { at } from "../clock.ts";
 
 // Somebody has to choose, and the text recommends what comes first. What the server works out when
@@ -92,6 +92,7 @@ export const flat: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("2026-12-28 10:24"),

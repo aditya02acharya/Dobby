@@ -1,4 +1,4 @@
-import { check, claim, clause, command, content, deliverable, file, job, limits, ME, passage, source, spend, version } from "../build.ts";
+import { check, claim, clause, command, content, deliverable, file, job, limits, ME, nothingToDigest, passage, source, spend, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -55,6 +55,7 @@ export const partial: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("09:31"),
@@ -108,7 +109,7 @@ export const lease: JobFixture = {
     status: "complete",
     created_at: at("09:04"),
     spend: spend("0.02", "0", "12.00"),
-    outcome: { status: "complete", headline: "Twelve months, in writing, and only on a 24 June.", summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", guesses: [], sent: [], decided_at: at("09:06") },
+    outcome: { status: "complete", headline: "Twelve months, in writing, and only on a 24 June.", summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", digest: nothingToDigest, guesses: [], sent: [], decided_at: at("09:06") },
     checks: [check("answered", null, "The question is answered", "passed", { method: "review" }), check("cited", null, "Each claim has a passage behind it", "passed")],
     deliverables: [deliverable("del_answer", "answer", "Answer", "answer.md", [version(1, "09:06")])],
     sources: [source(1, "Lease of Ferrow Lane depot, 2014", { kind: "file", file_id: "file_lease", private: true })],
@@ -139,7 +140,7 @@ export const slides: JobFixture = {
     status: "complete",
     created_at: at("2026-12-28 13:10"),
     spend: spend("1.48", "0", "5.00"),
-    outcome: { status: "complete", headline: "Four slides with notes. Ridership rose 8% and most of it came from students.", summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", guesses: [], sent: [], decided_at: at("2026-12-28 14:02") },
+    outcome: { status: "complete", headline: "Four slides with notes. Ridership rose 8% and most of it came from students.", summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", digest: nothingToDigest, guesses: [], sent: [], decided_at: at("2026-12-28 14:02") },
     brief: {
       version: 1,
       purpose: "For the council’s transport committee.",
@@ -177,7 +178,7 @@ export const website: JobFixture = {
     status: "complete",
     created_at: at("2026-12-22 09:00"),
     spend: spend("3.40", "0", "8.00"),
-    outcome: { status: "complete", headline: "One page with a search for closed stops. It works on a phone and with a keyboard.", summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: ["It was not opened in Safari or Firefox."], ended_by: "handed_in", guesses: [], sent: [], decided_at: at("2026-12-22 10:41") },
+    outcome: { status: "complete", headline: "One page with a search for closed stops. It works on a phone and with a keyboard.", summary: "", gaps: [], disclosures: [], said: "", shown: [], not_tried: [], usual: ["It was not opened in Safari or Firefox."], ended_by: "handed_in", digest: nothingToDigest, guesses: [], sent: [], decided_at: at("2026-12-22 10:41") },
     brief: {
       version: 1,
       purpose: "So that nobody waits at a closed stop.",
@@ -214,6 +215,7 @@ export const blocked: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("2026-12-29 11:19"),
@@ -246,6 +248,7 @@ export const cancelled: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "cancelled",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("2026-12-27 15:41"),

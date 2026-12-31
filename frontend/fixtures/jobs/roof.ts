@@ -1,5 +1,5 @@
 import type { Check, Gap } from "../../src/api/contract.ts";
-import { check, claim, clause, content, deliverable, job, material, passage, question, quoted, receipt, source, spend, version } from "../build.ts";
+import { check, claim, clause, content, deliverable, job, material, nothingToDigest, passage, question, quoted, receipt, source, spend, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -149,6 +149,7 @@ export const roof: JobFixture = {
       not_tried: [],
       usual: ["Only the model that did the work has judged it, so it may share its own mistakes. Choose another review model for an independent opinion."],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [
         { ref: "p1", text: "Gerechnet wird mit Bruttopreisen.", why: "Viele Vereine können keine Vorsteuer abziehen; sonst wären alle Preise niedriger.", changes: "cost", question_id: "qu_1", clause_id: "cl_7" },
         { ref: "line 4", text: "In der Excel-Datei lassen sich die Preise ändern.", why: "Nothing in the request says it in these words.", changes: "result", question_id: null, clause_id: "cl_4" },

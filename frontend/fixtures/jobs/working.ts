@@ -1,4 +1,4 @@
-import { check, clause, deliverable, job, limits, source, spend, strand, version, content, claim, passage, ME } from "../build.ts";
+import { check, claim, clause, content, deliverable, job, limits, ME, nothingToDigest, passage, source, spend, strand, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -78,6 +78,7 @@ export const handbook: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("10:38"),

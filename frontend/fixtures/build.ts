@@ -12,6 +12,7 @@ import type {
   Deliverable,
   DeliverableContent,
   DeliverableVersion,
+  Digest,
   EffectiveLimits,
   Evidence,
   FileInfo,
@@ -236,6 +237,7 @@ export function deliverable(
     look: null,
     repairs: false,
     covers: [],
+    same_as: null,
     formats: extension === "md" ? ["docx", "pdf", "md"] : [extension],
     ...more,
   };
@@ -461,6 +463,8 @@ export interface JobFixture {
   projects?: Record<string, Record<string, string>>;
   sites?: Record<string, Record<string, { type: string; body: string }>>;
   questions?: Record<string, PageContent>;
+  /** What a file shows that is itself a picture, by deliverable. */
+  pictures?: Record<string, string>;
   /** How a choice comes out after a change, by the criterion and how much it then counts: "price none". */
   weighed?: Record<string, Choice>;
 }
@@ -480,6 +484,9 @@ export function guessesOf(clauses: readonly Clause[], questions: readonly Questi
       .map((each) => ({ ref: `line ${each.number}`, text: each.text, why: each.why, changes: each.changes ?? "result", question_id: null, clause_id: each.id })),
   ];
 }
+
+/** What a job has that ended before there were digests. */
+export const nothingToDigest: Digest = { asks: [], still_to_do: [], look_at: [], minor: [], came_of_it: "" };
 
 /** An open point that was asked and that nobody has answered. */
 export function question(number: number, text: string, more: Partial<Question> = {}): Question {
@@ -530,6 +537,8 @@ export function job(given: Given): JobDetail {
     clauses_total: needed.length,
     gaps: given.outcome?.gaps.length ?? 0,
     needs: open.length,
+    not_ready: [],
+    not_checked: [],
     spent_usd: given.spend.spent_usd,
     limit_usd: given.spend.limit_usd,
     failed_checks: checks.filter((each) => each.status === "failed").length,
@@ -559,6 +568,7 @@ export function job(given: Given): JobDetail {
     materials: [],
     time: { working_seconds: 1_560, waiting_seconds: 0, working_limit_seconds: 10_800, deadline_at: null, unlikely_to_fit: null, round_working_seconds: 1_560 },
     stall: null,
+    news: null,
     outcome: null,
     if_stopped_now: null,
     verdict: null,
@@ -594,6 +604,8 @@ export function card(detail: JobDetail): JobCard {
     clauses_total: true,
     gaps: true,
     needs: true,
+    not_ready: true,
+    not_checked: true,
     spent_usd: true,
     limit_usd: true,
     failed_checks: true,

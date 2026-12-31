@@ -37,6 +37,12 @@ class CheckRow(Base):
     to_do: Mapped[str] = mapped_column(default="")
     # Packages for want of which it could not run. Those that lack the same leave one gap.
     lacks: Mapped[list[str]] = mapped_column(default_factory=list)
+    # Where it is, and what it is about: "claim:12", "conflict:<id>", "fact:<key>". Findings that
+    # share one of these have one cause.
+    spots: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Spot
+    about: Mapped[list[str]] = mapped_column(default_factory=list)
+    other_reading: Mapped[str] = mapped_column(default="")  # of its line, if the result hangs on it
+    own_fault: Mapped[bool] = mapped_column(default=False)  # Dobby failed to make it
     basis: Mapped[str] = mapped_column(default="")  # hash of everything the result rests on
     reviewer: Mapped[str] = mapped_column(default="")  # model that judged it
     same_model_review: Mapped[bool] = mapped_column(default=False)

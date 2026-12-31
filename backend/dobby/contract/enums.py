@@ -101,6 +101,18 @@ class EndedBy(StrEnum):
     CANCELLED = "cancelled"
 
 
+class Act(StrEnum):
+    """What a ready answer to a question about an ended job does."""
+
+    SETTLE = "settle"  # nothing in the work changes, and the matter is closed
+    CHANGE = "change"  # the next round changes the work
+    HAND_OVER = "hand_over"  # opens the field for words and files; the next round uses them
+    PROPOSE = "propose"  # the next round puts an action before a person, to approve
+    GO_ON = "go_on"  # a limit ended the work: the next round is all it takes, and starts at once
+    HAPPENED = "happened"  # settles an action of which nobody knew what became
+    DID_NOT_HAPPEN = "did_not_happen"
+
+
 class Standing(StrEnum):
     """Whether what a person said still binds the agents."""
 

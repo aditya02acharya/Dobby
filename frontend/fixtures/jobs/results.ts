@@ -1,5 +1,5 @@
 import type { ChangedFile } from "../../src/api/contract.ts";
-import { action, check, claim, clause, content, deliverable, job, material, ME, passage, receipt, REVIEWER, source, spend, version } from "../build.ts";
+import { action, check, claim, clause, content, deliverable, job, material, ME, nothingToDigest, passage, receipt, REVIEWER, source, spend, version } from "../build.ts";
 import type { JobFixture } from "../build.ts";
 import { at } from "../clock.ts";
 
@@ -136,6 +136,7 @@ export const repair: JobFixture = {
       not_tried: ["Only what was changed was tried: it has no tests of its own."],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [{ ref: "line 2", text: "Nothing else is changed.", why: "Nothing in the request says it in these words.", changes: "result", question_id: null, clause_id: "cl_2" }],
       sent: [],
       decided_at: at("2026-12-21 09:31"),
@@ -249,6 +250,7 @@ export const permits: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("2026-12-17 09:22"),
@@ -334,6 +336,7 @@ export const lesson: JobFixture = {
         "Only the model that did the work has judged it, so it may share its own mistakes. Choose another review model for an independent opinion.",
       ],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [{ ref: "line 3", text: "The page keeps no record of the answers.", why: "The request says nothing about it.", changes: "little", question_id: null, clause_id: "cl_3" }],
       sent: [],
       decided_at: at("2026-12-20 13:41"),
@@ -380,6 +383,7 @@ export const boardDeck: JobFixture = {
       not_tried: ["Pages 40 to 55 of Zone study were not read. They are scans."],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [],
       sent: [],
       decided_at: at("2026-12-19 11:02"),
@@ -427,6 +431,7 @@ export const offer: JobFixture = {
       not_tried: [],
       usual: [],
       ended_by: "handed_in",
+      digest: nothingToDigest,
       guesses: [
         { ref: "p1", text: "A shelter lasts twenty years.", why: "Your list gives the year each was built, and no year to replace it.", changes: "result", question_id: "qu_1", clause_id: null },
         { ref: "line 20", text: "Prices are without tax.", why: "Both makers quote that way.", changes: "little", question_id: null, clause_id: "cl_20" },

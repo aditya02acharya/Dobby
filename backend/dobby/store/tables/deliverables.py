@@ -27,6 +27,9 @@ class DeliverableRow(Base):
     look_file_id: Mapped[str | None] = mapped_column(refers_to("files.id"), default=None)
     repairs: Mapped[bool] = mapped_column(default=False)
     covers_file_ids: Mapped[list[str]] = mapped_column(default_factory=list)
+    same_as: Mapped[str | None] = mapped_column(
+        refers_to("deliverables.id"), index=True, default=None
+    )
     created_at: Mapped[datetime]
 
 

@@ -14,7 +14,16 @@ from dobby.contract import (
 )
 from dobby.core.errors import Conflict, Forbidden, NotFound
 from dobby.sources.materials import require_own
-from dobby.store.tables import ActionRow, CommandRow, FileRow, JobRow, KeptRow, SuggestionRow
+from dobby.store.tables import (
+    ActionRow,
+    CommandRow,
+    FileRow,
+    JobRow,
+    KeptRow,
+    StandingWorkRow,
+    SuggestionRow,
+    TriggerDeliveryRow,
+)
 from tests.support.company import add_job, configure
 from tests.support.rows import job_file
 
@@ -89,6 +98,39 @@ async def test_what_is_kept_outlives_the_job_without_quoting_it(services, people
         [refused] = await session.scalars(select(SuggestionRow))
     assert (kept.text, kept.job_id, kept.evidence) == ("Kept", None, "")
     assert (refused.text, refused.job_id, refused.words) == ("Refused", None, "")
+
+
+async def test_the_runs_of_standing_work_keep_none_of_the_words_of_a_deleted_job(
+    services, people, model
+):
+    ann, now = people["Ann"], services.clock.now()
+    first, last = await add_job(services, ann), await add_job(services, ann)
+    async with services.database.session() as session:
+        work = StandingWorkRow(
+            title="Fares", request="x", trigger={}, limits={}, last_change="Zone 5 costs more.",
+            created_at=now,
+        )  # fmt: skip
+        session.add(work)
+        for day, (job, zone) in enumerate(((first, 4), (last, 5))):
+            at = now + timedelta(days=day)
+            session.add(
+                TriggerDeliveryRow(
+                    standing_id=work.id, delivery_key=job.id, payload={"text": f"Zone {zone}"},
+                    job_id=job.id, at=at, reported_at=at, news=f"Zone {zone} costs more.",
+                )
+            )  # fmt: skip
+
+    async def left() -> tuple[str, list[tuple[object, object]]]:
+        async with services.database.session() as session:
+            runs = select(TriggerDeliveryRow).order_by(TriggerDeliveryRow.at)
+            said = [(each.payload, each.news) for each in await session.scalars(runs)]
+            return (await session.get_one(StandingWorkRow, work.id)).last_change, said
+
+    await services.jobs.delete(first.id, ann)
+    of_last = ({"text": "Zone 5"}, "Zone 5 costs more.")
+    assert await left() == ("Zone 5 costs more.", [({}, None), of_last])
+    await services.jobs.delete(last.id, ann)
+    assert await left() == ("", [({}, None), ({}, None)])
 
 
 @pytest.mark.parametrize("status", [ActionStatus.EXECUTING, ActionStatus.UNKNOWN])
