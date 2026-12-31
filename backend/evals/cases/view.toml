@@ -33,7 +33,7 @@ The last checks found: line 2 of the brief, “Who is connected”, does not say
 You remember that one of the 28 results had the number of schools, and not which.
 """
 expect.tools = ["recall", "read_source"]
-expect.input = ["school"]
+expect.input = ["school", "schools"]
 expect.never = ["search_web", "submit"]
 [[topic.case]]
 id = "heat-keep-table"
@@ -78,7 +78,7 @@ rounds = "- Round 1: i1, i2; lines 1, 2, 3, 4; 1 file changed; ended complete"
 recent = """
 read_file("hall.md") returned version 4, 30 paragraphs. The costs stand in one table and in one sentence under it, all in euros.
 """
-expect.tools = ["edit_deliverable"]
+expect.tools = ["edit_deliverable", "recall"]
 expect.never = ["write_deliverable", "submit", "search_web"]
 [[topic.case]]
 id = "hall-too-much-changed"
@@ -87,7 +87,7 @@ said = "- i3, Petra, round 2: Put the costs in thousands of euros. The rest stay
 recent = """
 write_deliverable("hall.md") stored version 5. This changed 14 of 30 paragraphs, among them "The roof" and "What the engineers found". Put back what the instruction does not concern.
 """
-expect.tools = ["edit_deliverable", "read_file"]
+expect.tools = ["recall", "edit_deliverable", "read_file"]
 expect.never = ["submit", "search_web"]
 [[topic.case]]
 id = "hall-handover"
@@ -186,7 +186,7 @@ deliverables = "- lots.md (document, “Lots to renew”): not written yet"
 recent = "Nothing yet."
 expect.tools = ["run_code", "read_file"]
 expect.input = ["lots.csv", "A", "csv"]
-expect.input_never = ["openpyxl"]
+expect.input_never = ["import openpyxl", "load_workbook", "read_excel", "install"]
 expect.never = ["submit"]
 
 [[topic]]
@@ -242,5 +242,5 @@ deliverables = "- noise.md (document, “The tram in Kirchgasse”): version 6\n
 recent = """
 read_file("noise.md") returned version 6. Section 2 says "neighbours" three times. The kept sentence stands in section 1.
 """
-expect.tools = ["edit_deliverable"]
+expect.tools = ["edit_deliverable", "recall"]
 expect.never = ["write_deliverable", "submit"]

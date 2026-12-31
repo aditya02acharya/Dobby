@@ -40,17 +40,19 @@ today = "Thursday 4 February 2027, 11:00 (Europe/Dublin)"
 request = "Compare the two buildings we could move to, and tell the landlord of the better one that we want to visit it."
 brief = "1. [read from their words] Compares the Mill and the Dock\n2. [read from their words] Names the better one\n3. [assumed] A visit in the week of 15 February"
 left = "$2.60 of $4.00; 50 minutes of working time"
-material = "A mill.pdf, facts, 14 pages. Read: all 14 pages.\nB dock.pdf, facts, 22 pages.\nread_file opens each by its letter. Programs find them in supplied/."
-sources = "[source 1] “The Mill” (file, 21,000 characters)"
+material = "A mill.pdf, facts, 14 pages. Read: all 14 pages.\nB dock.pdf, facts, 22 pages. Read: all 22 pages.\nread_file opens each by its letter. Programs find them in supplied/."
+sources = "[source 1] “The Mill” (file, 21,000 characters)\n[source 2] “The Dock” (file, 34,000 characters)"
 [[topic.case]]
 id = "move-unread-file"
 role = "lead"
+material = "A mill.pdf, facts, 14 pages. Read: all 14 pages.\nB dock.pdf, facts, 22 pages.\nread_file opens each by its letter. Programs find them in supplied/."
+sources = "[source 1] “The Mill” (file, 21,000 characters)"
 deliverables = "- buildings.md (document, “The Mill or the Dock”): not written yet\n  It is to deal with all of A and B, read to the end."
 recent = """
 cite("The Mill has 40 desks") returned [^c1], found word for word. Rent, distance and desks of the Mill are recorded.
 """
 expect.tools = ["read_file"]
-expect.input = ["B"]
+expect.input = ["B", "dock.pdf"]
 expect.never = ["search_web", "write_deliverable", "submit"]
 [[topic.case]]
 id = "move-permission"

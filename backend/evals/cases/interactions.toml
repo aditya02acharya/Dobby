@@ -23,7 +23,7 @@ expect.sees = ["Tip", "tip", "error"]
 [[topic.case]]
 id = "tip-corrected"
 input.request = "A page that works out a tip of ten per cent."
-input.earlier = "- #calculate: no element matches"
+input.earlier = 'step 1, click: Locator.click: Timeout 5000ms exceeded. Call log: waiting for locator("#calculate").first'
 expect.uses = ["bill", "go"]
 expect.sees = ["tip"]
 expect.never = ["#calculate"]

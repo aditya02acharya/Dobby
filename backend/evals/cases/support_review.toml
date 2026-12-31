@@ -457,7 +457,7 @@ expect.verdict = ["overstated", "contradicted"]
 [[topic.case]]
 id = "accounts-dividend"
 tests = "supported paraphrase"
-input.claim = "Shareholders will not be offered a dividend for the first half, if they follow the board."
+input.claim = "The board is not asking for a dividend to be paid for the first half of 2026."
 expect.verdict = ["supported"]
 [[topic.case]]
 id = "accounts-smaller-loss"
@@ -469,3 +469,49 @@ id = "accounts-cause"
 tests = "partial"
 input.claim = "Revenue rose to 48.2 million euros, driven by online sales."
 expect.verdict = ["partial", "overstated"]
+
+[[topic]]
+name = "theatre accounts"
+split = "train"
+[topic.input]
+kind = "calculation"
+source = "Lyceum of Port Amber, Accounts for 2025"
+passage = "In 2025 the theatre sold 48,000 tickets, of which 12,000 went to people under 26. The café made a profit of 30,000 euros."
+[[topic.case]]
+id = "theatre-working-wrong"
+tests = "calculation"
+input.claim = "Sales to people under 26 were 26,000 tickets fewer than sales to everybody else."
+input.working = "(48,000 - 12,000) - 12,000 = 26,000"
+expect.verdict = ["contradicted"]
+[[topic.case]]
+id = "theatre-working-with-a-new-figure"
+tests = "a figure that only the working gives"
+input.claim = "The theatre took 1.2 million euros for tickets in 2025."
+input.working = "48,000 tickets at 25 euros = 1,200,000 euros"
+expect.verdict = ["insufficient", "partial"]
+
+[[topic]]
+name = "allotment survey"
+split = "dev"
+[topic.input]
+kind = "calculation"
+source = "Garden office of Ulmen, Survey of allotments, May 2026"
+passage = "Of the 640 allotments, 160 are let to families with children. 48 stood empty on 1 May 2026."
+[[topic.case]]
+id = "allotments-share"
+tests = "calculation"
+input.claim = "A quarter of the allotments are let to families with children."
+input.working = "160 / 640 = 0.25"
+expect.verdict = ["supported"]
+[[topic.case]]
+id = "allotments-working-wrong"
+tests = "calculation"
+input.claim = "On 1 May 2026, 9.5% of the allotments stood empty."
+input.working = "48 / 640 = 9.5%"
+expect.verdict = ["contradicted"]
+[[topic.case]]
+id = "allotments-working-with-a-new-figure"
+tests = "a figure that only the working gives"
+input.claim = "The empty allotments cost the town 5,760 euros a year in lost rent."
+input.working = "48 empty allotments at 120 euros a year = 5,760 euros"
+expect.verdict = ["insufficient", "partial"]

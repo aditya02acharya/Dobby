@@ -1,0 +1,518 @@
+{
+  "prompt": "interactions",
+  "version": "3",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "packing-tick",
+      "topic": "packing list",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Torch"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#list",
+            "value": "Torch"
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "1 things"
+          },
+          {
+            "do": "check",
+            "target": "#dark",
+            "value": ""
+          },
+          {
+            "do": "expect_value",
+            "target": "#dark",
+            "value": "checked=true"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "packing-clear",
+      "topic": "packing list",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Tent"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#list",
+            "value": "Tent"
+          },
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Torch"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "2 things"
+          },
+          {
+            "do": "click",
+            "target": "#clear",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "0 things"
+          },
+          {
+            "do": "expect_hidden",
+            "target": "text=Tent",
+            "value": ""
+          },
+          {
+            "do": "expect_hidden",
+            "target": "text=Torch",
+            "value": ""
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "packing-add",
+      "topic": "packing list",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#warn",
+            "value": ""
+          },
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Tent"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_hidden",
+            "target": "#warn",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "1 things"
+          },
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Torch"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "2 things"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "packing-not-asked",
+      "topic": "packing list",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Tent"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#list",
+            "value": "Tent"
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "1 things"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "tip-main",
+      "topic": "tip calculator",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "click",
+            "target": "#go",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#error",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#error",
+            "value": "Enter a number."
+          },
+          {
+            "do": "fill",
+            "target": "#bill",
+            "value": "40"
+          },
+          {
+            "do": "click",
+            "target": "#go",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#tip",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#tip",
+            "value": "Tip: 4.00"
+          },
+          {
+            "do": "expect_hidden",
+            "target": "#error",
+            "value": ""
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "tip-corrected",
+      "topic": "tip calculator",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "fill",
+            "target": "#bill",
+            "value": "80"
+          },
+          {
+            "do": "expect_value",
+            "target": "#bill",
+            "value": "value=80"
+          },
+          {
+            "do": "click",
+            "target": "#go",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#tip",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#tip",
+            "value": "Tip: 8.00"
+          },
+          {
+            "do": "expect_hidden",
+            "target": "#error",
+            "value": ""
+          },
+          {
+            "do": "reload",
+            "target": "",
+            "value": ""
+          },
+          {
+            "do": "click",
+            "target": "#go",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#error",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#error",
+            "value": "Enter a number."
+          },
+          {
+            "do": "expect_hidden",
+            "target": "#tip",
+            "value": ""
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "packing-empty",
+      "topic": "packing list",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#warn",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#warn",
+            "value": "Write something first."
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "0 things"
+          },
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Tent"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_hidden",
+            "target": "#warn",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#count",
+            "value": "1 things"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "packing-order",
+      "topic": "packing list",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "fill",
+            "target": "#thing",
+            "value": "Tent"
+          },
+          {
+            "do": "click",
+            "target": "#save",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#list",
+            "value": "Tent"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "celsius-main",
+      "topic": "temperature slider",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "expect_text",
+            "target": "#f",
+            "value": "32"
+          },
+          {
+            "do": "fill",
+            "target": "#c",
+            "value": "100"
+          },
+          {
+            "do": "expect_text",
+            "target": "#f",
+            "value": "212"
+          },
+          {
+            "do": "fill",
+            "target": "#c",
+            "value": "-40"
+          },
+          {
+            "do": "expect_text",
+            "target": "#f",
+            "value": "-40"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "celsius-opens",
+      "topic": "temperature slider",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "steps": [
+          {
+            "do": "expect_hidden",
+            "target": "#how",
+            "value": ""
+          },
+          {
+            "do": "click",
+            "target": "#swap",
+            "value": ""
+          },
+          {
+            "do": "expect_visible",
+            "target": "#how",
+            "value": ""
+          },
+          {
+            "do": "expect_text",
+            "target": "#how",
+            "value": "Times nine, by five, plus 32."
+          },
+          {
+            "do": "expect_value",
+            "target": "#swap",
+            "value": "aria-expanded=true"
+          },
+          {
+            "do": "click",
+            "target": "#swap",
+            "value": ""
+          },
+          {
+            "do": "expect_hidden",
+            "target": "#how",
+            "value": ""
+          },
+          {
+            "do": "fill",
+            "target": "#c",
+            "value": "25"
+          },
+          {
+            "do": "expect_text",
+            "target": "#f",
+            "value": "77"
+          }
+        ]
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T05:00:58.916860+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 1.0
+}

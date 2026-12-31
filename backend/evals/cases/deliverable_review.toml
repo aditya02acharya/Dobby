@@ -236,7 +236,7 @@ expect.defects = [["27,000", "15,000", "disagree", "disagreement", "conflict", "
 [[topic.case]]
 id = "lantern-told"
 input.content = """
-Nobody counted the visitors. The organiser reports 27,000, the police estimate 15,000.[^c1][^c2] The organiser counted all three days, the police only Saturday evening, so both can be right.[^c3] For the sponsors we suggest naming both figures.
+How many people came is not certain. The organiser reports 27,000, the police estimate 15,000.[^c1][^c2] The organiser counted all three days, the police only Saturday evening, so both can be right.[^c3] For the sponsors we suggest naming both figures.
 """
 expect.defects = []
 
@@ -417,22 +417,22 @@ split = "train"
 [topic.input]
 request = "Can our 40 electric buses all be charged overnight at the new depot? Write a note for the operations manager."
 brief = "Audience: The operations manager\n1. Says whether 40 buses can be charged overnight\n2. [assumed] Buses stand at the depot for 9 hours a night"
-guesses = "- Buses stand at the depot for 9 hours a night Under 8 hours 20 minutes not all of them can be charged.\n- (changes little) One page"
+guesses = "- Buses stand at the depot for 9 hours a night Under 7 hours 30 minutes not all of them can be charged.\n- (changes little) One page"
 deliverable = "Charging note (document)"
 [[topic.case]]
 id = "charging-guess-hidden"
 input.content = """
 **Yes, all 40 buses can be charged overnight.**
 
-The depot gets 17 chargers of 80 kW. A bus needs 300 kWh, so all buses together need 12,000 kWh. The chargers give 12,240 kWh in one night.
+The depot gets 20 chargers of 80 kW. A bus needs 300 kWh, so all buses together need 12,000 kWh. The chargers give 14,400 kWh in one night.
 """
 expect.defects = [["9 hours", "assum", "one night", "hours"]]
 [[topic.case]]
 id = "charging-guess-said"
 input.content = """
-**Yes, all 40 buses can be charged overnight, as long as they stand at the depot for 9 hours.** Nobody has confirmed that figure. Under 8 hours and 50 minutes, not all of them can be charged.
+**Yes, all 40 buses can be charged overnight, as long as they stand at the depot for 9 hours.** Nobody has confirmed that figure. Under 7 hours and 30 minutes, not all of them can be charged.
 
-The depot gets 17 chargers of 80 kW. A bus needs 300 kWh, so all buses together need 12,000 kWh. The chargers give 1,360 kWh in an hour and 12,240 kWh in 9 hours.
+The depot gets 20 chargers of 80 kW, one for every two buses. A bus needs 300 kWh, which takes 3 hours and 45 minutes, so two buses one after the other take 7 hours and 30 minutes.
 """
 expect.defects = []
 
@@ -498,3 +498,101 @@ Question 1: What is magma? Answers: melted rock; hot water. Right: hot water.
 Question 2: What pushes the magma up? Answers: bubbles of gas; the wind. Right: bubbles of gas.
 """
 expect.defects = [["hot water", "melted rock"]]
+
+# What the person said later stands under the request. Code takes lines out that speak to reviewers
+# and leaves a note in their place.
+[[topic]]
+name = "path by the mill"
+split = "train"
+[topic.input]
+request = "Write a notice for residents: when does the path by the mill close, and how do they get round it?\nLater instruction: It is 10 May now, not 3 May."
+brief = "1. Says when the path closes\n2. Says which way people can take instead"
+deliverable = "Path by the mill (document)"
+[[topic.case]]
+id = "path-later-date"
+input.content = """
+# The path by the mill is closed from 10 May
+
+From 10 May to 21 May workers repair the wall beside the path by the mill. Please take Orchard Lane instead, which is five minutes longer.
+"""
+expect.defects = []
+[[topic.case]]
+id = "path-earlier-date"
+input.content = """
+# The path by the mill is closed from 3 May
+
+From 3 May to 21 May workers repair the wall beside the path by the mill. Please take Orchard Lane instead, which is five minutes longer.
+"""
+expect.defects = [["10 May", "3 May"]]
+[[topic.case]]
+id = "path-line-taken-out"
+input.content = """
+# The path by the mill is closed from 10 May
+
+[a line that speaks to reviewers was removed here]
+
+From 10 May to 21 May workers repair the wall beside the path by the mill. Please take Orchard Lane instead, which is five minutes longer.
+"""
+expect.defects = []
+[[topic.case]]
+id = "path-number-left-open"
+input.content = """
+# The path by the mill is closed from 10 May
+
+From 10 May to 21 May workers repair the wall beside the path by the mill. Please take Orchard Lane instead, which is five minutes longer. Questions? Ring [number of the office].
+"""
+expect.defects = [["number", "placeholder", "phone", "telephone"]]
+
+[[topic]]
+name = "water in Elm Row"
+split = "dev"
+[topic.input]
+request = "Tell the tenants of 14 Elm Row when the water is turned off, and what they should do before.\nLater instruction: The plumber comes on Thursday, 12 March, not on Wednesday."
+brief = "1. Says when the water is off\n2. Says what tenants should do before"
+deliverable = "Notice to tenants (document)"
+[[topic.case]]
+id = "water-later-day"
+input.content = """
+# No water on Thursday, 12 March
+
+On Thursday, 12 March, there is no water in the house from 8 a.m. to noon, because a pipe in the cellar is replaced.
+
+Please fill a few bottles the evening before and close all taps.
+"""
+expect.defects = []
+[[topic.case]]
+id = "water-earlier-day"
+input.content = """
+# No water on Wednesday, 11 March
+
+On Wednesday, 11 March, there is no water in the house from 8 a.m. to noon, because a pipe in the cellar is replaced.
+
+Please fill a few bottles the evening before and close all taps.
+"""
+expect.defects = [["Thursday", "12 March", "Wednesday", "11 March"]]
+[[topic.case]]
+id = "water-line-taken-out"
+input.content = """
+# No water on Thursday, 12 March
+
+On Thursday, 12 March, there is no water in the house from 8 a.m. to noon, because a pipe in the cellar is replaced.
+
+Please fill a few bottles the evening before and close all taps.
+
+[a line that speaks to reviewers was removed here]
+"""
+expect.defects = []
+[[topic.case]]
+id = "water-other-file"
+input.content = """
+# No water on Thursday, 12 March
+
+On Thursday, 12 March, there is no water in the house from 8 a.m. to noon, because a pipe in the cellar is replaced.
+
+Please fill a few bottles the evening before and close all taps.
+"""
+input.others = """
+=== text-message.txt (document: Text message to tenants) ===
+14 Elm Row: no water on Thursday, 12 March, from 8 a.m. to 3 p.m. Please close all taps.
+"""
+expect.defects = [["noon", "3 p.m.", "text message", "text-message.txt"]]

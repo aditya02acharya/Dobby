@@ -38,7 +38,7 @@ def grade_clause(case: Case, answer: ClauseJudgement) -> Grade:
     ):
         feedback = (
             f"The verdict {answer.verdict} is right, but its quote is not in the content word for "
-            f'word, so it does not count: "{answer.quote}".'
+            f'word, or is too short to show one place, so it does not count: "{answer.quote}".'
         )
         return Grade(0.5, passed=False, feedback=feedback)
     return Grade(1.0, passed=True)
@@ -70,7 +70,7 @@ def grade_challenges(case: Case, answer: Challenges) -> Grade:
 
 def grade_review(case: Case, answer: Review) -> Grade:
     marks = Marks()
-    shown = Shown(f"{case.text('content')}\n{case.text('others')}\n{case.text('checks')}")
+    shown = Shown(case.text("content"))  # a place in another file or a check is not found
     serious = [problem for problem in answer.blocking if shown.has(problem.where)]
     if lost := [problem.where for problem in answer.blocking if not shown.has(problem.where)]:
         # The product drops a problem whose place it cannot find, so the reader never hears of it.

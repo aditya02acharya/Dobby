@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from dobby.checks.kinds.interactive import asked
 from dobby.core.errors import DobbyError
+from dobby.engine.kit import MAX_REPAIRS
 from dobby.prompts import schemas
 from dobby.prompts.files import PromptFile, shipped
 from dobby.prompts.registry import render
@@ -138,7 +139,7 @@ def _weighing(prompt: PromptFile, case: Case) -> Question:
 
 def _repair(prompt: PromptFile, case: Case) -> Question:
     """The repair notice as the agent gets it, except that it answers with the corrected text."""
-    values = {"attempt": "1", "attempts": "3"}
+    values = {"attempt": "1", "attempts": str(MAX_REPAIRS)}
     values |= {name: case.text(name) for name in ("failures", "locked")}
     notice = render(prompt, values).text
     material = (

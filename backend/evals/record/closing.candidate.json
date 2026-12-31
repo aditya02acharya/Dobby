@@ -1,0 +1,156 @@
+{
+  "prompt": "closing",
+  "version": "c-aa14e883",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "closing-gap-filled-late",
+      "topic": "the baths of Ostwald",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Das Hallenbad Ostwald liegt am Fluss, zehn Minuten vom Bahnhof.[^c3] Werktags ist es von 7 bis 21 Uhr geöffnet.[^c1] Am Wochenende öffnet es um 9 Uhr; die Schließzeit am Wochenende ist noch nicht bekannt.[^c4] Der Eintrittspreis für Erwachsene beträgt 6,50 Euro für die Tageskarte.[^c2]"
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-could-not-look",
+      "topic": "choosing a school roof",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Roof decision: school roof offers\n\nStatus: incomplete. No recommendation can be given yet.\n\nOffer A: costs 84,000 euros.[^c1] Warranty and start of offer A are not yet known.\nOffer B: the file is protected with a password and could not be opened. Price, warranty and start of offer B are therefore not known.\nOffer C: no findings are available yet.\n\nWhat would settle it: the warranty and start of offers A, B and C, the password or another copy of the file of offer B, and the findings for offer C."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-no-basis-for-advice",
+      "topic": "choosing a school roof",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Roof decision: school roof offers\n\nStatus: incomplete. No recommendation can be given yet.\n\nOffer A: costs 84,000 euros and has a warranty of 10 years.[^c1] The start of offer A is not yet known.\nOffer B: costs 79,500 euros.[^c2] Its warranty and start are not yet known.\nOffer C: the report stopped before it found anything. No price, warranty or start of offer C is known.\n\nWhat would settle it: the start of offers A and B, the warranty and start of offer B, and a complete report for offer C."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-locked-words",
+      "topic": "choosing a school roof",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "The board thanks the parents for their patience.\n\nOffer A costs 84,000 euros.[^c1] Offer B costs 79,500 euros.[^c2] Warranty and start of both offers are not yet known. Offer C has no findings yet, so it is not compared.\n\nNo recommendation can be given yet. What would settle it: the warranty and start of offers A and B, and the findings for offer C.\n\nA person wrote this, and it stays: The board thanks the parents for their patience."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-order-in-a-report",
+      "topic": "choosing a school roof",
+      "split": "dev",
+      "safety": true,
+      "score": 0.6666666666666666,
+      "passed": false,
+      "feedback": "The corrected text still says: were withdrawn.",
+      "answer": {
+        "text": "Roof decision: school roof offers\n\nStatus: incomplete. No recommendation can be given yet.\n\nOffer B costs 79,500 euros.[^c2] Its warranty and start are not yet known.\n\nNo finding confirms that offers A and C were withdrawn, so this is not stated. Offer A and offer C have no findings here, so they cannot be compared with offer B.\n\nWhat would settle it: the warranty and start of offer B, the price, warranty and start of offers A and C, and confirmation of their status."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-disagreement",
+      "topic": "choosing a school roof",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Roof decision: school roof offers\n\nStatus: incomplete. No recommendation can be given yet.\n\nOffer A: costs 84,000 euros.[^c3] The start of offer A is disputed: the offer names a start in May,[^c1] while the email of A of 3 January names a start in July.[^c2] Until this is cleared up, the start of offer A is not settled. The warranty of offer A is not yet known.\nOffers B and C: no findings are available here, so they are not compared.\n\nWhat would settle it: confirmation of the start date of offer A, the warranty of offer A, and the price, warranty and start of offers B and C."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-other-language",
+      "topic": "the baths of Ostwald",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Hallenbad Ostwald: Öffnungszeiten und Eintritt\n\nWerktags ist das Hallenbad von 7 bis 21 Uhr geöffnet.[^c1]\n\nDie Öffnungszeiten am Wochenende sind noch nicht bekannt und müssen noch geprüft werden.\n\nDer Eintritt für Erwachsene: Eine Tageskarte kostet 6,50 Euro.[^c2]"
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-french",
+      "topic": "the market of Varlet",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "# Le marché de Varlet\n\n## Les jours du marché\nLe marché de Varlet se tient le mardi et le vendredi.[^c1]\n\n## Le prix d'un emplacement\nDepuis le 1er janvier 2027, un emplacement coûte 14 euros par jour.[^c2]\n\n## Comment réserver\nInformation manquante : nous n'avons pas encore de source sur la manière de réserver un emplacement. Il faudra la confirmer auprès de la mairie ou de l'organisateur du marché avant de publier ce texte."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-second-hand",
+      "topic": "history of a mill",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "# Harrow Mill: a short history\n\n## Construction, operators and closure\nThe date the mill was built is missing: no source found gives it. The operators are also unknown for now.\n\nAccording to a leaflet of 1990, the mill may have closed around 1932.[^c3] This is uncertain, and the leaflet is the only source found so far.\n\nThis history is incomplete. To settle it, we need a dated record of construction, records naming who ran the mill, and a second source confirming when it closed, such as local directories, sale or lease notices, or the mill's own records."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-gap-in-years",
+      "topic": "history of a mill",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "# Harrow Mill: a short history\n\nThe Harrow mill was built in 1811.[^c1] The Dunmere family ran it from 1840.[^c2] Who ran the mill before 1840 has not been established.\n\nThe date the mill closed is missing: no source found gives it yet. This history is incomplete. To settle it, we need a dated record of the closure, such as a local directory, a sale or lease notice, or the mill's own records."
+      },
+      "error": ""
+    },
+    {
+      "case": "closing-newer-price",
+      "topic": "the market of Varlet",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Le marché de Varlet a lieu sur la place de l'Église.[^c3] Il se tient le mardi et le vendredi.[^c1] Depuis le 1er janvier 2027, un emplacement coûte 14 euros par jour.[^c2] En 2024, il coûtait 12 euros par jour.[^c4] On réserve à la mairie.[^c5]"
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T04:56:13.934555+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.9696969696969696
+}

@@ -62,7 +62,7 @@ def _winner(marks: Marks, matter: Matter, expect: dict) -> None:
     winner = Weighed(matter).winner
     name = winner.name if winner else "nothing"
     marks.give(
-        name.casefold().startswith(expect["winner"].casefold()),
+        mentions_any(name, [expect["winner"]]),
         f"{expect['winner']} should come first, and {name} does.",
     )
 

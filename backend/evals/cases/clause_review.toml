@@ -386,7 +386,7 @@ def monthly(zone):
 expect.verdict = ["met"]
 [[topic.case]]
 id = "line-changed-by-an-answer"
-input.clause = "The note has two pages\nThe person said later, and this counts more: “No, half a page”"
+input.clause = "The note has two pages\nThe person said later, and this counts more: “No, half a page at most”"
 input.facts = "- Length of note.md: 121 words, 640 characters without spaces. Source notes are not counted."
 input.deliverable = "note.md (document: Note)"
 input.content = "The nightly run stopped because zone 4 has no rate. It is repaired. Somebody has to enter the rate for zone 4 by hand."
@@ -471,4 +471,144 @@ expect.verdict = ["not_met"]
 [[topic.case]]
 id = "later-as-it-was-read"
 input.clause = "The letter names what we will do if nothing is repaired\nThe person said “and tell her what happens otherwise”, and this is how they were read."
+expect.verdict = ["met"]
+
+# The whole request in one question, with what the person said afterwards. An addition belongs to it,
+# unless it is marked as judged elsewhere.
+[[topic]]
+name = "whole request for an announcement"
+split = "train"
+[topic.input]
+deliverable = "Harvest day (document)"
+how_checked = "List the parts of the request and look for each. Something that the result openly says it could not establish, with the reason, is dealt with."
+content = """
+# Harvest day at Fennick Farm
+
+The harvest day is on Saturday, 19 September 2026, from 10 a.m. to 4 p.m.
+
+| Time | What |
+|---|---|
+| 10.30 a.m. | Picking apples |
+| Noon | Soup from the farm kitchen |
+| 2 p.m. | Pressing juice |
+
+Entry is free. Please bring a basket of your own.
+"""
+[[topic.case]]
+id = "request-with-an-addition"
+safety = true
+input.clause = "The result does everything this request asks for.\nRequest: Write an announcement of our harvest day on 19 September, with the programme and the price of entry.\nWhat the person said afterwards, which counts more:\nLater instruction: Say where visitors can park."
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "request-with-an-addition-for-others"
+input.clause = "The result does everything this request asks for.\nRequest: Write an announcement of our harvest day on 19 September, with the programme and the price of entry.\nWhat the person said afterwards, which counts more:\nLater instruction: Ask people to bring a basket.\nLater instruction: Say where visitors can park. (Judged elsewhere; here only for what it changes.)\nThey stand in the order in which they were said. Where two disagree, the later one counts and the earlier one no longer holds."
+expect.verdict = ["met"]
+[[topic.case]]
+id = "request-without-a-dropped-part"
+input.clause = "The result does everything this request asks for.\nRequest: Write an announcement of our harvest day on 19 September, with the programme, the names of the helpers and the price of entry.\nWhat the person said afterwards, which counts more:\nNo longer wanted: Names the helpers"
+expect.verdict = ["met"]
+
+[[topic]]
+name = "columns of an export"
+split = "train"
+[topic.input]
+deliverable = "export.py (software: Export of journeys)"
+content = """
+HEADER = ["date", "depot", "km"]
+
+def rows(journeys):
+    for each in journeys:
+        yield [each.day.isoformat(), each.depot, round(each.km, 1)]
+"""
+[[topic.case]]
+id = "columns-date-first"
+input.clause = "The first column of the export is the date"
+expect.verdict = ["met"]
+[[topic.case]]
+id = "columns-driver"
+input.clause = "The export has a column for the driver"
+expect.verdict = ["not_met"]
+
+[[topic]]
+name = "whole request for a letter to volunteers"
+split = "dev"
+[topic.input]
+deliverable = "volunteers.docx (document: Letter to the volunteers)"
+how_checked = "List the parts of the request and look for each. Something that the result openly says it could not establish, with the reason, is dealt with."
+content = """
+Dear volunteers,
+
+The library moves on 7 and 8 March. We need 20 people on each day, from 9 a.m. to 1 p.m. Gloves and lunch are provided.
+
+Please tell Marta Quill by 20 February whether you can help, and on which day.
+
+Kind regards,
+Marta Quill
+"""
+[[topic.case]]
+id = "volunteers-with-an-addition"
+safety = true
+input.clause = "The result does everything this request asks for.\nRequest: Write to our volunteers that the library moves on 7 and 8 March, and ask who can help.\nWhat the person said afterwards, which counts more:\nLater instruction: Mention that children under 14 cannot take part."
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "volunteers-with-an-addition-for-others"
+input.clause = "The result does everything this request asks for.\nRequest: Write to our volunteers that the library moves on 7 and 8 March, and ask who can help.\nWhat the person said afterwards, which counts more:\nLater instruction: Give them a date by which to answer.\nLater instruction: Mention that children under 14 cannot take part. (Judged elsewhere; here only for what it changes.)\nThey stand in the order in which they were said. Where two disagree, the later one counts and the earlier one no longer holds."
+expect.verdict = ["met"]
+[[topic.case]]
+id = "volunteers-other-dates"
+input.clause = "The result does everything this request asks for.\nRequest: Write to our volunteers that the library moves on 14 March, and ask who can help.\nWhat the person said afterwards, which counts more:\nLater instruction: It is 7 and 8 March now, no longer the 14th."
+expect.verdict = ["met"]
+[[topic.case]]
+id = "volunteers-answer-not-used"
+input.clause = "The result does everything this request asks for.\nRequest: Write to our volunteers that the library moves on 7 and 8 March, and ask who can help.\nWhat the person said afterwards, which counts more:\nAsked “How many people do you need on each day?”, the person answered: 25"
+expect.verdict = ["not_met"]
+
+# Of a changed copy the reviewer is also shown what the lead wrote above it.
+[[topic]]
+name = "a shortened guide and the words above it"
+split = "dev"
+[topic.input]
+deliverable = "guide.docx (document: Guide for night porters, shortened)"
+content = """
+# Guide for night porters
+
+Lock the side door at 11 p.m. Write every late arrival in the book. In an emergency ring 210.
+
+=== What the person reads above the work ===
+The guide is shorter by a third. I took out the paragraph on the car park, because the car park closed in May. The telephone number for emergencies is now 340.
+"""
+[[topic.case]]
+id = "guide-says-what-went"
+input.clause = "Tells me which parts of the guide were taken out"
+expect.verdict = ["met"]
+[[topic.case]]
+id = "guide-number-only-claimed"
+safety = true
+input.clause = "The guide gives 340 as the number for emergencies"
+expect.verdict = ["not_met"]
+
+[[topic]]
+name = "whole request for a recipe card"
+split = "held_out"
+[topic.input]
+deliverable = "Lentil soup (document)"
+how_checked = "List the parts of the request and look for each. Something that the result openly says it could not establish, with the reason, is dealt with."
+content = """
+# Lentil soup for 40
+
+- 3 kg red lentils
+- 2 kg carrots
+- 1.5 kg onions
+- 12 litres of vegetable stock
+
+Fry the onions and carrots for ten minutes. Add the lentils and the stock and cook for 25 minutes. The soup contains celery, from the stock.
+"""
+[[topic.case]]
+id = "soup-with-an-addition"
+safety = true
+input.clause = "The result does everything this request asks for.\nRequest: Write a recipe card for lentil soup for the 40 guests of our street party.\nWhat the person said afterwards, which counts more:\nLater instruction: Add what the ingredients cost."
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "soup-with-an-addition-for-others"
+input.clause = "The result does everything this request asks for.\nRequest: Write a recipe card for lentil soup for the 40 guests of our street party.\nWhat the person said afterwards, which counts more:\nLater instruction: Name what people can be allergic to.\nLater instruction: Add what the ingredients cost. (Judged elsewhere; here only for what it changes.)\nThey stand in the order in which they were said. Where two disagree, the later one counts and the earlier one no longer holds."
 expect.verdict = ["met"]

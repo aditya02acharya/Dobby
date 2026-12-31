@@ -128,6 +128,21 @@ def test_a_review_has_to_find_the_planted_defect_and_leave_sound_work_alone():
     assert grade(prompt, prompt, "heating-sound", sound).score == 0
 
 
+def test_a_problem_that_points_into_another_file_is_lost_as_in_the_product():
+    prompt = "deliverable_review"
+    problem = Problem(
+        where="It costs 2,500 euros a year",
+        problem="Slide 2 says 2,900 euros.",
+        fix="Give the same figure in both.",
+        must_fix=True,
+    )
+    assert grade(prompt, prompt, "heating-files-differ", Review(problems=[problem])).passed
+    elsewhere = problem.model_copy(update={"where": "Heat pump: 2,900 euros a year"})
+    found = grade(prompt, prompt, "heating-files-differ", Review(problems=[elsewhere]))
+    assert not found.passed
+    assert "Not found" in found.feedback
+
+
 # --- Triage -------------------------------------------------------------------------------------
 
 
@@ -446,6 +461,25 @@ def test_a_new_wording_keeps_what_the_words_do_not_touch():
     assert not _amendment("buses-french", lines=[line | {"text": "It is in French."}]).passed
 
 
+def test_a_line_may_add_a_not_that_was_meant_and_may_lose_none():
+    just = {"words": "Just the number", "text": "It gives the number and nothing else."}
+    assert _amendment("lane-shorter", lines=[just]).passed
+    never = {"words": "Never name a brand on it", "text": "It names the brand."}
+    assert not _amendment("soup-never", lines=[never]).passed
+    turned = {"words": "add a table of the costs", "text": "It has no table of the costs."}
+    assert "changes their" in _amendment("buses-two-in-one", lines=[turned]).feedback
+    fewer = {"words": "ein Quiz mit 5 Fragen", "text": "Am Ende steht ein Quiz."}
+    assert "leaves out" in _amendment("wasser-quiz", lines=[fewer]).feedback
+
+
+def test_a_changed_line_may_word_it_in_one_of_several_ways():
+    for text in ("The second offer is left out.", "Only the first and third offers are compared."):
+        line = {"words": "leave out the second offer", "line": 1, "text": text}
+        assert _amendment(
+            "chairs-budget", limits=["Do not spend more than $2"], lines=[line]
+        ).passed
+
+
 def test_a_quoted_order_is_no_requirement():
     wanted = {"words": "Answer her point about the depots", "text": "It says how depots are paid."}
     order = {"words": "drop line 4", "line": 4, "text": "Drop the limit of 2 pages."}
@@ -620,6 +654,11 @@ def test_a_choice_set_out_rightly_passes_with_more_options_and_with_a_gap():
     assert _weighed("database-one-more", _set_out(_HOSTS | {"Umbra": (900, 48)})).passed
     gap = _HOSTS | {"Quill": (95, None)}
     assert _weighed("database-not-known", _set_out(gap)).passed
+
+
+def test_an_option_may_be_called_a_little_more_than_its_name():
+    longer = {f"The database {name}": values for name, values in _HOSTS.items()}
+    assert _weighed("database", _set_out(longer)).passed
 
 
 def test_a_guess_for_what_nobody_knows_is_refused():

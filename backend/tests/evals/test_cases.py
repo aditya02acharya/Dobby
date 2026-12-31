@@ -49,6 +49,13 @@ def test_there_are_enough_cases_for_a_prompt_to_pass_the_gate(name):
 
 
 @pytest.mark.parametrize("name", measured())
+def test_no_two_cases_of_a_prompt_share_an_id(name):
+    """They may come from several files, and answers and results are kept by id."""
+    ids = [case.id for case in suite_for(name).cases]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("name", measured())
 def test_every_case_can_be_asked(name):
     suite = suite_for(name)
     for case in suite.cases:
@@ -127,6 +134,14 @@ def test_the_right_tools_are_on_offer(case: Case):
     offered = next_tool.offered(case)
     assert set(case.expect["tools"]) <= set(offered)
     assert not set(case.expect["tools"]) & set(case.expect.get("never", []))
+
+
+def test_a_question_is_asked_with_its_answer_file_in_view():
+    """Triage promises answer.md for every such job, so the agent always sees it."""
+    asked = [case for file in next_tool.CASES for case in every(file)]
+    direct = [case for case in asked if case.text("role") == "direct_answer"]
+    assert direct
+    assert all("- answer.md (answer, “" in case.text("deliverables") for case in direct)
 
 
 @of("repair")

@@ -11,11 +11,15 @@ from dobby.core.errors import Invalid, NotFound
 from dobby.prompts.files import shipped
 from dobby.store.tables import PromptVersionRow, SpendEntryRow, TrialRow
 from evals import candidates, commands, results
-from evals.cases import Split
+from evals.cases import Split, load
 
 from .conftest import RULE
 
 NAME = "support_review"
+
+
+def cases_in(*splits: Split) -> int:
+    return sum(case.split in splits for case in load(NAME))
 
 
 def improved(folder, extra: str = RULE):
@@ -29,7 +33,7 @@ async def test_a_run_is_graded_saved_and_paid_for(evaluated, order, heard):
     [path] = order.folder.iterdir()
     run = results.load(path)
     assert (run.prompt, run.version) == (NAME, shipped()[NAME].version)
-    assert len(run.results) == 20
+    assert len(run.results) == cases_in(Split.DEV)
     assert 0 < run.score < 1
     assert not any(result.error for result in run.results)
     wrong = next(result for result in run.results if not result.passed)
@@ -44,7 +48,7 @@ async def test_a_run_is_graded_saved_and_paid_for(evaluated, order, heard):
     assert f"Cost: ${run.cost.usd:.4f}" in report
     async with evaluated.database.session() as session:
         spent = (await session.scalars(select(SpendEntryRow))).all()
-    assert len(spent) >= 20
+    assert len(spent) >= cases_in(Split.DEV)
     assert {entry.purpose for entry in spent} == {SpendPurpose.LEARNING}
     assert sum(entry.actual_usd for entry in spent) == run.cost.usd > 0
 
@@ -69,7 +73,8 @@ async def test_a_better_wording_is_put_in_use_and_taken_back(evaluated, order, h
         [trial] = (await session.scalars(select(TrialRow))).all()
         [version] = (await session.scalars(select(PromptVersionRow))).all()
     assert trial.subject == f"prompt:{NAME}@{in_use.version}"
-    assert (trial.conclusion, trial.worse, trial.cases) == ("better", 0, 41)
+    assert (trial.conclusion, trial.worse) == ("better", 0)
+    assert trial.cases == cases_in(Split.DEV, Split.HELD_OUT)
     assert version.score == 1 > version.baseline_score
 
     await commands.roll_back(evaluated, NAME, heard.append, model="Mock/test/judge", version="")
@@ -118,7 +123,7 @@ async def test_a_gateway_that_fails_is_not_held_against_the_prompt(evaluated, or
     run = results.load(next(order.folder.iterdir()))
     assert all("broken" in result.error for result in run.results)
     assert run.graded == []
-    assert "21 cases got no answer" in "\n".join(heard)
+    assert f"{cases_in(Split.HELD_OUT)} cases got no answer" in "\n".join(heard)
 
 
 async def test_a_run_stops_at_its_spending_cap(evaluated, order, heard):

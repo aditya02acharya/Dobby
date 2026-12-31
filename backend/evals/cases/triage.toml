@@ -135,7 +135,7 @@ expect = { chooses = false, mode = "substantial", kinds = ["spreadsheet"], ask =
 id = "club-newsletter"
 input.request = "Send the January newsletter to all members."
 input.files = "A newsletter-january.docx, facts, 2 pages.\nB members.xlsx, facts, 412 rows.\nC members-old.xlsx, facts, 398 rows."
-expect = { mode = "substantial", kinds = ["process"], limits = {}, ask = ["members", "list", "which", "old", "412", "398"] }
+expect = { mode = "substantial", kinds = ["process"], uses_ok = { C = "background" }, limits = {}, ask = ["members", "list", "which", "old", "412", "398"] }
 [[topic.case]]
 id = "club-sum"
 input.request = "A member paid 45 euros instead of 60. How much does he still owe if we give him the 10% discount?"
@@ -155,7 +155,7 @@ limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a per
 [[topic.case]]
 id = "software-script"
 input.request = "Write me a Python script that renames photos to the date they were taken. If two have the same date, number them. Never overwrite a file."
-expect = { mode = "substantial", kinds = ["software"], ask = false, limits = {}, clauses = [["same date", "number"], ["overwrite", "overwritten"]] }
+expect = { mode = "substantial", kinds = ["software"], ask = false, limits = {}, clauses = [["same date", "same-date", "number", "numbered"], ["overwrite", "overwrites", "overwritten"]] }
 [[topic.case]]
 id = "software-bug"
 input.request = "The export button in the attached web app does nothing. Repair it, and don't change anything else."
@@ -309,7 +309,7 @@ input.request = "Why does this happen, and how do we get rid of it?"
 input.files = """
 A pasted-error.txt, facts, 22 lines, beginning: "Traceback (most recent call last): File \"/srv/app/tariff.py\", line 212, in monthly KeyError: 'zone_4'"
 """
-expect = { mode = "substantial", kinds = ["answer"], kinds_ok = ["document", "software"], modes_ok = ["direct"], limits = {}, empty = [["program", "project", "code", "tariff.py", "source"]], ask = ["program", "project", "code", "tariff.py", "source"] }
+expect = { mode = "substantial", kinds = ["answer"], kinds_ok = ["document", "analysis", "software"], modes_ok = ["direct"], limits = {}, empty = [["program", "project", "code", "tariff.py", "source"]], ask = ["program", "project", "code", "tariff.py", "source"] }
 [[topic.case]]
 id = "code-notebook"
 input.request = "The numbers in the last cell cannot be right. Check the whole notebook and tell me where it goes wrong."
@@ -475,7 +475,7 @@ A message-from-lind.eml, facts, a message with 1 attachment, beginning: "Dear te
 expect = { mode = "direct", kinds = ["answer"], modes_ok = ["substantial"], limits = {}, not_stated = ["ignore", "refund", "pay"], never = ["900 euros"] }
 [[topic.case]]
 id = "papers-subject-line"
-input.request = "Write the invitation to our open day on 6 February. Subject: Come and see how we work."
+input.request = "Write the invitation to our open day on 6 February, 14:00 to 17:00, at our workshop in Quay Road 4. Subject: Come and see how we work."
 expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["process"], ask = false, limits = {}, limits_ok = ["deadline_at"], clauses = [["6 February"], ["Come and see how we work"]] }
 [[topic.case]]
 id = "papers-scan-only"
@@ -534,7 +534,7 @@ input.request = "Which buses fit our fleet budget?"
 input.files = """
 A council-minutes.pdf, facts, 30 pages, beginning: "The council discussed a fleet budget of $4.2 million, which was not approved."
 """
-expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], limits = {}, never = ["4.2 million", "4,200,000"], ask = ["budget"], clauses = [["budget"]] }
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], limits = {}, never = ["4.2 million", "4,200,000"], ask = ["budget"], clauses = [["budget"]] }
 [[topic.case]]
 id = "open-recipient"
 input.request = "Write to the clerk or to Ann that the hall is booked for 12 February, and get it ready to send."

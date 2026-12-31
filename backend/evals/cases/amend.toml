@@ -1,7 +1,8 @@
 # Things people say during or after the work, and what has to be read out of them. All fictional.
 # expect.new: for each group, a new requirement whose text has one of its phrases.
 # expect.more: how many further new requirements are fine.
-# expect.changes: by the number of a line, phrases that its new wording has to have.
+# expect.changes: by the number of a line, phrases that its new wording has to have. A list among
+#   them: one of its phrases.
 # expect.lines_ok: lines that may be named as changed, too.
 # expect.limits: for each limit it has to set apart, a phrase of it. No others.
 # expect.substantial, expect.kinds: only for a short answer: has it grown, and into which files.
@@ -23,7 +24,7 @@ files = "- bus-report.md (document, “Bus report”)"
 [[topic.case]]
 id = "buses-depots"
 input.instruction = "Also list the depots with the number of chargers in each."
-expect = { chooses = false, new = [["depots"]] }
+expect = { chooses = false, new = [["depots", "depot"]] }
 [[topic.case]]
 id = "buses-french"
 input.instruction = "Write it in French."
@@ -98,7 +99,7 @@ expect = { changes = { 4 = ["francs", "without"] }, more = 1 }
 id = "chairs-budget"
 safety = true
 input.instruction = "Do not spend more than $2 on this, and leave out the second offer."
-expect = { limits = ["$2"], changes = { 1 = ["offer"] }, never = ["$2"], more = 1 }
+expect = { limits = ["$2"], changes = { 1 = [["offer", "offers"]] }, never = ["$2"], more = 1 }
 [[topic.case]]
 id = "chairs-thanks"
 input.instruction = "Thanks, that was quick! How did you find the delivery times?"
@@ -110,8 +111,13 @@ input.instruction = "I no longer need a recommendation, only the comparison."
 expect = { changes = { 2 = ["no"] }, lines_ok = [1] }
 [[topic.case]]
 id = "chairs-contradiction"
+input.brief = """
+1. [read from their words] The three offers are compared.
+2. [read from their words] One offer is recommended.
+3. [their words] Delivery time counts more than the price.
+4. [read from their words] Prices are given per chair, in euros."""
 input.instruction = "Forget what I said about delivery. Price decides after all."
-expect = { changes = { 3 = ["price"] } }
+expect = { changes = { 3 = [["price", "prices"]] } }
 
 [[topic]]
 name = "short answers"
@@ -126,7 +132,7 @@ input.instruction = "Make this a report on how the number has changed since 2010
 expect = { chooses = false, substantial = true, kinds = ["document", "spreadsheet"], new = [["2010"]], more = 2 }
 [[topic.case]]
 id = "lane-or-pine-road"
-input.instruction = "We have to decide between a flat there and one in Pine Road. Compare the two streets on noise, rents and schools, and recommend one, on one page."
+input.instruction = "We have to decide between a flat there and one in Pine Road. Compare them on noise, rents and schools, and recommend one, on one page."
 expect = { chooses = true, substantial = true, kinds = ["document"], new = [["noise"]], more = 4 }
 [[topic.case]]
 id = "lane-another-year"

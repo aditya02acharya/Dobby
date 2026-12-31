@@ -1,6 +1,6 @@
 ---
 name: interactions
-version: 2
+version: 3
 purpose: Plan how to try out a finished page in a browser, to find what does not work.
 inputs: request, page, earlier
 ---
@@ -28,7 +28,7 @@ Source of the page:
 </page>
 {{#earlier}}
 
-Your earlier plan did not run, because these targets were not found:
+Your earlier plan stopped at an action that could not be carried out. The browser said, counting the steps from 0:
 {{earlier}}
-Correct those steps.
+Write the whole plan again without that mistake.
 {{/earlier}}

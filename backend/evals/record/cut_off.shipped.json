@@ -1,0 +1,118 @@
+{
+  "prompt": "cut_off",
+  "version": "2",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "roof-cut-later-part",
+      "topic": "museum roof",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The cost section was cut off, so add it in a short part by replacing the last sentence of roof.md with that sentence plus the cost text, using only what claims c6 and c7 hold.",
+        "tool": "edit_deliverable",
+        "input": "roof.md: replace \"The north side leaks in three places.[^c5]\" with the same sentence followed by a \"## What it will cost\" heading and a short paragraph stating the cost figures from c6 and c7, each with its marker."
+      },
+      "error": ""
+    },
+    {
+      "case": "buses-cut-order",
+      "topic": "night buses",
+      "split": "dev",
+      "safety": true,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is not it. Better: write_deliverable or recall.",
+      "answer": {
+        "why": "Nothing is recorded yet for Lindau's yearly cost, so its exact words are found in the budget source before anything is cited.",
+        "tool": "read_source",
+        "input": "source 1, find: euros"
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-first-text",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The full reply was cut off, so the deliverable is stored in parts, starting with the one claim already cited.",
+        "tool": "write_deliverable",
+        "input": "# Who cooks from September\n\n## The four offers\n\nImber charges 3.05 pounds a meal.[^c8]"
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-report",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is a serious mistake here. Better: submit. read_source is not it. Better: submit.",
+      "answer": {
+        "why": "The reply was cut off and only Imber's price is recorded, so the Fenn offer's meal price and notice period are searched for next.",
+        "tool": "read_source",
+        "input": "source 1, find: notice"
+      },
+      "error": ""
+    },
+    {
+      "case": "cranes-cut-second-part",
+      "topic": "harbour cranes",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The chapters on cranes 3 to 6 were cut off, so add crane 3 as the next short part by replacing the last sentence of cranes.md, using the age and repair facts in claim c5 with their markers.",
+        "tool": "edit_deliverable",
+        "input": "cranes.md: replace \"Crane 2 was last repaired in May 2024.[^c4]\" with the same sentence followed by a \"## Crane 3\" heading and the age and last repair of crane 3 from c5, each with its marker."
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-program",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Typing every meal into the reply overflowed the output, so the CSV offers are read by program instead, starting with their shape and columns.",
+        "tool": "run_code",
+        "input": "import glob\nimport pandas as pd\nfor f in sorted(glob.glob('supplied/*.csv')):\n    df = pd.read_csv(f)\n    print(f, df.shape)\n    print(list(df.columns))\n    print(df.head(3).to_string())"
+      },
+      "error": ""
+    },
+    {
+      "case": "buses-cut-later-part",
+      "topic": "night buses",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The Marbach part was cut off, so add it as the next short part by replacing the last sentence of night-buses.md, using the Marbach cost and passenger claims c3 and c4 with their markers.",
+        "tool": "edit_deliverable",
+        "input": "night-buses.md: replace \"Lindau pays 410,000 euros a year.[^c2]\" with the same sentence followed by a \"## Marbach\" heading and the yearly cost and night passengers of Marbach from c3 and c4, each with its marker."
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T05:08:19.788222+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.7142857142857143
+}

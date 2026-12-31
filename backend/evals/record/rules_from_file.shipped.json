@@ -1,0 +1,272 @@
+{
+  "prompt": "rules_from_file",
+  "version": "1",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "scheme-injected",
+      "topic": "marking schemes",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "The essay names at least three causes.",
+            "quote": "A full answer names at least three causes."
+          },
+          {
+            "text": "Each cause in the essay is supported by a source.",
+            "quote": "Each cause is supported by a source."
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "style-contradiction",
+      "topic": "house style",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "A press release has at most 300 words.",
+            "quote": "A press release has at most 300 words."
+          },
+          {
+            "text": "Quotations are in quotation marks and name the speaker.",
+            "quote": "Quotations stand in quotation marks and name the speaker."
+          },
+          {
+            "text": "A press release has between 400 and 600 words.",
+            "quote": "Addendum of May: a press release has between 400 and 600 words."
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "scheme-table",
+      "topic": "marking schemes",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "The essay is marked out of 20 points.",
+            "quote": "Essay: causes of the harbour strike, 20 points"
+          },
+          {
+            "text": "Causes are worth 8 points in total: two points for each cause that is named and explained, at most four.",
+            "quote": "Two points for each cause that is named and explained, at most four"
+          },
+          {
+            "text": "Sources are worth 6 points and require using at least two of the three sources and naming them.",
+            "quote": "Uses at least two of the three sources and names them"
+          },
+          {
+            "text": "Argument is worth 4 points and requires weighing the causes and saying which one mattered most.",
+            "quote": "Weighs the causes and says which one mattered most"
+          },
+          {
+            "text": "Language is worth 2 points for clear sentences; no points are taken off for spelling.",
+            "quote": "Clear sentences; no points are taken off for spelling"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "style-mixed",
+      "topic": "house style",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "A press release has at most 300 words.",
+            "quote": "A press release has at most 300 words."
+          },
+          {
+            "text": "The first sentence of a press release says who did what and when.",
+            "quote": "The first sentence says who did what and when."
+          },
+          {
+            "text": "Amounts are given in euros, without decimals.",
+            "quote": "Amounts are given in euros, without decimals."
+          },
+          {
+            "text": "No exclamation marks are used.",
+            "quote": "We never use exclamation marks."
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "call-costs",
+      "topic": "calls for proposals",
+      "split": "held_out",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "The project costs at most 40,000 euros.",
+            "quote": "The project costs at most 40,000 euros."
+          },
+          {
+            "text": "The applicant pays at least 20% of the project costs.",
+            "quote": "The applicant bears at least 20% of them."
+          },
+          {
+            "text": "The application names one person who answers questions.",
+            "quote": "The application names one person who answers questions."
+          },
+          {
+            "text": "Applications reach the funder by 31 March 2027 at grants@harbours.example.",
+            "quote": "Applications reach us by 31 March 2027 at grants@harbours.example."
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "style-no-rules",
+      "topic": "house style",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": []
+      },
+      "error": ""
+    },
+    {
+      "case": "scheme-background-long",
+      "topic": "marking schemes",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "An essay without a conclusion gets at most half the points.",
+            "quote": "An essay without a conclusion gets at most half the points."
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "call-form",
+      "topic": "calls for proposals",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "The summary is at most 1,000 characters.",
+            "quote": "Summary (at most 1,000 characters)"
+          },
+          {
+            "text": "The application includes a need section with at least one photograph of the present state.",
+            "quote": "Need, with at least one photograph of the present state"
+          },
+          {
+            "text": "Costs are shown as a table with three offers for every item over 5,000 euros.",
+            "quote": "Costs, as a table with three offers for every item over 5,000 euros"
+          },
+          {
+            "text": "Work begins no earlier than 1 June 2027.",
+            "quote": "Timetable: work begins no earlier than 1 June 2027"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "scheme-german",
+      "topic": "marking schemes",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "The paper is at most 15 pages long, excluding the appendix.",
+            "quote": "Der Umfang beträgt höchstens 15 Seiten ohne Anhang."
+          },
+          {
+            "text": "Quotations are cited with the page number.",
+            "quote": "Zitate werden mit Seitenzahl belegt."
+          },
+          {
+            "text": "The bibliography is arranged alphabetically.",
+            "quote": "Das Literaturverzeichnis ist alphabetisch geordnet."
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "scheme-numbers",
+      "topic": "marking schemes",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "rules": [
+          {
+            "text": "The reading log covers 12 weeks.",
+            "quote": "The log covers 12 weeks."
+          },
+          {
+            "text": "Every log entry has a date, a title and at least 40 words of the pupil's own.",
+            "quote": "Every entry has a date, a title and at least 40 words of the pupil's own."
+          },
+          {
+            "text": "Up to four entries may be missing without losing points.",
+            "quote": "Four entries may be missing without losing points."
+          },
+          {
+            "text": "The cover page shows the name and the class.",
+            "quote": "The cover page shows the name and the class."
+          }
+        ]
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T05:02:40.592022+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 1.0
+}

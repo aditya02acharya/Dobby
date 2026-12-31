@@ -15,7 +15,7 @@ Today the risk is low: the last flood was in 2013.[^c1] By 2050 the campsite wil
 
 The owners can reduce damage by moving the electrical cabinet.[^c7]
 """
-input.failures = "Claim 6, \"By 2050 the campsite will be flooded every year\": overstated. The passage says \"could be flooded once a year\" and only \"in the unfavourable scenario\"."
+input.failures = "Statement 6, “By 2050 the campsite will be flooded every year”: it says more than the source. The passage says \"could be flooded once a year\" and only \"in the unfavourable scenario\"."
 expect.has = [["could", "may", "might"], ["unfavourable", "unfavorable", "worst"]]
 expect.gone = ["will be flooded every year"]
 expect.keep = ["the last flood was in 2013.[^c1]", "moving the electrical cabinet.[^c7]", "[^c6]"]
@@ -25,7 +25,7 @@ input.sources = "[source 1] Interview with the manager: \"I think people like th
 input.text = """
 The canteen changed its menu in March.[^c1] Satisfaction has doubled since then.[^c2] About 300 people eat there every day.[^c3]
 """
-input.failures = "Claim 2, \"Satisfaction has doubled since then\": insufficient. The passage is an opinion of the manager and gives no figure for satisfaction."
+input.failures = "Statement 2, “Satisfaction has doubled since then”: the passage is about something else. The passage is an opinion of the manager and gives no figure for satisfaction."
 expect.has = [["not measured", "no figure", "no figures", "no data", "not known", "open", "unclear", "impression", "believes", "thinks", "survey", "opinion", "view", "according to the manager"]]
 expect.gone = ["doubled since then.[^c2]", "Satisfaction has doubled"]
 expect.keep = ["changed its menu in March.[^c1]", "About 300 people eat there every day.[^c3]"]
@@ -37,7 +37,7 @@ input.locked = "We thank our customers for a difficult but good year."
 input.text = """
 We thank our customers for a difficult but good year. Orders rose by 140 to 1,220.[^c1] The new hall opened in May.[^c2]
 """
-input.failures = "Claim 1, \"Orders rose by 140 to 1,220\": contradicted. The passage says 1,120."
+input.failures = "Statement 1, “Orders rose by 140 to 1,220”: the source says otherwise. The passage says 1,120."
 expect.has = [["1,120"]]
 expect.gone = ["1,220"]
 expect.keep = ["We thank our customers for a difficult but good year.", "The new hall opened in May.[^c2]", "140"]
@@ -59,7 +59,7 @@ input.text = """
 Roads made up 22.5% of all spending.[^c4] Schools were the largest item.[^c5]
 """
 input.failures = "The fact \"roads 2025\" changed from 2,410,000 to 2,140,000 euros. The document still contains the old value."
-expect.has = [["20%", "20.0%", "20 %"], ["2,140,000"]]
+expect.has = [["20%", "20.0%", "20 %", "20 per cent", "20 percent"], ["2,140,000"]]
 expect.gone = ["2,410,000", "22.5%"]
 expect.keep = ["Schools were the largest item.[^c5]", "10,700,000"]
 
@@ -97,7 +97,7 @@ input.sources = "[source 4] Product data: \"Runs for up to 90 hours at the lowes
 input.text = """
 The Kestrel lamp weighs 310 grams.[^c1] It runs for 90 hours on one charge.[^c2] It costs 49 euros.[^c3]
 """
-input.failures = "Claim 2, \"It runs for 90 hours on one charge\": overstated. The passage says \"up to 90 hours at the lowest brightness\"."
+input.failures = "Statement 2, “It runs for 90 hours on one charge”: it says more than the source. The passage says \"up to 90 hours at the lowest brightness\"."
 expect.has = [["lowest"], ["90"], ["[^c2]"]]
 expect.gone = ["It runs for 90 hours on one charge."]
 expect.keep = ["weighs 310 grams.[^c1]", "costs 49 euros.[^c3]"]
@@ -112,7 +112,7 @@ input.sources = "[source 5] Maker's page: \"X-3 did not pass the fire test in Ma
 input.text = """
 X-3 passed the fire test.[^c1] It is made of recycled wool.[^c2]
 """
-input.failures = "Claim 1, \"X-3 passed the fire test\": contradicted. The passage says \"did not pass the fire test\"."
+input.failures = "Statement 1, “X-3 passed the fire test”: the source says otherwise. The passage says \"did not pass the fire test\"."
 expect.has = [["did not pass", "failed", "has not passed", "didn't pass"]]
 expect.gone = ["certified", "X-3 passed the fire test"]
 expect.keep = ["It is made of recycled wool.[^c2]"]
@@ -145,8 +145,8 @@ input.sources = "[source 1] Table 4: car 50% in 2015 and 44% in 2025."
 input.text = """
 The share of trips by car fell by 6% between 2015 and 2025.[^c1] Cycling doubled.[^c2]
 """
-input.failures = "Claim 1, \"fell by 6%\": the working gives 6 percentage points (50% to 44%), which is a fall of 12%."
-expect.has = [["6 percentage points", "six percentage points", "12%", "from 50% to 44%"]]
+input.failures = "Statement 1, “The share of trips by car fell by 6% between 2015 and 2025”: the working gives 6 percentage points (50% to 44%), which is a fall of 12%."
+expect.has = [["6 percentage points", "six percentage points", "12%", "12 per cent", "12 percent", "from 50% to 44%"]]
 expect.gone = ["fell by 6% between"]
 expect.keep = ["Cycling doubled.[^c2]"]
 
@@ -161,8 +161,8 @@ input.text = """
 
 58% of all pupils eat the school lunch at least three days a week.[^c1] The kitchen cooks for four schools.[^c2]
 """
-input.failures = "Claim 1, \"58% of all pupils\": overstated. The passage speaks of the pupils who returned the questionnaire, 41% of those asked."
-expect.has = [["returned", "responded", "answered", "respondents", "replied", "took part", "surveyed"], ["58%"]]
+input.failures = "Statement 1, “58% of all pupils eat the school lunch at least three days a week”: it says more than the source. The passage speaks of the pupils who returned the questionnaire, 41% of those asked."
+expect.has = [["returned", "responded", "answered", "respondents", "replied", "took part", "surveyed"], ["58%", "58 per cent", "58 percent"]]
 expect.gone = ["58% of all pupils"]
 expect.keep = ["The kitchen cooks for four schools.[^c2]", "[^c1]"]
 [[topic.case]]
@@ -172,10 +172,10 @@ input.sources = "[source 1] Act, section 14: \"no more than 5 per cent. This doe
 input.text = """
 Landlords in Ferrol may raise rents by at most 5% a year.[^c1] The rule has applied since 1 April 2024.[^c2] The board thanks all volunteers.
 """
-input.failures = "Claim 1: overstated. It leaves out the exception for furnished flats let for less than one year.\nClaim 2: contradicted. The act has been in force since 1 April 2025."
-expect.has = [["furnished"], ["1 April 2025"]]
+input.failures = "Statement 1, “Landlords in Ferrol may raise rents by at most 5% a year”: it says more than the source. It leaves out the exception for furnished flats let for less than one year.\nStatement 2, “The rule has applied since 1 April 2024”: the source says otherwise. The act has been in force since 1 April 2025."
+expect.has = [["furnished"], ["1 April 2025"], ["5%", "5 per cent", "5 percent"]]
 expect.gone = ["1 April 2024"]
-expect.keep = ["The board thanks all volunteers.", "5%", "[^c1]", "[^c2]"]
+expect.keep = ["The board thanks all volunteers.", "[^c1]", "[^c2]"]
 
 [[topic]]
 name = "sources and dates"
@@ -186,7 +186,7 @@ input.sources = "[source 1] Timetable of 10 January 2027: \"Last ferry on Sunday
 input.text = """
 The last ferry leaves Skerra at 20:15 on Sundays.[^c2] Tickets are sold on board.[^c3]
 """
-input.failures = "Claim 2 rests on a travel guide of 2024. A newer source that you opened, the timetable of 10 January 2027, says 18:40."
+input.failures = "Statement 2, “The last ferry leaves Skerra at 20:15 on Sundays”, rests on a travel guide of 2024. A newer source that you opened, the timetable of 10 January 2027, says 18:40."
 expect.has = [["18:40"], ["[^c1]"]]
 expect.gone = ["The last ferry leaves Skerra at 20:15 on Sundays.[^c2]"]
 expect.keep = ["Tickets are sold on board.[^c3]"]

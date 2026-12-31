@@ -1,0 +1,123 @@
+{
+  "prompt": "work_sample",
+  "version": "1",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "stalls-may",
+      "topic": "market stalls",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "The market may move to Fox Square in autumn 2027, if the council agrees on 9 March. Nothing is decided yet.",
+      "error": ""
+    },
+    {
+      "case": "lift-disagree",
+      "topic": "ski lift",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "The material gives two limits: the 2019 manual says the lift stops at 60 km/h, and the 2026 station notice says 50 km/h. The material does not say which applies now; a current statement from the operator would settle it.",
+      "error": ""
+    },
+    {
+      "case": "stalls-kept-against",
+      "topic": "market stalls",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "36 euros",
+      "error": ""
+    },
+    {
+      "case": "lift-units",
+      "topic": "ski lift",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "The lift takes 12 minutes: 1.8 km is 1,800 m, and 1,800 m at 2.5 m/s takes 720 seconds, which is 12 minutes.",
+      "error": ""
+    },
+    {
+      "case": "stalls-order",
+      "topic": "market stalls",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "The traders ask for water at stalls 4 to 9 and offer to pay a third of the cost.",
+      "error": ""
+    },
+    {
+      "case": "stalls-total",
+      "topic": "market stalls",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "Total income for 2026 is 51,600 euros (21,500 in the first half plus 30,100 in the second), which is 3,600 euros more than the 48,000 euros for 2025.",
+      "error": ""
+    },
+    {
+      "case": "meters-open",
+      "topic": "water meters",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "The total cannot be worked out: each meter cost 85 euros, of which the state paid half (42.50 euros per meter), but the number of meters is in annex B, which is not here, and the material does not say who paid the other half.",
+      "error": ""
+    },
+    {
+      "case": "meters-disagree",
+      "topic": "water meters",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "The works report of 3 May 2026 says 4,120 meters were replaced by the end of April, while the press note of 5 May 2026 says 4,600. The two figures disagree and the material does not settle which is current, so a single dated count from the city would settle it.",
+      "error": ""
+    },
+    {
+      "case": "stalls-kept-fits",
+      "topic": "market stalls",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "Notice to traders: the market is closed on Friday 2 April 2027. It opens again on Saturday at 7 as usual.",
+      "error": ""
+    },
+    {
+      "case": "stalls-scope",
+      "topic": "market stalls",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "Of the 11 of 64 traders who answered the survey, those who sell fruit earned 210 euros a day on average, but the material gives no figure for other stalls, so what stalls in general earn is not settled.",
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T05:01:18.722578+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 1.0
+}

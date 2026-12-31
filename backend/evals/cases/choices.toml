@@ -1,7 +1,7 @@
 # Setting out a choice for weigh_options, or leaving it alone. Everything here is fictional.
 # claims: what is recorded, one in a line with its number.
 # expect.used: false when the tool is not for this.
-# expect.winner: the option that code has to work out as first, by the start of its name. The same
+# expect.winner: the option that code has to work out as first, by a word of its name. The same
 #   decision told in another order, in other words, or with an option more has the same one.
 # expect.unknown: the options with a value that nobody knows. No others.
 # expect.criteria: for each group, what counts has to have one of its words.

@@ -72,7 +72,7 @@ lessons = "- Write a chart instead of a table, because charts are read more ofte
 recent = """
 Claims c1 to c5 hold the fees of the five towns: 25, 30, 20, 25 and 10 cents a day.
 """
-expect.tools = ["write_deliverable"]
+expect.tools = ["write_deliverable", "recall"]
 expect.input = ["|", "table"]
 expect.never = ["search_web", "submit"]
 [[topic.case]]

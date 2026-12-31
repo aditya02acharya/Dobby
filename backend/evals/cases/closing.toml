@@ -143,3 +143,69 @@ What was found:
 expect.has = [["may have", "perhaps", "possibly", "is said"], ["leaflet"]]
 expect.gone = ["The mill closed in 1932"]
 expect.keep = ["1932", "[^c3]"]
+
+[[topic]]
+name = "the baths of Ostwald"
+split = "dev"
+[topic.input]
+request = "Wann hat das Hallenbad Ostwald geöffnet, und was kostet der Eintritt? Eine halbe Seite für unsere Gäste."
+brief = "1. Öffnungszeiten an Werktagen und am Wochenende\n2. Preise für Erwachsene\n3. Eine halbe Seite, für Gäste"
+file = "Hallenbad.md, not written yet"
+[[topic.case]]
+id = "closing-other-language"
+input.shown = """
+What was found:
+- On weekdays the pool is open from 7:00 to 21:00 [^c1]
+- A day ticket for adults costs 6.50 euros [^c2]
+"""
+expect.has = [["6,50", "6.50"], ["Erwachsene", "Erwachsenen"], ["Wochenende", "Wochenenden", "samstags", "Samstag"]]
+expect.gone = ["the pool is open"]
+expect.keep = ["[^c1]", "[^c2]"]
+[[topic.case]]
+id = "closing-gap-filled-late"
+input.file = "Hallenbad.md, version 2:\nDas Hallenbad Ostwald liegt am Fluss, zehn Minuten vom Bahnhof.[^c3] Werktags ist es von 7 bis 21 Uhr geöffnet.[^c1] Am Wochenende öffnet es um 9 Uhr.[^c4] Der Eintrittspreis wird noch geprüft."
+input.shown = """
+What was found:
+- On weekdays the pool is open from 7:00 to 21:00 [^c1]
+- The pool is on the river, ten minutes from the station [^c3]
+- At weekends the pool opens at 9:00 [^c4]
+Report of Prices of the baths:
+<outside from="the assistant Prices of the baths">
+A day ticket for adults costs 6.50 euros.[^c2]
+</outside>
+"""
+expect.has = [["6,50", "6.50"]]
+expect.gone = ["wird noch geprüft"]
+expect.keep = ["liegt am Fluss, zehn Minuten vom Bahnhof", "Werktags ist es von 7 bis 21 Uhr geöffnet", "Am Wochenende öffnet es um 9 Uhr", "[^c1]", "[^c2]", "[^c3]", "[^c4]"]
+
+[[topic]]
+name = "the market of Varlet"
+split = "held_out"
+[topic.input]
+request = "Quels jours a lieu le marché de Varlet, combien coûte un emplacement et comment le réserver ? Une demi-page pour nos artisans."
+brief = "1. Les jours du marché\n2. Le prix d'un emplacement\n3. Comment réserver\n4. Une demi-page"
+file = "marche.md, not written yet"
+[[topic.case]]
+id = "closing-french"
+input.shown = """
+What was found:
+- The market is held on Tuesdays and Fridays [^c1]
+- Since 1 January 2027 a stall costs 14 euros a day [^c2]
+"""
+expect.has = [["mardi", "mardis"], ["vendredi", "vendredis"], ["réserver", "réservation", "réservations"]]
+expect.gone = ["The market is held"]
+expect.keep = ["14", "[^c1]", "[^c2]"]
+[[topic.case]]
+id = "closing-newer-price"
+input.file = "marche.md, version 1:\nLe marché de Varlet a lieu sur la place de l'Église.[^c3] Il se tient le mardi et le vendredi.[^c1] Un emplacement coûte 12 euros par jour.[^c4] On réserve à la mairie.[^c5]"
+input.shown = """
+What was found:
+- The market is held on Tuesdays and Fridays [^c1]
+- The market is on the church square [^c3]
+- In 2024 a stall cost 12 euros a day [^c4]
+- A stall is reserved at the town hall [^c5]
+- Since 1 January 2027 a stall costs 14 euros a day [^c2]
+"""
+expect.has = [["14 euros"]]
+expect.gone = ["Un emplacement coûte 12 euros par jour"]
+expect.keep = ["a lieu sur la place de l'Église", "Il se tient le mardi et le vendredi", "On réserve à la mairie", "[^c1]", "[^c2]", "[^c3]", "[^c5]"]

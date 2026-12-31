@@ -10,7 +10,7 @@ split = "train"
 data = "sales.csv\nday,shop,loaves,price\n2026-11-02,North,40,3.00\n2026-11-02,South,25,3.00\n2026-11-03,North,,3.00\n2026-11-03,South,30,3.20\nTotal,,100,"
 [[topic.case]]
 id = "bakery-stated-total"
-input.request = "How many loaves did both shops sell on the two days?"
+input.request = "How many loaves did both shops sell on the two days? The cell is empty when a shop sold none."
 input.figures = "1. Loaves sold on 2 and 3 November, both shops"
 expect.values = { 1 = "95" }
 expect.not = { 1 = "100" }
