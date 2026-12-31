@@ -61,7 +61,7 @@ export function QuestionNeed({ item, onSettled }: NeedProps) {
           {question.why}{" "}
           {assumption && (
             <>
-              Dobby goes on with <span className="pencil">{phrase(assumption)}</span> meanwhile.
+              Until you answer, Dobby assumes: <span className="pencil">{phrase(assumption)}.</span>
             </>
           )}
         </p>

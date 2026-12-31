@@ -38,6 +38,13 @@ class CouldNotProcess(SandboxError):
     code = "could_not_process"
 
 
+class NotStarted(SandboxError):
+    """A program of the sandbox itself did not start. Nothing was learned about the file."""
+
+    status = 503
+    code = "not_started"
+
+
 class NoSpace(SandboxError):
     status = 507
     code = "no_space"

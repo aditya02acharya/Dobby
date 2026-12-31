@@ -2,7 +2,7 @@
 
 import asyncio
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from itertools import takewhile
 
@@ -10,6 +10,7 @@ from openpyxl.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
 from dobby.checks.context import CannotCheck, CheckContext
+from dobby.checks.given import added_words, given_data, passed_as_given
 from dobby.checks.nature import WORKBOOKS
 from dobby.checks.opening import suffix
 from dobby.checks.records import Subject
@@ -60,7 +61,10 @@ async def _data(ctx: CheckContext) -> bytes:
 
 
 async def book_of(ctx: CheckContext) -> Workbook:
-    data = await _data(ctx)
+    return await _opened(await _data(ctx))
+
+
+async def _opened(data: bytes) -> Workbook:
     try:
         return await asyncio.to_thread(open_workbook, data)
     except TooManyCells as error:
@@ -68,6 +72,22 @@ async def book_of(ctx: CheckContext) -> Workbook:
             "The workbook is too large to be checked cell by cell.",
             resolution="the workbook is split or summarised, and checked",
         ) from error
+
+
+async def judged(
+    ctx: CheckContext, find: Callable[[Workbook], list[str]], label: str, good: str
+) -> CheckResult:
+    """Of a workbook that somebody gave to be changed, only what the change adds is a fault."""
+    book = await book_of(ctx)
+    problems = await asyncio.to_thread(find, book)
+    if not problems:
+        return passed(good)
+    given = await given_data(ctx)
+    before = await asyncio.to_thread(find, await _opened(given)) if given else []
+    new, old = added_words(problems, before)
+    if not new:
+        return passed_as_given(good, old)
+    return failed(new[0], text_proof(label, new))
 
 
 @dataclass(frozen=True)
@@ -123,19 +143,22 @@ class FormulasNotTypedOver(WorkbookChecker):
     closes_when = "those cells are formulas again, and each assumption has a cell of its own"
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        book = await book_of(ctx)
-        typed = [
-            f"{cell.place} is a typed {cell.value} between two formulas."
-            for sheet in book.worksheets
-            for cell in typed_over(sheet)
-        ]
-        buried = [
-            f"The number {number} is written inside {len(places)} formulas, such as {places[0]}."
-            for number, places in buried_numbers(book.worksheets).items()
-        ]
-        if problems := typed + buried:
-            return failed(problems[0], text_proof("Cells", problems))
-        return passed("No typed number was found where a formula belongs.")
+        return await judged(
+            ctx, _typed_in, "Cells", "No typed number was found where a formula belongs."
+        )
+
+
+def _typed_in(book: Workbook) -> list[str]:
+    typed = [
+        f"{cell.place} is a typed {cell.value} between two formulas."
+        for sheet in book.worksheets
+        for cell in typed_over(sheet)
+    ]
+    buried = [
+        f"The number {number} is written inside {len(places)} formulas, such as {places[0]}."
+        for number, places in buried_numbers(book.worksheets).items()
+    ]
+    return typed + buried
 
 
 class InputsDriveResults(WorkbookChecker):
@@ -184,8 +207,9 @@ class InputsDriveResults(WorkbookChecker):
 
 def _other_values(before: object) -> Iterator[float]:
     number = float(before) if isinstance(before, int | float) else 0.0
-    yield number * 1.1 + (1 if number == 0 else 0)
-    yield number * 3 + 10  # past a threshold or a maximum
+    yield round(number * 1.1, 10) + (1 if number == 0 else 0)  # 6175.4, not 6175.400000000001
+    yield number * 3 + 10  # past a threshold
+    yield number / 10  # under one, such as a grant that is at its maximum already
 
 
 class TotalsReconcile(WorkbookChecker):
@@ -293,11 +317,12 @@ class UnitsAndDatesClean(WorkbookChecker):
     closes_when = "numbers and dates are stored as values, and each column has one unit"
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        book = await book_of(ctx)
-        problems = [problem for sheet in book.worksheets for problem in _column_problems(sheet)]
-        if problems:
-            return failed(problems[0], text_proof("Columns", problems))
-        return passed("Numbers and dates are stored as values, one unit to a column.")
+        return await judged(
+            ctx,
+            lambda book: [each for sheet in book.worksheets for each in _column_problems(sheet)],
+            "Columns",
+            "Numbers and dates are stored as values, one unit to a column.",
+        )
 
 
 def _column_problems(sheet: Worksheet) -> Iterator[str]:

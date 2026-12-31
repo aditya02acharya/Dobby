@@ -67,6 +67,8 @@ async def test_a_lesson_that_works(lesson: Any, reviewer: ScriptedReviewer) -> N
     asked = next(each for each in reviewer.shown if "id: q6" in each)
     assert "starts from a higher price" not in asked  # the explanations are the key as well
     assert "Percent means “out of a hundred”" in asked
+    judged = next(each for each in reviewer.shown if "Requirement: It teaches percentages" in each)
+    assert "starts from a higher price" in judged  # nobody can judge a page without its questions
 
 
 async def test_a_wrong_key_is_found_by_the_second_model(lesson: Any) -> None:
@@ -254,6 +256,9 @@ async def test_a_page_without_a_list_of_its_questions(lesson: Any) -> None:
         .replace("getElementById('content')", "getElementById('other')")
     )
     found = (await lesson(plain))["answers_hold"]
+    assert found.status == FAILED
+    assert "its answers could not be checked" in found.summary
+    found = (await lesson(plain.replace("data-question", "data-part")))["answers_hold"]
     assert found.status == PASSED
     assert found.summary == "Its questions, if it has any, were not checked against a key."
 

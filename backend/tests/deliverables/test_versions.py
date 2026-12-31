@@ -237,6 +237,22 @@ async def test_the_difference_between_versions(desk: Desk) -> None:
     assert changed == [("wait", "act now")]
 
 
+async def test_a_changed_question_of_a_page_is_a_difference(desk: Desk) -> None:
+    """Its scripts write the questions, so the text of the page has none of them."""
+    page = (
+        '<p>Queues</p><script type="application/json" id="content">{"dobby": 1, "items": [{"id": '
+        '"q1", "kind": "choice", "ask": "What helps?", "options": ["Wait", "A second till"], '
+        '"answer": ["A second till"]}]}</script>'
+    )
+    lesson = await desk.deliver(page, "queue.html")
+    await desk.deliver(page.replace('["Wait", ', '["Wait", "Shout", '), "queue.html")
+
+    diff = await desk.services.deliverables.diff(desk.job.id, lesson, 1, 2)
+
+    assert [part.after.strip() for part in diff.parts if part.kind != "same"] == ["Shout"]
+    assert not diff.note.startswith("The words are the same")
+
+
 async def test_a_deliverable_of_another_job_is_not_found(desk: Desk) -> None:
     report = await desk.deliver(DRAFT)
     async with desk.services.database.session() as session:

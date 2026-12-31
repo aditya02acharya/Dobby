@@ -115,7 +115,9 @@ async def test_a_scanned_letter_and_a_picture_in_a_project(services, give, use) 
     result = await use("look_at", name="A", page=3)
     assert "Page 3 of 3 of A" in result.text
     assert "say so where it matters" in result.text
-    assert result.data["looked"] == {"file_id": scan, "member": "", "page": 3}
+    (picture,) = result.pictures
+    page = {"file_id": scan, "member": "", "page": 3, "sha256": picture.sha256}
+    assert result.data["looked"] == page
     await size_of(services, result)
     with pytest.raises(Exception, match="It has 3 pages, so there is no page 4"):
         await use("look_at", name="A", page=4)
@@ -127,6 +129,16 @@ async def test_a_scanned_letter_and_a_picture_in_a_project(services, give, use) 
     assert await size_of(services, inside) == (300, 200)
     with pytest.raises(ToolFailed, match="no pages to look at"):
         await use("look_at", name="B/a.py")
+
+
+async def test_reading_a_picture_leads_to_looking_at_it(give, use) -> None:
+    photo = io.BytesIO()
+    Image.new("RGB", (30, 20)).save(photo, "JPEG")
+    await give("A", "receipt.jpg", photo.getvalue())
+    with pytest.raises(ToolFailed, match="Look at it with look_at and A"):
+        await use("read_file", name="A")
+    with pytest.raises(ToolFailed, match="Write the statement without a marker"):
+        await use("cite", statement="It cost 16.80.", kind="calculation", follows_from=["A"])
 
 
 async def test_the_pages_of_a_scan_in_one_picture_file(services, give, use) -> None:
@@ -196,6 +208,14 @@ async def test_trying_every_control_of_a_page_for_use(services, use, job) -> Non
         "The page on a desktop, as it opened",
         "The page on a phone, as it opened",
     ]
+
+
+async def test_a_page_that_was_written_is_opened_by_its_name(services, use, job) -> None:
+    await services.sandbox.put(job.id, "deliverables/Lesson.html", page().encode())
+    result = await use("browse_local", path="Lesson.html")
+    assert "title" in result.text
+    with pytest.raises(ToolFailed, match=r"no file 'Leson\.html'"):
+        await use("browse_local", path="Leson.html")
 
 
 async def test_steps_with_a_fresh_page_in_between(services, use, job) -> None:

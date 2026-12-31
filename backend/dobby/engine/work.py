@@ -15,7 +15,7 @@ from dobby.store.tables import (
 )
 from dobby.tools.assistants import DirectAssistants
 from dobby.tools.base import Tool
-from dobby.tools.finishing import Delegate, Submit
+from dobby.tools.finishing import WAITING, Delegate, Submit
 
 from . import news, wording
 from .agents import lead_strand
@@ -144,7 +144,7 @@ async def _nothing_more(hold: Hold, crew: Crew, strand: StrandRow) -> bool:
     engine waits for them without asking it. True when it has to be asked again."""
     if not await crew.is_busy():
         return await _give_reports(hold, crew, strand)
-    await hold.say("Waiting for its assistants")
+    await hold.say(WAITING)
     await crew.wait()
     await _give_reports(hold, crew, strand)
     return True

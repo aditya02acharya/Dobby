@@ -82,6 +82,8 @@ class Place:
     title: Title | None = None  # None: a title keeps its size
     inset: tuple[float, float] = (0.0, 0.0)
     moves_text: bool = False  # the layout has its text elsewhere than `text`
+    title_ink: Ink | None = None  # where the layout's own cannot be read; None: as it has it
+    text_ink: Ink | None = None
     ink: Ink | None = None  # for words outside placeholders; None: as the theme has it
     quiet: Ink = MSO_THEME_COLOR.TEXT_2
     links: bool = True  # their colour can be read on this background
@@ -241,7 +243,9 @@ class _Reader:
         written = body or content.bodies[0]
         # Charts and tables stand on the slide itself, and not on the ground that a text may have.
         by_title = kind is SlideKind.OPENING or written.is_filled
-        colour = title.colour if by_title else written.colour
+        title_ink = layout.ink_instead(title)
+        text_ink = (layout if body else content).ink_instead(written)
+        colour = (title_ink or title.colour) if by_title else (text_ink or written.colour)
         paper = layout.background or ("FFFFFF" if contrast(colour, "FFFFFF") >= 3 else "000000")
         setting = _setting(body, self._look.body.face, _SMALLEST_TEXT) if body else None
         return Place(
@@ -257,6 +261,8 @@ class _Reader:
             inset=_INSET,
             without_bullets=body.without_bullets if body else frozenset(),
             moves_text=lower != text or (kind is SlideKind.BESIDE and beside is None),
+            title_ink=title_ink,
+            text_ink=text_ink,
             ink=colour,
             quiet=_quiet(layout, colour, paper),
             links=contrast(layout.scheme.named("hlink") or colour, paper) >= _READABLE,

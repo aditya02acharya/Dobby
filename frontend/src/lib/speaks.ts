@@ -20,6 +20,7 @@ export function speaks(claim: Pick<Claim, "kind" | "evidence" | "working" | "inp
   if (claimStanding(claim) === "sound") return "";
   const telling = tellingPassage(claim);
   if (telling?.located === "not_found") return "The quoted words are not in the source.";
+  if (telling?.warnings.some((each) => /^(Date|Number) differs/.test(each))) return "The source gives another date or figure.";
   if (telling?.support === "supported") return "The source has this in other words only.";
   return bySupport[telling?.support ?? "not_judged"];
 }
@@ -34,7 +35,9 @@ export function tellingPassage(claim: Pick<Claim, "evidence">): Evidence | undef
 function own({ kind, working, inputs, warnings }: Pick<Claim, "kind" | "working" | "inputs" | "warnings">): string {
   switch (kind) {
     case "calculation":
-      if (warnings.length > 0) return "The working does not add up.";
+      if (warnings.some((each) => each.startsWith("The working does not add up"))) return "The working does not add up.";
+      // The five of "over five years" is in no source. Whether such a figure is right, a check asks.
+      if (warnings.some((each) => !each.startsWith("Not in the inputs"))) return "The working gives something else.";
       return working ? "" : "No working was recorded.";
     case "interpretation":
       return inputs.length > 0 ? "" : "Dobby concluded this. Nothing here shows it.";

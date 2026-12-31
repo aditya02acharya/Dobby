@@ -66,6 +66,28 @@ async def round_two(engine: Engine, job_id: str, text: str, **more: Any) -> JobD
     return await engine.until(ended, "the second round to end")
 
 
+async def test_whoever_reads_the_words_is_told_what_was_pointed_at(
+    engine: Engine, script: Script
+) -> None:
+    """ "Call this button Start" asks for nothing that can be checked without the button."""
+    job_id = await reported(engine, script)
+    asked: list[str] = []
+
+    def reads_it(request: Any) -> Any:
+        asked.append(str(request.messages))
+        return answer(request, lines=[])
+
+    script.amend = reads_it
+    place = {"kind": "element", "words": "the “Check” button", "selector": "#check"}
+    await round_two(engine, job_id, "Call this button Start.", places=[place])
+    assert "what the page calls “the 'Check' button”, element #check" in asked[0]
+    judged = [
+        str(each.messages) for each in script.seen if "Later instruction" in str(each.messages)
+    ]
+    assert judged
+    assert all("(about what the page calls “the 'Check' button”" in each for each in judged)
+
+
 async def test_words_that_change_a_line_stand_beside_it(engine: Engine, script: Script) -> None:
     job_id = await reported(engine, script)
     suggestion = "State in French how many buses are electric"
@@ -83,6 +105,35 @@ async def test_words_that_change_a_line_stand_beside_it(engine: Engine, script: 
     edit = ClauseEdit(unchanged_by=later.command_id)
     brief = await engine.services.briefs.edit(job_id, line.id, edit, engine.owner)
     assert brief.clauses[0].changed_by == []
+
+
+async def test_nobody_is_asked_again_what_they_have_said_since(
+    engine: Engine, script: Script
+) -> None:
+    guess = "Reckons with 104 buses"
+    script.triage = substantial(open_points=[point("104 buses or 98?", guess)])
+    script.work = follows(f"{GOOD} There are 98.", "98 it is")
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).guesses
+    line = next(
+        each.number
+        for each in (await engine.services.jobs.detail(job_id)).brief.clauses
+        if each.text == guess
+    )
+    script.amend = reads({"words": "98 it is", "line": line, "text": "Reckons with 98 buses"})
+    detail = await round_two(engine, job_id, "98 it is.")
+
+    assert detail.questions == []
+    assert detail.guesses == []
+    assert "104 buses or 98?" not in str(script.work_requests[-1].messages[-3:])
+
+    # Those words were about something else, so the question stands as it did.
+    clause = next(each for each in detail.brief.clauses if each.number == line)
+    edit = ClauseEdit(unchanged_by=detail.commands[0].id)
+    await engine.services.briefs.edit(job_id, clause.id, edit, engine.owner)
+    detail = await engine.services.jobs.detail(job_id)
+    assert [each.text for each in detail.questions] == ["104 buses or 98?"]
 
 
 async def test_a_new_requirement_is_a_line_and_is_checked(engine: Engine, script: Script) -> None:

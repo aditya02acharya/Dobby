@@ -12,6 +12,7 @@ import { useLive } from "@/events/live";
 import { openChecks } from "@/lib/checks";
 import { judgedWords } from "@/lib/judges";
 import { formatMoney } from "@/lib/money";
+import { count } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { goesOn, jobStatusWords, nowWords } from "@/lib/words";
 import { FinishButton } from "./limits/Verbs";
@@ -57,7 +58,8 @@ function openedTitle({ outcome, if_stopped_now: now }: JobDetail): string {
 
 const endWords: Partial<Record<JobDetail["status"], string>> = { cancelled: "Stopped", blocked: "Ended" };
 
-function Ended() {
+/** When it ended, what it cost, and the way to how it went. */
+export function Ended() {
   const { job } = useProof();
   return (
     <p className="quiet">
@@ -80,7 +82,7 @@ function HowItWent() {
 function Activity() {
   const { job } = useProof();
   const stoppedSince = useDesk().data?.stopped_since;
-  const strands = job.strands.filter((strand) => strand.status === "running");
+  const helping = job.strands.filter((strand) => strand.role === "assistant" && strand.status === "running").length;
   const live = useLive(job.id).findLast((event) => event.kind === "activity" && !event.data["strand_id"]);
   if (stoppedSince && goesOn(job)) {
     return (
@@ -92,8 +94,8 @@ function Activity() {
   return (
     <p>
       {nowWords(job, live?.data["activity"])}{" "}
-      {job.status !== "paused" && strands.length > 1 && (
-        <Popover trigger={<TextButton>{`${strands.length} at work`}</TextButton>} title="At work now">
+      {job.status !== "paused" && helping > 0 && (
+        <Popover trigger={<TextButton>{count(helping, "assistant")}</TextButton>} title="Assistants">
           <Strands job={job} />
         </Popover>
       )}
@@ -101,7 +103,7 @@ function Activity() {
   );
 }
 
-/** Who does what. A list to look something up in, not the way to follow the work. */
+/** Which assistant does what. A list to look something up in, not the way to follow the work. */
 function Strands({ job }: { job: JobDetail }) {
   const live = useLive(job.id);
   const doing = (id: string, stored: string) => {
@@ -110,13 +112,12 @@ function Strands({ job }: { job: JobDetail }) {
   };
   return (
     <ul className={styles.strands}>
-      {job.strands.map((strand) => (
+      {job.strands.filter((strand) => strand.role === "assistant").map((strand) => (
         <li key={strand.id}>
           <p>
             <strong>{strand.title}</strong>
           </p>
           <p>{strand.status === "running" ? doing(strand.id, strand.activity) : strand.result || "Ended"}</p>
-          {strand.assignment && <p className="quiet small">{strand.assignment}</p>}
         </li>
       ))}
     </ul>

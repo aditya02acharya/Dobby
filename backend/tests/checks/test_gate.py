@@ -79,7 +79,9 @@ async def test_an_empty_file_is_blocked(world: World) -> None:
     await world.deliver("  \n", filename="letter.txt")
     outcome = await world.decide()
     assert outcome.status == JobStatus.BLOCKED
-    assert any("The file is empty." in gap.text for gap in outcome.gaps)
+    [text] = [gap.text for gap in outcome.gaps if "The file is empty." in gap.text]
+    assert "“The file opens” in" in text
+    assert "did not pass" in text, "the name of the check alone would say that all is well"
 
 
 async def test_a_file_of_headings_is_not_a_result(world: World) -> None:
@@ -280,6 +282,13 @@ async def test_cancelling_says_what_happened_and_what_nobody_knows(world: World)
     assert outcome.sent == [sent.id]
     assert any("may or may not have happened: “Reminder”" in d for d in outcome.disclosures)
     assert await world.gate.reconsider(world.job_id) is None
+
+
+async def test_stopping_before_anything_was_made_leaves_nothing_to_settle(world: World) -> None:
+    await world.job()
+    outcome = await world.gate.cancel(world.job_id, by="Owner")
+    assert outcome.headline == "Stopped before it was finished"
+    assert outcome.gaps == [], "whoever stopped it waits for no check and no file"
 
 
 async def test_the_preview_writes_nothing(world: World) -> None:

@@ -25,6 +25,7 @@ from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import DeliverableRow, DeliverableVersionRow, SourceRow
 
+from .pages import pages_of_text
 from .project import Project
 from .records import JobRecords, Subject
 
@@ -147,9 +148,24 @@ class CheckContext:
     async def pages(self, deliverable: DeliverableRow | None = None) -> list[bytes]:
         """An image of each page as the recipient sees it."""
         chosen = deliverable or self.deliverable
+        row = await self._drawn(chosen)
+
+        async def read() -> list[bytes]:
+            return [await self.bench.blobs.get(sha) for sha in row.pages]
+
+        return await self.round.once(("pages", chosen.id, row.number), read)
+
+    async def pages_of_text(self) -> int:
+        """How many pages there are before those with nothing but source notes."""
+        row = await self._drawn(self.deliverable)
+        if not row.pdf_sha256:
+            return len(row.pages)
+        return await asyncio.to_thread(pages_of_text, await self.bench.blobs.get(row.pdf_sha256))
+
+    async def _drawn(self, chosen: DeliverableRow) -> DeliverableVersionRow:
         number = self.version_of(chosen).number
 
-        async def render() -> list[bytes]:
+        async def render() -> DeliverableVersionRow:
             await self.bench.deliverables.render(chosen.id, number)
             async with self.bench.database.session() as session:
                 row = await session.get(DeliverableVersionRow, (chosen.id, number))
@@ -158,9 +174,9 @@ class CheckContext:
                     f"The pages could not be drawn. {row.render_note if row else ''}".strip(),
                     resolution="the file renders to pages and they have been looked at",
                 )
-            return [await self.bench.blobs.get(sha) for sha in row.pages]
+            return row
 
-        return await self.round.once(("pages", chosen.id, number), render)
+        return await self.round.once(("drawn", chosen.id, number), render)
 
     async def source_text(self, source: SourceRow) -> str:
         async def read() -> str:

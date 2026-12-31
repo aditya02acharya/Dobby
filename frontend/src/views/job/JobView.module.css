@@ -4,6 +4,7 @@
 .margin { position: relative; container-type: size; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-inline-end: var(--hair); }
 .margin > :first-child { overflow-y: auto; scrollbar-width: thin; }
 .margin > :first-child > :first-child { height: 47px; padding-block: 0; }
+.rest { padding-bottom: var(--s5); }
 
 @media (max-width: 1240px) { .body { grid-template-columns: 300px minmax(0, 1fr); } }
 @media (max-width: 960px) {

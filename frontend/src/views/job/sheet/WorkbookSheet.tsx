@@ -3,7 +3,7 @@ import type { Check, DeliverableContent } from "@/api/contract";
 import { TextButton } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import type { CellPlace } from "@/lib/cells";
-import { cellName, cellsNamed, columnName, formulaFromNeighbour, isTypedAmongFormulas, looksLikeNumber } from "@/lib/cells";
+import { cellName, cellsDrawn, cellsNamed, columnName, formulaFromNeighbour, isTypedAmongFormulas, looksLikeNumber } from "@/lib/cells";
 import { useProof } from "../proof";
 import styles from "./Workbook.module.css";
 
@@ -50,11 +50,9 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
     if (!step) return;
     event.preventDefault();
     moved.current = true;
-    setAt({
-      sheet: index,
-      row: Math.min(Math.max(0, chosen.row + step[0]!), sheet.rows.length - 1),
-      column: Math.min(Math.max(0, chosen.column + step[1]!), columns - 1),
-    });
+    const row = Math.min(Math.max(0, chosen.row + step[0]!), sheet.rows.length - 1);
+    const last = cellsDrawn(sheet.rows[row] ?? [], columns) - 1;
+    setAt({ sheet: index, row, column: Math.min(Math.max(0, chosen.column + step[1]!), last) });
   };
   const checkAt = (row: number, column: number) => here.find((cell) => cell.row === row && cell.column === column)?.check;
 
@@ -88,30 +86,34 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
             </tr>
           </thead>
           <tbody>
-            {sheet.rows.map((row, rowIndex) => (
-              // oxlint-disable-next-line react/no-array-index-key -- a row is its number
-              <tr key={rowIndex}>
-                <th scope="row">{rowIndex + 1}</th>
-                {Array.from({ length: columns }, (_, column) => {
-                  const check = checkAt(rowIndex, column);
-                  const isChosen = chosen.row === rowIndex && chosen.column === column;
-                  return (
-                    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the grid listens for keys
-                    <td
-                      key={columnName(column)}
-                      tabIndex={isChosen ? 0 : -1}
-                      aria-selected={isChosen}
-                      data-bad={check ? "" : undefined}
-                      data-number={looksLikeNumber(row[column]) || undefined}
-                      onClick={() => choose(rowIndex, column)}
-                    >
-                      {row[column] ?? ""}
-                      {check && <span className="visually-hidden">, failed: {check.name}</span>}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {sheet.rows.map((row, rowIndex) => {
+              const drawn = cellsDrawn(row, columns);
+              return (
+                // oxlint-disable-next-line react/no-array-index-key -- a row is its number
+                <tr key={rowIndex}>
+                  <th scope="row">{rowIndex + 1}</th>
+                  {Array.from({ length: drawn }, (_, column) => {
+                    const check = checkAt(rowIndex, column);
+                    const isChosen = chosen.row === rowIndex && chosen.column === column;
+                    return (
+                      // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the grid listens for keys
+                      <td
+                        key={columnName(column)}
+                        tabIndex={isChosen ? 0 : -1}
+                        aria-selected={isChosen}
+                        data-bad={check ? "" : undefined}
+                        data-number={looksLikeNumber(row[column]) || undefined}
+                        colSpan={column === drawn - 1 ? columns - column : undefined}
+                        onClick={() => choose(rowIndex, column)}
+                      >
+                        {row[column] ?? ""}
+                        {check && <span className="visually-hidden">, failed: {check.name}</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -1,12 +1,12 @@
 import type { PageContent, PageItem } from "@/api/changes";
 import styles from "./Pages.module.css";
 
-/** What a page asks and what it takes as right, to be read without going through it. */
+/** What a page asks and what it takes as right, to be read without going through it. Folded, because whoever tries the page wants to answer first. */
 export function PageText({ page: { items } }: { page: PageContent }) {
   if (items.length === 0) return null;
   return (
-    <section className={styles.questions} aria-label="Questions and answers">
-      <h2>Questions and answers</h2>
+    <details className={styles.questions}>
+      <summary>Questions and answers</summary>
       <ol>
         {items.map((item) => (
           <li key={item.id}>
@@ -16,7 +16,7 @@ export function PageText({ page: { items } }: { page: PageContent }) {
           </li>
         ))}
       </ol>
-    </section>
+    </details>
   );
 }
 

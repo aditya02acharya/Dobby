@@ -7,7 +7,9 @@ from enum import StrEnum
 from typing import Any
 
 import pptx
+from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.oxml.ns import qn
 
 _POINT = 12_700  # EMU
 _USUAL_SIZE = 18.0  # points, when the file leaves it to the theme
@@ -36,6 +38,7 @@ class Box:
     is_title: bool = False
     is_small_print: bool = False
     in_layout_colour: bool = False  # it stands in a place of the layout, which gives the colour
+    inks: frozenset[str] = frozenset()  # the colours that its words name themselves
 
     @property
     def label(self) -> str:
@@ -65,6 +68,7 @@ class Slide:
     boxes: list[Box]
     charts: list[ChartLook]
     notes: str
+    ground: bytes  # its own background and the name of its layout: what the words stand on
 
     @property
     def words(self) -> int:
@@ -92,7 +96,9 @@ def _slide(number: int, slide: Any, size: tuple[int, int]) -> Slide:
     ]
     notes = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
     charts = [_chart(shape.chart) for shape in shapes if getattr(shape, "has_chart", False)]
-    return Slide(number, boxes, charts, notes.text.strip() if notes else "")
+    own = slide._element.find(f"{qn('p:cSld')}/{qn('p:bg')}")  # noqa: SLF001
+    ground = slide.slide_layout.name.encode() + (b"" if own is None else etree.tostring(own))
+    return Slide(number, boxes, charts, notes.text.strip() if notes else "", ground)
 
 
 def _flat(shapes: Any) -> Iterator[Any]:
@@ -109,6 +115,7 @@ def _box(shape: Any, size: tuple[int, int], *, is_title: bool) -> Box | None:
         return None
     width, height = size
     bottom = shape.top + max(shape.height, _text_height(shape) if kind == BoxKind.TEXT else 0)
+    inks = _inks(shape) if kind == BoxKind.TEXT else frozenset[str]()
     small_print = shape.is_placeholder and shape.placeholder_format.type in _SMALL_PRINT
     return Box(
         kind,
@@ -121,15 +128,16 @@ def _box(shape: Any, size: tuple[int, int], *, is_title: bool) -> Box | None:
         smallest,
         is_title,
         small_print,
-        in_layout_colour=kind == BoxKind.TEXT and shape.is_placeholder and not _painted(shape),
+        in_layout_colour=kind == BoxKind.TEXT and shape.is_placeholder and not inks,
+        inks=inks,
     )
 
 
-def _painted(shape: Any) -> bool:
-    return any(
-        run.font.color.type is not None
-        for paragraph in shape.text_frame.paragraphs
-        for run in paragraph.runs
+def _inks(shape: Any) -> frozenset[str]:
+    fills = f".//{qn('a:rPr')}/{qn('a:solidFill')}/*"
+    return frozenset(
+        f"{fill.tag} {sorted(fill.attrib.items())}"
+        for fill in shape._element.iterfind(fills)  # noqa: SLF001
     )
 
 

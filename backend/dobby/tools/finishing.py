@@ -13,6 +13,7 @@ from dobby.store.tables import StrandRow, ToolCallRow
 from .base import ToolContext, ToolFailed, ToolResult, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 
+WAITING = "Waiting for its assistants"  # how many still work stands beside it, and changes
 _LONGEST_HEADLINE = 160  # characters
 _MOST_WORDS = 20
 _TOO_LONG = "The headline is too long. Say it in at most 20 words, and hand in again."
@@ -127,7 +128,6 @@ class Delegate(BuiltIn):
         self._team = team
 
     async def __call__(self, ctx: ToolContext, args: DelegateArguments) -> ToolResult:
-        titles = ", ".join(assignment.title for assignment in args.assignments)
-        await ctx.say(f"{len(args.assignments)} assistants are reading: {titles}")
+        await ctx.say(WAITING)
         news = await self._team.work_on(ctx, args.assignments)
         return ToolResult(news.text, {"reported": news.reported})

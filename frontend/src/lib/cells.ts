@@ -51,6 +51,15 @@ export function looksLikeNumber(value: string | null | undefined): boolean {
   return value !== null && value !== undefined && /^[-−+(]?\s?[£$€]?\s?\d[\d\s.,]*\s?%?\)?$/.test(value.trim());
 }
 
+/**
+ * How many cells of a row are drawn. A remark with nothing behind it is written on across the empty
+ * ones, as in any spreadsheet: if it widened its own column, the figures would be out of sight.
+ */
+export function cellsDrawn(row: readonly (string | null)[], columns: number): number {
+  const last = row.findLastIndex(Boolean);
+  return last >= 0 && row[last]!.length > 24 && !looksLikeNumber(row[last]) ? last + 1 : columns;
+}
+
 /** A number among formulas, which will not follow when its inputs change. */
 export function isTypedAmongFormulas(sheet: SheetPreview, row: number, column: number): boolean {
   if (sheet.formulas[cellName(row, column)] || !looksLikeNumber(sheet.rows[row]?.[column])) return false;

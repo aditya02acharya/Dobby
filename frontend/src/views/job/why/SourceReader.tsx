@@ -79,10 +79,10 @@ function Text({ found: { source, text } }: { found: SourceText }) {
           {sourceWords(source, current?.passage.locator ?? "", now)}. Read <When at={source.retrieved_at} />.{" "}
           <OriginalLink source={source} />
         </p>
-        {lost && <p>{`The words quoted for claim ${search.claim} are not in this text.`}</p>}
+        {lost && <p>{`The words quoted for statement ${search.claim} are not in this text.`}</p>}
         {claim && !lost && (
           <p>
-            Behind claim {claim.number}: <q>{claim.text}</q>
+            Behind statement {claim.number}: <q>{claim.text}</q>
           </p>
         )}
         {quoted.length > 1 && (

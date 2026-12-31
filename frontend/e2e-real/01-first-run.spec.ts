@@ -16,7 +16,7 @@ test("a new installation leads to the demonstration, and from there to the desk"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nothing needs you.");
 });
 
-test("the models for the work, the judging and the sorting are chosen in the setup", async ({ page }) => {
+test("the models for the work and the judging are chosen in the setup", async ({ page }) => {
   await page.goto("/setup");
   await expect(page.getByRole("listitem").filter({ hasText: "http://mock-gateway:9000/v1" })).toContainText("The answers are written in advance");
 
@@ -24,7 +24,6 @@ test("the models for the work, the judging and the sorting are chosen in the set
   await chooseModel(page, /^Model that does the work/, "Mock: Walkthrough");
   await expect(page.getByRole("combobox", { name: "Model that does the work: Mock: Walkthrough" })).toBeVisible();
   await chooseModel(page, /^Model that judges the evidence/, "Mock: Walkthrough");
-  await chooseModel(page, /^Model that sorts/, "Mock: Walkthrough");
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Model that does the work: Mock: Walkthrough" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Model that judges the evidence: Mock: Walkthrough" })).toBeVisible();

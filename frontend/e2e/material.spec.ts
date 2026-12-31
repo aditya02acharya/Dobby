@@ -38,6 +38,20 @@ async function remove(page: Page, name: string): Promise<void> {
 
 const sentJob = (page: Page) => page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/jobs"));
 
+test("a question, a program and what it stopped with are told apart, and one undo takes all of it back", async ({ page }) => {
+  await open(page, "/new");
+  const program = "import csv\n\n\ndef load(path):\n    rates = {}\n    return rates[path]\n\n\nprint(load('NW'))\n";
+  const trace = "Traceback (most recent call last):\n  File \"rates.py\", line 9, in <module>\n    print(load('NW'))\nKeyError: 'NW'";
+  await paste(line(page, 1), `Why does it stop? Please repair it.\n\n${program}\n${trace}`);
+  await expect(line(page, 1)).toHaveValue("Why does it stop? Please repair it.");
+  await expect(material(page).getByRole("button", { name: "A, rates.py", exact: true })).toBeVisible();
+  await expect(material(page).getByRole("button", { name: "B, pasted-error.txt", exact: true })).toBeVisible();
+  await expect(material(page)).not.toContainText("add the program too");
+  await line(page, 1).press("Control+z");
+  await expect(material(page)).toBeHidden();
+  await expect(line(page, 1)).toHaveValue("");
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`everything that can be handed over is accessible and fits, ${theme}`, async ({ page }) => {
     test.slow();
@@ -157,14 +171,13 @@ test("sixty files are eight rows, what was not read is named, and one use holds 
   await expect(page.getByText("Look at scan of May.pdf and locked.pdf.")).toBeVisible();
   await page.getByRole("button", { name: "A, letter 0.pdf: Take facts from it" }).focus();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
+  await page.getByLabel("For all 60 like this that came together").press("Space");
   await page.getByRole("button", { name: /^Know it, do not quote it/ }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Show all 60" }).click();
   await expect(material(page).getByRole("listitem")).toHaveCount(60);
   await expect(page.getByRole("button", { name: /: Know it, do not quote it$/ })).toHaveCount(60);
   await page.getByRole("button", { name: "B, letter 1.pdf: Know it, do not quote it" }).click();
-  await page.getByLabel("For all 60 like this that came together").uncheck();
   await page.getByRole("button", { name: /^Take facts from it/ }).click();
   await expect(page.getByRole("button", { name: /: Know it, do not quote it$/ })).toHaveCount(59);
 });
@@ -292,11 +305,21 @@ test("a job that waits for a file is started once, also when somebody goes to an
   expect(jobs).toHaveLength(1);
 });
 
+test("a use is for one file, also when others like it came with it", async ({ page }) => {
+  await open(page, "/new");
+  await give(page, ["Trial report.docx", "House rules.docx"]);
+  await page.getByRole("button", { name: "B, House rules.docx: Take facts from it" }).click();
+  await page.getByRole("button", { name: "Something else" }).click();
+  await page.getByRole("button", { name: /^Follow its rules/ }).click();
+  await expect(page.getByRole("button", { name: "B, House rules.docx: Follow its rules" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "A, Trial report.docx: Take facts from it" })).toBeVisible();
+});
+
 test("one use for all that came together is only for things of the same kind", async ({ page }) => {
   await open(page, "/new");
   await give(page, ["Board deck.pptx", "sales.csv", "costs.csv"]);
   await page.getByRole("button", { name: "B, sales.csv: Take facts from it" }).click();
-  await expect(page.getByLabel("For all 2 like this that came together")).toBeChecked();
+  await page.getByLabel("For all 2 like this that came together").check();
   await page.getByRole("button", { name: /^Know it, do not quote it/ }).click();
   await expect(page.getByRole("button", { name: "C, costs.csv: Know it, do not quote it" })).toBeVisible();
   await expect(page.getByRole("button", { name: "A, Board deck.pptx: Take facts from it" })).toBeVisible();
@@ -356,6 +379,13 @@ test("a long paste becomes a file in every other field too", async ({ page }) =>
     await paste(dock.getByRole("textbox"), `Please look at this new error.\n\n${TRACE}`);
     await expect(dock.getByRole("textbox")).toHaveValue("Please look at this new error.");
     await expect(dock.getByText("pasted-error.txt")).toBeVisible();
+    if (kind === "revise") {
+      // An error alone says nothing of what to do. The field says so, beside a button that waits.
+      await dock.getByRole("textbox").fill("");
+      await expect(dock.getByPlaceholder("Say what to do with it, to go on")).toBeVisible();
+      await expect(dock.getByRole("button", { name: act, exact: true })).toBeDisabled();
+      await dock.getByRole("textbox").fill("Please look at this new error.");
+    }
     const sent = page.waitForRequest((request) => request.url().endsWith("/commands"));
     await dock.getByRole("button", { name: act, exact: true }).click();
     const command = (await sent).postDataJSON() as { kind: string; materials: unknown[] };

@@ -64,7 +64,8 @@ function Outcome() {
   const told = outcome.disclosures.filter((each) => outcome.guesses.length === 0 || !each.startsWith("Dobby assumed"));
   return (
     <section className={styles.outcome} aria-label="How it came out">
-      <h2>{outcome.headline}</h2>
+      {/* Where nobody found better words, the stamp has said it already. */}
+      {outcome.headline !== "Complete" && <h2>{outcome.headline}</h2>}
       <Sent actions={job.actions.filter((action) => outcome.sent.includes(action.id))} />
       {found.length > 0 && <GapList gaps={found} />}
       {idle.length > 0 && (
@@ -83,7 +84,7 @@ function Outcome() {
             <li key={each}>{each}</li>
           ))}
           {/* On a phone it stands behind the stamp, so that the work begins sooner. */}
-          {!isPhone && outcome.not_tried.map((each) => <li key={each}>{`Not tried: ${each}`}</li>)}
+          {!isPhone && outcome.not_tried.map((each) => <li key={each}>{each}</li>)}
         </ul>
       )}
     </section>

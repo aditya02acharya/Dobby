@@ -119,7 +119,7 @@ export function Instruct({ asked }: { asked: number }) {
         {about && <Subject about={about} onDrop={() => instruct(null)} />}
         <HandingField
           label={<span className="visually-hidden">What should be different?</span>}
-          placeholder="What should be different?"
+          placeholder={ended && items.length > 0 ? "Say what to do with it, to go on" : "What should be different?"}
           rows={1}
           place={place}
           value={words}
@@ -154,7 +154,9 @@ export function Instruct({ asked }: { asked: number }) {
 function Subject({ about, onDrop }: { about: About; onDrop: () => void }) {
   const { job } = useProof();
   const line = job.brief.clauses.find((clause) => clause.id === about.clauseId);
-  const steps = [...new Set(about.places?.flatMap((place) => place.steps ?? []))];
+  // Each place has the last things done until then, so the last one repeats what those before it have.
+  const last = about.places?.at(-1)?.steps ?? [];
+  const steps = [...new Set(about.places?.flatMap((place) => place.steps ?? []))].filter((step) => !last.includes(step)).concat(last);
   return (
     <p className={styles.about}>
       <span className="quiet">About </span>

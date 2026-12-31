@@ -88,6 +88,26 @@ test("the first run leads to setting up", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^(Desk|Past jobs|Standing work|Setup)$/ })).toHaveText(["Setup"]);
 });
 
+test("on a phone the band of the demonstration does not cover the stamp of a job", async ({ page }) => {
+  test.skip(!isPhone(page), "Beside each other on a wide window.");
+  await page.route("**/api/desk", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), demo: true } });
+  });
+  await open(page, "/jobs/job_lesson");
+  const band = page.getByText("The answers come from a script, not from a model.");
+  await expect(band).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open the page" })).toBeVisible();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(band).not.toBeInViewport();
+});
+
+test("the face of the results is there before the first of them", async ({ page }) => {
+  const asked = page.waitForRequest(/faustina-latin-wght-normal.*\.woff2/);
+  await open(page, "/setup");
+  await asked;
+});
+
 test("a demonstration says that it is one", async ({ page }) => {
   await open(page, "/", { scenario: "demo" });
   await expect(page.getByText("The answers come from a script, not from a model.")).toBeVisible();

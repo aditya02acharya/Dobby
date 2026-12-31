@@ -35,7 +35,7 @@ def read_html(given: Given) -> Extracted:
     has_scripts = page.find(".//script") is not None
     _prepare(page)
     writer, is_whole = _main_content(page, given.until)
-    if not writer.text and has_scripts and given.path:
+    if has_scripts and given.path and writer.length < _THIN:
         return read_text(given)  # a program that somebody hands over, to be read as one
     if not writer.text:
         reason = " without running its scripts" if has_scripts else ""

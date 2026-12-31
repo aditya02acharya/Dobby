@@ -16,11 +16,14 @@ from urllib.parse import quote, unquote, urlsplit
 from playwright.sync_api import (
     Browser,
     BrowserContext,
+    BrowserType,
     Request,
     Route,
     WebSocketRoute,
     sync_playwright,
 )
+from playwright.sync_api import Error as BrowserError
+from report import NotStarted
 
 ORIGIN = "http://localhost"
 _LAUNCH_ARGUMENTS = ["--disable-dev-shm-usage", "--force-color-profile=srgb"]
@@ -136,11 +139,26 @@ class OfflineSite:
             self.failures.append(failure)
 
 
+def _started(chromium: BrowserType, *, again: bool = True) -> Browser:
+    """On a busy machine the first start can fail, and the second then usually does not."""
+    try:
+        # Chromium's own sandbox needs privileges this container gives nobody.
+        browser = chromium.launch(chromium_sandbox=False, args=_LAUNCH_ARGUMENTS)
+        browser.new_page().close()  # a page is a program of its own, which can fail as well
+        return browser
+    except BrowserError as error:
+        if again:
+            return _started(chromium, again=False)
+        raise NotStarted(
+            "The browser of the sandbox did not start. The machine may be too busy or short of "
+            "memory."
+        ) from error
+
+
 @contextmanager
 def chromium() -> Generator[Browser]:
     with sync_playwright() as playwright:
-        # Chromium's own sandbox needs privileges this container gives nobody.
-        browser = playwright.chromium.launch(chromium_sandbox=False, args=_LAUNCH_ARGUMENTS)
+        browser = _started(playwright.chromium)
         try:
             yield browser
         finally:

@@ -17,6 +17,7 @@ import { list } from "@/lib/words";
 import { Instruct } from "../brief/Instruct";
 import { keptWords } from "../brief/standing";
 import { GapList } from "../GapList";
+import { Ended } from "../JobHead";
 import { DeleteJob } from "../limits/DeleteJob";
 import { Verbs } from "../limits/Verbs";
 import { useProof } from "../proof";
@@ -70,8 +71,9 @@ export function DirectAnswer({ asked }: { asked: number }) {
             <Stamp job={job} />
           </p>
         )}
+        <Ended />
         {outcome && outcome.gaps.length > 0 && <GapList gaps={outcome.gaps} />}
-        {outcome?.disclosures.map((each) => (
+        {outcome && [...outcome.not_tried, ...outcome.disclosures].map((each) => (
           <p key={each} className="quiet small">
             {each}
           </p>
@@ -86,9 +88,6 @@ export function DirectAnswer({ asked }: { asked: number }) {
         {mayAct && <Instruct asked={asked} />}
         <Popover trigger={<TextButton className="small">More</TextButton>} title="This answer">
           <div className={styles.more}>
-            <Link to="/jobs/$id/replay" params={{ id: job.id }}>
-              How it went
-            </Link>
             {mayAct && (
               <Link to="/new" search={{ from: job.id }}>
                 Start another like it

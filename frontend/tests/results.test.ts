@@ -38,10 +38,10 @@ describe("what changed", () => {
 });
 
 describe("a message from a page", () => {
-  const good = { dobby: 1, kind: "pointed", selector: "#check", words: "The Check button", steps: ["Route 5"] };
+  const good = { dobby: 1, kind: "pointed", selector: "#check", words: "the “Check” button", steps: ["Route 5"] };
 
   it("names the place that was pointed at", () => {
-    expect(readMessage(good)).toEqual({ kind: "pointed", place: { kind: "element", selector: "#check", words: "The Check button", steps: ["Route 5"] } });
+    expect(readMessage(good)).toEqual({ kind: "pointed", place: { kind: "element", selector: "#check", words: "the “Check” button", steps: ["Route 5"] } });
   });
 
   it("is dropped when it is not one of ours, or too long", () => {

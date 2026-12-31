@@ -43,8 +43,8 @@ def read_database(given: Given) -> Extracted:
         outline=writer.sections,
         receipt=Receipt(
             what=f"{what}, {count(rows, 'row')}" if not unknown else what,
-            unit="row",
-            total=rows,
+            unit="table",
+            total=len(tables),
             missing=lacking(
                 f"The rows of {count(unknown, 'table')} could not be counted." if unknown else ""
             ),

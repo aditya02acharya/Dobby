@@ -21,7 +21,7 @@ test("how a job went is told by what it turned on, and leads to the work as it w
   const turning = await happened.getByRole("listitem").count();
   await page.getByRole("checkbox", { name: "Everything it read, wrote down, checked and paid" }).check();
   await expect.poll(() => happened.getByRole("listitem").count()).toBeGreaterThan(turning);
-  await happened.getByRole("button", { name: /version 1 of Briefing/i }).first().click();
+  await happened.getByRole("button", { name: /Dobby wrote “Briefing”/ }).click();
   await page.getByRole("link", { name: "Open this version" }).click();
   const sheet = page.getByRole("tabpanel", { name: "Briefing" });
   await expect(sheet).toContainText("Neither source says when the remaining buses will carry passengers.");
@@ -55,7 +55,7 @@ test("a job with files is paused, goes on, is finished early and is deleted", as
   ]);
   const files = page.getByRole("list", { name: "Material" }).getByRole("listitem");
   await expect(files.getByRole("button", { name: "A, fleet.csv", exact: true })).toBeVisible();
-  await expect(files.filter({ hasText: "disk.img" })).toContainText("no text that can be read");
+  await expect(files.filter({ hasText: "disk.img" })).toContainText("Nothing here opens .img files");
   await expect(files.filter({ hasText: "empty.txt" })).toContainText("empty.txt is empty");
   await page.getByRole("button", { name: "Remove C, empty.txt" }).click();
   await page.getByRole("button", { name: "Remove B, disk.img" }).click();
@@ -74,9 +74,9 @@ test("a job with files is paused, goes on, is finished early and is deleted", as
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("dialog", { name: "Stop this job?" }).getByRole("button", { name: "Finish with what it has" }).click();
   await expect(page.getByText(/^(Ended|Finished) /)).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByRole("heading", { name: "What is missing" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "How it came out" }).getByRole("heading", { name: /^Blocked: / })).toBeVisible();
 
-  await page.getByRole("button", { name: "All limits" }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: "Delete this job" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Delete/ }).click();
   await expect(page).not.toHaveURL(/\/jobs\//);

@@ -15,6 +15,7 @@ from .writer import LONGEST_TEXT, tidy
 _HEADING = re.compile(r"^(#{1,4})[ \t]+(.+?)[ \t#]*$", re.MULTILINE)
 _FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 _UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")
+_SIGN_IN_A_WORD = re.compile(r"[^\W\d_][¹³][^\W\d_]")  # what was ą or ł in Polish
 _CHUNK = 1024**2
 _MARKS = [
     (codecs.BOM_UTF8, "utf-8-sig"),
@@ -40,20 +41,26 @@ def read_markdown(given: Given) -> Extracted:
 
 
 def decode(given: Given) -> str:
-    """By its byte order mark, what the sender said, UTF-8, and last Windows Western."""
+    """By its byte order mark, what the sender said, UTF-8, and last those of old Windows."""
     return unify(
         given.data.decode(encoding_of(given), "ignore" if given.is_beginning else "strict")
     )
 
 
 def encoding_of(given: Given) -> str:
-    """One that reads all that is given, though the last character may have been cut in two."""
+    """One that reads all that is given, though the last character may have been cut in two.
+
+    A program that names no encoding is an old one, and then the language decides: Polish read as
+    Windows Western is text without an error in it, and wrong.
+    """
     declared = next((name for mark, name in _MARKS if given.data.startswith(mark)), given.charset)
-    for encoding in (declared or "utf-8", "utf-8", "cp1252"):
+    for encoding in (declared or "utf-8", "utf-8", "cp1252", "cp1250"):
         try:
             decoder = codecs.getincrementaldecoder(encoding)()
-            decoder.decode(given.data, final=not given.is_beginning)
+            text = decoder.decode(given.data, final=not given.is_beginning)
         except UnicodeError, LookupError:
+            continue
+        if encoding == "cp1252" and encoding != declared and _SIGN_IN_A_WORD.search(text):
             continue
         return encoding
     return "latin-1"

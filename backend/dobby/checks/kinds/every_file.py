@@ -4,6 +4,7 @@ import asyncio
 import re
 
 from dobby.checks.context import CannotCheck, CheckContext
+from dobby.checks.given import added, passed_as_given
 from dobby.checks.nature import PROGRAMS
 from dobby.checks.opening import NothingOpensIt, suffix, trouble
 from dobby.checks.records import Subject
@@ -13,7 +14,7 @@ from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import Proof
 from dobby.deliverables.passages import holds
 from dobby.evidence.locate import SearchableText, locate
-from dobby.evidence.marks import without_markers
+from dobby.evidence.marks import plain_words, without_markers
 
 _WORD = re.compile(r"\w[^\s]*")
 _HEADING = re.compile(r"^\s*(?:#{1,6}\s.*|---+|===+)$")
@@ -91,20 +92,30 @@ class NothingUnfinished(Checker):
             patterns.append(_BLANK)
         found = [match.group() for pattern in patterns for match in pattern.finditer(text)]
         numbers = {claim.number for claim in ctx.records.claims}
-        orphans = {int(n) for n in re.findall(r"\[\^c(\d+)\]", text)} - numbers
-        found += [f"[^c{number}] (no such claim)" for number in sorted(orphans)]
-        if not found:
-            return passed("No placeholders or broken markers were found.")
+        orphans = sorted({int(n) for n in re.findall(r"\[\^c(\d+)\]", text)} - numbers)
+        good = "No placeholders or broken markers were found."
+        if not found and not orphans:
+            return passed(good)
+        given = await ctx.bench.changes.words_given(ctx.deliverable)
+        before = [match.group() for pattern in patterns for match in pattern.finditer(given)]
+        found, old = added(found, before, key=str)
+        if not found and not orphans:
+            return passed_as_given(good, old)
         unique = list(dict.fromkeys(found))
+        said = []
+        if unique:
+            still = listed(quoted(each, most=60) for each in unique)
+            said.append(ended(f"Still in the text: {still}"))
+        if orphans:  # whoever reads the page sees the number, and not the notation of the marker
+            which = f"statement{'s' if len(orphans) > 1 else ''} {listed(map(str, orphans))}"
+            said.append(f"The text cites {which}, and there is nothing behind that.")
         lines = [
             line.strip()
             for line in text.splitlines()
             if any(pattern.search(line) for pattern in patterns)
         ]
-        return failed(
-            ended(f"Still in the text: {listed(quoted(each, most=60) for each in unique)}"),
-            text_proof("Where", lines or unique),
-        )
+        where = (lines or unique) + [f"[^c{number}]" for number in orphans]
+        return failed(" ".join(said), text_proof("Where", where))
 
 
 class DoesNotVouchForItself(Checker):
@@ -168,6 +179,19 @@ class LockedWordingKept(Checker):
         )
 
 
+# A paragraph, or one item, row or cell: a change in one of them leaves the others where they are.
+_PASSAGES = re.compile(
+    r"\n\s*\n|(?:^|\n)[ \t]*(?:[-*+]|\d+[.)])[ \t]+|\n(?=[ \t]*\||[^!\n]{1,80}![A-Z]{1,3}\d+: )"
+)
+
+
+def _as_read(passage: str) -> str:
+    """The cells of a row without the marks that draw it."""
+    if not passage.startswith("|"):
+        return passage
+    return "; ".join(cell.strip() for cell in passage.strip("| \t\n").split("|"))
+
+
 class NothingCutToPass(Checker):
     """A fact for reviewers and for the person rather than a verdict: cutting can be right."""
 
@@ -193,14 +217,15 @@ class NothingCutToPass(Checker):
         old = await ctx.bench.deliverables.text(job_id, deliverable.id, before)
         new = SearchableText(await ctx.text())
         gone = [
-            passage
-            for passage in re.split(r"\n\s*\n", old)
+            plain_words(_as_read(passage.lstrip("# \n")))
+            for passage in _PASSAGES.split(old)
             if len(passage.split()) >= 5 and not locate(new, passage).found
         ]
         if not gone:
             return passed(f"Nothing in version {before}, which failed a check, was cut since.")
         return passed(
-            f"Since version {before}, which failed a check, {count(len(gone), 'passage')} was cut "
-            f"or rewritten. The first of them: {quoted(gone[0], most=100)}",
+            f"Since version {before}, which failed a check, {count(len(gone), 'passage')} "
+            f"{'was' if len(gone) == 1 else 'were'} cut or rewritten. "
+            f"The first of them: {quoted(gone[0], most=100)}",
             text_proof(f"No longer there from version {before}", [quoted(each) for each in gone]),
         )

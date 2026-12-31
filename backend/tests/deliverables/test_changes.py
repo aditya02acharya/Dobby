@@ -107,7 +107,7 @@ async def test_a_project_is_compared_without_what_is_made_again(
     with zipfile.ZipFile(copies.original) as archive:
         archive.extractall(tmp_path)
     patch = await services.blobs.get(await services.changes.patch(copies.job, copy, 1))
-    git_apply(tmp_path, patch)
+    git_apply(tmp_path / "shop", patch)  # where a person stands who works on it
     assert (tmp_path / "shop/logo.png").read_bytes() == b"\0two"
     assert not (tmp_path / "shop/old.py").exists()
     assert (tmp_path / "shop/node_modules/lib.js").exists()

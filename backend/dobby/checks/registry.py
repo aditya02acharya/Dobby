@@ -63,6 +63,7 @@ class Watch(StrEnum):
     REPRODUCTIONS = "reproductions"
     RULES = "rules"  # those read from material that has to be followed
     HEADLINE = "headline"  # the sentence with which the lead handed in
+    ABOVE = "above"  # all it said then, where a changed copy has no place for it
 
 
 @dataclass(frozen=True)

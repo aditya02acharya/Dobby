@@ -22,6 +22,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a question is answered on the desk, and its answer stays there", async ({ page }) => {
   await open(page, "/");
+  await expect(page.getByRole("main")).toContainText("Until you answer, Dobby assumes: 9 hours, 21:30 to 06:30.");
   await page.getByRole("button", { name: "9 hours, 21:30 to 06:30", exact: true }).click();
   await expect(page.getByText("You answered: 9 hours, 21:30 to 06:30")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);

@@ -8,7 +8,7 @@ from dobby.contract import Verb
 
 from .base import ToolContext, ToolFailed, ToolResult
 from .builtin import Arguments, BuiltIn
-from .finishing import AssistantTeam
+from .finishing import WAITING, AssistantTeam
 
 
 class DirectAssistantsArguments(Arguments):
@@ -37,6 +37,6 @@ class DirectAssistants(BuiltIn):
                 await ctx.say("Stopping assistants")
                 news = await self._team.stop(args.names)
             case _:
-                await ctx.say("Waiting for its assistants")
+                await ctx.say(WAITING)
                 news = await self._team.wait()
         return ToolResult(news.text, {"reported": news.reported})

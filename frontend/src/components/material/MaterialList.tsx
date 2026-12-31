@@ -26,7 +26,7 @@ export interface MaterialListProps {
   /** Only on a new job, where nothing else has a letter yet. */
   lettered?: boolean;
   /** What was pasted last. What can still be done about it stands on its row. */
-  fresh: number | null;
+  fresh: readonly number[];
   onPutBack: (item: Item) => void;
   /** Only where there are lines to put them on. */
   onUseAsLines?: (item: Item) => void;
@@ -65,17 +65,17 @@ function Row({ item, beside, words, hand, lettered, fresh, onPutBack, onUseAsLin
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const { key, name, file, size, sent, problem, what, group } = item;
-  const { use, origin } = purposeOf(item, words, beside.length === 1);
+  const { use, origin } = purposeOf(item, words, beside);
   // A deck and the tables dropped with it are not for the same.
   const together = group ? beside.filter((each) => each.group === group && kindOf(each) === kindOf(item)) : [];
   const called = lettered ? `${letterOf(key)}, ${name}` : name;
   // Once it is open, all of this stands under what is in it.
-  const isFresh = fresh === key && !open;
+  const isFresh = fresh.includes(key) && !open;
   const secrets = file?.receipt.secrets ?? [];
   // What the person allowed is no trouble any more.
   const troubles = file ? troublesOf(item.showSecrets ? { ...file, receipt: { ...file.receipt, secrets: [] } } : file) : [];
   // A trace alone shows what broke. Nothing can be repaired from it.
-  const lacksCode = what !== undefined && SHOWS_TROUBLE.has(what) && /\b(?:fix|repair)/i.test(words) && !beside.some((each) => purposeOf(each, words, false).use === "change");
+  const lacksCode = what !== undefined && SHOWS_TROUBLE.has(what) && /\b(?:fix|repair)/i.test(words) && !beside.some((each) => purposeOf(each, words, beside).use === "change");
 
   const putBack = item.at && size <= MOST_WORDS && <TextButton onClick={() => onPutBack(item)}>Put it back as text</TextButton>;
   const remove = (className = "") => (
@@ -90,7 +90,7 @@ function Row({ item, beside, words, hand, lettered, fresh, onPutBack, onUseAsLin
     <>
       {problem && <strong role="alert">{problem} </strong>}
       {problem && hand.canRetry(key) && <TextButton onClick={() => hand.retry(key)}>Try again</TextButton>}
-      {!file && !problem && <span role="status">{sent > 0 && size > 1_000_000 ? `Being sent, ${sizeWords(sent)} of ${sizeWords(size)}` : "Being sent and read"}</span>}
+      {!file && !problem && <span role="status">{sent > 0 && size > 1_000_000 ? `Being sent, ${sizeWords(sent)} of ${sizeWords(size)}` : "Being sent and read"} </span>}
       <Troubles of={troubles} />
       {item.leftOut && item.leftOut.length > 0 && <span>{`Without ${list(item.leftOut)}. `}</span>}
       {item.replaces && <span>{`Instead of ${item.replaces}. `}</span>}

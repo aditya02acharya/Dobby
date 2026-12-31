@@ -153,7 +153,11 @@ def _promises(subject: Subject) -> list[Any]:
 
 
 def _reproductions(subject: Subject) -> list[Any]:
-    return [[row.id, row.file_id, row.failed] for row in subject.records.reproductions]
+    return [
+        [row.id, row.file_id, row.failed]
+        for row in subject.records.reproductions
+        if not subject.records.is_left_behind(row.created_at)
+    ]
 
 
 def _rules(subject: Subject) -> list[Any]:
@@ -188,4 +192,5 @@ _READ = {
     Watch.REPRODUCTIONS: _reproductions,
     Watch.RULES: _rules,
     Watch.HEADLINE: lambda subject: subject.records.headline,
+    Watch.ABOVE: lambda subject: subject.records.told_above(subject.deliverables),
 }

@@ -20,7 +20,7 @@ from dobby.sandbox.client import Sandbox
 from dobby.sandbox.errors import SandboxUnavailable
 from dobby.sandbox.patches import AFTER, BEFORE, difference
 from dobby.sources.extraction.extractor import Extractor
-from dobby.sources.projects import cleaned, open_project, read_member
+from dobby.sources.projects import cleaned, open_project, read_member, top_folder
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
@@ -139,6 +139,22 @@ class Changes:
             return None
         return Original(file.id, item.letter, item.path, file.sha256)
 
+    async def top(self, original: Original, sha: str) -> str:
+        """The folder in which the patch from the original to that version is applied."""
+        if not original.is_project:
+            return ""
+        both = [self._blobs.path(each) for each in (original.sha256, sha)]
+        projects = [await asyncio.to_thread(open_project, path) for path in both]
+        return top_folder(member.path for each in projects for member in each.members)
+
+    async def words_given(self, deliverable: DeliverableRow) -> str:
+        """The words of what it was made from, empty when it was made from nothing."""
+        original = await self.original(deliverable)
+        if original is None or original.is_project:
+            return ""
+        data = await self._blobs.get(original.sha256)
+        return await words_of(data, original.name, self._extractor)
+
     async def _compared(
         self, original: Original, filename: str, version: DeliverableVersionRow
     ) -> _Made:
@@ -150,7 +166,8 @@ class Changes:
             else:
                 for side, sha in ((BEFORE, original.sha256), (AFTER, version.sha256)):
                     await self._put(workspace, side, original, sha)
-            found = await difference(self._sandbox, workspace)
+            top = "" if by_words else await self.top(original, version.sha256)
+            found = await difference(self._sandbox, workspace, top)
         finally:
             await self._clear(workspace)
         files, shortened = await asyncio.to_thread(

@@ -23,7 +23,7 @@ from dobby.store.tables import DeliverableRow, FileRow, LookRow
 from .words import Words
 
 # Raise it when the readers find something else in the same file. Every look is then read again.
-READER = 1
+READER = 2
 _CHILD = "dobby.deliverables.looks.child"
 _TOO_LARGE = "The look could not be read: the file takes too much time or memory."
 _AGAIN = timedelta(hours=1)  # after which that is tried again: the machine may just have been busy

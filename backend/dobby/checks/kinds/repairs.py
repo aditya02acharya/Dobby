@@ -22,7 +22,7 @@ from dobby.checks.registry import (
 )
 from dobby.checks.trying import log_of, original_of
 from dobby.checks.words import count, listed
-from dobby.contract import CodeChanges, Proof
+from dobby.contract import CheckStatus, CodeChanges, Proof
 from dobby.core.errors import NotFound
 from dobby.deliverables.changes import BY_WORDS
 from dobby.sandbox.models import ExecResult
@@ -84,7 +84,9 @@ class PatchFits(Checker):
             await space.sandbox.put(space.id, _PATCH, blobs.path(sha))
             why = ""
             if blobs.path(sha).stat().st_size:
-                why = await apply(space.sandbox, space.id, BEFORE, _PATCH)
+                top = await changes.top(original, version.sha256)
+                home = f"{BEFORE}/{top}" if top else BEFORE
+                why = await apply(space.sandbox, space.id, home, _PATCH)
             if why:
                 return failed(f"git does not apply it: {why}")
             if await patch(space.sandbox, space.id, ""):
@@ -117,7 +119,17 @@ class FilesChanged(Checker):
         number = ctx.version_of(ctx.deliverable).number
         changes = await ctx.bench.changes.read(ctx.records.job.id, ctx.deliverable.id, number)
         if not changes.files:
-            return passed(f"Nothing. It is {changes.against} as you gave it.")
+            original = await ctx.bench.changes.original(ctx.deliverable)
+            if original and original.sha256 == ctx.version_of(ctx.deliverable).sha256:
+                return passed(f"Nothing. It is {changes.against} as you gave it.")
+            return passed(
+                f"No words. What differs from {changes.against} is something else, such as its "
+                "layout or a picture."
+            )
+        [first, *more] = changes.files
+        by_words = suffix(ctx.deliverable.filename) in BY_WORDS
+        if ctx.deliverable.repairs and not (by_words or more or first.runs_by_itself):
+            return passed(_summary(changes))  # a repair opens with these very lines
         return passed(_summary(changes), _table(changes))
 
 
@@ -220,7 +232,16 @@ class FailsThenPasses(Checker):
         ctx.version_of(ctx.deliverable)  # there is one
         every = _reproductions(records, base)
         if showing := _different([each for each in every if each.failed]):
-            return _verdict([await self._try(ctx, item, each) for each in showing], item)
+            result = _verdict([await self._try(ctx, item, each) for each in showing], item)
+            is_proved = result.status == CheckStatus.PASSED
+            if is_proved and (again := await _reported_since(ctx, item, showing)):
+                return failed(
+                    f"{again.name}, says that it stopped with {again.trace.exception}. That came "
+                    "after this version was made, and nothing was changed or tried since.",
+                    resolution="what it shows was seen on your version and does not show on a new "
+                    "one",
+                )
+            return result
         if needs := _needed(every, item):
             return _not_run(needs, every, await _usual_command(ctx, item))
         if every:
@@ -293,8 +314,35 @@ async def _reported(ctx: CheckContext, target: Target) -> Sequence[Trace]:
     return await traces_about(ctx.bench.blobs, written, records.material, target)
 
 
+@dataclass(frozen=True)
+class _Again:
+    name: str  # of the material that says so
+    trace: Trace
+
+
+async def _reported_since(
+    ctx: CheckContext, item: Item, showing: Sequence[ReproductionRow]
+) -> _Again | None:
+    """A trace that was handed over after this version, when the runs are all from before it. What
+    they prove is not what the person asked for last."""
+    records, made_at = ctx.records, ctx.version_of(ctx.deliverable).created_at
+    _, paths = await home_of(ctx.bench.blobs, item)
+    target = target_of(item, records.material, paths, [])
+    tried_at = max(each.created_at for each in showing)
+    for each in reversed(records.material):
+        if each.row.added_at > max(made_at, tried_at) and (
+            traces := await traces_about(ctx.bench.blobs, [], [each], target)
+        ):
+            return _Again(f"{each.letter}, {each.name}", traces[-1])
+    return None
+
+
 def _reproductions(records: JobRecords, file_id: str) -> list[ReproductionRow]:
-    return [each for each in records.reproductions if each.file_id == file_id]
+    return [
+        each
+        for each in records.reproductions
+        if each.file_id == file_id and not records.is_left_behind(each.created_at)
+    ]
 
 
 def _different(rows: Sequence[ReproductionRow]) -> list[ReproductionRow]:
@@ -326,8 +374,8 @@ def _verdict(tried: Sequence[_Tried], item: Item) -> CheckResult:
             *proofs,
             resolution="the fault shows on your version every time",
         )
-    # What the person saw says more than a test that was written for it.
-    best = next((each for each in tried if each.as_reported), None)
+    # What the person saw says more than a test that was written for it, and the last of it most.
+    best = next((each for each in reversed(tried) if each.as_reported), None)
     if best is None or best.failure is None:
         said = "A test fails on your version and passes on this one."
     else:
@@ -355,7 +403,7 @@ def _not_run(lacks: Sequence[str], rows: Sequence[ReproductionRow], usual: str) 
     if added:
         lines.insert(1, f"# add {listed(added)}: see the test below")
     tests = [
-        Proof(label=str(file["path"]), kind="text", content=str(file["text"])[:_LONGEST_LOG])
+        Proof(label=str(file["path"]), kind="log", content=str(file["text"])[:_LONGEST_LOG])
         for file in (rows[-1].files if rows else [])
     ]
     are = "is" if len(lacks) == 1 else "are"

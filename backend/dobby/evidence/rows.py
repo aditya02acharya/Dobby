@@ -41,7 +41,10 @@ def values_apart(text: str) -> str:
 
 
 def _rows(lines: list[str]) -> set[int]:
-    between = [_BETWEEN_DIGITS.sub("", line).count(",") for line in lines]
+    # The comma at the end of "It costs 13,925 euros," belongs to a sentence that goes on.
+    between = [
+        _BETWEEN_DIGITS.sub("", line.rstrip().removesuffix(",")).count(",") for line in lines
+    ]
     commas = [
         0
         if _LOOSE.search(line) or 0 < len(_OTHER_SEPARATOR.findall(line)) >= sure

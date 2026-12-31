@@ -73,7 +73,7 @@ class _Writer:
         title = slide.shapes.title
         assert title is not None  # noqa: S101 (every layout in use has one)
         size = _title_size(plan, where.title) if where.title else None
-        says.write(title.text_frame.paragraphs[0], plan.title, size)
+        says.write_placed(title.text_frame.paragraphs[0], plan.title, size, where.title_ink)
         filled = [title] if plan.title else []
         body = next((s for s in slide.placeholders if s.placeholder_format.idx == where.body), None)
         if plan.lines and body is not None:
@@ -143,7 +143,7 @@ class _Writer:
         spans = line.spans
         if line.kind is LineKind.HEADING:
             spans = [replace(span, bold=True) for span in spans]
-        says.write(paragraph, spans, size)
+        says.write_placed(paragraph, spans, size, where.text_ink)
         if line.kind is LineKind.QUOTE:
             for each in paragraph.runs:
                 paint(each, where.quiet)

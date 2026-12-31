@@ -11,6 +11,10 @@ from dobby.contract import Claim, ClaimKind, ConflictPosition, Located, Verb
 from dobby.core.errors import NotFound
 from dobby.deliverables import Facts
 from dobby.evidence import Conflicts, Evidences, QuoteIn
+from dobby.evidence.figures import figures
+from dobby.sources.material_rows import items_of, named
+from dobby.sources.programs import results_over
+from dobby.sources.quotable import why_not_quoted
 from dobby.store.session import Database
 from dobby.store.tables import ClauseRow, QuestionRow, SourceRow
 
@@ -41,9 +45,10 @@ class CiteArguments(Arguments):
     )
     # Models write 12 as well as "c12". One type in the schema is easier for small ones.
     follows_from: Annotated[list[str], BeforeValidator(_as_text)] = Field(
-        default=[], description="What it rests on: claims as c12, guesses as line 5 or p2."
+        default=[],
+        description="Claims as c12, guesses as line 5 or p2, files run_code read as A.",
     )
-    working: str = Field(default="", description="How a calculation follows, with figures.")
+    working: str = Field(default="", description="The calculation, with figures.")
 
 
 class Cite(BuiltIn):
@@ -57,8 +62,9 @@ class Cite(BuiltIn):
         self._evidences = evidences
 
     async def __call__(self, ctx: ToolContext, args: CiteArguments) -> ToolResult:
-        claims, guesses = _apart(args.follows_from)
+        claims, guesses, others = _apart(args.follows_from)
         await self._require_guesses(ctx.job_id, guesses)
+        guesses += [await self._file(ctx.job_id, each, args.statement) for each in others]
         claim = await self._evidences.claim(
             ctx.job_id,
             args.statement,
@@ -86,28 +92,59 @@ class Cite(BuiltIn):
                 "point as “p2”."
             )
 
+    async def _file(self, job_id: str, wanted: str, statement: str) -> str:
+        """The letter of a file whose figures a program worked out, once one really did."""
+        async with self._database.session() as session:
+            found = named(await items_of(session, job_id), wanted)
+            if found is None:
+                raise ToolFailed(
+                    f"“{wanted}” names nothing. Name claims as c12, guesses as “line 5” or “p2”, "
+                    "and a file by its letter."
+                )
+            item, _ = found
+            if why := why_not_quoted(item.row):
+                raise ToolFailed(f"{why}, so no statement can rest on it.")
+            results = await results_over(session, job_id, item)
+        if not results and item.file.media_type.startswith("image/"):
+            raise ToolFailed(
+                f"{item.name} is a picture, and what you see in it has no words to cite. Write the "
+                "statement without a marker, and say in the text that you read it in the picture."
+            )
+        if not results:
+            raise ToolFailed(
+                f"No program has read {item.name}. Quote its words, or work this out with "
+                "run_code and call cite again."
+            )
+        stated, printed = figures(statement), figures("\n".join(results))
+        if stated and not any(a.agrees(b) or a.rounds(b) for a in stated for b in printed):
+            raise ToolFailed(
+                f"No program that read {item.name} printed {stated[0].text}. Print it with "
+                "run_code, then call cite again."
+            )
+        return item.letter
 
-def _apart(follows_from: Sequence[str]) -> tuple[list[int], list[str]]:
-    """Claims and guesses. Models write 12, "12" and "c12" for the same claim."""
-    claims, guesses = [], []
+
+def _apart(follows_from: Sequence[str]) -> tuple[list[int], list[str], list[str]]:
+    """Claims, guesses, and what can only be a file. Models write 12, "12" and "c12" for the same
+    claim."""
+    claims, guesses, others = [], [], []
     for each in follows_from:
         found = _REFERENCE.fullmatch(each.strip().lower())
         if found is None:
-            raise ToolFailed(
-                f"“{each}” names nothing. Name claims as c12 and guesses as “line 5” or “p2”."
-            )
+            others.append(each)
+            continue
         number = int(found["number"])
         if found["kind"] in (None, "c"):
             claims.append(number)
         else:
             guesses.append(f"p{number}" if found["kind"] == "p" else f"line {number}")
-    return claims, guesses
+    return claims, guesses, others
 
 
 def _report(claim: Claim) -> str:
     lines = [f"Marker: [^c{claim.number}]"]
     for evidence in claim.evidence:
-        warnings = f" Check: {'; '.join(evidence.warnings)}." if evidence.warnings else ""
+        warnings = f" Check: {' '.join(evidence.warnings)}" if evidence.warnings else ""
         lines.append(f"- “{_short(evidence.quote)}”: {_FOUND[evidence.located]}.{warnings}")
     lines += [f"- Check: {warning}" for warning in claim.warnings]
     missing = any(

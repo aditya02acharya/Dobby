@@ -102,7 +102,7 @@ def statements(text: str) -> list[Statement]:
                 found += _statements_in(visible, block.start, block.end, row)
             continue
         for start, end in sentences(visible, block.start, block.end):
-            found += _statements_in(visible, start, end, _plain(visible[start:end]))
+            found += _statements_in(visible, start, end, plain_words(visible[start:end]))
     return found
 
 
@@ -117,10 +117,10 @@ def _rows(every_block: list[Block]) -> dict[tuple[int, int], list[Block]]:
 
 def _row_in_words(text: str, heads: list[Block], cells: list[Block]) -> str:
     """A cell says nothing without its row: "Depot: Harrow Lane; Buses: 41"."""
-    names = {head.column: _plain(text[head.start : head.end]) for head in heads}
+    names = {head.column: plain_words(text[head.start : head.end]) for head in heads}
     parts = []
     for cell in cells:
-        name, words = names.get(cell.column, ""), _plain(text[cell.start : cell.end])
+        name, words = names.get(cell.column, ""), plain_words(text[cell.start : cell.end])
         parts.append(f"{name}: {words}" if name else words)
     return "; ".join(parts)
 
@@ -135,7 +135,7 @@ def _statements_in(text: str, start: int, end: int, sentence: str) -> Iterator[S
             words_start = leading.end() if leading and previous > start else previous
             words_end = marker.start() - len(between) + len(between.rstrip())
         previous = marker.end()
-        words = _plain(text[words_start:words_end])
+        words = plain_words(text[words_start:words_end])
         yield Statement(int(marker[1]), words, sentence, words_start, words_end, marker.end())
 
 
@@ -159,7 +159,9 @@ def uncited(text: str) -> list[Uncited]:
         for start, end in sentences(visible, block.start, block.end):
             why = _why_checkable(MARKER.sub("", visible[start:end]))
             if why and not MARKER.search(visible, start, end):
-                found.append(Uncited(_plain(visible[start:end]), utf16(start), utf16(end), why))
+                found.append(
+                    Uncited(plain_words(visible[start:end]), utf16(start), utf16(end), why)
+                )
     return found
 
 
@@ -173,7 +175,7 @@ def noted_tables(text: str) -> list[NotedTable]:
         own = [cells for (start, _), cells in rows.items() if start == table.table]
         # A row with a marker of its own is a statement, like any sentence with one.
         resting = [row for row in own if not any(_cited(visible, cell) for cell in row)]
-        words = [{c.column: _plain(visible[c.start : c.end]) for c in row} for row in resting]
+        words = [{c.column: plain_words(visible[c.start : c.end]) for c in row} for row in resting]
         found.append(NotedTable(words, markers(visible[note.start : note.end])))
     return found
 
@@ -226,8 +228,8 @@ def utf16_offsets(text: str) -> Callable[[int], int]:
     return lambda offset: offset + bisect_left(wide, offset)
 
 
-def _plain(text: str) -> str:
-    """Words without citation markers, emphasis and link targets."""
+def plain_words(text: str) -> str:
+    """As a reader sees them: without citation markers, emphasis and link targets."""
     text = re.sub(r"!?\[([^\]^]+)\]\([^)\s]*(?:\s\"[^\"]*\")?\)", r"\1", MARKER.sub("", text))
     text = re.sub(r"(?<!\w)[*_~]{1,3}|[*_~]{1,3}(?!\w)|\n\s*>", " ", text)
     return re.sub(r"\s+([.,;:!?])", r"\1", " ".join(text.split()))

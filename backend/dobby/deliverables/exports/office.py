@@ -6,6 +6,7 @@ from typing import Any
 import docx
 from docx.document import Document
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.presentation import Presentation as Deck
 from pptx.util import Emu, Pt
@@ -20,6 +21,8 @@ from .word_parts import note_words, run
 
 NOTES_HEADING = "Notes and sources"
 _NOTES_ON_A_SLIDE = 7
+# What is added to a deck of somebody else stands on white, whatever colours that deck has.
+_GROUND, _INK = RGBColor(0xFF, 0xFF, 0xFF), RGBColor(0x1C, 0x1F, 0x24)
 
 
 def finished_word(data: bytes, notes: SourceNotes, label: Label | None) -> bytes:
@@ -91,15 +94,18 @@ def finished_deck(data: bytes, notes: SourceNotes, label: Label | None) -> bytes
         if frame is not None:
             listed = "\n".join(f"[{note.number}] {note.text}" for note in added)
             frame.text = f"{frame.text}\n\nSources\n{listed}".strip()
-    width, height = _size(deck)
+    _, height = _size(deck)
     for start in range(0, len(notes.used), _NOTES_ON_A_SLIDE):
         _add_text_slide(deck, NOTES_HEADING, notes.used[start : start + _NOTES_ON_A_SLIDE])
     if label:
         for slide in deck.slides:
-            box = slide.shapes.add_textbox(0, height - Pt(20), width, Pt(18))
+            box = slide.shapes.add_textbox(0, height - Pt(20), Pt(150), Pt(20))
             box.name = "Status"
+            box.fill.solid()
+            box.fill.fore_color.rgb = _GROUND
             words = box.text_frame.paragraphs[0].add_run()
             words.text, words.font.size = f"{label.short}, not complete", Pt(10)
+            words.font.color.rgb = _INK
         if label.gaps:
             _add_text_slide(deck, "Still open", label.gaps)
     written = io.BytesIO()
@@ -113,6 +119,8 @@ def _add_text_slide(deck: Deck, title: str, lines: list[Note] | list[str]) -> No
     slide = deck.slides.add_slide(blank)
     for shape in list(slide.placeholders):
         shape._element.getparent().remove(shape._element)  # noqa: SLF001
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = _GROUND
     width, height = _size(deck)
     margin = width // 18
     box = slide.shapes.add_textbox(margin, margin, width - 2 * margin, height - 2 * margin)
@@ -120,6 +128,7 @@ def _add_text_slide(deck: Deck, title: str, lines: list[Note] | list[str]) -> No
     frame.word_wrap = True
     head = frame.paragraphs[0].add_run()
     head.text, head.font.size, head.font.bold = title, Pt(24), True
+    head.font.color.rgb = _INK
     for line in lines:
         paragraph = frame.add_paragraph()
         paragraph.space_before = Pt(6)
@@ -129,6 +138,8 @@ def _add_text_slide(deck: Deck, title: str, lines: list[Note] | list[str]) -> No
             made.text, made.font.size = text, Pt(12)
             if url:
                 made.hyperlink.address = url
+            else:
+                made.font.color.rgb = _INK
 
 
 def _size(deck: Deck) -> tuple[int, int]:

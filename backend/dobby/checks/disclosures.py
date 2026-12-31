@@ -26,7 +26,6 @@ from dobby.store.tables import (
 )
 
 from .grouping import together
-from .history import last_said
 from .plan import PlannedCheck
 from .records import JobRecords
 from .words import count, effect, ended, listed, quoted
@@ -48,15 +47,14 @@ _LIMITS = {
 
 @dataclass(frozen=True)
 class Looked:
-    """What the job could not look at, and what the agent itself said about its result.
+    """What the job could not look at.
 
-    "Nothing was found" means less when some of the first three are set.
+    "Nothing was found" means less when some of it is set.
     """
 
     left_out: int = 0  # search results published after the as-of date
     failed_searches: tuple[str, ...] = ()  # queries that never got an answer
     unopened: tuple[str, ...] = ()  # addresses that never opened
-    report: str = ""  # with which the work was handed in: open points, or doubts about a check
 
 
 async def looked(session: AsyncSession, job: JobRow) -> Looked:
@@ -77,15 +75,19 @@ async def looked(session: AsyncSession, job: JobRow) -> Looked:
             missed[wanted] = None
         elif state == ToolCallState.DONE:
             missed.pop(wanted, None)
-    report = await last_said(session, job, "report")
-    return Looked(left_out, tuple(failed), tuple(unopened), report)
+    return Looked(left_out, tuple(failed), tuple(unopened))
 
 
 def disclosures(
-    records: JobRecords, planned: list[PlannedCheck], seen: Looked, guesses: Sequence[Guess]
+    records: JobRecords,
+    planned: list[PlannedCheck],
+    seen: Looked,
+    guesses: Sequence[Guess],
+    report: str,
 ) -> list[str]:
     return [
         *went_back(records),
+        *_unchanged(records),
         *_waivers(planned),
         *_found(planned),
         *_actions(records),
@@ -94,7 +96,7 @@ def disclosures(
         *_costs(records),
         *_left_out(records, seen.left_out),
         *_not_looked_at(seen),
-        *_reported(seen.report),
+        *_reported(report),
     ]
 
 
@@ -116,6 +118,18 @@ def went_back(records: JobRecords) -> list[str]:
     if changed:
         said.append(f"Changed since round {then.number}, and it holds now: {listed(changed)}.")
     return said
+
+
+def _unchanged(records: JobRecords) -> list[str]:
+    """Somebody asked for a change, and the same files stand there as complete as before."""
+    now = records.round
+    if now is None or not now.versions_before or now.from_round:
+        return []
+    if any(each.proposed_at >= now.opened_at for each in records.every_action):
+        return []  # the round was about something else than the files
+    if now.versions_before != {each.id: each.current_version for each in records.deliverables}:
+        return []
+    return ["Nothing in the result was changed in this round."]
 
 
 def _waivers(planned: list[PlannedCheck]) -> list[str]:

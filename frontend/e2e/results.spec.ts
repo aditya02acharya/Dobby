@@ -10,7 +10,6 @@ const dock = (page: Page) => page.getByRole("region", { name: "Go on with this j
 
 test("a repaired program shows what changed, and nothing of it is red", async ({ page }) => {
   await open(page, REPAIR);
-  await page.getByRole("button", { name: "What changed", exact: true }).click();
   const lines = page.getByRole("region", { name: "Lines of weekly_fares.py" });
   await expect(lines.getByRole("button", { name: "Lines 1 to 83 are the same" })).toBeVisible();
   const removed = lines.locator("del");
@@ -35,11 +34,16 @@ test("a case is shown with what it did before and what it does now", async ({ pa
   await open(page, `${REPAIR}?check=ck_june${isPhone(page) ? "&panel=evidence" : ""}`);
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("row", { name: /The June file/ })).toContainText(/KeyError: 'z4 ' at line 87.*4 weeks/);
+  const long = page.locator("figure pre");
+  await expect(long).toContainText("\n    assert");
+  const [right, edge] = await long.evaluate((code) => [code.getBoundingClientRect().right, innerWidth]);
+  expect(right, "a long line scrolls in its own place").toBeLessThanOrEqual(edge);
 });
 
 test("a program is searched, copied as it is, and corrected at a line", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page, REPAIR);
+  await page.getByRole("button", { name: "Show the code" }).click();
   const search = page.getByRole("searchbox", { name: "Find in this file" });
   await search.fill("void");
   await expect(page.getByText("On 2 lines. Press Enter")).toBeVisible();
@@ -59,7 +63,7 @@ test("a program is searched, copied as it is, and corrected at a line", async ({
 });
 
 test("a project is read file by file, and what runs by itself is said", async ({ page }) => {
-  await open(page, `${REPAIR}?deliverable=del_package`);
+  await open(page, `${REPAIR}?deliverable=del_package&view=code`);
   const files = page.getByRole("navigation", { name: "Files of the project" });
   await files.getByRole("button", { name: "fares/zones.py" }).click();
   await expect(page.getByRole("region", { name: /^fares\/zones\.py/ })).toContainText("The name of a zone as the table has it.");
@@ -74,7 +78,7 @@ test("only the lines in view of a long program are on the page", async ({ page }
     const text = Array.from({ length: 20_000 }, (_, index) => `value_${index + 1} = ${index}`).join("\n");
     await route.fulfill({ response, json: { ...content, text } });
   });
-  await open(page, REPAIR);
+  await open(page, `${REPAIR}?view=code`);
   const code = page.getByRole("region", { name: "weekly_fares.py, 20000 lines" });
   await expect(code).toContainText("value_1 = 0");
   expect(await page.locator("[data-line]").count()).toBeLessThan(150);
@@ -95,7 +99,7 @@ test("a line that is too long to draw shows how it begins", async ({ page }) => 
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), text: `first = 1\n${"var a=1;".repeat(100_000)}\nlast = 1` } });
   });
-  await open(page, REPAIR);
+  await open(page, `${REPAIR}?view=code`);
   const line = page.locator('[data-line="2"]');
   await expect(line).toContainText("795,000 more characters");
   expect((await line.innerText()).length).toBeLessThan(5_100);
@@ -104,12 +108,12 @@ test("a line that is too long to draw shows how it begins", async ({ page }) => 
 test("a person points at a part of a page, and the correction is about it", async ({ page }) => {
   await open(page, LESSON);
   if (isPhone(page)) await page.getByRole("button", { name: "Open the page" }).click();
-  await frame(page).getByRole("radio", { name: "Route 5" }).check();
+  for (const route of ["Route 5", "Route 2", "Route 5"]) await frame(page).getByRole("radio", { name: route }).check();
   await page.getByRole("button", { name: "Point at something" }).click();
   await expect(page.getByText("Tap the part you mean")).toBeVisible();
   // The page lies under a sheet of glass while somebody points.
   await frame(page).getByRole("button", { name: "Check" }).click({ force: true });
-  await expect(dock(page)).toContainText("About The Check button");
+  await expect(dock(page)).toContainText("About the “Check” button");
   await expect(dock(page).getByRole("textbox")).toBeFocused();
   await accessible(page);
 
@@ -121,6 +125,7 @@ test("a person points at a part of a page, and the correction is about it", asyn
   const pin = frame(page).locator("[data-pin]");
   const button = frame(page).getByRole("button", { name: "Check" });
   const apart = async () => (await pin.boundingBox())!.y - (await button.boundingBox())!.y;
+  await expect(pin).toBeVisible();
   await expect(pin).toHaveText("");
   const before = await apart();
   await frame(page).locator("html").evaluate((html) => html.ownerDocument.defaultView!.scrollTo(0, 200));
@@ -128,15 +133,26 @@ test("a person points at a part of a page, and the correction is about it", asyn
 
   await page.getByRole("button", { name: "Point at something else" }).click();
   await frame(page).getByRole("heading", { level: 1 }).click({ force: true });
-  await expect(dock(page)).toContainText("1. The Check button");
-  await expect(dock(page)).toContainText("2. The Taking the bus alone heading");
-  // The page says what was done in it, and that goes out in the name of this person.
-  await expect(dock(page)).toContainText("Goes along: Chose “Route 5”");
+  await expect(dock(page)).toContainText("1. the “Check” button");
+  await expect(dock(page)).toContainText("2. the “Taking the bus alone” heading");
+  // The page says what was done in it, and that goes out in the name of this person: all of it, once.
+  await expect(dock(page)).toContainText("Goes along: Chose “Route 5”; Chose “Route 2”; Chose “Route 5”What should be different?");
   await expect(frame(page).locator("input[value='Route 5']")).toBeChecked();
   await dock(page).getByRole("textbox").fill("Make both larger.");
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/commands"));
   await dock(page).getByRole("button", { name: "Send 2 corrections" }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ places: [{ kind: "element", words: "The Check button" }, { kind: "element" }] });
+  expect((await sent).postDataJSON()).toMatchObject({ places: [{ kind: "element", words: "the “Check” button" }, { kind: "element" }] });
+});
+
+test("a long part without a change is folded between whole words", async ({ page }) => {
+  const same = "Nevertheless ".repeat(60);
+  await page.route("**/versions/*/diff*", (route) =>
+    route.fulfill({ json: { deliverable_id: "del_lesson", before: 1, after: 2, note: "", parts: [{ kind: "same", before: same, after: same }, { kind: "added", before: "", after: "New." }] } }),
+  );
+  await open(page, "/jobs/job_depot?version=2&compare=1");
+  const words = (await page.locator("ins").locator("..").innerText()).split(/\s+/);
+  expect(words).toContain("Nevertheless");
+  expect(words.filter((word) => word.endsWith("ess") && word !== "Nevertheless")).toEqual([]);
 });
 
 test("a fault of one version is not said of the next", async ({ page }) => {
@@ -167,7 +183,7 @@ test("a fault of one version is not said of the next", async ({ page }) => {
 
 test("lines in several places go together", async ({ page }) => {
   test.skip(isPhone(page), "The same field.");
-  await open(page, REPAIR);
+  await open(page, `${REPAIR}?view=code`);
   for (const line of [3, 12]) {
     await page.locator(`[data-line="${line}"] [data-pick]`).click();
     await page.getByRole("button", { name: `Correct line ${line}` }).click();
@@ -225,8 +241,11 @@ test("the full window is the same page and no tab, and Escape leaves it", async 
 
 test("what a page asks and takes as right can be read beside it, and how to give it to somebody", async ({ page }) => {
   await open(page, LESSON);
-  const questions = page.getByRole("region", { name: "Questions and answers" });
-  await expect(questions).toContainText("Which bus stops at the hospital?Route 5");
+  // The answers wait behind a word, so that nobody reads them before trying the page.
+  const answer = page.getByText("Which bus stops at the hospital?");
+  await expect(answer).toBeHidden();
+  await page.getByText("Questions and answers", { exact: true }).click();
+  await expect(answer).toBeVisible();
   await page.getByRole("button", { name: "Download" }).click();
   await expect(page.getByRole("region", { name: "Give it to somebody" })).toContainText("Dobby cannot see their answers.");
   await accessible(page);
@@ -335,7 +354,12 @@ test("a page that somebody uses stays as they left it until they ask for the new
   const offer = page.getByRole("button", { name: "Show the new version" });
   await expect(offer).toBeVisible();
   await expect(frame(page).getByLabel("Route 9")).toBeChecked();
-  await offer.click();
+  if (isPhone(page)) {
+    // Once it is closed, its download is the newest too.
+    await page.getByRole("button", { name: "Back to the job" }).click();
+    await expect(page.getByRole("button", { name: "Version 2" })).toBeVisible();
+    await page.getByRole("button", { name: "Open the page" }).click();
+  } else await offer.click();
   await expect(frame(page).getByRole("heading", { name: "The second" })).toBeVisible();
   await expect(offer).toHaveCount(0);
 });

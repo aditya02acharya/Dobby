@@ -49,6 +49,12 @@ async def test_without_verdicts_nothing_is_claimed(services, people):
     assert "Too little evidence to judge: 0 of 25" in report.notes[0]
 
 
+async def test_one_verdict_is_told_in_the_singular(services, people):
+    await judged(services, people["Ann"], JobStatus.COMPLETE, True)
+    report = await services.learning_reports.current()
+    assert "Of 1 job called complete and then judged, 1 was right." in report.notes
+
+
 async def test_a_few_verdicts_are_counts_and_not_a_rate(services, people):
     ann = people["Ann"]
     for status, correct in (

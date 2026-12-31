@@ -41,3 +41,18 @@ def test_words_that_carry_the_line(text: str, words: str):
 )
 def test_lines_that_say_more_are_guesses(text: str, words: str):
     assert not carried_by(text, words, REQUEST)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("Auf Deutsch, ohne Fachwörter", "Auf Deutsch, u. bitte keine Fachwörter"),
+        ("Rédiger sans jargon", "pas de jargon"),
+        ("In het Nederlands, zonder jargon", "In het Nederlands en geen jargon"),
+    ],
+)
+def test_a_not_in_other_words_and_languages_is_the_same_wish(text: str, words: str):
+    assert carried_by(text, words, words)
+    assert not carried_by(
+        text.replace("ohne ", "").replace("sans ", "").replace("zonder ", ""), words, words
+    )

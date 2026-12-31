@@ -13,12 +13,14 @@ from typing import ClassVar
 
 from openpyxl.cell.cell import Cell
 from openpyxl.utils.cell import column_index_from_string
+from openpyxl.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
 from dobby.checks.context import CheckContext
+from dobby.checks.given import added_words, given_data, passed_as_given
 from dobby.checks.registry import CheckResult, failed, passed
 from dobby.checks.words import count, quoted
-from dobby.checks.workbook import Place, is_formula
+from dobby.checks.workbook import Place, is_formula, open_workbook
 
 from .every_file import text_proof
 from .spreadsheets import WorkbookChecker, book_of
@@ -40,14 +42,22 @@ class TextNotCutOff(WorkbookChecker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         book = await book_of(ctx)
-        cut = await asyncio.to_thread(
-            lambda: [each for sheet in book.worksheets for each in _cut_off(sheet)]
-        )
+        cut = await asyncio.to_thread(_all_cut_off, book)
+        good = "All text fits its columns or runs on over empty cells."
+        if cut and (given := await given_data(ctx)):
+            before = await asyncio.to_thread(_all_cut_off, open_workbook(given))
+            cut, old = added_words(cut, before)
+            if not cut:
+                return passed_as_given(good, old)
         if cut:
             more = f" So is the text of {count(len(cut) - 1, 'more cell')}." if len(cut) > 1 else ""
             proof = text_proof("Cut off", cut)
             return failed(f"{cut[0]}, is cut off by the cell beside it.{more}", proof)
-        return passed("All text fits its columns or runs on over empty cells.")
+        return passed(good)
+
+
+def _all_cut_off(book: Workbook) -> list[str]:
+    return [each for sheet in book.worksheets for each in _cut_off(sheet)]
 
 
 def _cut_off(sheet: Worksheet) -> Iterator[str]:

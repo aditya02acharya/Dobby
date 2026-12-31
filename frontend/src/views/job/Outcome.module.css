@@ -1,4 +1,5 @@
 .outcome { display: grid; gap: var(--s3); padding-bottom: var(--s6); }
+.outcome:empty { display: none; }
 .outcome h2 { font-size: var(--t-head); line-height: 1.25; max-width: 30em; text-wrap: pretty; }
 .outcome > * { max-width: 62ch; }
 .facts { display: grid; gap: var(--s1); }

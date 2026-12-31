@@ -41,6 +41,12 @@ def test_a_comma_inside_a_number_of_a_sentence(number: str) -> None:
     assert _texts(number) == [number]
 
 
+def test_a_sentence_that_goes_on_after_a_number_is_no_row() -> None:
+    """What stands before a marker often ends so: "It costs 13,925 euros,[^c1] and"."""
+    assert _texts("It costs about 13,925 euros,") == ["13,925 euros"]
+    assert _texts("Harrow,110,") == ["110"]
+
+
 def test_a_column_of_numbers_is_not_a_table() -> None:
     assert _texts("1,234\n5,678") == ["1,234", "5,678"]
 

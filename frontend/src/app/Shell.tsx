@@ -95,8 +95,7 @@ function Notices({ desk, mayAnswer }: { desk: Desk | undefined; mayAnswer: boole
     <div role="status" className={styles.notices}>
       {connection === "lost" && (
         <p className={styles.notice}>
-          <strong>Connection lost.</strong> What you see may be out of date. Work goes on without this page, and it will
-          catch up by itself.
+          <strong>Connection lost.</strong> What you see may be out of date. This page will catch up by itself.
         </p>
       )}
       {desk?.stopped_since && (

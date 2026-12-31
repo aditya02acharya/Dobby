@@ -4,6 +4,7 @@ The PDF was made when its pages were drawn, before anyone knew how the work woul
 """
 
 import io
+import unicodedata
 from collections.abc import Sequence
 
 from pypdf import PageObject, PdfReader, PdfWriter
@@ -13,6 +14,8 @@ from .label import Label
 
 _MARGIN = 71  # points: the margin of our own documents
 _LETTER = 0.5  # average width of a letter of Helvetica, in letter sizes
+
+_STROKES = str.maketrans("łŁđĐıħ", "lLdDih")  # letters whose stroke is no accent
 
 
 def stamped(data: bytes, label: Label) -> bytes:
@@ -28,7 +31,8 @@ def stamped(data: bytes, label: Label) -> bytes:
         _write(page, writer, [(*place, 9, f"{label.short}, not complete")])
     lines = [(_MARGIN, height - 110, 20, f"{label.short}, not complete")]
     y = height - 145
-    texts = [label.explanation, *(f"•  {gap}" for gap in label.gaps if _can_be_written(gap))]
+    gaps = [_in_its_letters(gap) for gap in label.gaps]
+    texts = [label.explanation, *(f"•  {gap}" for gap in gaps if _can_be_written(gap))]
     if untold := len(label.gaps) - len(texts) + 1:
         texts.append(f"•  {untold} more, named in the other formats and on the page of the job")
     for index, text in enumerate(texts):
@@ -59,8 +63,10 @@ def _write(
         }
     )
     commands = b"\n".join(
+        # On white, because a slide can be as dark as the letters.
+        b"1 1 1 rg %.1f %.1f %.1f %.1f re f "
         b"BT 0.11 0.12 0.14 rg /DobbyLabel %d Tf %.1f %.1f Td (%s) Tj ET"
-        % (size, x, y, _text(line))
+        % (x - 4, y - 4, len(line) * size * _LETTER + 8, size + 5, size, x, y, _text(line))
         for x, y, size, line in lines
     )
     content = DecodedStreamObject()
@@ -70,6 +76,16 @@ def _write(
     stamp[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
     stamp[NameObject("/Contents")] = content
     page.merge_page(stamp)
+
+
+def _in_its_letters(text: str) -> str:
+    """Capek for Čapek: a name without its accent says more than a line that is left out."""
+    return "".join(
+        character
+        if _can_be_written(character)
+        else unicodedata.normalize("NFKD", character.translate(_STROKES))[0]
+        for character in text
+    )
 
 
 def _can_be_written(text: str) -> bool:

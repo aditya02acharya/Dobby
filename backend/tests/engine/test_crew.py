@@ -104,6 +104,8 @@ async def test_one_of_three_is_corrected(
         return len(asked_by(script, "Birch")) == 3
 
     await engine.until(birch_is_asked_a_third_time)
+    # No count: the page has it, and this line stays as it is while they finish one by one.
+    assert (await engine.job(job_id)).activity == "Waiting for its assistants"
     birch = await strand(engine, job_id, "Birch")
     await engine.tell(job_id, CommandKind.STEER, words, strand_id=birch.id, timing=timing)
     await all_right(engine, job_id)

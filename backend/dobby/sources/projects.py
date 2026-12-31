@@ -11,7 +11,7 @@ import stat
 import zipfile
 import zlib
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import IO, BinaryIO
@@ -79,6 +79,13 @@ def open_project(path: Zip) -> Project:
         entry_points=tuple(starts[:5]),
         tests=any(_TEST.search(name) for name in names),
     )
+
+
+def top_folder(paths: Iterable[str]) -> str:
+    """The one folder that holds everything, or nothing. Archives often have one, and that is the
+    project then: it is where a person stands when they run its commands or apply a patch."""
+    tops = {path.split("/", 1)[0] if "/" in path else "" for path in paths}
+    return tops.pop() if len(tops) == 1 else ""
 
 
 def read_member(path: Zip, member: str, most: int = 2_000_000) -> bytes:

@@ -25,8 +25,14 @@ export interface ChangesSheetProps {
 export function ChangesSheet({ deliverable, version, isCode }: ChangesSheetProps) {
   const { job, go } = useProof();
   const changes = useCodeChanges(job.id, deliverable.id, version);
+  const whole = (
+    <TextButton onClick={() => go({ view: isCode ? "code" : undefined, compare: undefined })}>{isCode ? "Show the code" : "Show the whole"}</TextButton>
+  );
   return (
-    <Loaded query={changes} reading="Comparing the files">
+    <>
+      {/* Comparing takes a moment, and may fail. The file itself is there. */}
+      {!changes.data && <p className={styles.switch}>{whole}</p>}
+      <Loaded query={changes} reading="Comparing the files">
       {({ against, files, shortened }) => {
         const passages = isCode ? [] : changedPassages(files.flatMap((file) => file.lines));
         const differs = shortened || (isCode ? files : passages).length > 0;
@@ -34,7 +40,7 @@ export function ChangesSheet({ deliverable, version, isCode }: ChangesSheetProps
           <div className={styles.program}>
             <div className={styles.tools}>
               <h2>{differs ? `What changed in ${against}` : `${isCode ? "Nothing differs" : "No words differ"} from ${against}`}</h2>
-              <TextButton onClick={() => go({ compare: undefined })}>{isCode ? "Show the code" : "Show the whole"}</TextButton>
+              {whole}
               {isCode && files.length > 0 && <DownloadLink href={patchUrl(job.id, deliverable.id, version)}>Download the changes only</DownloadLink>}
             </div>
             {isCode && files.map((file) => <File key={file.path} file={file} named={files.length > 1 || file.path !== against} />)}
@@ -43,7 +49,8 @@ export function ChangesSheet({ deliverable, version, isCode }: ChangesSheetProps
           </div>
         );
       }}
-    </Loaded>
+      </Loaded>
+    </>
   );
 }
 

@@ -60,7 +60,7 @@ function ProofView({ proof }: { proof: Proof }) {
       return (
         <figure>
           <figcaption>{proof.label}</figcaption>
-          <blockquote className={styles.said}>{proof.content.replaceAll(/\[\^c(\d+)\]/g, " (claim $1)")}</blockquote>
+          <blockquote className={styles.said}>{proof.content.replaceAll(/\[\^c(\d+)\]/g, " (statement $1)")}</blockquote>
         </figure>
       );
   }

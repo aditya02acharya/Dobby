@@ -1,12 +1,23 @@
 """What proves that a changed copy fits, and that what was broken works now."""
 
+import io
 import os
 import subprocess
 from collections.abc import Sequence
+from datetime import timedelta
 from pathlib import Path
 
+import docx
+import openpyxl
+import pptx
 import pytest
+from PIL import Image, ImageDraw
+from pptx.dml.color import RGBColor
+from pptx.util import Inches, Pt
+from sqlalchemy import select
 
+from dobby.checks.context import CheckContext
+from dobby.checks.given import added_words
 from dobby.contract import CheckStatus, DeliverableKind, JobStatus, MaterialUse
 from dobby.core.errors import Conflict
 from dobby.deliverables.changes import Changes
@@ -130,6 +141,32 @@ async def test_a_repair_that_does_not_repair(lab: World) -> None:
     assert "It still fails, with KeyError in pasted-code.py" in found.summary
 
 
+async def test_what_was_proved_before_is_no_answer_to_a_new_report(lab: World) -> None:
+    program = long_program(40)
+    await lab.job(f"Repair it:\n{trace(program)}")
+    file = await given(lab, "A", "rates.py", program)
+    copy = await copied(lab, file, "rates.py", repaired(program))
+    await seen(lab, file, COMMAND)
+    assert (await lab.run())["fails_then_passes"].status == PASSED
+
+    await given(lab, "B", "pasted-error.txt", trace(program), MaterialUse.FACTS)
+    async with lab.services.database.session() as session:
+        version = await session.get_one(DeliverableVersionRow, (copy, 1))
+        report = await session.scalar(select(JobFileRow).where(JobFileRow.letter == "B"))
+        assert report is not None
+        report.added_at = later = version.created_at + timedelta(minutes=5)
+    found = (await lab.run())["fails_then_passes"]
+    assert found.status == FAILED
+    assert found.summary.startswith("B, pasted-error.txt, says that it stopped with KeyError.")
+
+    # The agent looked again: this version has what was reported in order.
+    await seen(lab, file, TEST_COMMAND, [{"path": "test_zone.py", "text": TEST}])
+    async with lab.services.database.session() as session:
+        rows = await session.scalars(select(ReproductionRow))
+        next(each for each in rows if each.files).created_at = later + timedelta(minutes=1)
+    assert (await lab.run())["fails_then_passes"].status == PASSED
+
+
 async def test_without_a_trace_nothing_more_is_said_than_a_test_shows(lab: World) -> None:
     program = long_program(40)
     await lab.job("rates.py breaks when there is a space after a zone.")
@@ -166,6 +203,9 @@ async def test_a_fault_that_nobody_has_seen_sends_the_agent_back(lab: World) -> 
     await seen(lab, file, COMMAND, failed=False, output="730")
     found = (await lab.run())["fails_then_passes"]
     assert (found.status, "never showed" in found.summary) == (COULD_NOT_RUN, True)
+    # The change was not tried either, so nothing may say so.
+    said = "It has no tests of its own, so nothing shows that all else still works."
+    assert (await lab.now())["tests_pass"].not_tried == [said]
 
 
 @pytest.mark.parametrize("tried", [True, False])
@@ -181,7 +221,8 @@ async def test_what_cannot_run_here_ends_with_the_cause_the_patch_and_the_comman
             'Traceback (most recent call last):\n  File "ferry/views.py", line 1, in <module>\n'
             "    x\nModuleNotFoundError: No module named 'django'\n"
         )
-        await seen(lab, file, "python -m pytest -q", failed=False, output=output)
+        added = [{"path": "test_reported.py", "text": TEST}]
+        await seen(lab, file, "python -m pytest -q", added, failed=False, output=output)
 
     outcome = await lab.decide()
 
@@ -189,7 +230,10 @@ async def test_what_cannot_run_here_ends_with_the_cause_the_patch_and_the_comman
     assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, said)
     found = (await lab.now())["fails_then_passes"]
     assert (found.status, found.shows) == (COULD_NOT_RUN, said)
-    assert "git apply changes.patch\npython -m pytest" in found.proofs[0].content
+    commands, *tests = found.proofs
+    assert "git apply changes.patch\n" in commands.content
+    # Shown as it is, line by line: somebody copies it.
+    assert [(each.kind, each.content) for each in tests] == ([("log", TEST)] if tried else [])
     assert (await lab.now())["patch_fits"].status == PASSED
     assert await lab.services.changes.patch(lab.job_id, copy, 1)
 
@@ -300,6 +344,33 @@ async def test_the_reviewer_of_a_requirement_is_shown_what_changed(
     assert "return RATES[zone.strip()]" in asked
 
 
+async def test_why_it_broke_is_said_above_the_program(
+    lab: World, reviewer: ScriptedReviewer
+) -> None:
+    """The person asked for the cause, and a program is no place for it."""
+    program = long_program(40)
+    await lab.job("Find out why rates.py stops, and repair it.", ["It says why it stopped"])
+    file = await given(lab, "A", "rates.py", program)
+    await copied(lab, file, "rates.py", repaired(program))
+    await seen(lab, file, COMMAND)
+    said = {"headline": "Zones with a space work now", "report": "The cause: a space was kept."}
+    await lab.tool_call("submit", {}, said, finished_at=lab.services.clock.now())
+    await lab.run()
+    asked = [each for each in reviewer.shown if "Requirement: It says why" in each]
+    assert asked
+    assert all("The cause: a space was kept." in each for each in asked)
+    outcome = await lab.decide()
+    assert outcome.headline == said["headline"]
+    assert any(said["report"] in each for each in outcome.disclosures)
+
+    # A sentence that may not stand over the work is told as what it is, since it was judged too.
+    said = {"headline": "It dropped 14 zones with a space", "report": ""}
+    await lab.tool_call("submit", {}, said, finished_at=lab.services.clock.now())
+    outcome = await lab.decide()
+    assert outcome.headline == "Complete"
+    assert any("“It dropped 14 zones with a space." in each for each in outcome.disclosures)
+
+
 async def test_of_a_document_the_asked_changes_are_listed(lab: World) -> None:
     await lab.job("Change the term to 14 days.")
     file = await given(lab, "A", "contract.docx", documents.word_saying("Pay in 30 days."))
@@ -310,6 +381,140 @@ async def test_of_a_document_the_asked_changes_are_listed(lab: World) -> None:
     found = await lab.run()
     assert found["files_changed"].summary.startswith("contract.docx changed. 1 line added")
     assert "patch_fits" not in found
+
+
+async def test_a_change_that_no_word_shows_is_not_called_none(lab: World) -> None:
+    """A picture, a colour or the words of the master: the file is not as it was given."""
+    await lab.job("Make the letters larger.")
+    document = docx.Document(io.BytesIO(data := documents.word_saying("Pay in 30 days.")))
+    document.paragraphs[0].runs[0].font.size = Pt(16)
+    document.save(larger := io.BytesIO())
+    file = await given(lab, "A", "contract.docx", data)
+    kind = DeliverableKind.DOCUMENT
+    copy = await copied(lab, file, "contract.docx", larger.getvalue(), kind, repairs=False)
+    said = (await lab.run())["files_changed"].summary
+    assert said.startswith("No words. What differs from contract.docx is something else")
+    await lab.services.deliverables.write(lab.job_id, copy, data)
+    said = (await lab.run())["files_changed"].summary
+    assert said == "Nothing. It is contract.docx as you gave it."
+
+
+def test_a_fault_is_not_new_because_the_changed_word_stands_in_it() -> None:
+    before = [
+        "“Deadlines” jumps from level 1 to level 3.",
+        "There is nothing under “Annex”.",
+        "'My costs'!B4 holds 5,00 as text, so formulas leave it out.",
+    ]
+    renamed = [each.replace("Deadlines", "Terms").replace("5,00", "6,00") for each in before]
+    new, old = added_words(renamed, before)
+    assert (new, sorted(old)) == ([], sorted(renamed))
+    another = "There is nothing under “Prices”."
+    assert added_words([another, *before], before)[0] == [another], "it names the new one"
+    elsewhere = "'My costs'!B5 holds 5,00 as text, so formulas leave it out."
+    assert added_words([elsewhere], before)[0] == [elsewhere]
+
+
+async def test_a_change_of_a_word_is_not_blamed_for_the_rest_of_a_document(lab: World) -> None:
+    await lab.job("Change the term to 14 days.")
+    before = "Dear {{recipient}}, pay in 30 days."
+    file = await given(lab, "A", "letter.docx", documents.word_saying(before))
+    copy = await copied(
+        lab, file, "letter.docx", documents.word_saying(before.replace("30", "14")),
+        DeliverableKind.DOCUMENT, repairs=False,
+    )  # fmt: skip
+    result = (await lab.run())["nothing_unfinished"]
+    assert (result.status, result.summary) == (
+        PASSED,
+        "The change adds nothing of this kind. 1 place in your own file had it before and stayed "
+        "as it was.",
+    )
+    assert "{{recipient}}" in result.proofs[0].content
+
+    worse = documents.word_saying(before.replace("30 days", "{{term}}"))
+    await lab.services.deliverables.write(lab.job_id, copy, worse)
+    result = (await lab.run())["nothing_unfinished"]
+    assert (result.status, result.summary) == (FAILED, "Still in the text: “{{term}}”.")
+
+
+def _slides(*lines: tuple[str, int, str]) -> bytes:
+    """One slide with a box for each line, in this size and colour."""
+    deck = pptx.Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    for number, (text, size, colour) in enumerate(lines):
+        box = slide.shapes.add_textbox(Inches(1), Inches(1 + number), Inches(6), Inches(0.8))
+        run = box.text_frame.paragraphs[0].add_run()
+        run.text, run.font.size = text, Pt(size)
+        run.font.color.rgb = RGBColor.from_string(colour)
+    out = io.BytesIO()
+    deck.save(out)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("lines", "found"),
+    [
+        ([("Sales went down", 24, "F4F4F4"), ("North", 8, "000000")], ""),
+        ([("Sales went down", 9, "F4F4F4"), ("North", 8, "000000")], "went down” is 9 points"),
+        ([("Sales went down", 24, "F0F0F0"), ("North", 8, "000000")], "“Sales went down” hardly"),
+    ],
+)
+async def test_a_change_of_a_slide_is_held_to_what_it_adds(
+    lab: World,
+    monkeypatch: pytest.MonkeyPatch,
+    lines: list[tuple[str, int, str]],
+    found: str,
+) -> None:
+    """The deck that was given has a pale title and tiny print, and nobody asked about them."""
+    page = Image.new("RGB", (1000, 750), "white")
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((120, 90, 600, 140), fill=f"#{lines[0][2]}")
+    pen.rectangle((120, 190, 600, 230), fill="#000000")
+    drawn = io.BytesIO()
+    page.save(drawn, "PNG")
+
+    async def pages(ctx: CheckContext) -> list[bytes]:
+        return [drawn.getvalue()]
+
+    monkeypatch.setattr(CheckContext, "pages", pages)
+    await lab.job("Sales went down and not up.")
+    before = _slides(("Sales went up", 24, "F4F4F4"), ("North", 8, "000000"))
+    file = await given(lab, "A", "sales.pptx", before)
+    await copied(lab, file, "sales.pptx", _slides(*lines), DeliverableKind.SLIDES, repairs=False)
+    result = (await lab.run())["slides_legible"]
+    assert result.status == (FAILED if found else PASSED), result
+    assert (found or "2 places in your own file had it before") in result.summary
+
+
+async def test_a_change_of_a_workbook_is_held_to_what_it_adds(lab: World) -> None:
+    def book(name: str, *more: str) -> bytes:
+        made = openpyxl.Workbook()
+        sheet = made.active
+        assert sheet is not None
+        for row in (
+            ["Name", "Paid"],
+            [name, 3],
+            ["Ben", 4],
+            ["Cem", "12"],
+            *([x, 5] for x in more),
+        ):
+            sheet.append(row)
+        out = io.BytesIO()
+        made.save(out)
+        return out.getvalue()
+
+    long = "A name that is much too long for this column"
+    await lab.job("Ada is called Eve.")
+    file = await given(lab, "A", "paid.xlsx", book("Ada", long))
+    copy = await copied(
+        lab, file, "paid.xlsx", book("Eve", long), DeliverableKind.SPREADSHEET, repairs=False
+    )
+    found = await lab.run()
+    for key in ("units_and_dates", "text_not_cut_off"):
+        assert found[key].status == PASSED, found[key]
+        assert "in your own file had it before" in found[key].summary
+
+    await lab.services.deliverables.write(lab.job_id, copy, book(long, long))
+    assert (await lab.run())["text_not_cut_off"].status == FAILED
 
 
 async def test_a_patch_that_gives_something_else_is_found(lab: World) -> None:

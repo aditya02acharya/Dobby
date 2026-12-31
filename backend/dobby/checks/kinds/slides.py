@@ -3,16 +3,19 @@
 import asyncio
 import io
 import re
+from collections.abc import Hashable, Sequence
+from dataclasses import dataclass
 from itertools import combinations
 
 from PIL import Image
 
 from dobby.checks.context import CannotCheck, CheckContext
 from dobby.checks.deck import Box, BoxKind, Slide, read_deck
+from dobby.checks.given import added, given_data, passed_as_given
 from dobby.checks.opening import suffix
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, failed, passed
-from dobby.checks.words import count, quoted
+from dobby.checks.words import count, every, quoted
 from dobby.contract import DeliverableKind, Proof
 from dobby.deliverables.exports.shades import light, ratio
 from dobby.deliverables.looks.service import Given
@@ -44,10 +47,34 @@ async def _deck(ctx: CheckContext) -> list[Slide]:
     return await ctx.round.once(("deck", ctx.deliverable.id), read)
 
 
-def _result(problems: list[tuple[int, str]], good: str, ctx: CheckContext) -> CheckResult:
-    if not problems:
-        return passed(good)
-    lines = [f"Slide {number}: {problem}" for number, problem in problems]
+async def _given_deck(ctx: CheckContext) -> list[Slide]:
+    """Of a changed copy, what it was made from. Empty for a deck that is Dobby's own."""
+
+    async def read() -> list[Slide]:
+        data = await given_data(ctx)
+        return await asyncio.to_thread(read_deck, data) if data else []
+
+    return await ctx.round.once(("given deck", ctx.deliverable.id), read)
+
+
+@dataclass(frozen=True)
+class _Problem:
+    slide: int
+    words: str
+    key: Hashable  # the same for the same fault, also when the words on the slide changed
+
+    def __str__(self) -> str:
+        return f"Slide {self.slide}: {self.words}"
+
+
+def _result(
+    problems: Sequence[_Problem], before: Sequence[Hashable], good: str, ctx: CheckContext
+) -> CheckResult:
+    """`before`: the keys of what was so in the deck that this is a changed copy of."""
+    new, old = added(problems, before, key=lambda each: each.key)
+    if not new:
+        return passed_as_given(good, [str(each) for each in old])
+    lines = [str(each) for each in new]
     pages = [
         Proof(
             label=f"Slide {number}",
@@ -56,7 +83,7 @@ def _result(problems: list[tuple[int, str]], good: str, ctx: CheckContext) -> Ch
             version=ctx.deliverable.current_version,
             page=number,
         )
-        for number in sorted({number for number, _ in problems})[:10]
+        for number in sorted({each.slide for each in new})[:10]
     ]
     more = f" {count(len(lines) - 1, 'more problem')} like this." if len(lines) > 1 else ""
     return failed(f"{lines[0]}{more}", text_proof("Slides", lines), *pages)
@@ -71,26 +98,37 @@ class SlidesLaidOut(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         slides = await _deck(ctx)
-        problems = [
-            (slide.number, problem)
-            for slide in slides
-            for problem in [*_off_slide(slide), *_overlaps(slide)]
-        ]
-        return _result(problems, f"{count(len(slides), 'slide')} looked at, one by one.", ctx)
+        before = [each.key for slide in await _given_deck(ctx) for each in _misplaced(slide)]
+        return _result(
+            [each for slide in slides for each in _misplaced(slide)],
+            before,
+            f"{count(len(slides), 'slide')} looked at, one by one.",
+            ctx,
+        )
 
 
-def _off_slide(slide: Slide) -> list[str]:
+def _misplaced(slide: Slide) -> list[_Problem]:
+    return [*_off_slide(slide), *_overlaps(slide)]
+
+
+def _stands(box: Box) -> Hashable:
+    return box.name, *(round(side, 3) for side in (box.left, box.top, box.right, box.bottom))
+
+
+def _off_slide(slide: Slide) -> list[_Problem]:
     return [
-        f"{box.label} runs off the slide."
+        _Problem(slide.number, f"{box.label} runs off the slide.", ("off", _stands(box)))
         for box in slide.boxes
         if box.left < -0.01 or box.top < -0.01 or box.right > 1.01 or box.bottom > 1.01
         if box.kind != BoxKind.PICTURE  # a picture may bleed over the edge on purpose
     ]
 
 
-def _overlaps(slide: Slide) -> list[str]:
+def _overlaps(slide: Slide) -> list[_Problem]:
     return [
-        f"{one.label} overlaps {other.label}."
+        _Problem(
+            slide.number, f"{one.label} overlaps {other.label}.", (_stands(one), _stands(other))
+        )
         for one, other in combinations(slide.boxes, 2)
         if BoxKind.TEXT in {one.kind, other.kind} and _collide(one, other)
     ]
@@ -116,9 +154,12 @@ class SlidesLegible(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         slides = await _deck(ctx)
-        problems = [(slide.number, each) for slide in slides for each in _too_small(slide)]
-        if problems:  # known from the file, whether or not it can be rendered
-            return _result(problems, "", ctx)
+        given_slides = await _given_deck(ctx)
+        good = "Text is large enough and stands out on every slide."
+        small = [each for slide in slides for each in _too_small(slide)]
+        were_small = [each.key for slide in given_slides for each in _too_small(slide)]
+        if added(small, were_small, key=lambda each: each.key)[0]:
+            return _result(small, were_small, "", ctx)  # known without drawing the pages
         images = await ctx.pages()
         if len(images) < len(slides):
             raise CannotCheck(
@@ -127,18 +168,21 @@ class SlidesLegible(Checker):
                 resolution="every slide has been rendered and looked at",
             )
         given = await self._look(ctx)
-        as_given = []
+        faint, as_given = [], []
         for slide, image in zip(slides, images, strict=False):
-            for box, problem in await asyncio.to_thread(_faint, slide, image):
+            for box, words in await asyncio.to_thread(_faint, slide, image):
                 is_theirs = given is not None and box.in_layout_colour
-                (as_given if is_theirs else problems).append((slide.number, problem))
-        if problems or given is None or not as_given:
-            return _result(problems, "Text is large enough and stands out on every slide.", ctx)
-        number, problem = as_given[0]
+                problem = _Problem(slide.number, words, _colouring(slide, box))
+                (as_given if is_theirs else faint).append(problem)
+        if faint or given is None or not as_given:
+            were_so = [_colouring(slide, box) for slide in given_slides for box in slide.boxes]
+            return _result([*small, *faint], [*were_small, *were_so], good, ctx)
+        first = as_given[0]
         letter = given.item.letter
         return passed(
-            f"Text is large enough. On slide {number}, {problem} That is how {letter} has it.",
-            text_proof(f"As in {letter}", [f"Slide {n}: {each}" for n, each in as_given]),
+            f"Text is large enough. On slide {first.slide}, {first.words} That is how {letter} has "
+            "it.",
+            text_proof(f"As in {letter}", [str(each) for each in as_given]),
         )
 
     @staticmethod
@@ -150,13 +194,19 @@ class SlidesLegible(Checker):
         return given if fills else None
 
 
-def _too_small(slide: Slide) -> list[str]:
+def _colouring(slide: Slide, box: Box) -> Hashable:
+    """What decides whether its words stand out, apart from the master of the deck."""
+    return slide.ground, box.name, box.inks
+
+
+def _too_small(slide: Slide) -> list[_Problem]:
     problems = []
     for box in slide.boxes:
         note = box.is_small_print or box.top > 0.85 or box.text.lower().startswith("source")
         least = _SMALLEST_NOTE if note else _SMALLEST
         if box.smallest_size is not None and box.smallest_size < least:
-            problems.append(f"{box.label} is {box.smallest_size:g} points, too small to read.")
+            words = f"{box.label} is {box.smallest_size:g} points, too small to read."
+            problems.append(_Problem(slide.number, words, ("small", box.name, box.smallest_size)))
     return problems
 
 
@@ -211,21 +261,22 @@ class SlidesComplete(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         slides = await _deck(ctx)
-        problems = []
-        for slide in slides:
-            if not slide.boxes:
-                problems.append((slide.number, "it is empty."))
-            elif slide.words == 0 and any(_fills(box) for box in slide.boxes):
-                problems.append(
-                    (slide.number, "it is one picture, so nothing on it can be edited.")
-                )
-            problems += [(slide.number, each) for each in _unlabelled(slide)]
         charts = sum(len(slide.charts) for slide in slides)
         return _result(
-            problems,
+            [each for slide in slides for each in _incomplete(slide)],
+            [each.key for slide in await _given_deck(ctx) for each in _incomplete(slide)],
             f"{count(len(slides), 'slide')} editable, {count(charts, 'chart')} labelled.",
             ctx,
         )
+
+
+def _incomplete(slide: Slide) -> list[_Problem]:
+    problems = []
+    if not slide.boxes:
+        problems.append("it is empty.")
+    elif slide.words == 0 and any(_fills(box) for box in slide.boxes):
+        problems.append("it is one picture, so nothing on it can be edited.")
+    return [_Problem(slide.number, each, each) for each in [*problems, *_unlabelled(slide)]]
 
 
 def _fills(box: Box) -> bool:
@@ -266,5 +317,8 @@ class SlideNotesPresent(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         slides = await _deck(ctx)
-        problems = [(slide.number, "it has no notes.") for slide in slides if not slide.notes]
-        return _result(problems, f"All {count(len(slides), 'slide')} have notes.", ctx)
+        problems = [
+            _Problem(slide.number, "it has no notes.", "") for slide in slides if not slide.notes
+        ]
+        have = every(len(slides), "slide", one="has", many="have")
+        return _result(problems, [], f"{have} notes.", ctx)

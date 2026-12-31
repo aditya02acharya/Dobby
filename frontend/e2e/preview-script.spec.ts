@@ -50,7 +50,7 @@ test("pointing names the part and what was done before, and presses nothing", as
   await expect(frame.locator("#out")).toHaveText("Not yet");
   expect(readMessage((await said())[0])).toEqual({
     kind: "pointed",
-    place: { kind: "element", selector: "#save", words: "The Save button", steps: ["Chose “50”", "Pressed “Check”"] },
+    place: { kind: "element", selector: "#save", words: "the “Save” button", steps: ["Chose “50”", "Pressed “Check”"] },
   });
 });
 

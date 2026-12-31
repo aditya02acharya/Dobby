@@ -14,7 +14,7 @@ class Missing(Contract):
     """Something in the file that Dobby could not read or use."""
 
     text: str  # "Pages 40 to 55 are scans."
-    act: str = ""  # what would help: "" | "transcript" | "setup" | "unlock" | "packages"
+    act: str = ""  # what would help: "" | "look" | "transcript" | "setup" | "unlock" | "packages"
 
 
 class Secret(Contract):
@@ -30,7 +30,7 @@ class Receipt(Contract):
     """What Dobby found in a file when it arrived."""
 
     what: str = ""  # "3,012 lines of Python" | "312 pages" | "3 sheets, 1 hidden, 412 formulas"
-    unit: str = ""  # "line" | "page" | "row" | "slide" | "file": what coverage counts
+    unit: str = ""  # "line" | "page" | "row" | "table" | "slide" | "file": what coverage counts
     total: int = 0
     missing: list[Missing] = []
     not_runnable: list[str] = []  # packages that a project needs and the sandbox does not have

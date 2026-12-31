@@ -56,18 +56,24 @@ HARROW_LANE = (
     "checked."
 )
 
-QUESTION = {
-    "text": "Should the briefing cover the cost of the programme as well?",
-    "why": "Costs would add a section and two more sources.",
+COSTS = {
+    "question": "Should the briefing cover the cost of the programme as well?",
+    "assumption": "Leaves out what the programme costs",
+    "why": "The request names only the buses. Costs would add a section and two more sources.",
+    "changes": "result",
     "options": ["Yes, add costs", "No, only the buses"],
-    "blocking": False,
-    "assumption": "No, only the number of buses.",
 }
 
+# What each line says, the words of the request that say it, and how somebody can check it. Nothing
+# in the request names a day, so Dobby marks the last one as assumed by itself.
 CLAUSES = [
-    ("Says how many electric buses carry passengers today", "stated", "The figure and its source."),
-    ("Stays under 400 words", "stated", "Count the words."),
-    ("Figures are those of 30 September 2026", "assumed", "Each figure names its date."),
+    (
+        "Says how many electric buses carry passengers today",
+        "Say how many buses carry passengers today",
+        "The figure and its source.",
+    ),
+    ("Stays under 400 words", "Keep it under 400 words", "Count the words."),
+    ("Figures are those of 30 September 2026", "", "Each figure names its date."),
 ]
 
 
@@ -109,9 +115,9 @@ def _triage(request: ModelRequest) -> Reply:
         success="The committee knows how many buses run, and why two figures are in use.",
         deliverables=[{"kind": "document", "title": "Briefing"}],
         clauses=[
-            {"text": text, "origin": origin, "how_checked": how} for text, origin, how in CLAUSES
+            {"text": text, "words": words, "how_checked": how} for text, words, how in CLAUSES
         ],
-        questions=[QUESTION],
+        open_points=[COSTS],
     )
 
 
@@ -135,6 +141,8 @@ def _answer(request: ModelRequest) -> Reply:
 
 
 def _briefing(request: ModelRequest) -> Reply:
+    if not request.offers("search_web"):  # told to finish with what it has
+        return use(request, "submit", report="")
     if step := _read(request, [CITY, AUDIT]) or _cite(request, [IN_SERVICE, COUNTED, CITY_SAYS]):
         return step
     markers = _markers(request)
@@ -145,7 +153,7 @@ def _briefing(request: ModelRequest) -> Reply:
             "cite",
             statement=DIFFERENCE,
             kind="calculation",
-            follows_from=[_number(markers[CITY_SAYS]), _number(markers[IN_SERVICE])],
+            follows_from=[f"c{_number(markers[each])}" for each in (CITY_SAYS, IN_SERVICE)],
             working="120 - 104 = 16",
         )
     if not request.results("record_conflict"):
@@ -168,7 +176,6 @@ def _briefing(request: ModelRequest) -> Reply:
         progress = call(
             request,
             "record_progress",
-            kind="milestone",
             text="Both counts are found: 104 buses carry passengers, and the city counts 120.",
         )
         return Reply(calls=(conflict, progress))
@@ -221,6 +228,7 @@ def _cite(request: ModelRequest, statements: list[str]) -> Reply | None:
             request,
             "cite",
             statement=statement,
+            follows_from=[],
             quotes=[{"source": numbers[QUOTES[statement][0]], "quote": QUOTES[statement][1]}],
         )
         for statement in statements

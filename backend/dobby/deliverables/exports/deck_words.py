@@ -31,6 +31,14 @@ class SlideWords:
             self.cited.append(number)
         return number
 
+    def write_placed(
+        self, paragraph: _Paragraph, spans: Spans, size: int | None, ink: Ink | None
+    ) -> None:
+        """Words in a placeholder, which gives them their look. `ink` is for one that fails to."""
+        self.write(paragraph, spans, size)
+        for run in paragraph.runs:
+            _colour(run, ink)
+
     def write(self, paragraph: _Paragraph, spans: Spans, size: int | None = None) -> None:
         for index, span in enumerate(spans):
             if span.line_break:
@@ -72,8 +80,12 @@ class SlideWords:
     def dress(self, run: Any, ink: Ink | None) -> None:
         if self._font and run.font.name is None:
             run.font.name = self._font
-        if ink is not None and run.font.color.type is None and run.hyperlink.address is None:
-            paint(run, ink)
+        _colour(run, ink)
+
+
+def _colour(run: Any, ink: Ink | None) -> None:
+    if ink is not None and run.font.color.type is None and run.hyperlink.address is None:
+        paint(run, ink)
 
 
 def paint(run: Any, ink: Ink) -> None:

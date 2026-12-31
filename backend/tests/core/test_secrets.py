@@ -30,6 +30,10 @@ def found(text: str) -> list[tuple[str, str]]:
         ("key id AKIAIOSFODNN7EXAMPLE, he said", TOKEN, "AKIAIOSFODNN7EXAMPLE"),
         ("use glpat-0123456789abcdefghij", TOKEN, "glpat-0123456789abcdefghij"),
         ("use sk-ant-api03-abcdefghijklm1234.", PROVIDER_KEY, "sk-ant-api03-abcdefghijklm1234"),
+        ("KENNWORT = 'Fr3ibad#77'", PASSWORD, "Fr3ibad#77"),
+        ("mot_de_passe: Citr0n!88", PASSWORD, "Citr0n!88"),
+        ("$db_pass = 'Xk29!mmQ';", PASSWORD, "Xk29!mmQ"),
+        ('smtp.login("me@firma.example", "Wint3r-2025!")', PASSWORD, "Wint3r-2025!"),
         ("OPENAI_API_KEY=sk-proj-Abc_123-defghijkl", PROVIDER_KEY, "sk-proj-Abc_123-defghijkl"),
     ],
 )  # fmt: skip
@@ -41,6 +45,8 @@ def test_common_secrets_are_found_with_nothing_around_them(text, kind, value):
     "text",
     [
         "password: admin",
+        "bypass: Route66-north",
+        'login(request, "accounts/login.html")',
         "password=administrator",
         "PASSWORD_MIN_LENGTH=12345678901",
         "max_tokens: 40960000",

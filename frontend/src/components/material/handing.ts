@@ -6,11 +6,12 @@ import { ApiError, fetchText } from "@/api/http";
 import type { Folder } from "@/lib/folder";
 import { isProject, pack, sourceOf } from "@/lib/folder";
 import type { Paste, PasteKind } from "@/lib/paste";
-import { nameOf } from "@/lib/paste";
+import { freeName, nameInTrace, nameOf } from "@/lib/paste";
 import { DRAFT_PREFIX, whenForgotten } from "@/lib/useDraft";
 import type { Handed } from "@/lib/uses";
 import { guessUse } from "@/lib/uses";
 import { sizeWords } from "@/lib/size";
+import { list } from "@/lib/words";
 
 // What a person is handing over and has not sent yet: with a new job, an instruction, an answer or a
 // line. Each place has a list of its own, kept in this tab like the words beside it. A file goes on its
@@ -186,17 +187,23 @@ export function handTo(place: string) {
     }
   };
 
+  const handOver = (what: PasteKind, called: string | null, text: string, at: PastedAt): number => {
+    const taken = itemsAt(place).map((item) => item.name);
+    const file = new Blob([text], { type: "text/plain" });
+    const key = append({ name: called ? freeName(called, taken) : nameOf(what, text, taken), size: file.size, how: "pasted", what, at });
+    void send(key, file);
+    return key;
+  };
+
   return {
     receive,
     add,
     addFolder,
-    /** A pasted text, as a file named after what it is. Returns its key. */
-    paste: ({ file: text, what }: Paste, at: PastedAt): number => {
-      const file = new Blob([text], { type: "text/plain" });
-      const name = nameOf(what, text, itemsAt(place).map((item) => item.name));
-      const key = append({ name, size: file.size, how: "pasted", what, at });
-      void send(key, file);
-      return key;
+    /** A pasted text, as a file named after what it is, and the trace that came with it as another. Returns their keys. */
+    paste: ({ file, what, trace }: Paste, at: PastedAt): number[] => {
+      const called = trace ? nameInTrace(file, trace) : null;
+      const key = handOver(what, called, file, at);
+      return trace ? [key, handOver("trace", null, trace, at)] : [key];
     },
     change: changeAll,
     canRetry: (key: number) => held.has(heldAs(place, key)),
@@ -268,9 +275,9 @@ export const asHanded = ({ name, file, what, project }: Item): Handed => ({
 });
 
 /** What it is for as things stand: what the person chose, or what the words suggest. */
-export function purposeOf(item: Item, words: string, alone: boolean): { use: MaterialUse; origin: "default" | "guessed" | "chosen" } {
+export function purposeOf(item: Item, words: string, beside: readonly Item[]): { use: MaterialUse; origin: "default" | "guessed" | "chosen" } {
   if (item.use) return { use: item.use, origin: "chosen" };
-  const guess = guessUse(asHanded(item), words, alone);
+  const guess = guessUse(asHanded(item), words, beside.map(asHanded));
   return guess ? { use: guess, origin: "guessed" } : { use: "facts", origin: "default" };
 }
 
@@ -278,7 +285,7 @@ export function purposeOf(item: Item, words: string, alone: boolean): { use: Mat
 export function asMaterials(items: readonly Item[], words: string, lettered = false): MaterialIn[] {
   return items.flatMap((item) => {
     if (!item.file) return [];
-    const { use, origin } = purposeOf(item, words, items.length === 1);
+    const { use, origin } = purposeOf(item, words, items);
     return [
       {
         file_id: item.file.id,
@@ -296,9 +303,14 @@ export function asMaterials(items: readonly Item[], words: string, lettered = fa
 
 export const isOnItsWay = ({ file, problem }: Item): boolean => file === null && problem === null;
 
-/** Why these cannot be sent, or null. */
+/** Why these cannot be sent, or null. Sending again helps some, and an empty file never. */
 export function missing(items: readonly Item[]): string | null {
-  const failed = items.find(({ problem }) => problem !== null);
-  return failed ? `${failed.name} did not arrive. Send it again, or remove it.` : null;
+  const failed = items.filter(({ problem }) => problem !== null).map(({ name }) => name);
+  if (failed.length === 0) return null;
+  return `${list(failed)} did not arrive. ${failed.length === 1 ? "Its row says" : "Their rows say"} what to do.`;
 }
+
+/** A picture, or pages that are scans: only a model that sees has anything of it. One that nothing opens is no use to any. */
+export const hasToBeSeen = ({ media_type: type, receipt }: Pick<FileInfo, "media_type" | "receipt">): boolean =>
+  (type.startsWith("image/") && receipt.missing.length === 0) || receipt.missing.some(({ act }) => act === "look");
 

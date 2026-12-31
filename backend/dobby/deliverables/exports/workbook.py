@@ -69,8 +69,8 @@ def finished_workbook(data: bytes, text: str, notes: SourceNotes, label: Label |
         ]
         _add_sheet(files, SOURCES_SHEET, rows, [8, 50, 90, 50], styles, first=False)
     if label:
-        lines = [[_Cell(line)] for line in label.lines]
-        _add_sheet(files, label.short, lines, [110], styles, first=True)
+        lines = [[_Cell(line)] for line in label.lines]  # as wide as a printed page
+        _add_sheet(files, label.short, lines, [85], styles, first=True)
     return write_package(files)
 
 

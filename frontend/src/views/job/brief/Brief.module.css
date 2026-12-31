@@ -20,7 +20,7 @@
 }
 .pick:focus-visible { outline-offset: 0; }
 .number { font-weight: 700; color: var(--ink); }
-.clause[data-origin="assumed"] .number { color: var(--pencil-text); }
+.clause[data-guess] .number { color: var(--pencil-text); }
 .clause[data-selected] .pick { font-weight: 600; }
 .mark { display: block; margin-top: 3px; font-size: var(--t-small); font-weight: 400; }
 .mark[data-tone="assumed"] { color: var(--pencil-text); }

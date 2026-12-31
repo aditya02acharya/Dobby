@@ -83,6 +83,10 @@ _IN_HEADER = re.compile(
     r"(?i)\b(?:authorization[\"']?\s{0,3}[:=]\s{0,3}[\"']?(?:basic|token)|bearer)\s{1,3}"
     r"(?P<value>[\w.~+/=-]{16,4000})"
 )
+# The second of two values without a name: smtp.login("me@example.com", "...").
+_IN_LOGIN = re.compile(
+    r"(?i)\blogin\(\s{0,20}[^,()\n]{1,200},\s{0,20}(?P<quote>[\"'])(?P<value>[^\s\"']{8,200})(?P=quote)"
+)
 # A line of an .env file, whose value goes to its end whatever is in it.
 _SETTING = re.compile(
     r"^[+-]?\s{0,8}(?:export\s)?(?!\w*PUBLIC)[A-Z][A-Z0-9_]{0,60}?"
@@ -95,13 +99,15 @@ _WITHIN = (
     (PASSWORD, "://", _IN_ADDRESS),
     (TOKEN, "earer", _IN_HEADER),
     (TOKEN, "uthorization", _IN_HEADER),
+    (PASSWORD, "ogin(", _IN_LOGIN),
 )
 _SMALL_LETTERS = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 # NAME=value, name: value, "name": "value", <name>value</name>, in small letters. The name has to
 # end in the word:
 # PASSWORD_LENGTH holds no password.
 _ASSIGNED = re.compile(
-    r"(?P<word>passw(?:or)?d|passwort|passphrase|passcode|pwd|secret"
+    r"(?P<word>passw(?:or)?d|passwort|passphrase|passcode|(?<![a-z])pass|pwd|secret"
+    r"|kennwort|mot_?de_?passe|contrase(?:ñ|n)a"
     r"|token|credentials?"
     r"|(?:api|access|secret|private|account|auth|signing|encryption|master|service|shared|storage)"
     r"[_.-]?key)\d{0,2}"
@@ -109,6 +115,7 @@ _ASSIGNED = re.compile(
     r"(?:(?P<escape>\\)?(?P<quote>[\"'`])(?P<quoted>(?:(?!(?P=quote))\S){8,2000})(?P=quote)"
     r"|(?P<plain>[^\s\"'`<>,;]{8,2000}))"
 )
+_PASSWORDS = ("pass", "pwd", "kennwort", "mot", "contrase")
 _PLACEHOLDER = re.compile(
     # "my-secret-key-1", and not "my_S3cr3t!": only words, with a number at the most behind them.
     r"(?i)(?:your|my|the|some|insert|change|replace|enter|put|add)[-_.][a-z_.-]*\d{0,4}$"
@@ -206,7 +213,7 @@ def _assigned(text: str, match: re.Match[str]) -> Found | None:
 
 
 def _kind(word: str) -> str:
-    return PASSWORD if word.lower().startswith(("pass", "pwd")) else TOKEN
+    return PASSWORD if word.lower().startswith(_PASSWORDS) else TOKEN
 
 
 def _is_secret(value: str) -> bool:

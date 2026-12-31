@@ -27,7 +27,7 @@ from .ending import begin
 from .kit import Hold
 from .log import tell
 from .silence import remind
-from .stall import PATIENCE, RESPONSES, UNWRITTEN, Level, Position, next_level, obstacle
+from .stall import PATIENCE, RESPONSES, UNWRITTEN, Level, Position, next_level, obstacle, repetition
 from .waiting import wait_for_decisions
 
 _LOOK_BACK = 12  # steps
@@ -104,8 +104,8 @@ async def react(hold: Hold, strand: StrandRow, *, progressed: bool) -> None:
     level = next_level(position)
     if level == job.stall_level or await wait_for_decisions(hold):
         return  # there may be nothing left to do without the answer that is still missing
-    tools = [call.tool for call in calls]
-    why = obstacle(position, tools)
+    concerned = repetition(position.steps) or position.since_progress
+    why = obstacle(position, [call.tool for call in calls if call.step > job.step - concerned])
     if level == Level.FRESH_CONTEXT:
         await start_afresh(hold, strand, why)
     async with hold.write() as (session, job):

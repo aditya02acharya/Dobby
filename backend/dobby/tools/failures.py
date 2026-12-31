@@ -18,6 +18,8 @@ _NEVER_BEGAN = re.compile(
     r"can't open file|No such file or directory|file or directory not found|no tests ran"
     r"|fixture '[^']+' not found|unrecognized arguments|Cannot find module '[./]"
 )
+_NOT_FOUND = re.compile(r"no such file or directory[:,] (?:open )?'([^']+)'", re.IGNORECASE)
+_USAGE = re.compile(r"^\s*usage:", re.IGNORECASE | re.MULTILINE)
 _ASSERTIONS = frozenset({"AssertionError", "Failed"})
 _LONGEST_MESSAGE = 300
 
@@ -84,6 +86,22 @@ def failure_of(result: ExecResult, target: Target, reported: Sequence[Trace]) ->
     if match := _NEVER_BEGAN.search(printed):
         return Failure(why_not=f"the command did not begin: “{match[0]}”")
     return Failure(message=f"exit code {result.exit_code}")
+
+
+def called_wrongly(
+    failure: Failure, command: str, printed: str, given: Collection[str] = ()
+) -> str:
+    """Why a run says something about the command and not about the program. No repair changes how
+    it ends, so taken for the fault it would stand against every repair. `given` are the names of
+    the person's other files: a program that misses one of them was only started without it."""
+    if failure.own_assertion or failure.why_not:
+        return ""
+    missing = _NOT_FOUND.search(failure.message)
+    if missing and (missing[1] in command or re.split(r"[/\\]+", missing[1])[-1] in given):
+        return f"“{missing[1]}” is not where the command runs"
+    if not failure.exception and _USAGE.search(printed):
+        return "the program only says how it is called"
+    return ""
 
 
 def is_same(failure: Failure, reported: Trace, target: Target) -> bool:

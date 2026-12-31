@@ -133,3 +133,10 @@ async def test_what_stands_before_the_first_page_is_part_of_it(services, read) -
     outline = [{"start": 30, "label": "page 1"}, {"start": 60, "label": "page 2"}]
     part = await read("a.pdf", documents.pdf(*PAGES), (0, 20), outline=outline)
     assert part.coverage.words == "Part of page 1"
+
+
+async def test_the_text_of_a_database_is_not_its_rows(read) -> None:
+    receipt = Receipt(what="SQLite database, 1 table, 5,000 rows", unit="table", total=1)
+    seen = await read("shop.txt", b"## Table orders, 5,000 rows", (0, 10_000), receipt=receipt)
+    assert seen.coverage.words == "The names of its tables and columns"
+    assert (seen.coverage.shown, seen.unread) == (0, "The rows of A")

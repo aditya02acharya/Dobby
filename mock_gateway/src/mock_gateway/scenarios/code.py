@@ -162,15 +162,15 @@ def _work(request: ModelRequest) -> Reply:
 
 def _repair(request: ModelRequest, target: Item) -> Reply:
     told = _told(request)
-    places, key = list(_PLACE.finditer(told)), _KEY.search(told)
-    if not places or key is None:
+    places, keys = list(_PLACE.finditer(told)), _KEY.findall(told)
+    if not places or not keys:
         return use(request, "submit", headline="Without a trace the fault was not found.")
     function = places[-1]["function"]
     file = re.split(r"[/\\]", places[-1]["file"])[-1]
-    tried = request.results("reproduce")
+    tried = _since_it_read(request, "reproduce")
     if not tried:
         test = _TEST_CODE.format(
-            file=file if target.is_project else target.name, function=function, key=key[1]
+            file=file if target.is_project else target.name, function=function, key=keys[-1]
         )
         return use(
             request,
@@ -188,10 +188,9 @@ def _repair(request: ModelRequest, target: Item) -> Reply:
 
 
 def _change_and_hand_over(request: ModelRequest, target: Item, code: str, said: str) -> Reply:
-    ran = request.results("run_code")
-    if not ran:
+    if not _since_it_read(request, "run_code"):
         return use(request, "run_code", code=code, purpose="Changing the copy")
-    if not request.results("register_file"):
+    if not _since_it_read(request, "register_file"):
         return use(request, "register_file", path=target.copy, note=said)
     return use(request, "submit", headline=said)
 
@@ -219,6 +218,13 @@ def _of(request: ModelRequest, tool: str, **arguments: str) -> list[ToolResult]:
         for each in request.results(tool)
         if all(each.arguments.get(name) == value for name, value in arguments.items())
     ]
+
+
+def _since_it_read(request: ModelRequest, tool: str) -> list[ToolResult]:
+    """What was done for the last report. Somebody who hands over another one starts it anew."""
+    done = request.results()
+    read = [number for number, each in enumerate(done) if each.name == "read_file"]
+    return [each for each in done[read[-1] + 1 if read else 0 :] if each.name == tool]
 
 
 def _told(request: ModelRequest) -> str:

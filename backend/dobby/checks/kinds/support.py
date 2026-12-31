@@ -1,7 +1,10 @@
 """What a reviewer makes of the claims, and what the text leaves without a source."""
 
 import re
-from collections.abc import Mapping
+from base64 import b64encode
+from collections.abc import Mapping, Sequence
+
+from sqlalchemy import select
 
 from dobby.checks.context import CheckContext
 from dobby.checks.records import JobRecords, Subject
@@ -14,9 +17,9 @@ from dobby.checks.registry import (
     failed,
     passed,
 )
-from dobby.checks.reviewing import judge_requirement
+from dobby.checks.reviewing import MOST_PICTURES, Ask, judge_requirement
 from dobby.checks.vouching import without_vouching
-from dobby.checks.words import count
+from dobby.checks.words import count, every
 from dobby.contract import (
     CheckMethod,
     Claim,
@@ -29,13 +32,18 @@ from dobby.contract import (
 from dobby.evidence.figures import Figure, figures, spelled_figures
 from dobby.evidence.locate import SearchableText, locate
 from dobby.evidence.marks import statements, uncited, without_markers
+from dobby.gateway.errors import ImagesUnsupported
+from dobby.sources.programs import results_over
 from dobby.sources.said import said_by_people
+from dobby.store.tables import ToolCallRow
 
 from .arithmetic import figures_worked_out
 from .citations import FACTUAL, named, without_barred
 from .documents import headings
 from .every_file import text_proof
 from .stating import stems
+
+_MOST_PRINTED = 6_000  # characters of what programs printed about one file
 
 
 class CitationsSupport(Checker):
@@ -84,7 +92,8 @@ class CitationsSupport(Checker):
                 f"{review.stopped_by}"
             )
         elif judged:
-            result = passed(f"All {count(len(judged), 'cited claim')} are supported.")
+            hold = every(len(judged), "cited claim", one="is", many="are")
+            result = passed(f"{hold} supported.")
         else:
             result = passed("No claim here rests on a passage, so there was nothing to judge.")
         return CheckResult(
@@ -144,11 +153,10 @@ class ConclusionsFollow(Checker):
         own = [claim for claim in claims if not claim.evidence and claim.kind != ClaimKind.UNKNOWN]
         if not own:
             return passed("Every claim here rests on a passage of its own.")
+        given = _guesses(ctx.records) | await _printed(ctx, own)
         return await judge_requirement(
             ctx,
-            without_vouching(
-                "\n\n".join(_with_basis(claim, by_number, _guesses(ctx.records)) for claim in own)
-            ),
+            without_vouching("\n\n".join(_with_basis(each, by_number, given) for each in own)),
             lambda part: ctx.bench.prompts.render(
                 "clause_review",
                 model=ctx.reviewer.model,
@@ -163,10 +171,32 @@ class ConclusionsFollow(Checker):
         )
 
 
+async def _printed(ctx: CheckContext, claims: Sequence[Claim]) -> dict[str, str]:
+    """The files that claims rest on, by letter, with what programs reported about them: that a
+    program read a file does not say that it printed this figure."""
+    found = {}
+    async with ctx.bench.database.session() as session:
+        for item in ctx.records.material:
+            stated = [f for c in claims if item.letter in c.guesses for f in figures(c.text)]
+            results = await results_over(session, ctx.records.job.id, item) if stated else []
+            shown = "\n".join(dict.fromkeys(each for each in results if _states(each, stated)))
+            if len(shown) > _MOST_PRINTED:
+                lines = [line for line in shown.splitlines() if _states(line, stated)]
+                shown = "\n".join(lines)[:_MOST_PRINTED]
+            if shown:
+                found[item.letter] = f"{item.name}, which a program read. It reported:\n{shown}"
+    return found
+
+
+def _states(printed: str, wanted: Sequence[Figure]) -> bool:
+    return any(a.agrees(b) or a.rounds(b) for a in wanted for b in figures(printed))
+
+
 def _guesses(records: JobRecords) -> dict[str, str]:
-    """What the work assumes, by the name under which a claim can rest on it."""
+    """What the work assumes or a program read, by the name under which a claim can rest on it."""
     found = {f"p{each.number}": each.answer or each.assumption for each in records.questions}
-    return found | {f"line {each.number}": each.text for each in records.active_clauses}
+    found |= {f"line {each.number}": each.text for each in records.active_clauses}
+    return found | {each.letter: f"{each.name}, which a program read" for each in records.material}
 
 
 def _with_basis(claim: Claim, claims: dict[int, Claim], guesses: Mapping[str, str]) -> str:
@@ -197,7 +227,8 @@ class FactsAreCited(Checker):
     async def run(self, ctx: CheckContext) -> CheckResult:
         text = without_vouching(await ctx.text())
         if DeliverableKind.SPREADSHEET in ctx.subject.kinds:
-            text = _notes_in_cells(text)
+            files = [item.name for item in ctx.records.material]
+            text = _notes_in_cells(text, files)
         open_claims = {c.number for c in await ctx.claims() if c.kind == ClaimKind.UNKNOWN}
         marked = statements(text)
         cited = [each for each in marked if each.claim_number not in open_claims]
@@ -222,20 +253,39 @@ class FactsAreCited(Checker):
             "calculation that is shown, a definition, what was done in this job, that something "
             "is not known or could not be found, or something everybody knows."
         )
-        result = await judge_requirement(
-            ctx,
-            material,
-            lambda part: ctx.bench.prompts.render(
+        how_checked = (
+            "Quote the first sentence that states an outside fact. If there is none, quote the "
+            "one that comes closest to stating one."
+        )
+
+        def ask(clause: str) -> Ask:
+            return lambda part: ctx.bench.prompts.render(
                 "clause_review",
                 model=ctx.reviewer.model,
                 clause=clause,
-                how_checked="Quote the first sentence that states an outside fact. If there is "
-                "none, quote the one that comes closest to stating one.",
+                how_checked=how_checked,
                 deliverable="sentences without a citation, taken out of the deliverable by code",
                 content=part,
                 facts=f"The request was: {ctx.records.job.request[:2000]}",
-            ),
-        )
+            )
+
+        if pictures := await _looked_at(ctx):
+            clause += (
+                " Nor is what a picture or a scan of the person shows, which has no words that "
+                "can be quoted."
+            )
+            attached = (
+                " Such pictures are attached. A sentence that gives something else than they "
+                "show, such as another figure, cannot stand."
+            )
+            try:
+                result = await judge_requirement(
+                    ctx, material, ask(clause + attached), pictures=pictures
+                )
+            except ImagesUnsupported:
+                pictures = []
+        if not pictures:
+            result = await judge_requirement(ctx, material, ask(clause))
         listing = text_proof("Sentences without a citation", candidates)
         return CheckResult(
             result.status,
@@ -247,6 +297,17 @@ class FactsAreCited(Checker):
         )
 
 
+async def _looked_at(ctx: CheckContext) -> list[str]:
+    """The pictures of the person that a model saw during the work, the last ones when many."""
+    looked = ToolCallRow.data["looked"]["sha256"].astext
+    query = select(looked).where(ToolCallRow.job_id == ctx.records.job.id, looked.is_not(None))
+    async with ctx.bench.database.session() as session:
+        found = await session.scalars(query.order_by(ToolCallRow.number.desc()))
+        last = list(dict.fromkeys(found))[:MOST_PICTURES]
+    data = [await ctx.bench.blobs.get(sha) for sha in last]
+    return [f"data:image/jpeg;base64,{b64encode(each).decode()}" for each in data]
+
+
 def _unmarked(text: str) -> list[str]:
     """Sentences and headings with something to look up and no marker."""
     titles = [_OUTLINE_NUMBER.sub("", name) for _, name in headings(text) if "[^c" not in name]
@@ -256,10 +317,13 @@ def _unmarked(text: str) -> list[str]:
 _CELL = re.compile(r"^[^!\n]{1,40}![A-Z]{1,3}\d+: ", re.MULTILINE)
 
 
-def _notes_in_cells(text: str) -> str:
-    """Cells with a sentence in them. Whether numbers are right is for other checks."""
+def _notes_in_cells(text: str, files: Sequence[str]) -> str:
+    """Cells with a sentence in them. Whether numbers are right is for other checks. One that names
+    a file of the person says where something is from, as in a column for the sources."""
     cells = (line.strip() for line in _CELL.sub("", text).split("\n"))
-    return "\n\n".join(cell for cell in cells if len(cell.split()) >= 5)
+    return "\n\n".join(
+        cell for cell in cells if len(cell.split()) >= 5 and not any(name in cell for name in files)
+    )
 
 
 type _Statement = tuple[set[str], list[Figure]]  # the words it uses, and the figures it gives

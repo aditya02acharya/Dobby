@@ -23,6 +23,7 @@ from dobby.sandbox.errors import CouldNotProcess
 
 from .every_file import text_proof
 
+_ASKS = re.compile(r"\bdata-question\b|\.dataset\.question\b")
 _PAGES = frozenset({".html", ".htm"})
 _MOST_STEPS = 90  # the sandbox takes a hundred in one visit
 _MOST_WRONG = 5  # wrong answers tried for one question
@@ -69,15 +70,10 @@ class RunsAlone(PageChecker):
             passed(f"No error at {sizes} size, in the preview and from disk."),
             shows="It opened from one file with the internet off, on a desktop and a phone.",
             not_tried=(
-                _audience(ctx),
-                "It was opened in Chromium. Safari and Firefox are not available here.",
+                "Nobody it is for has tried it.",
+                "It was not opened in Safari or Firefox.",
             ),
         )
-
-
-def _audience(ctx: CheckContext) -> str:
-    named = ctx.records.brief.audience.strip().rstrip(".") if ctx.records.brief else ""
-    return f"Nobody it is for has tried it{f': {named}' if 0 < len(named) <= 80 else ''}."
 
 
 class ControlsRespond(PageChecker):
@@ -181,9 +177,17 @@ class AnswersHold(PageChecker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         try:
-            content = content_of((await finished_page(ctx)).decode("utf-8", "replace"))
+            page = (await finished_page(ctx)).decode("utf-8", "replace")
+            content = content_of(page)
         except Invalid as error:
             return failed(error.message, resolution="the block holds every question and its answer")
+        if content is None and _ASKS.search(page):
+            return failed(
+                "It asks questions, and has no block with them and their key, so its answers "
+                "could not be checked.",
+                resolution="every question and its answer stand in the block that the page draws "
+                "itself from",
+            )
         if content is None:
             unchecked = "Its questions, if it has any, were not checked against a key."
             return replace(passed(unchecked), not_tried=(unchecked,))
@@ -211,7 +215,7 @@ def _held(ctx: CheckContext, content: Content, solved: _Solving) -> CheckResult:
     agreed = len(questions) - len(solved.unsettled)
     not_tried = list(solved.unsettled)
     if ctx.reviewer.same_model:
-        not_tried.append("The answers were worked out again by the model that wrote them.")
+        not_tried.append("No other model checked the answers, only the one that wrote them.")
     if not any(each.claims for each in questions):
         not_tried.append("The answers were not compared with a source: the page names none.")
     agrees = "the key" if agreed == len(questions) else f"{agreed} of them"

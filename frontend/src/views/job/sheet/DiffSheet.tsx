@@ -57,8 +57,9 @@ function Part({ part, first, last }: { part: DiffPart; first: boolean; last: boo
   }
   const text = part.after;
   if (open || text.length < CONTEXT * 3) return withNumbers(text);
-  const head = first ? "" : text.slice(0, CONTEXT);
-  const tail = last ? "" : text.slice(-CONTEXT);
+  // Whole words only: what is cut in two goes with the hidden ones.
+  const head = first ? "" : text.slice(0, CONTEXT).replace(/\S+$/, "");
+  const tail = last ? "" : text.slice(-CONTEXT).replace(/^\S+/, "");
   const hidden = text.slice(head.length, text.length - tail.length).split(/\s+/).filter(Boolean).length;
   return (
     <>

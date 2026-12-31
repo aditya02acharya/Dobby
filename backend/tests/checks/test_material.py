@@ -9,6 +9,7 @@ from sqlalchemy import select
 from dobby.contract import (
     CheckStatus,
     ClaimKind,
+    DeliverableKind,
     Effect,
     MaterialUse,
     Receipt,
@@ -23,6 +24,7 @@ from dobby.store.tables import (
     DeliverableRow,
     FileRow,
     JobFileRow,
+    JobRow,
     MaterialPartRow,
     QuestionRow,
     ToolCallRow,
@@ -31,7 +33,7 @@ from tests.support import documents
 from tests.support.rows import MOMENT, job_file
 
 from .reviewer import ScriptedReviewer
-from .world import World
+from .world import World, workbook
 
 PASSED, FAILED, COULD_NOT_RUN = CheckStatus.PASSED, CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN
 OFFER = "The first offer costs 84,000 euros."
@@ -59,6 +61,81 @@ async def show(world: World, file_id: str, *ranges: tuple[int, int]) -> None:
         )  # fmt: skip
 
 
+async def test_a_cell_that_names_your_file_says_where_it_has_it_from(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await world.job(clauses=["Compares the costs"])
+    await give(world, "A", "notes.docx", documents.word_saying("The contract ends in 2028."))
+    cells = {"A1": "Notes.docx says that it ends in 2028", "B1": 3}
+    cells["A2"] = "From notes.docx: the contract runs until 2028"
+    await world.deliver(workbook(cells), filename="costs.xlsx", kind=DeliverableKind.SPREADSHEET)
+    await world.run()
+    listed = "\n".join(each for each in reviewer.shown if "sentences without a citation" in each)
+    assert "Notes.docx says" in listed, "another file has that name"
+    assert "From notes.docx" not in listed
+
+
+@pytest.mark.parametrize("sees", [True, False])
+async def test_what_a_picture_shows_is_held_against_the_picture(
+    world: World, reviewer: ScriptedReviewer, sees: bool
+) -> None:
+    await world.job("What did it cost?", clauses=["Says the price"])
+    if not sees:
+        await world.change(JobRow, world.job_id, review_model="")
+    photo = await give(world, "A", "photo.jpg", b"\xff\xd8\xff\xe0 a photo")
+    await world.deliver("It shows an invoice over EUR 1,284.00 from Zanzibar Ltd.\n")
+    await world.run()
+    asked = [each for each in reviewer.shown if "sentences without a citation" in each]
+    assert not any("what a picture" in each for each in asked), "nobody has looked at one"
+    seen = await world.services.blobs.put(b"the photo as it was sent")
+    page = {"file_id": photo, "member": "", "page": 1, "sha256": seen}
+    await world.tool_call("look_at", {"name": "A"}, {"looked": page})
+    await world.deliver("It shows an invoice over EUR 1,284.00 from Zanzibar Ltd, on paper.\n")
+    reviewer.requests.clear()
+    await world.run()
+    (asked_of,) = [
+        each
+        for each in reviewer.requests
+        if any("sentences without a citation" in message.text for message in each.messages)
+    ]
+    words = "\n".join(message.text for message in asked_of.messages)
+    assert "Nor is what a picture" in words
+    assert ("such as another figure, cannot stand" in words) == sees
+    assert sum(message.images for message in asked_of.messages) == int(sees)
+
+
+async def test_a_figure_from_a_program_is_judged_beside_what_it_printed(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    """That a program read the file says nothing about the figure that stands beside it."""
+    await world.job("Who owes the most, and how much is open?", clauses=["Names the sum"])
+    await give(world, "A", "open items.csv", "name;amount\n")
+    code = {"code": "import pandas\npandas.read_csv('supplied/open items.csv')"}
+    ran = {"exit_code": 0}
+    await world.tool_call("run_code", code, ran, result="It ran.\nMost: 125568.01\nAll: 329611.62")
+    await world.tool_call("run_code", code, ran, result="It ran.\n640 rows")
+    claims = [
+        await world.services.evidences.claim(
+            world.job_id,
+            f"The largest debt is {debt} and {total} is open.",
+            ClaimKind.CALCULATION,
+            working=working,
+            guesses=["A"],
+        )
+        for debt, total, working in (
+            ("125,568.01", "329,611.62", "the sum of the open items"),
+            ("125,568.01", "392,611.62", "the sum of the open items is 392,611.62"),
+        )
+    ]
+    assert [each.warnings for each in claims] == [[], []]
+    await world.deliver("".join(f"{each.text}[^c{each.number}]\n\n" for each in claims))
+    await world.run()
+    asked = next(each for each in reviewer.shown if "Conclusion 2" in each)
+    assert "open items.csv, which a program read. It reported:" in asked
+    assert "All: 329611.62" in asked
+    assert "640 rows" not in asked
+
+
 # --- how much was read ----------------------------------------------------------------------------
 
 
@@ -73,17 +150,43 @@ async def test_a_summary_has_to_have_read_all_of_it(world: World) -> None:
     await show(world, report, (0, fourth))
     check = (await world.run())["material_covered"]
     assert check.status == PASSED, "nobody promised to cover it"
-    assert check.not_tried == ["Not read: pages 4 to 6 of A."]
+    assert check.not_tried == ["Not read: pages 4 to 6 of report.pdf."]
     await world.change(DeliverableRow, deliverable, covers_file_ids=[report])
     check = (await world.run())["material_covered"]
     assert check.status == FAILED
     assert "all of A, report.pdf, and this was not read: pages 4 to 6 of A." in check.summary
     assert "Pages 1 to 3 of 6" in check.proofs[0].content
+    assert check.not_tried == [], "the page says it as a gap, and once is enough"
     await show(world, report, (fourth, 10_000))
     check = (await world.run())["material_covered"]
     assert (check.status, check.shows, check.not_tried) == (
         PASSED, "All 6 pages of A were read.", [],
     )  # fmt: skip
+
+
+async def test_a_text_without_pages_was_read_too(world: World) -> None:
+    await world.job("Summarise A.", clauses=["Sums it up"])
+    offer = await give(world, "A", "first.txt", OFFER)
+    deliverable = await world.deliver("A summary of the offer.\n")
+    await world.change(DeliverableRow, deliverable, covers_file_ids=[offer])
+    await show(world, offer, (0, 10_000))
+    check = (await world.run())["material_covered"]
+    assert check.shows == "All of A was read."
+
+
+async def test_what_was_not_read_is_said_once_for_all_files(world: World) -> None:
+    """And a damaged file is not one that somebody forgot to open."""
+    await world.job("Summarise them.", clauses=["Sums them up"])
+    offers = [await give(world, letter, f"{letter}.txt", OFFER * 20) for letter in "AB"]
+    deliverable = await world.deliver("A summary of the offers.\n")
+    await world.change(DeliverableRow, deliverable, covers_file_ids=offers)
+    for offer in offers:
+        await show(world, offer, (0, len(OFFER) * 10))
+    await give(world, "C", "Bestätigung.docx", b"PK\x03\x04kaputt")
+    assert (await world.run())["material_covered"].summary == (
+        "The result has to deal with all of A, A.txt and B, B.txt, and this was not read: "
+        "about 50% of A and about 50% of B. Dobby cannot read C, Bestätigung.docx."
+    )
 
 
 async def test_a_file_given_for_its_facts_has_to_be_opened(world: World) -> None:
@@ -95,14 +198,30 @@ async def test_a_file_given_for_its_facts_has_to_be_opened(world: World) -> None
     await give(world, "C", "deck.txt", "Ours", use=MaterialUse.LOOK, quotable=False)
     check = (await world.run())["material_covered"]
     assert (check.status, check.summary) == (FAILED, "Not opened: A, first.txt.")
-    assert check.not_tried == ["Not read: B."], "said, and no reason to fail; a look is not read"
+    assert check.not_tried == ["Not read: terms.txt."], "said, and no reason to fail"
     await world.tool_call(
         "run_code", {"code": "print(open('supplied/first.txt').read())"}, {"exit_code": 0}
     )
     check = (await world.run())["material_covered"]
     assert (check.status, check.summary) == (PASSED, "1 of 2 files opened.")
     assert "A program opened it" in check.proofs[0].content
+    assert check.not_tried == ["Only programs read first.txt.", "Not read: terms.txt."]
     assert "deck.txt" not in check.proofs[0].content, "nobody missed reading a look"
+
+
+async def test_a_table_that_a_program_used_is_read_and_a_workbook_says_what_is_open(
+    world: World,
+) -> None:
+    await world.job(clauses=["Names the largest"])
+    await world.deliver("Nothing much to say about the amounts.\n")
+    table = await give(world, "A", "amounts.csv", "name;amount\n" + "Ann;12\n" * 400)
+    book = await give(world, "B", "offer.xlsx", workbook({"A1": "Total", "B1": "=1+1"}))
+    read = {"code": "import pandas\npandas.read_csv('supplied/amounts.csv')"}
+    await world.tool_call("run_code", read, {"exit_code": 0})
+    await show(world, table, (0, 40))  # the first lines, to see how it is built
+    await show(world, book, (0, 10_000))
+    (said,) = (await world.run())["material_covered"].not_tried
+    assert said.startswith("offer.xlsx: Some formulas have never been calculated")
 
 
 async def test_a_look_alone_leaves_nothing_to_read(world: World) -> None:

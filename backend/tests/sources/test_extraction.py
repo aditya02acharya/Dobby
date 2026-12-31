@@ -5,7 +5,9 @@ import json
 import zipfile
 from datetime import UTC, datetime
 
+import docx
 import pytest
+from PIL import Image
 
 from dobby.sources.extraction.dates import read_date, stated_date
 from dobby.sources.extraction.extractor import Extractor
@@ -15,6 +17,12 @@ from tests.support import documents
 @pytest.fixture
 def extractor(clock) -> Extractor:
     return Extractor(clock, seconds=20)
+
+
+def _photo(kind: str) -> bytes:
+    file = io.BytesIO()
+    Image.effect_noise((200, 100), 90).save(file, kind)
+    return file.getvalue()
 
 
 def labels(read) -> list[str]:
@@ -78,6 +86,20 @@ async def test_a_page_without_a_stated_date_has_none(extractor):
 async def test_a_page_dated_in_the_future_has_no_date(extractor):
     page = b'<meta property="article:published_time" content="2031-01-01"><p>Plan</p>'
     assert (await extractor.extract(page, media_type="text/html")).published_at is None
+
+
+@pytest.mark.parametrize(
+    ("words", "encoding"),
+    [
+        ("Miejsce;Kwota\nŻółte konto razem;2 321,5", "cp1250"),
+        ("Město;Částka\nPlzeň, Hať;100", "cp1250"),
+        ("Fläche;Preis\nBüro à 30 m³;5 €", "cp1252"),
+        ("Pregunta;Año\nPrecio¿cuánto?;2026", "cp1252"),
+    ],
+)
+async def test_a_table_of_an_old_program_keeps_its_letters(extractor, words, encoding):
+    read = await extractor.extract(words.encode(encoding), name="table.csv")
+    assert read.text == words
 
 
 async def test_a_page_that_is_only_a_program_says_so(extractor):
@@ -167,9 +189,11 @@ async def test_scanned_pages_are_reported_and_not_passed_off_as_empty(extractor)
     scan = await extractor.extract(documents.scanned("", "", ""), name="scan.pdf")
     assert not scan.readable
     assert (scan.note, scan.receipt.what) == (
-        "All 3 pages are scans, so its words cannot be quoted.",
+        "All 3 pages are scans, so their words cannot be quoted.",
         "3 pages",
     )
+    [missing] = scan.receipt.missing
+    assert missing.act == "look", "whoever hands it over hears when no model can see it"
     assert (
         await extractor.extract(documents.scanned(""))
     ).note == "It is a scan, so its words cannot be quoted."
@@ -188,11 +212,25 @@ async def test_a_word_document_keeps_what_was_inserted_and_drops_what_was_delete
     read = await extractor.extract(documents.word(), name="offer.docx")
     assert labels(read) == ["Offer", "Price"]
     assert part(read, "Price") == (
-        "# Price\n\nThe price is 90 euros\n\n- Delivery is free\nItem | Euros\nBus | large | 90"
-    )
+        "# Price\n\nThe price is 90 euros\n\n- Delivery is free\nItem |  | Euros\nBus | large | 90"
+    ), "what stands behind a cell over two columns stays in its own column"
     assert (read.title, read.author) == ("Offer", "Mira Sand")
     assert read.published_at == datetime(2026, 11, 3, tzinfo=UTC)
     assert read.version == "Last saved 5 November 2026"
+
+
+async def test_the_words_above_and_below_every_page_are_read_once(extractor):
+    """The parties to a contract often stand nowhere else."""
+    document = docx.Document(io.BytesIO(documents.word_saying("Payment in 30 days.")))
+    for section in (document.sections[0], document.add_section()):
+        section.header.is_linked_to_previous = section.footer.is_linked_to_previous = False
+        section.header.paragraphs[0].text = "Contract 77 with Brünnhilde GmbH"
+        section.footer.paragraphs[0].text = "- 3 -"
+    document.save(file := io.BytesIO())
+    read = await extractor.extract(file.getvalue(), name="contract.docx")
+    assert part(read, "Header and footer") == (
+        "## Header and footer\n\nContract 77 with Brünnhilde GmbH"
+    )
 
 
 async def test_a_workbook_shows_cells_by_row_and_column(extractor):
@@ -241,6 +279,8 @@ async def test_text_formats_are_kept_as_written(extractor):
             "opens .doc files. Save it",
         ),
         ("photo.jpg", b"\xff\xd8\xff\xe0" + bytes(100), "picture"),
+        ("half.jpg", _photo("JPEG")[:-600], "Part of this picture is missing"),
+        ("half.png", _photo("PNG")[:-600], "Part of this picture is missing"),
         ("song.mp3", b"ID3" + bytes(100), "cannot listen to sound yet"),
         ("things.zip", b"PK\x05\x06" + bytes(18), "no file in this zip"),
         ("program", bytes(range(256)) * 4, "Nothing here opens files of this kind"),

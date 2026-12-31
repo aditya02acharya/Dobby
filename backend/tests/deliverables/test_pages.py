@@ -45,6 +45,18 @@ async def test_each_kind_becomes_pages(desk: Desk, worker: Deliverables) -> None
         assert len(set(picture.convert("L").tobytes())) > 5, filename  # not blank
 
 
+async def test_a_program_has_no_pages_and_nothing_is_said_of_that(
+    desk: Desk, worker: Deliverables
+) -> None:
+    row = await worker.create(desk.job.id, DeliverableKind.SOFTWARE, "Repair", "rates.py")
+    await worker.write(desk.job.id, row.id, b"print(1)\n")
+
+    assert await worker.render(row.id, 1) == 0
+
+    [stored] = await worker.of_job(desk.job.id)
+    assert stored.versions[0].render_note == ""
+
+
 async def test_a_pdf_is_made_by_the_worker_and_labelled(desk: Desk, worker: Deliverables) -> None:
     report = await desk.deliver(REPORT)
 
@@ -119,7 +131,9 @@ class _Fragile(Sandbox):
         pass
 
 
-async def test_a_file_that_breaks_the_sandbox_is_given_up_after_a_while(desk: Desk) -> None:
+async def test_a_file_that_breaks_the_sandbox_is_given_up_after_a_while(
+    desk: Desk, worker: Deliverables
+) -> None:
     services, sandbox = desk.services, _Fragile()
     drawing = Deliverables(
         services.database,
@@ -141,6 +155,8 @@ async def test_a_file_that_breaks_the_sandbox_is_given_up_after_a_while(desk: De
     )  # neither held up the other
     with pytest.raises(Invalid, match="No PDF could be made"):
         await services.deliverables.export(report, 1, "pdf")
+    assert await worker.render(report, 1) == 1, "whoever asks for the check again gets a new try"
+    await services.deliverables.export(report, 1, "pdf")
 
 
 async def test_a_person_s_edit_gets_pages_too(desk: Desk, worker: Deliverables) -> None:

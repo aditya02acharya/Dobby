@@ -23,9 +23,9 @@ export interface HandingFieldProps extends Omit<ComponentProps<"textarea">, "val
 /** A field for words, where a long text or code that is pasted becomes a file under it. */
 export function HandingField({ label, place, value, onChange, offersFiles = true, onKeyDown, ...area }: HandingFieldProps) {
   const { items, hand } = useHanding(place);
-  const [fresh, setFresh] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<readonly number[]>([]);
   /** The paste, as long as nothing was done after it. */
-  const last = useRef<{ key: number; words: string } | null>(null);
+  const last = useRef<{ keys: readonly number[]; words: string } | null>(null);
   const latest = useRef(value);
   useEffect(() => {
     latest.current = value;
@@ -48,15 +48,15 @@ export function HandingField({ label, place, value, onChange, offersFiles = true
     const { selectionStart: from, selectionEnd: to } = event.currentTarget;
     const before = value;
     if (paste.words.length > 0) write(value.slice(0, from) + paste.words.join("\n") + value.slice(to));
-    const key = hand.paste(paste, { line: 0, at: from + paste.words.join("\n").length });
-    last.current = { key, words: before };
-    setFresh(key);
+    const keys = hand.paste(paste, { line: 0, at: from + paste.words.join("\n").length });
+    last.current = { keys, words: before };
+    setFresh(keys);
   };
 
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (last.current && items.some(({ key }) => key === last.current?.key) && isUndo(event)) {
+    if (last.current && items.some(({ key }) => last.current?.keys.includes(key)) && isUndo(event)) {
       event.preventDefault();
-      hand.remove(last.current.key);
+      last.current.keys.forEach(hand.remove);
       write(last.current.words);
     }
     onKeyDown?.(event);

@@ -13,6 +13,8 @@ from dobby.core.clock import Clock
 from dobby.core.errors import Invalid, NotFound
 from dobby.gateway.client import ModelClient
 from dobby.prompts.registry import Prompts
+from dobby.sources.material_rows import items_of
+from dobby.sources.programs import results_over
 from dobby.sources.quotable import not_quotable
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
@@ -81,9 +83,10 @@ class Evidences:
         """Record a claim. The same claim made twice is one claim with the passages of both.
 
         `inputs` are the numbers of the claims that a calculation or an interpretation follows
-        from, and `guesses` the assumptions it rests on, as in `Guess.ref`: "line 5" or "p2". The
-        result says where each quote was found and what differs (`Evidence.located`,
-        `Evidence.warnings`, `Claim.warnings`); show both to the agent.
+        from. `guesses` name what else it rests on, as in `Guess.ref`: "line 5" or "p2" for an
+        assumption, "B" for a file that a program worked it out from. The result says where
+        each quote was found and what differs (`Evidence.located`, `Evidence.warnings`,
+        `Claim.warnings`); show both to the agent.
         """
         text = " ".join(text.split())
         _require_basis(text, kind, quotes, working, [*inputs, *guesses])
@@ -179,21 +182,43 @@ class Evidences:
                 strand_id=strand_id,
                 created_at=self._clock.now(),
             )
+            row.deliverable_ids = await self._marked(session, job_id, row.number)
             session.add(row)
             record = ClaimRecord(row, [])
             records.append(record)
             changed = True
         else:
             changed = False
-        changed |= await _merge(session, record, draft)
+        printed = await _printed(session, job_id, [*record.row.guesses, *draft.guesses])
+        changed |= await _merge(session, record, draft, printed)
         if changed:
             data = {"claim_id": record.row.id, "number": record.row.number, "kind": draft.kind}
             await self._events.append(session, job_id, "claim.added", data)
         await session.flush()
         return next(c for c in as_contract(records) if c.id == record.row.id)
 
+    async def _marked(self, session: AsyncSession, job_id: str, number: int) -> list[str]:
+        """The deliverables that have its marker already: models also write a text first, and
+        then record what it cites."""
+        stored = await current_texts(session, job_id)
+        return [
+            each
+            for each, sha in stored.items()
+            if number in markers(await self._blobs.get_text(sha))
+        ]
 
-async def _merge(session: AsyncSession, record: ClaimRecord, draft: _Draft) -> bool:
+
+async def _printed(session: AsyncSession, job_id: str, rests_on: Sequence[str]) -> list[str]:
+    """What the programs reported that read the files a claim rests on."""
+    if not rests_on:
+        return []
+    items = [each for each in await items_of(session, job_id) if each.letter in rests_on]
+    return [result for item in items for result in await results_over(session, job_id, item)]
+
+
+async def _merge(
+    session: AsyncSession, record: ClaimRecord, draft: _Draft, printed: Sequence[str]
+) -> bool:
     """Add what is new to the claim and work out its warnings again."""
     row, passages = record.row, record.evidence
     before = (row.kind, row.working, tuple(row.input_ids), tuple(row.guesses), len(passages))
@@ -218,7 +243,7 @@ async def _merge(session: AsyncSession, record: ClaimRecord, draft: _Draft) -> b
         dict.fromkeys([*row.input_ids, *(each.row.id for each in draft.inputs if each.row != row)])
     )
     row.guesses = list(dict.fromkeys([*row.guesses, *draft.guesses]))
-    _warn(record, draft.inputs)
+    _warn(record, draft.inputs, printed)
     after = (row.kind, row.working, tuple(row.input_ids), tuple(row.guesses), len(passages))
     if before != after:
         for passage in passages:  # judged against another set of passages or another kind
@@ -226,13 +251,18 @@ async def _merge(session: AsyncSession, record: ClaimRecord, draft: _Draft) -> b
     return before != after
 
 
-def _warn(record: ClaimRecord, inputs: Sequence[ClaimRecord]) -> None:
+def _warn(record: ClaimRecord, inputs: Sequence[ClaimRecord], printed: Sequence[str]) -> None:
     row = record.row
     located = [each for each in record.evidence if each.located is not Located.NOT_FOUND]
     passages = [each.quote for each in located]
     if row.kind is ClaimKind.CALCULATION:
         basis = [*passages, *(text for each in inputs for text in _texts(each))]
-        row.warnings = working_warnings(row.working, "\n".join(basis))
+        stated = figure_warnings(row.text, [row.working, *basis, *printed])
+        row.warnings = [
+            *working_warnings(row.working, "\n".join(basis)),
+            # What fails a check later is said now, while the agent has the figures before it.
+            *(each for each in stated if " differs: " in each),
+        ]
         return
     context = "\n".join(f"{each.before}\n{each.after}" for each in located)
     row.warnings = figure_warnings(row.text, passages, context) if passages else []
@@ -264,12 +294,14 @@ def _require_basis(
     if kind is ClaimKind.FINDING and not quotes:
         raise Invalid(
             "A finding needs a source number and the words of that source. If you worked it out, "
-            "record it as a calculation or an interpretation and name the claims it follows from."
+            "record it as a calculation or an interpretation and name the claims or the "
+            "file it follows from."
         )
     if kind is ClaimKind.CALCULATION and not (working.strip() and (inputs or quotes)):
         raise Invalid(
-            "A calculation needs its working, such as “104 / 120 = 86.7 %”, and the claims or "
-            "quotes its figures come from."
+            "A calculation needs its working, such as “104 / 120 = 86.7 %”, and where its "
+            "figures come from: claims, quotes, or in follows_from the letter of a file that a "
+            "program read."
         )
     if kind in (ClaimKind.INTERPRETATION, ClaimKind.ESTIMATE) and not (
         quotes or inputs or working.strip()

@@ -57,14 +57,18 @@ function measured(sheet: HTMLElement, places: readonly ClausePlace[]): Placed[] 
     to: Number(element.dataset["to"]),
     element,
   }));
-  const taken = new Map<number, number>();
-  return places.flatMap((place) => {
+  const wanted = places.flatMap((place) => {
     // The last one that holds it is the innermost: an item, not its list.
     const block = blocks.findLast(({ from, to }) => from <= place.from && place.from < to);
-    if (!block) return [];
-    const top = Math.round(block.element.getBoundingClientRect().top - origin);
-    const above = taken.get(top) ?? 0;
-    taken.set(top, above + 1);
-    return [{ place, top: top + above * LINE }];
+    return block ? [{ place, top: Math.round(block.element.getBoundingClientRect().top - origin) }] : [];
   });
+  // Several beside one short passage reach down to the next, whose own number then stands below them.
+  let free = -Infinity;
+  return wanted
+    .toSorted((one, other) => one.top - other.top)
+    .map(({ place, top }) => {
+      const at = Math.max(top, free);
+      free = at + LINE;
+      return { place, top: at };
+    });
 }

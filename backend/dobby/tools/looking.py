@@ -2,8 +2,9 @@
 
 import base64
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
+from typing import Any
 
 from pydantic import Field
 
@@ -74,7 +75,7 @@ class LookAtArguments(Arguments):
 class _Seen:
     data: bytes
     words: str  # "Page 3 of 12 of B"
-    looked: dict[str, object] | None = None  # the part of the material that it is
+    looked: dict[str, Any] | None = None  # the part of the material that it is
 
 
 class LookAt(BuiltIn):
@@ -124,10 +125,12 @@ class LookAt(BuiltIn):
             await ctx.say(f"Looking at {PurePosixPath(path).name}")
             seen = await self._in_workspace(ctx, path, in_one_line(path), args.page)
         picture = await as_picture(self._blobs, seen.data, seen.words)
+        looked = {"looked": seen.looked | {"sha256": picture.sha256}} if seen.looked else {}
         if not ctx.sees:
-            return await self._asked(ctx, picture, args.question)
+            result = await self._asked(ctx, picture, args.question)
+            return replace(result, data=result.data | looked)
         text = f"{picture.words} follows as a picture. {_NOT_A_SOURCE if seen.looked else ''}"
-        data = {"title": seen.words} | ({"looked": seen.looked} if seen.looked else {})
+        data = {"title": seen.words} | looked
         return ToolResult(text.strip(), data, pictures=(picture,))
 
     # --- where the picture comes from ----------------------------------------------------------

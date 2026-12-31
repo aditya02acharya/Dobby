@@ -131,7 +131,9 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
     case "brief.changed": {
       const line = job.brief.clauses.find((each) => each.id === data["clause_id"]);
       if (number("version") === 1) return { title: "Dobby wrote the brief.", detail: job.brief.purpose };
-      const confirmed = Array.isArray(data["changes"]) && data["changes"].includes("confirmed");
+      const changes = Array.isArray(data["changes"]) ? data["changes"] : [];
+      if (line && changes.includes("changed by an answer")) return { title: `Line ${line.number} goes by what ${who} answered.`, detail: line.text }; // the answer is told
+      const confirmed = changes.includes("confirmed");
       const title = line ? `${who} ${confirmed ? "confirmed" : line.active ? "changed" : "took out"} line ${line.number}.` : `${who} changed the brief.`;
       return { title, detail: line?.text ?? "", turning: isPerson(event) };
     }
@@ -144,7 +146,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
     }
     case "question.answered": {
       const question = job.questions.find((each) => each.id === data["question_id"]);
-      return { title: `${who} answered: ${question?.answer ?? ""}`, detail: question?.text ?? "", turning: true };
+      return { title: sentence(`${who} answered: ${question?.answer ?? ""}`), detail: question?.text ?? "", turning: true };
     }
     case "limits.changed": {
       const changes = (Array.isArray(data["changes"]) ? (data["changes"] as { field: string; before: unknown; after: unknown }[]) : []).map(changeWords);
@@ -207,7 +209,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       return { title: version === 1 ? `${who} wrote ${title}.` : `${who} saved version ${version} of ${title}.`, detail: text("note"), version: file ? { deliverable: file.id, number: version } : null };
     }
     case "deliverable.passages":
-      return { title: text("note") || `${who} said what stays as it is.`, detail: text("title"), turning: isPerson(event) };
+      return { title: sentence(text("note")) || `${who} said what stays as it is.`, detail: text("title"), turning: isPerson(event) };
     case "deliverable.rendered":
       return { title: `The pages of “${text("title") || job.deliverables.find((each) => each.id === data["deliverable_id"])?.title || "a file"}” were drawn.`, detail: number("pages") > 0 ? count(number("pages"), "page") : "" };
     case "deliverable.stale":
@@ -286,8 +288,10 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       return { title: `${who} changed how Dobby is instructed.` };
     case "standing.changed":
       return { title: `${who} changed the standing work this belongs to.` };
-    case "outcome":
-      return { title: `${jobStatusWords[text("status") as JobStatus] ?? "Finished"}. ${sentence(text("headline"))}`.trim(), turning: true };
+    case "outcome": {
+      const [status, headline] = [jobStatusWords[text("status") as JobStatus] ?? "Finished", sentence(text("headline"))];
+      return { title: headline.startsWith(status) ? headline : `${status}. ${headline}`.trim(), turning: true };
+    }
     case "verdict":
       return { title: `${who} said that this was ${data["correct"] ? "right" : "wrong"}.`, turning: true };
     default:

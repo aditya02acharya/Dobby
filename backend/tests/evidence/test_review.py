@@ -4,6 +4,8 @@ from mock_gateway.errors import GatewayError
 
 from dobby.contract import Claim, ClaimKind, Support
 from dobby.evidence import QuoteIn
+from dobby.evidence.review import _note
+from dobby.prompts.schemas import SupportJudgement
 from tests.support.buses import Desk
 
 from .conftest import ScriptedReviewer
@@ -192,3 +194,8 @@ async def test_a_file_without_full_stops_is_not_sent_whole(
     [asked] = reviewer.supports_asked
     assert "in service,104" in asked
     assert asked.count("depot,buses") < 200
+
+
+def test_the_two_halves_of_a_note_are_two_sentences() -> None:
+    said = SupportJudgement(missing="„ca.“ fehlt", verdict="overstated", narrower="Etwa 25 %.")
+    assert _note(said) == "„ca.“ fehlt. The passage does support: “Etwa 25 %.”"

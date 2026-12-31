@@ -13,6 +13,8 @@ from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.presentation import Presentation as Deck
 
+from dobby.deliverables.exports.shades import contrast
+
 from .colours import Scheme, theme_colours
 from .names import LONGEST_NAME, full, local
 
@@ -30,6 +32,7 @@ _LARGE, _TALL = 0.12, 0.2  # area and height that a text of several points needs
 _MOST_LAYOUTS = 60
 _FEWEST = 3  # with a title and a text: below that, the template says too little to follow it
 _USUAL_SIZE = 18.0
+_LEAST_CONTRAST = 3.0  # WCAG 2 for large text
 
 
 class SlideKind(StrEnum):
@@ -111,6 +114,17 @@ class Layout:
     @property
     def visuals(self) -> list[Spot]:
         return [spot for spot in self.spots if spot.role == "picture"]
+
+    def ink_instead(self, spot: Spot) -> str | None:
+        """A colour of the theme for a place whose own cannot be read: people who paint a dark
+        background often colour their words on each slide, and leave the layout as it was."""
+        if spot.is_filled or not self.background or not spot.colour:
+            return None
+        if contrast(spot.colour, self.background) >= _LEAST_CONTRAST:
+            return None
+        inks = [self.scheme.named(name) for name in ("tx1", "bg1", "tx2", "bg2")]
+        best = max(filter(None, inks), key=lambda ink: contrast(ink, self.background))
+        return best if contrast(best, self.background) >= _LEAST_CONTRAST else None
 
 
 def read_layouts(deck: Deck) -> list[Layout]:

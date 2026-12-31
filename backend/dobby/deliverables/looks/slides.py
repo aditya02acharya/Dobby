@@ -2,6 +2,7 @@
 
 import io
 from collections import Counter
+from collections.abc import Mapping
 from itertools import count
 from typing import Any
 
@@ -13,7 +14,7 @@ from dobby.deliverables.exports.packages import Package, read_xml, write_package
 
 from .colours import SLOTS, theme_colours
 from .faces import is_there
-from .layouts import Layout, SlideKind, chosen, read_layouts
+from .layouts import Layout, SlideKind, Spot, chosen, read_layouts
 from .names import LONGEST_NAME, drop, drop_paths, full, local
 from .parts import Rules, cleaned, main_part, relations_of
 
@@ -115,7 +116,7 @@ def read_slides(files: Package) -> tuple[Look, bytes]:
         body=letters(theme, (text.face if text else "") or _of_master(master, "bodyStyle")),
         ratio=round((deck.slide_width or 1) / (deck.slide_height or 1), 4),
         layouts=[_shown(each) for each in layouts],
-        notes=_notes(deck, fills=fills),
+        notes=_notes(deck, found),
     )
     return look, base
 
@@ -175,17 +176,27 @@ def _shown(layout: Layout) -> LookLayout:
     )
 
 
-def _notes(deck: Any, *, fills: bool) -> list[str]:
+def _notes(deck: Any, found: Mapping[SlideKind, Layout] | None) -> list[str]:
     """What somebody would want to know before the work starts."""
     master = deck.slide_master
-    if not fills:
+    if found is None:
         return ["Its logo and background are not taken over."] if _has_art(master) else []
     said = " · ".join(
         " ".join(shape.text_frame.text.split())
         for shape in master.shapes
         if shape.has_text_frame and not shape.is_placeholder and shape.text_frame.text.strip()
     )
-    return [f"Every slide will say “{said[:_LONGEST]}”."] if said else []
+    notes = [f"Every slide will say “{said[:_LONGEST]}”."] if said else []
+    if any(each.ink_instead(spot) for each in found.values() for spot in _written(each)):
+        notes.append(
+            "The text of its layouts can hardly be read on their background, so Dobby writes in "
+            "another of its colours."
+        )
+    return notes
+
+
+def _written(layout: Layout) -> list[Spot]:
+    return [*([layout.title] if layout.title else []), *layout.bodies]
 
 
 def _has_art(master: Any) -> bool:

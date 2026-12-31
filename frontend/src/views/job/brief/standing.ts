@@ -28,7 +28,12 @@ export function checkMark(clause: Clause, { checks, status }: Pick<JobDetail, "c
 export const keptWords = (by: string, me: string | undefined): string =>
   by === "" ? "what everybody’s jobs go by" : by === me ? "your preferences" : `${by}’s preferences`;
 
+/** Supplied by Dobby, and nobody has said anything about it. An answer or an instruction settles it, in the person's own words. */
+export const isGuess = (clause: Clause): boolean => clause.origin === "assumed" && clause.changed_by.length === 0;
+
 export function originMark(clause: Clause, me: string | undefined): Mark | null {
+  // The line keeps its text, and what was said about it since stands under Why.
+  if (clause.changed_by.length > 0) return { words: "Your later words count", tone: "plain" };
   switch (clause.origin) {
     case "assumed":
       return { words: "Dobby assumed", tone: "assumed" };

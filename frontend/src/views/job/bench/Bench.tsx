@@ -86,7 +86,10 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
   const shapes = shapesOf(deliverable, version, content.data, hasSite.data !== false && !hasSite.error);
   const shape = shapes.find((each) => each === search.view) ?? shapes[0]!;
   const isCode = shapes.includes("code");
-  const comparing = search.compare !== undefined && search.compare < version.number;
+  // Whoever had a program repaired looks at what was changed first, and not at its three thousand lines.
+  const firstChanges = shape === "code" && search.view === undefined && deliverable.base !== null && deliverable.repairs;
+  const compare = search.compare ?? (firstChanges ? 0 : undefined);
+  const comparing = compare !== undefined && compare < version.number;
   const runs = shape === "site" && !comparing && search.version === undefined;
   if (running !== newest && !runs) setRunning(newest);
   const waits = runs && version.number < newest;
@@ -110,7 +113,7 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
           {editing ? (
             <span className="quiet">{`Editing version ${edited}`}</span>
           ) : (
-            <Tools deliverable={deliverable} version={version} shape={shape} shapes={shapes} canEdit={canEdit} onEdit={() => setEdited(version.number)} onNewest={() => setRunning(newest)} />
+            <Tools deliverable={deliverable} version={version} shape={shape} shapes={shapes} compare={compare} canEdit={canEdit} onEdit={() => setEdited(version.number)} onNewest={() => setRunning(newest)} />
           )}
         </>
       }
@@ -146,10 +149,10 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
           </Sheet>
         ) : editing ? (
           <EditSheet deliverable={deliverable} content={content.data} onClose={() => setEdited(null)} />
-        ) : comparing && search.compare === 0 ? (
+        ) : comparing && compare === 0 ? (
           <ChangesSheet deliverable={deliverable} version={version.number} isCode={isCode} />
         ) : comparing ? (
-          <DiffSheet deliverable={deliverable} version={version.number} before={search.compare!} />
+          <DiffSheet deliverable={deliverable} version={version.number} before={compare} />
         ) : (
           <Drawn shape={shape} deliverable={deliverable} content={content.data} claims={claims} answers={answers} onNew={waits ? () => setRunning(newest) : undefined} />
         ),

@@ -58,6 +58,7 @@ class SourceNotes:
 
     claims: Mapping[int, ClaimRecord]
     sources: Mapping[str, SourceRow]
+    files: Mapping[str, str] = field(default_factory=dict)  # names of the material, by letter
     zone: tzinfo = UTC  # the reader's: "read 3 May" is a day on their calendar
     used: list[Note] = field(default_factory=list)
     _numbers: dict[int, int] = field(default_factory=dict)
@@ -111,7 +112,9 @@ class SourceNotes:
         based_on = self._based_on(claim)
         match row.kind:
             case ClaimKind.CALCULATION:
-                return f"Calculated: {row.working.rstrip('.')}.{based_on}"
+                read = [self.files[each] for each in row.guesses if each in self.files]
+                out_of = f" from {', '.join(read)}" if read else ""
+                return f"Calculated{out_of}: {row.working.rstrip('.')}.{based_on}"
             case ClaimKind.INTERPRETATION:
                 how = f" {row.working.rstrip('.')}." if row.working else ""
                 return f"Our own conclusion.{how}{based_on}"
@@ -150,7 +153,8 @@ class SourceNotes:
         url = safe_url(source.url or "")
         yield NotePart(source.title, url=url, italic=True)
         first = self._first_seen.setdefault(source.id, number)
-        details = [passage.locator] if passage.locator else []
+        # The first heading of a file is often its title.
+        details = [passage.locator] if passage.locator not in ("", source.title) else []
         if first == number and not again:
             details = [*_particulars(source, self.zone), *details]
         elif first != number:

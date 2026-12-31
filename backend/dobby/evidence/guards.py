@@ -17,7 +17,8 @@ from .figures import Figure, Moment, dates, figures, spelled_figures
 
 _NEGATION = re.compile(
     r"\b(?:not(?!\s+only)|never|neither|nor|without|cannot|nobody|nothing|none|hardly|barely|"
-    r"no(?!\.?\s*\d)|fail(?:s|ed)?\s+to|nicht|kein\w*|ne|pas|jamais|niet|geen|não|nunca)\b"
+    r"no(?!\.?\s*\d)|fail(?:s|ed)?\s+to|nicht(?!\s+nur)|kein\w*|ohne|nie(?:mals|mand\w*)?|nichts|weder|"
+    r"ne|pas|jamais|sans|aucune?|rien|niet|geen|zonder|nooit|niets|não|nunca)\b"
     r"|n['’]t\b",
     re.IGNORECASE,
 )

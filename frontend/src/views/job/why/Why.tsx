@@ -12,6 +12,7 @@ import { When } from "@/components/When";
 import { speaks } from "@/lib/speaks";
 import { count } from "@/lib/time";
 import { list } from "@/lib/words";
+import { isGuess } from "../brief/standing";
 import { askForProof, useProof } from "../proof";
 import { CheckActs } from "./CheckActs";
 import { Disagreement } from "./Conflicts";
@@ -42,7 +43,7 @@ export function chosenIn(job: JobDetail, { why, check: checkId, claim: number, c
   const claim = job.claims.find((each) => each.number === number);
   if (claim) return { ref: `c${claim.number}`, title: claim.text, claim };
   const line = job.brief.clauses.find((each) => each.id === clauseId);
-  return line ? { ref: `l${line.number}`, title: line.text, assumed: line.origin === "assumed" } : null;
+  return line ? { ref: `l${line.number}`, title: line.text, assumed: isGuess(line) } : null;
 }
 
 /** Nothing selected. */

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from dobby.contract import JobStatus
 from dobby.core.canonical import sha256
 from dobby.evidence.records import load_claims
+from dobby.sources.material_rows import items_of
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import (
@@ -46,6 +47,7 @@ class Originals:
             claims = await load_claims(session, row.job_id)
             sources = await session.scalars(select(SourceRow).where(SourceRow.job_id == row.job_id))
             by_id = {source.id: source for source in sources}
+            items = await items_of(session, row.job_id, also_replaced=True)
             job = await session.get_one(JobRow, row.job_id)
             outcome = await session.scalar(
                 select(OutcomeRow)
@@ -70,6 +72,7 @@ class Originals:
             written_at=version.created_at,
             claims={claim.row.number: claim for claim in claims},
             sources=by_id,
+            files={item.letter: item.name for item in items},
             pictures=pictures,
             locked=[each.text for each in record.locks if not each.removed] if is_current else [],
             label=label_for(JobStatus(job.status), outcome.gaps if outcome else []),

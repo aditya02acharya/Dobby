@@ -1,6 +1,8 @@
 """Trying out web pages in the sandbox."""
 
 import json
+from contextlib import suppress
+from pathlib import PurePosixPath
 from typing import Literal
 
 from pydantic import Field
@@ -13,7 +15,7 @@ from dobby.store.blobs import Blobs
 from .base import Picture, ToolContext, ToolFailed, ToolResult, in_one_line, middle_out, outside
 from .builtin import Arguments, BuiltIn
 from .seeing import as_picture
-from .workspace import Workspace
+from .workspace import DELIVERABLES, Workspace
 
 _MOST_FINDINGS = 12
 _TRYING_S = 240.0  # for a page with many controls
@@ -51,7 +53,7 @@ class BrowseLocal(BuiltIn):
         self._blobs = blobs
 
     async def __call__(self, ctx: ToolContext, args: BrowseLocalArguments) -> ToolResult:
-        await ctx.say(f"Trying out {args.path} on a desktop and a phone")
+        await ctx.say(f"Trying out {PurePosixPath(args.path).name} on a desktop and a phone")
         steps = [Step(do=step.do, target=step.target, value=step.value) for step in args.steps]
         request = BrowseRequest(path=args.path, root=args.root, steps=steps)
         if args.for_use:
@@ -59,13 +61,25 @@ class BrowseLocal(BuiltIn):
             request = request.model_copy(update=shown)
         missing = await self._workspace.prepare(ctx.job_id, ctx.epoch)
         try:
-            result = await self._workspace.sandbox.browse(ctx.job_id, request)
+            result = await self._open(ctx.job_id, request)
         except SandboxFileMissing as error:
             raise ToolFailed(missing or error.message) from error
         problems = sum(len(_problems(visit)) for visit in result.visits)
         pictures = await self._pictures(ctx, result) if ctx.sees else ()
         data = {"path": args.path, "problems": problems}
         return ToolResult(_visits(result), data, pictures=pictures)
+
+    async def _open(self, job_id: str, request: BrowseRequest) -> BrowseResult:
+        """Also a deliverable that is given by its name, as write_deliverable was given it."""
+        try:
+            return await self._workspace.sandbox.browse(job_id, request)
+        except SandboxFileMissing:
+            if "/" in request.path or request.root != ".":
+                raise
+            named = request.model_copy(update={"path": f"{DELIVERABLES}/{request.path}"})
+            with suppress(SandboxFileMissing):
+                return await self._workspace.sandbox.browse(job_id, named)
+            raise
 
     async def _pictures(self, ctx: ToolContext, result: BrowseResult) -> tuple[Picture, ...]:
         """How it looked at the end, at each size."""

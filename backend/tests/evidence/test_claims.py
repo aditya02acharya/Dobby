@@ -120,6 +120,14 @@ async def test_a_calculation_carries_its_working_and_inputs(desk: Desk) -> None:
     assert right.inputs == [1, 2]
     assert right.warnings == []
     assert any("86" in warning for warning in wrong.warnings)
+    dated = await evidences.claim(
+        job,
+        "In May 2026, 86.7 % were in service.",
+        ClaimKind.CALCULATION,
+        working="104 / 120 = 86.7 %",
+        inputs=[1, 2],
+    )
+    assert any("the claim has May 2026" in warning for warning in dated.warnings)
 
 
 @pytest.mark.parametrize(

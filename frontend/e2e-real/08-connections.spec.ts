@@ -38,5 +38,5 @@ test("a tool that changed is held back until somebody has read what is new", asy
 
   await page.getByRole("button", { name: "Disconnect Fleet register" }).click();
   await page.getByRole("button", { name: "Disconnect it" }).click();
-  await expect(page.getByText("Nothing is connected.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing is connected" })).toBeVisible();
 });

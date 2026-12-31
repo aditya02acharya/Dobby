@@ -2,7 +2,7 @@
 
 import pytest
 
-from dobby.checks.words import effect, ended, quoted
+from dobby.checks.words import effect, ended, every, quoted
 from dobby.contract import Verb
 from dobby.store.tables import ActionRow
 from tests.support.rows import MOMENT
@@ -52,3 +52,8 @@ def test_quotations_inside_quotations_and_their_ends() -> None:
     assert quoted('He said "no" to “us”.') == "“He said ‘no’ to ‘us’.”"
     assert ended(f"It says {quoted('Send it.')}") == "It says “Send it.”"
     assert ended(f"It says {quoted('Send it')}") == "It says “Send it”."
+
+
+def test_one_of_a_kind_is_not_called_all_of_them() -> None:
+    assert every(3, "claim", one="is", many="are") == "All 3 claims are"
+    assert every(1, "claim", one="is", many="are") == "The one claim is"

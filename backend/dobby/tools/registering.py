@@ -76,6 +76,8 @@ class RegisterFile(BuiltIn):
                 ctx.job_id, deliverable.id, base_file_id=copy.item.file.id
             )
         await ctx.say(f"Storing {deliverable.title}")
+        if copy:
+            await self._copies.keep_line_ends(ctx.job_id, copy.item, copy.path)
         version = await self._deliverables.write_from_workspace(
             ctx.job_id,
             deliverable.id,

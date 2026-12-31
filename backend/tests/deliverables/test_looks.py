@@ -12,6 +12,9 @@ import pptx
 import pytest
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, qn
+from pptx.dml.color import RGBColor
+from pptx.enum.dml import MSO_COLOR_TYPE
+from pptx.enum.shapes import PP_PLACEHOLDER
 from sqlalchemy import func, select
 
 from dobby.contract import DeliverableKind, Look, MaterialIn, MaterialUse
@@ -389,6 +392,37 @@ async def test_text_can_be_read_on_a_dark_background(desk: Desk) -> None:
         for run in paragraph.runs
     ]
     assert [str(each) for each in written] == ["FFFFFF"]
+
+
+async def test_text_that_the_layouts_leave_unreadable_gets_another_colour_of_the_look(
+    desk: Desk,
+) -> None:
+    """Somebody painted the master dark and coloured the words by hand, slide by slide."""
+    painted = pptx.Presentation(io.BytesIO(looks.deck()))
+    ground = painted.slide_master.background.fill
+    ground.solid()
+    ground.fore_color.rgb = RGBColor(0x2B, 0x00, 0x40)
+    given = _saved(painted)
+    look, _ = look_of(given)
+    assert any("can hardly be read" in note for note in look.notes)
+    data = await built(desk, await give(desk, "dark.pptx", given), EIGHT, SLIDES)
+    readable = {PP_PLACEHOLDER.SUBTITLE, PP_PLACEHOLDER.FOOTER}  # a grey of the layout, which stays
+    runs = [
+        run
+        for slide in pptx.Presentation(io.BytesIO(data)).slides
+        for shape in slide.placeholders
+        if shape.placeholder_format.type not in readable
+        for paragraph in shape.text_frame.paragraphs
+        for run in paragraph.runs
+        if run.text.strip() and run.font.color.type != MSO_COLOR_TYPE.SCHEME
+    ]
+    assert runs
+    assert {str(run.font.color.rgb) for run in runs} == {looks.COLOURS["lt1"]}
+
+
+def test_a_look_that_can_be_read_keeps_its_colours() -> None:
+    assert not any("can hardly be read" in note for note in look_of(looks.deck())[0].notes)
+    assert not any("can hardly be read" in note for note in look_of(looks.deck(dark=True))[0].notes)
 
 
 # --- Word -------------------------------------------------------------------------------------

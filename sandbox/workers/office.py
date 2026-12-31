@@ -34,6 +34,7 @@ from formulas import (
 from report import Unusable, answer
 
 _START_PATIENCE_S = 60
+_STARTS = 3
 _PIPES = "/tmp/OSL_PIPE_"  # LibreOffice insists on this place
 _MAX_FORMULAS = 20_000
 _PACKAGES = {".docx", ".pptx", ".xlsx", ".xlsm", ".odt", ".odp", ".ods"}
@@ -135,18 +136,8 @@ def _document(source: Path) -> Generator[Any]:
         copy = Path(folder) / f"{source.stem}{source.suffix.lower()}"
         shutil.copyfile(source, copy)
         profile = Path(folder) / "profile"
-        name = f"dobby{secrets.token_hex(8)}"
-        office = subprocess.Popen(
-            [
-                "soffice",
-                f"-env:UserInstallation={profile.as_uri()}",
-                f"--accept=pipe,name={name};urp;StarOffice.ComponentContext",
-                *("--headless", "--norestore", "--nodefault", "--nologo", "--nolockcheck"),
-            ],
-            start_new_session=True,
-        )
+        office, context = _start(profile)
         try:
-            context = _connect(name, office)
             _close_the_doors(office.pid)
             desktop = context.ServiceManager.createInstanceWithContext(
                 "com.sun.star.frame.Desktop", context
@@ -159,9 +150,42 @@ def _document(source: Path) -> Generator[Any]:
             yield document
             document.close(True)
         finally:
-            with suppress(ProcessLookupError):  # it may not even have started
-                os.killpg(office.pid, signal.SIGKILL)
-            office.wait()
+            _end(office)
+
+
+def _start(profile: Path) -> tuple[subprocess.Popen[bytes], Any]:
+    """A LibreOffice that takes commands, and the way to give them."""
+    for left in reversed(range(_STARTS)):
+        name = f"dobby{secrets.token_hex(8)}"
+        office = subprocess.Popen(
+            [
+                "soffice",
+                f"-env:UserInstallation={profile.as_uri()}",
+                f"--accept=pipe,name={name};urp;StarOffice.ComponentContext",
+                *("--headless", "--norestore", "--nodefault", "--nologo", "--nolockcheck"),
+            ],
+            start_new_session=True,
+        )
+        try:
+            return office, _connect(name, office)
+        except _Ended:
+            _end(office)
+            if not left:
+                raise
+        except BaseException:
+            _end(office)
+            raise
+    raise AssertionError("it is started at least once")
+
+
+def _end(office: subprocess.Popen[bytes]) -> None:
+    with suppress(ProcessLookupError):  # it may not even have started
+        os.killpg(office.pid, signal.SIGKILL)
+    office.wait()
+
+
+class _Ended(Unusable):
+    """It went away while it was starting, as was seen on a busy machine. The next start works."""
 
 
 def _connect(name: str, office: subprocess.Popen[bytes]) -> Any:
@@ -175,8 +199,10 @@ def _connect(name: str, office: subprocess.Popen[bytes]) -> Any:
         try:
             return resolver.resolve(address)
         except NoConnectException:
-            if time.monotonic() > deadline or office.poll() not in (None, 0):
-                raise RuntimeError("LibreOffice did not start.") from None
+            if office.poll() not in (None, 0):
+                raise _Ended(f"LibreOffice did not start: it ended with {office.poll()}.") from None
+            if time.monotonic() > deadline:
+                raise Unusable("LibreOffice did not start.") from None
             time.sleep(0.01)  # the sockets stay open to others until we are in
 
 
@@ -196,7 +222,7 @@ def _close_the_doors(session: int) -> None:
         Path(door).unlink(missing_ok=True)
     # Each door is listed once for itself and once for every connection made through it.
     if sum(path in doors for path, _ in _pipes()) != len(doors) + 1:
-        raise RuntimeError("Another program connected to this LibreOffice. Try again.")
+        raise Unusable("Another program connected to this LibreOffice. Try again.")
 
 
 def _pipes() -> list[tuple[str, str]]:

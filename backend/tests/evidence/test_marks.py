@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from dobby.evidence.marks import claim_marks, markers, report, statements
 
 TEXT = """# Buses
@@ -79,6 +81,19 @@ def test_a_workbook_cell_is_read_with_its_row() -> None:
     assert statement.words == "104"
     assert statement.sentence == "Depot: Harrow Lane; Buses: 104"
     assert [each.text for each in report(text, {1}, []).uncited] == ["7"]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "| | Buy | Rent |\n|---|---|---|\n| Size | 18 m²[^c1] | 14 m²[^c2] |",
+        "|| Buy | Rent |\n|---|---|---|\n| Size | 18 m²[^c1] | 14 m²[^c2] |",
+    ],
+)
+def test_an_empty_corner_does_not_move_the_headings(table: str) -> None:
+    """ "Rent: 18 m²" would be judged against the offer to buy, and fail."""
+    first = statements(table)[0]
+    assert first.sentence == "Size; Buy: 18 m²; Rent: 14 m²"
 
 
 def test_a_long_table_takes_no_longer_than_its_length() -> None:

@@ -9,10 +9,12 @@ export interface Trouble {
 
 const PROVIDER = "provider key";
 
-/** What was not read, and what is hidden. Nothing for a file that was read whole. */
-export function troublesOf({ name, readable, note, receipt, origin }: Pick<FileInfo, "name" | "readable" | "note" | "receipt" | "origin">): Trouble[] {
+type Read = Pick<FileInfo, "name" | "media_type" | "readable" | "note" | "receipt" | "origin">;
+
+/** What was not read, and what is hidden. Nothing for a file that was read whole, and nothing for a photo: whoever adds one knows that it is a picture. */
+export function troublesOf({ name, media_type: type, readable, note, receipt, origin }: Read): Trouble[] {
   const troubles: Trouble[] = receipt.missing.map(({ text }) => ({ strong: text }));
-  if (troubles.length === 0 && !readable) troubles.push({ strong: note || "Dobby could not read it." });
+  if (troubles.length === 0 && !readable && !type.startsWith("image/")) troubles.push({ strong: note || "Dobby could not read it." });
   if (origin.partial) troubles.push({ strong: "That result was not complete." });
   const key = receipt.secrets.find(({ kind }) => kind === PROVIDER);
   if (key) troubles.push({ strong: `Line ${key.line} looks like a key for a model provider.`, rest: "Add it in Setup, Gateways, and remove it here." });

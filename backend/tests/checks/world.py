@@ -190,6 +190,7 @@ class World:
         data: dict[str, Any] | None = None,
         state: ToolCallState = ToolCallState.DONE,
         finished_at: datetime | None = None,
+        result: str = "",
     ) -> None:
         """A tool that the agent has used."""
         strand = StrandRow(
@@ -219,6 +220,7 @@ class World:
             effect=True,
             state=state,
             data=data or {},
+            result=result,
             finished_at=finished_at,
         )
         await self.add(call)

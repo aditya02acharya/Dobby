@@ -4,7 +4,7 @@ import email
 import email.policy
 from datetime import UTC, datetime
 from email.message import EmailMessage, MIMEPart
-from email.utils import parsedate_to_datetime
+from email.utils import getaddresses, parsedate_to_datetime
 from itertools import chain
 
 from dobby.contract import Receipt
@@ -45,7 +45,7 @@ def read_mail(given: Given) -> Extracted:
     return Extracted(
         text=writer.text,
         title=_header(message, "Subject"),
-        author=_header(message, "From"),
+        author=_sender(message),
         published_at=_date(message),
         receipt=Receipt(what=what, missing=lacking(*notes)),
         attachments=attached,
@@ -57,6 +57,13 @@ def _header(message: EmailMessage, name: str) -> str:
         return tidy(str(message[name] or ""))
     except Exception:  # noqa: BLE001 (the library raises anything over malformed ones)
         return ""
+
+
+def _sender(message: EmailMessage) -> str:
+    """The name, and the address only of somebody without one. It stands in the notes of what is
+    made from the message, and those go to people whom the sender may not know."""
+    sender = _header(message, "From")
+    return ", ".join(name or address for name, address in getaddresses([sender])) or sender
 
 
 def _date(message: EmailMessage) -> datetime | None:

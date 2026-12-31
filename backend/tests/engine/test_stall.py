@@ -79,15 +79,21 @@ async def test_the_same_page_again_and_again_is_stopped(
 ) -> None:
     site.html("/buses", "<title>Buses</title><p>104 buses are electric.</p>")
     script.triage = substantial()
-    script.work = lambda request: (
-        submits(request)
-        if "The work on this job ends now" in request.system
-        else use(request, "open_page", url=f"{site.url}/buses")
-    )
+
+    def work(request):
+        if "The work on this job ends now" in request.system:
+            return submits(request)
+        if not request.results():
+            return use(request, "list_files")
+        return use(request, "open_page", url=f"{site.url}/buses")
+
+    script.work = work
     engine.start()
     job_id = await engine.add_job()
     outcome = await engine.until_done(job_id)
     assert outcome.ended_by == "stuck"
     [first, *_] = await engine.events(job_id, "stall.entered")
     assert first.data["level"] == "nudge"
+    # What came before the circle is no part of it.
+    assert first.data["obstacle"] == "The same step (open_page) keeps giving the same result."
     assert (await engine.job(job_id)).step < 25

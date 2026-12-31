@@ -6,13 +6,19 @@ import zipfile
 import docx
 import openpyxl
 import pptx
+import pypdf
 import pytest
 from docx.document import Document
 from docx.oxml.ns import qn
+from pptx.dml.color import RGBColor
 
 from dobby.contract import DeliverableKind, JobStatus, VersionCreate
 from dobby.core.errors import Invalid
 from dobby.deliverables import ExportedFile
+from dobby.deliverables.exports.label import Label
+from dobby.deliverables.exports.notes import SourceNotes
+from dobby.deliverables.exports.office import finished_deck
+from dobby.deliverables.exports.stamped import stamped
 from dobby.store.tables import JobRow, OutcomeRow
 from tests.support.buses import Desk
 from tests.support.rows import MOMENT
@@ -235,3 +241,40 @@ async def test_a_source_note_gives_the_day_on_the_readers_calendar(desk: Desk) -
     _, data = await _export(desk, DeliverableKind.DOCUMENT, "notes.md", REPORT.encode(), "md")
     assert "read 29 December 2026" in data.decode()
     assert "read 30 December 2026" not in data.decode()
+
+
+def _dark_deck() -> bytes:
+    deck = pptx.Presentation()
+    ground = deck.slide_master.background.fill
+    ground.solid()
+    ground.fore_color.rgb = RGBColor(0x2B, 0x00, 0x40)
+    deck.slides.add_slide(deck.slide_layouts[5]).shapes.title.text = "Sales"
+    written = io.BytesIO()
+    deck.save(written)
+    return written.getvalue()
+
+
+def test_what_is_added_to_a_dark_deck_can_be_read() -> None:
+    label = Label("Partial result", "Not every requirement was met.", ["The price is missing"])
+    data = finished_deck(_dark_deck(), SourceNotes({}, {}), label)
+    sales, still_open = pptx.Presentation(io.BytesIO(data)).slides
+    [status] = [shape for shape in sales.shapes if shape.name == "Status"]
+    assert str(status.fill.fore_color.rgb) == "FFFFFF"
+    assert str(still_open.background.fill.fore_color.rgb) == "FFFFFF"
+    [added] = still_open.shapes
+    for shape in (status, added):
+        inks = {str(r.font.color.rgb) for p in shape.text_frame.paragraphs for r in p.runs}
+        assert inks == {"1C1F24"}
+
+
+def test_the_label_on_a_dark_page_can_be_read() -> None:
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(720, 540)
+    written = io.BytesIO()
+    writer.write(written)
+    data = stamped(written.getvalue(), Label("Partial result", "Not every requirement.", []))
+    page = pypdf.PdfReader(io.BytesIO(data)).pages[1]
+    contents = page.get_contents()
+    assert contents is not None
+    commands = contents.get_data()
+    assert commands.index(b"1 1 1 rg") < commands.index(b"Partial result")

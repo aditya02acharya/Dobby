@@ -13,9 +13,12 @@ from dobby.contract import DeliverableKind
 from dobby.core.config import Settings
 from dobby.core.crypto import KeyRing
 from dobby.core.errors import Forbidden, Invalid
+from dobby.core.ids import new_id
 from dobby.deliverables import Originals, Sites
+from dobby.deliverables.intake import Intake
 from dobby.deliverables.passages import changes, compare, merge
 from dobby.deliverables.words import previews, words_of
+from dobby.sandbox.client import Sandbox
 from dobby.sources.extraction.extractor import Extractor
 from tests.support.buses import Desk
 from tests.support.clock import FakeClock
@@ -150,3 +153,20 @@ async def test_a_formula_that_shows_nothing_on_purpose_is_not_called_uncalculate
             after.writestr(name, part.replace(b"<f>A1*2</f><v></v>", b"<f>A1*2</f><v>24</v>"))
     words = await words_of(calculated.getvalue(), "costs.xlsx", Extractor(FakeClock()))
     assert words == "Costs!A1: 12\nCosts!B1: 24"
+
+
+@pytest.mark.parametrize("sheet", ["Costs", "Five years", "Bob's sums"])
+async def test_a_workbook_gets_its_results_whatever_its_sheets_are_called(
+    sandbox_client: Sandbox, sheet: str
+) -> None:
+    book = openpyxl.Workbook()
+    book.worksheets[0].title = sheet
+    book.worksheets[0].append([20, 22, "=A1+B1"])
+    written = io.BytesIO()
+    book.save(written)
+    job = new_id("job")
+    await sandbox_client.put(job, "sums.xlsx", written.getvalue())
+
+    made = await Intake(sandbox_client).collect(job, "sums.xlsx")
+
+    assert f"{sheet}!C1: 42" in await words_of(made.data, "sums.xlsx", Extractor(FakeClock()))

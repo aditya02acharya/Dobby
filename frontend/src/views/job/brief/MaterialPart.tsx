@@ -89,7 +89,7 @@ function Row({ item }: { item: Material }) {
         <TextButton className={material.name} aria-expanded={open} aria-label={`${letter}, ${path}`} onClick={() => setOpen(!open)}>
           {path}
         </TextButton>
-        {partly && <strong className={styles.partly}>{covered.words ? `Read: ${covered.words}` : "Nobody read it"}</strong>}
+        {partly && <strong className={styles.partly}>{covered.words ? `Read: ${covered.words}` : covered.by_program ? "Only programs read it" : "Nobody read it"}</strong>}
         {open && (
           <Opened file={item} use={use}>
             {canChange && <UseBlank name={`${letter}, ${path}`} handed={{ file: item, project: isProgram(item) }} use={use} origin={origin} onChoose={(next) => set({ use: next })} />}

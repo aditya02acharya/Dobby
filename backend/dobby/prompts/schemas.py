@@ -95,7 +95,11 @@ class OpenPoint(Answer):
         description="What a wrong guess would change. recipient: who gets it. cost: what it costs "
         "outside. result: what the result says or does. little: only its form."
     )
-    options: list[str] = Field(default=[], description="Two to four likely answers, or empty.")
+    options: list[str] = Field(
+        default=[],
+        description="The other likely answers, at most three, or empty. Never what is assumed: the "
+        "person is offered that by itself.",
+    )
 
 
 class SuggestedUse(Answer):

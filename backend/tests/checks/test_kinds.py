@@ -9,7 +9,7 @@ import pytest
 from PIL import Image, ImageDraw
 from pptx.util import Inches, Pt
 
-from dobby.checks.pages import look_at
+from dobby.checks.pages import look_at, pages_of_text
 from dobby.contract import (
     ActionStatus,
     CheckStatus,
@@ -31,6 +31,7 @@ from dobby.store.tables import (
     StandingWorkRow,
     ToolCallState,
 )
+from tests.support.documents import pdf
 from tests.support.points import point
 from tests.support.rows import MOMENT, job_file
 
@@ -484,6 +485,86 @@ async def test_a_calculation_needs_its_working(world: World) -> None:
     assert checks["citations_located"].status == PASSED
 
 
+async def test_an_unsupported_statement_is_named_as_a_person_knows_it(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await world.job(clauses=["Gives the price"])
+    source = await world.source("The price is on request.")
+    await world.claim("A unit costs 140 euros.", source, "The price is on request")
+    await world.deliver("A unit costs 140 euros.[^c1]\n")
+    reviewer.support = lambda _: {
+        "verdict": "insufficient", "missing": "what a unit costs.", "narrower": "",
+    }  # fmt: skip
+    check = (await world.run())["citations_support"]
+    assert check.status == FAILED
+    assert check.summary == (
+        "1 claim of 1 not supported. First: Statement 1, “A unit costs 140 euros.”: the passage is "
+        "about something else. What a unit costs."
+    )
+
+
+async def test_what_a_repair_cut_is_told_in_the_words_a_reader_saw(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    source = await world.source("The price is 140 euros per unit.")
+    await world.claim("A unit costs 140 euros.", source, "The price is 140 euros per unit")
+    first = "A unit costs **140 euros**.[^c1]\n\nWe also like it a lot.\n\n[TODO: compare it]\n"
+    await world.deliver(first)
+    await world.run()
+    await world.deliver("One of them costs 140 euros.[^c1]\n")
+    check = (await world.run())["cut_in_repair"]
+    assert "**" not in check.proofs[0].content
+    assert check.summary == (
+        "Since version 1, which failed a check, 2 passages were cut or rewritten. The first of "
+        "them: “A unit costs 140 euros.”"
+    )
+
+
+async def test_a_row_that_a_repair_cut_is_told_without_the_marks_of_a_table(world: World) -> None:
+    await world.job(clauses=["Gives the grant"])
+    table = "| | First | Second |\n|---|---|---|\n| Grant | none | 8,380 euros |\n"
+    await world.deliver(f"{table}\n[TODO: compare the two offers here]\n")
+    await world.run()
+    await world.deliver("We found that nobody pays a grant for this.\n")
+    check = (await world.run())["cut_in_repair"]
+    assert "“Grant; none; 8,380 euros”" in check.proofs[0].content
+
+
+async def test_a_repair_of_one_cell_or_item_did_not_cut_the_others(world: World) -> None:
+    await world.job(clauses=["Gives the costs"])
+    kind = DeliverableKind.SPREADSHEET
+    cells = {"A1": "[TODO] price of the electricity in both years", "A2": "The rent of the hall"}
+    await world.deliver(workbook(cells), filename="costs.xlsx", kind=kind)
+    items = "- We like the blue hall best of all.\n- Nobody asked the owner about it.\n[TODO]\n"
+    await world.deliver(items)
+    await world.run()
+    await world.deliver(workbook({**cells, "A1": "Electricity"}), filename="costs.xlsx", kind=kind)
+    await world.deliver("- We like the blue hall best of all.\n")
+    checks = await world.checks.run(world.job_id)
+    [workbook_said, list_said] = sorted(
+        check.summary for check in checks if check.name == "What repairs removed"
+    )
+    assert "1 passage was" in workbook_said
+    assert "The rent of the hall" not in workbook_said
+    assert list_said.endswith("them: “Nobody asked the owner about it. [TODO]”")
+
+
+async def test_a_figure_that_a_program_worked_out_over_a_file(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await world.job(clauses=["Gives the largest amount"])
+    await world.services.evidences.claim(
+        world.job_id,
+        "The largest amount is 7,498.50.",
+        ClaimKind.CALCULATION,
+        working="SELECT max(amount) FROM orders = 7498.5",
+        guesses=["A"],
+    )
+    await world.deliver("The largest amount is 7,498.50.[^c1]\n")
+    checks = await world.run()
+    assert checks["citations_located"].status == PASSED, checks["citations_located"].summary
+    assert checks["figures_match_sources"].status == PASSED
+
+
 async def test_wording_that_a_person_settled(world: World) -> None:
     await world.job(clauses=["Compares the offers"])
     report = await world.deliver("We like the first supplier. It is cheap.\n")
@@ -674,3 +755,31 @@ async def test_a_reviewer_that_quotes_our_own_heading_is_told_what_is_wrong(
     check = (await world.run())["requirement_met"]
     assert check.status == PASSED, check.summary
     assert "Nobody has answered" in check.proofs[0].content
+
+
+@pytest.mark.parametrize(
+    ("last_pages", "expected"),
+    [
+        (("The answer.\nNotes and sources\n1 Offer", "2 Letter"), 2),
+        (("The answer.", "Notes and sources\n1 Offer"), 2),
+        (("The answer.", "It ends here."), 3),
+    ],
+)
+def test_pages_with_nothing_but_source_notes_are_told_apart(
+    last_pages: tuple[str, str], expected: int
+) -> None:
+    """Whoever asks for two pages does not count the list of sources behind them."""
+    texts = ["We advise to rent.", *last_pages]
+    pages = [f"Briefing Page {number} of 3\n{text}" for number, text in enumerate(texts, 1)]
+    assert pages_of_text(pdf(*pages)) == expected
+    assert pages_of_text(pdf("Page 1 of 1\nNotes and sources\n1 Offer")) == 1
+
+
+async def test_a_wrong_figure_is_told_without_the_notation_of_markers(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    source = await world.source("Der Zuschuss beträgt 45 € je Kind.")
+    await world.claim("Der Zuschuss beträgt 45 €.", source, "Der Zuschuss beträgt 45 € je Kind")
+    await world.deliver("Die Fahrt kostet 367 €.[^c1]\n")
+    check = (await world.run())["figures_match_sources"]
+    assert check.status == FAILED
+    assert check.summary.startswith("“Die Fahrt kostet 367 €.”, cited as statement 1: Number")

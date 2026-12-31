@@ -135,6 +135,48 @@ test("selected words can be changed, kept or proved", async ({ page }) => {
   await expect(dock.getByRole("listitem").filter({ hasText: "Calder Valley Buses" })).toHaveCount(0);
 });
 
+test("words are selected where they were clicked, whatever would open beside them", async ({ page }) => {
+  test.skip(isPhone(page), "A mouse selects here.");
+  // Where the column comes only with a selection, it would take half of the text's width.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page, DEPOT);
+  const words = page.locator('span[data-claim="3"]').first();
+  await words.scrollIntoViewIfNeeded();
+  const place = () => words.evaluate((element) => element.getClientRects()[0]!.toJSON() as { x: number; y: number });
+  const before = await place();
+  await page.mouse.click(before.x + 12, before.y + 10, { clickCount: 3, delay: 60 });
+  await expect(page.getByRole("toolbar", { name: "About the selected words" })).toBeVisible();
+  expect(await page.evaluate(() => getSelection()!.toString())).toContain(await words.innerText());
+  await page.waitForTimeout(400); // longer than a single click waits
+  expect(await place()).toEqual(before);
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await page.mouse.click(before.x + 12, before.y + 10);
+  await expect(why(page).getByText("Rests on")).toBeVisible();
+});
+
+test("a statement that was pressed in the text is brought back when it is chosen in the list", async ({ page }) => {
+  test.skip(isPhone(page), "The list is beside the text on a wide window.");
+  await page.setViewportSize({ width: 1440, height: 560 });
+  await open(page, DEPOT);
+  const number = page.locator('sup[data-claim="3"]').first();
+  await number.getByRole("button").click();
+  await why(page).getByRole("button", { name: "Close" }).click();
+  await page.locator("main [data-claim]").last().scrollIntoViewIfNeeded();
+  await expect(number).not.toBeInViewport();
+  await why(page).getByRole("button", { name: /^Statement 3/ }).click();
+  await expect(number).toBeInViewport();
+});
+
+test("a tab with a long name and a failed check does not widen the page", async ({ page }) => {
+  await open(page, DEPOT);
+  await expect(page.getByRole("tab").first()).toBeVisible();
+  // What the mark says to a screen reader is placed without room of its own.
+  for (const tab of await page.getByRole("tab").all()) {
+    await tab.evaluate((element) => element.insertAdjacentHTML("beforeend", ` ${"über zehn Jahre ".repeat(9)}<span class="visually-hidden">failed: </span>`));
+  }
+  await fits(page);
+});
+
 test("a long address in the head of a job breaks, and does not run into the stamp", async ({ page }) => {
   await open(page, DEPOT);
   await page.getByText(/^Writing section 4. An assistant/).evaluate((element) => (element.textContent = `Opening ${"registers.calder-valley.example/transport/".repeat(3)}electric-buses`));
@@ -193,6 +235,16 @@ test("a limit is changed where it stands", async ({ page }) => {
   await accessible(page);
 });
 
+test("the head counts the assistants, and leaves out the one that leads them", async ({ page }) => {
+  await open(page, DEPOT);
+  await page.getByRole("button", { name: "1 assistant", exact: true }).click();
+  const list = page.getByRole("dialog", { name: "Assistants" });
+  await expect(list).toContainText("Workbook repair");
+  await expect(list).toContainText("Replacing the typed number in D7");
+  await expect(list, "what the lead wrote for it is not for the person").not.toContainText("check every other input cell");
+  await expect(list).not.toContainText("Board paper");
+});
+
 test("a finished job says what is missing, and asks whether it was right", async ({ page }) => {
   await open(page, "/jobs/job_timetable");
   await expect(page.getByRole("region", { name: "How it came out" })).toContainText("Closes when you add route 14");
@@ -239,12 +291,24 @@ test("a small question gets a slip with its reason, and can be gone on with", as
   await open(page, "/jobs/job_lease");
   await expect(page.getByRole("heading", { level: 1, name: /How much notice/ })).toBeVisible();
   await expect(page.getByText("not less than twelve months’ notice")).toBeVisible();
+  await expect(page.getByText(/^Finished .*\d\d:\d\d for \$\d+\.\d\d\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy with its source" })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "Go on with this job" }).click();
   await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox")).toBeVisible();
   await expect(page.getByText("Complete", { exact: true })).toHaveCount(0);
   await accessible(page);
   await fits(page);
+});
+
+test("a small answer says what no program could check", async ({ page }) => {
+  const words = "receipt.jpg was read by sight, which no program can check. Compare what matters to you with it.";
+  await page.route("**/api/jobs/job_lease", async (route) => {
+    const response = await route.fetch();
+    const job = await response.json();
+    await route.fulfill({ response, json: { ...job, outcome: { ...job.outcome, not_tried: [words] } } });
+  });
+  await open(page, "/jobs/job_lease");
+  await expect(page.getByText(words)).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] as const) {

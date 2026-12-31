@@ -19,6 +19,7 @@ from dobby.core.errors import Invalid
 from dobby.sources.extraction.document import Extracted
 from dobby.sources.extraction.hidden import with_secrets
 from dobby.sources.extraction.kinds import Given
+from dobby.sources.extraction.mail import read_mail
 from dobby.store.tables import FileRow
 from tests.support import documents
 from tests.support.documents import zipped
@@ -189,6 +190,20 @@ async def test_a_mail_is_read_and_its_attachments_become_files(services):
     assert "Subject: Réunion à neuf heures\nAttached: plan.csv, x.zip, Fwd.eml\n\nVoilà" in text
 
 
+@pytest.mark.parametrize(
+    ("sender", "known_as"),
+    [
+        ('"Müller, Eva" <eva@home.example>, Bo <bo@home.example>', "Müller, Eva, Bo"),
+        ("info@school.example", "info@school.example"),  # nothing else says who it was
+        ("Undisclosed:;", "Undisclosed:;"),
+    ],
+)
+async def test_whoever_wrote_a_mail_is_named_without_their_address(sender: str, known_as: str):
+    """The name stands in the notes of a result, which goes to people the sender does not know."""
+    mail = f"From: {sender}\nSubject: Trip\n\nThe price is 412 euros.\n".encode()
+    assert read_mail(Given(mail)).author == known_as
+
+
 async def test_a_database_tells_its_tables(services, tmp_path):
     path = tmp_path / "shop.db"
     database = sqlite3.connect(path)
@@ -200,6 +215,7 @@ async def test_a_database_tells_its_tables(services, tmp_path):
     before = path.read_bytes()
     file = await services.files.intake("shop.db", before)
     assert file.receipt.what == "SQLite database, 1 table, 1,200 rows"
+    assert (file.receipt.unit, file.receipt.total) == ("table", 1)
     async with services.database.session() as session:
         row = await session.get_one(FileRow, file.id)
     text = await services.blobs.get_text(row.text_sha256)
@@ -363,3 +379,17 @@ async def test_a_notebook_with_an_odd_output_keeps_its_cells(services):
     cell = {"cell_type": "code", "source": "x = 1", "outputs": ["odd", {"text": ["fine"]}]}
     file = await services.files.intake("a.ipynb", json.dumps({"cells": [cell]}).encode())
     assert (file.readable, file.receipt.what) == (True, "1 cell")
+
+
+async def test_a_page_that_works_by_its_script_is_read_as_the_program_it_is(services) -> None:
+    """Dobby's own interactive pages come back this way, and must not arrive with a warning."""
+    page = (
+        b"<html><body><h1>Percent at the shop</h1><p>Six questions.</p>"
+        b"<script>const answer = 6;</script></body></html>"
+    )
+    file = await services.files.intake("Percent at the shop.html", page)
+    assert file.receipt.missing == []
+    assert file.note == ""
+    async with services.database.session() as session:
+        row = await session.get_one(FileRow, file.id)
+    assert "const answer = 6;" in await services.blobs.get_text(row.text_sha256)

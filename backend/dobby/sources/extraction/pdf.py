@@ -6,7 +6,7 @@ from typing import BinaryIO
 import pypdf
 from pypdf.errors import PyPdfError
 
-from dobby.contract import Receipt
+from dobby.contract import Missing, Receipt
 
 from .dates import stated_date, write_date
 from .document import Extracted, lacking
@@ -59,7 +59,11 @@ def _read(file: BinaryIO, until: float) -> Extracted:
     pages = count(total, "page")
     if len(scans) + len(empty) + len(damaged) == number:
         return Extracted.unreadable(
-            _without_text(scans, empty, number), what=pages, unit="page", total=total
+            _without_text(scans, empty, number),
+            act="look" if scans else "",
+            what=pages,
+            unit="page",
+            total=total,
         )
     title, author, version = _facts(reader)
     return Extracted(
@@ -73,13 +77,15 @@ def _read(file: BinaryIO, until: float) -> Extracted:
             what=f"{pages}, {len(empty):,} without text" if empty else pages,
             unit="page",
             total=total,
-            missing=lacking(
-                f"Dobby read only the first {number:,} pages." if number < total else "",
-                _scanned(scans),
-                f"{numbered('Page', damaged)} {'is' if len(damaged) == 1 else 'are'} damaged."
-                if damaged
-                else "",
-            ),
+            missing=[
+                *lacking(f"Dobby read only the first {number:,} pages." if number < total else ""),
+                *([Missing(text=_scanned(scans), act="look")] if scans else []),
+                *lacking(
+                    f"{numbered('Page', damaged)} {'is' if len(damaged) == 1 else 'are'} damaged."
+                    if damaged
+                    else ""
+                ),
+            ],
         ),
     )
 
@@ -109,8 +115,10 @@ def _has_picture(reader: pypdf.PdfReader, index: int) -> bool:
 
 def _without_text(scans: list[int], empty: list[int], count: int) -> str:
     if len(scans) == count:
-        scan = "It is a scan" if count == 1 else f"All {count:,} pages are scans"
-        return f"{scan}, so its words cannot be quoted."
+        if count == 1:
+            return "It is a scan, so its words cannot be quoted."
+        pages = "Both" if count == 2 else f"All {count:,}"
+        return f"{pages} pages are scans, so their words cannot be quoted."
     if len(empty) == count:
         return "None of its pages has text."
     return f"{_scanned(scans)} The others have no text."

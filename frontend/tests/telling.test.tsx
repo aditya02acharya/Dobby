@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JobDetail } from "@/api/contract";
 import { createQueryClient } from "@/api/client";
+import { Brief } from "@/views/job/brief/Brief";
 import { EditLine } from "@/views/job/brief/ClauseItem";
 import { Instruct } from "@/views/job/brief/Instruct";
 import { MoneyLimit } from "@/views/job/limits/blanks";
@@ -19,9 +20,9 @@ const job: JobDetail = depot.detail;
 // It links to other pages, which needs a router and has nothing to do with this.
 vi.mock("@/views/job/limits/Verbs", () => ({ Verbs: () => null }));
 
-function draw(children: ReactNode) {
+function draw(children: ReactNode, about: JobDetail = job) {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
-  const value: ProofValue = { job, search: {}, go: () => undefined, open: () => undefined, mayAct: true, ended: false, about: null, instruct: () => undefined };
+  const value: ProofValue = { job: about, search: {}, go: () => undefined, open: () => undefined, mayAct: true, ended: false, about: null, instruct: () => undefined };
   return render(
     <QueryClientProvider client={createQueryClient()}>
       <Proof value={value}>{children}</Proof>
@@ -108,4 +109,14 @@ describe("a limit", () => {
     fireEvent.keyDown(blank, { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toBe("Your organisation allows at most $20.00.");
   });
+});
+
+it("promises numbered lines only to a job that gets them", () => {
+  const asked: JobDetail = { ...job, brief: { ...job.brief, clauses: [] }, materials: [] };
+  const promise = "Dobby turns this into numbered lines before it starts.";
+  vi.stubGlobal("fetch", async () => new Response("[]"));
+  draw(<Brief />, asked);
+  expect(screen.getByText(promise)).toBeTruthy();
+  draw(<Brief />, { ...asked, mode: "direct" });
+  expect(screen.getAllByText(promise)).toHaveLength(1);
 });

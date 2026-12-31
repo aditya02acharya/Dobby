@@ -4,6 +4,7 @@ Whatever a program left there, git is not in a repository of its own here: the s
 attributes of one could change what it reports.
 """
 
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -25,6 +26,7 @@ _WHOLE_FILES = 10_000_000  # lines around each change
 _SECONDS = 300
 _LONGEST_DRAWN = 50 * 1024**2  # bytes of the listing with every line
 _NOWHERE = "/dev/null"
+_TOP = "top"
 
 
 @dataclass(frozen=True)
@@ -50,21 +52,27 @@ async def patch(sandbox: Sandbox, job_id: str, folder: str) -> bytes:
     return await sandbox.get(job_id, _inside(folder, "patch"))
 
 
-async def difference(sandbox: Sandbox, job_id: str, folder: str = "") -> Difference:
-    """The same with what to show of it. An empty `folder` means the workspace itself."""
+async def difference(sandbox: Sandbox, job_id: str, top: str = "") -> Difference:
+    """The same for a whole workspace, with what to show of it. The patch is one for the folder
+    `top`, which both sides consist of. It is moved for that, so the workspace is used up."""
     asked = {
-        "patch": "--binary --full-index",
         "names": "--numstat -z",
         "drawn": f"--unified={_WHOLE_FILES}",
     }
-    await _diff(sandbox, job_id, folder, asked)
+    await _diff(sandbox, job_id, "", asked)
+    if top:
+        sides = [[f"{side}/{top}", f"{_TOP}/{side}"] for side in (BEFORE, AFTER)]
+        lines = [f"mkdir {_TOP}", *(shlex.join(["mv", "--", *side]) for side in sides)]
+        moved = await sandbox.exec(job_id, ["bash", "-ec", "\n".join(lines)])
+        if not moved.ok:
+            raise CouldNotProcess(f"The files could not be compared. {_last_line(moved)}".strip())
     try:
-        drawn = await sandbox.get(job_id, _inside(folder, "drawn"), max_bytes=_LONGEST_DRAWN)
+        drawn = await sandbox.get(job_id, "drawn", max_bytes=_LONGEST_DRAWN)
     except SandboxTooLarge:
         drawn = b""
     return Difference(
-        patch=await sandbox.get(job_id, _inside(folder, "patch")),
-        files=_compared(await sandbox.get(job_id, _inside(folder, "names"))),
+        patch=await patch(sandbox, job_id, _TOP if top else ""),
+        files=_compared(await sandbox.get(job_id, "names")),
         drawn=drawn,
     )
 

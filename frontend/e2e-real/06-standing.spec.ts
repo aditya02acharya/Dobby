@@ -45,9 +45,9 @@ test("it is renamed, and run now without waiting for Monday", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(QUESTION);
 });
 
-test("the desk lists it, and it can be turned off and deleted", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("main").getByRole("link", { name: NAME }).last().click();
+test("it can be turned off and deleted", async ({ page }) => {
+  await page.goto("/standing");
+  await page.getByRole("main").getByRole("link", { name: NAME }).click();
   await expect(page).toHaveURL(/\/standing\?work=/);
   await page.getByRole("button", { name: "Turn it off" }).click();
   await expect(page.getByText(/^It is off\./)).toBeVisible();

@@ -65,18 +65,20 @@ test("wording that is kept is settled at once, and the finished job stays finish
   const kept = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/locks"));
   await page.getByRole("button", { name: "Keep this wording" }).click();
   expect((await kept).status()).toBe(201);
-  await expect(page.getByRole("button", { name: "2 settled passages" })).toBeVisible();
   await expect(sheet(page).locator("[data-person]").filter({ hasText: "The two counts differ by 16 buses" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "2 settled passages" }).click();
+  // Which passages those are stands with the versions.
+  await page.getByRole("button", { name: /^Version \d+$/ }).click();
+  await page.getByText("Dobby does not change 2 passages").click();
   const passage = page.getByRole("dialog").getByRole("listitem").filter({ hasText: "The two counts differ" });
   await passage.getByRole("button", { name: "Let Dobby change it" }).click();
-  await expect(page.getByRole("button", { name: "1 settled passage" })).toBeAttached();
+  await expect(page.getByText("Dobby does not change 1 passage")).toBeVisible();
 });
 
 test("the pages are shown as they will be printed", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
+  await page.getByRole("button", { name: /^Version \d+$/ }).click();
   await page.getByRole("button", { name: "Show the pages" }).click();
   const first = page.getByRole("img", { name: /page 1/i });
   await expect(first).toBeVisible();

@@ -60,7 +60,9 @@ def gap(group: Sequence[PlannedCheck]) -> Gap:
     [planned] = group
     row = planned.row
     clause, deliverable = planned.subject.clause, planned.subject.deliverable
-    about = f"Requirement {clause.number}, “{clause.text}”" if clause else planned.checker.name
+    about = f"“{planned.checker.name}”"
+    if clause:
+        about = f"Requirement {clause.number}, “{clause.text}”"
     if deliverable is not None:
         about = f"{about} in {deliverable.title}"
     summary = row.summary if row else ""
@@ -73,8 +75,8 @@ def gap(group: Sequence[PlannedCheck]) -> Gap:
             )
         case CheckStatus.FAILED if clause:
             text = f"{about}, is not met. {summary}"
-        case CheckStatus.FAILED:
-            text = f"{about}: {summary}"
+        case CheckStatus.FAILED:  # the name alone says that all is well
+            text = f"{about} did not pass. {summary}"
         case CheckStatus.COULD_NOT_RUN:
             text = f"{about} could not be checked, so it may not hold. {summary}"
         case CheckStatus.STALE:
@@ -153,7 +155,7 @@ def headline(
         case JobStatus.COMPLETE:
             return "Complete"
         case JobStatus.CANCELLED:
-            return "Cancelled before it was finished"
+            return "Stopped before it was finished"
         case JobStatus.BLOCKED:
             start = "Blocked"
         case _:
@@ -228,6 +230,11 @@ def effect(action: ActionRow) -> str:
 
 def count(number: int, noun: str, plural: str = "") -> str:
     return f"{number} {noun if number == 1 else plural or noun + 's'}"
+
+
+def every(number: int, noun: str, *, one: str, many: str) -> str:
+    """ "All 3 claims are supported", and "The one claim is supported"."""
+    return f"The one {noun} {one}" if number == 1 else f"All {number} {noun}s {many}"
 
 
 def listed(items: Iterable[str], *, most: int = 5) -> str:

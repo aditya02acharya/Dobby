@@ -265,12 +265,15 @@ def test_a_number_inside_a_drawing_stays_inside_it() -> None:
 
 def test_a_pdf_says_what_its_font_cannot_write() -> None:
     label = Label(
-        "Partial result", "Not every requirement was met.", ["Prix élevé", "Ціна", "価格"]
+        "Partial result",
+        "Not every requirement was met.",
+        ["Prix élevé", "Čapek, Łódź", "Ціна", "価格"],
     )
 
     first = pypdf.PdfReader(io.BytesIO(stamped(pdf("Buses"), label))).pages[0].extract_text()
 
     assert "Prix élevé" in first
+    assert "Capek, Lódz" in first
     assert "2 more" in first
     assert "?" not in first
 
@@ -314,4 +317,26 @@ def test_an_open_question_says_what_would_settle_it() -> None:
     assert notes.note(9).text == (
         "Open question: no source settles this. What would settle it: the council's decision "
         "of March 2027."
+    )
+
+
+def test_a_passage_below_the_title_of_its_file_does_not_name_it_twice() -> None:
+    record = _claim(1)
+    record.evidence[0].locator = "Source 1"
+    note = SourceNotes({1: record}, SOURCES).note(1)
+    assert note.text.count("Source 1") == 1
+    record.evidence[0].locator = "Price"
+    assert ", Price" in SourceNotes({1: record}, SOURCES).note(1).text
+
+
+def test_a_calculation_over_a_file_names_the_file() -> None:
+    largest = ClaimRow(
+        id="clm_9", job_id="job_1", number=9, text="The largest amount is 7,498.50.",
+        kind=ClaimKind.CALCULATION, working="SELECT max(amount) FROM orders = 7498.5",
+        guesses=["A"], created_at=MOMENT,
+    )  # fmt: skip
+    notes = SourceNotes({9: ClaimRecord(largest, [])}, {}, {"A": "shop.sqlite"})
+
+    assert notes.note(9).text == (
+        "Calculated from shop.sqlite: SELECT max(amount) FROM orders = 7498.5."
     )

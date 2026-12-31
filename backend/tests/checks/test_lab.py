@@ -76,6 +76,13 @@ async def test_an_input_that_drives_nothing(lab: World) -> None:
     assert "moves no formula" in check.summary
 
 
+async def test_a_grant_at_its_maximum_still_drives_the_result(lab: World) -> None:
+    """20 % of 41,900 is over the maximum of 8,000: only a lower share changes what is paid."""
+    capped = {"B2": 0.2, "D2": "=MIN(41900*B2,8000)", "B3": 9000, "D3": "=MIN(6000*C3,B3)", "C3": 1}
+    check = (await _workbook(lab, **capped))["inputs_drive_results"]
+    assert check.status == PASSED, check.summary
+
+
 # --- Documents -------------------------------------------------------------------------------
 
 

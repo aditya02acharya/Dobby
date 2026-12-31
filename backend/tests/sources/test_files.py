@@ -46,7 +46,7 @@ async def test_an_upload_is_read_at_once(client, services):
     unreadable = await client.post("/files", files=scan)
     assert unreadable.status_code == 201
     assert unreadable.json()["readable"] is False
-    assert unreadable.json()["note"] == "All 2 pages are scans, so its words cannot be quoted."
+    assert unreadable.json()["note"] == "Both pages are scans, so their words cannot be quoted."
 
 
 async def test_a_file_nobody_uses_can_be_deleted(client, services):

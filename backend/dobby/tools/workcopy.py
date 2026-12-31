@@ -39,6 +39,36 @@ from .workspace import SUPPLIED
 
 WORK = "work"
 _SECONDS = 300
+# A program that reads and writes a text as text changes the end of every line of a file from
+# Windows. Nobody could see then what was changed, and the patch would fit nothing. Where only
+# that is different, somebody wanted it. A shell script does not run with such ends.
+_SAME_LINE_ENDS = r"""
+import re, sys
+from pathlib import Path
+
+LONE, MARK = re.compile(rb"(?<!\r)\n"), b"\xef\xbb\xbf"
+
+def words(data):
+    return data.removeprefix(MARK).replace(b"\r\n", b"\n")
+
+before, after = map(Path, sys.argv[1:])
+pairs = [(before, after)]
+if before.is_dir():
+    pairs = [(each, after / each.relative_to(before)) for each in before.rglob("*")]
+for was, now in pairs:
+    if was.is_dir() or now.is_symlink() or not now.is_file() or now.stat().st_size > 20_000_000:
+        continue
+    old, new = was.read_bytes(), now.read_bytes()
+    if b"\0" in old or words(old) == words(new) or re.match(rb"#!.*sh\b", old):
+        continue
+    same = new
+    if b"\r\n" in old and not LONE.search(old):
+        same = LONE.sub(b"\r\n", same)
+    if old.startswith(MARK) and not same.startswith(MARK):
+        same = MARK + same
+    if same != new:
+        now.write_bytes(same)
+"""
 _WENT_BACK = select(func.max(EventRow.seq)).where(EventRow.type == "round.restored")
 
 
@@ -139,6 +169,16 @@ class WorkCopies:
                 if changed is not None and not _touches(changed, copy_path(item)):
                     continue
                 await self._store(job_id, item, epoch)
+
+    async def keep_line_ends(self, job_id: str, item: Item, path: str) -> None:
+        """Gives a changed copy at `path` the line ends of the original again."""
+        original = f"{SCRATCH}{token_hex(8)}"
+        try:
+            await put_item(self._sandbox, self._blobs, job_id, original, item)
+            script = 'exec python3 -c "$1" "$2" "$3"'
+            await self._run(job_id, script, _SAME_LINE_ENDS, original, path)
+        finally:
+            await self._tidy(job_id, original)
 
     async def _store(self, job_id: str, item: Item, epoch: int | None = None) -> None:
         found = await self._difference(job_id, item)

@@ -62,6 +62,19 @@ describe("how it went", () => {
     expect(story[3]!.title).toBe("A check failed: It adds up.");
   });
 
+  it("says how it ended once", () => {
+    expect(only("outcome", { status: "complete", headline: "Complete" }).title).toBe("Complete.");
+    expect(only("outcome", { status: "partial", headline: "Partial: 23 checks not made" }).title).toBe("Partial: 23 checks not made.");
+    expect(only("outcome", { status: "complete", headline: "104 buses run" }).title).toBe("Complete. 104 buses run.");
+  });
+
+  it("does not say of an answer that the person changed the brief as well", () => {
+    const [clause] = job.brief.clauses;
+    const data = { version: 2, clause_id: clause!.id, changes: ["changed by an answer"] };
+    expect(only("brief.changed", data, "Mara")).toMatchObject({ title: "Line 1 goes by what Mara answered.", turning: false });
+    expect(only("brief.changed", { ...data, changes: ["reworded"] }, "Mara")).toMatchObject({ title: "Mara changed line 1.", turning: true });
+  });
+
   it("marks what Dobby supplied", () => {
     expect(only("question.asked", { asked: false, text: "How long?" })).toMatchObject({ guess: true, turning: true });
     expect(only("question.asked", { asked: true, text: "How long?" })).toMatchObject({ guess: false });

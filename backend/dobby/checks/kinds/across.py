@@ -9,7 +9,7 @@ from dobby.checks.nature import WORKBOOKS
 from dobby.checks.opening import suffix
 from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Watch, failed, passed
-from dobby.checks.words import count, listed, quoted
+from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import MaterialUse, SourceKind, SourceMode
 from dobby.organisation.access import Authority
 from dobby.sources.domains import refusal
@@ -186,12 +186,14 @@ class MaterialCovered(Checker):
             if item.use == MaterialUse.FACTS and item.file.id not in records.opened
         ]
         rest = tuple(
-            f"Not read: {_lowered(records.read[item.letter].unread)}."
+            ended(_unread(records, item))
             for item in material
-            if item not in unopened and not records.read[item.letter].is_complete
+            # Of those two the result of the check itself says it.
+            if item not in [*unopened, *half_read] and not records.read[item.letter].is_complete
         )
         rest += tuple(  # what Dobby could not read itself is complete once a model looked at it
-            f"{item.letter} was only looked at. {item.file.note}"
+            f"{item.name} was read by sight, which no program can check. "
+            "Compare what matters to you with it."
             for item in material
             if item.file.note and records.read[item.letter].is_complete
         )
@@ -202,8 +204,7 @@ class MaterialCovered(Checker):
             opened = sum(item.file.id in records.opened for item in material)
             result = passed(f"{opened} of {count(len(material), 'file')} opened.", proof)
         shows = " ".join(
-            f"{records.read[item.letter].coverage.words} of {item.letter} {_was(records, item)} "
-            "read."
+            f"{_share(records, item)} of {item.letter} {_was(records, item)} read."
             for item in covered
             if item not in half_read and records.read[item.letter].coverage.words
         )
@@ -218,16 +219,22 @@ def _to_be_read(records: JobRecords) -> list[Item]:
 def _what_is_missing(
     records: JobRecords, half_read: Sequence[Item], unopened: Sequence[Item]
 ) -> str:
-    said = [
-        f"The result has to deal with all of {item.letter}, {item.name}, and this was not read: "
-        f"{_lowered(records.read[item.letter].unread)}."
-        for item in half_read
-        if item not in unopened
-    ]
-    if unopened:
-        names = listed([f"{item.letter}, {item.name}" for item in unopened])
-        said.append(f"Not opened: {names}.")
+    begun = [item for item in half_read if item not in unopened]
+    said = []
+    if begun:
+        rest = listed(_lowered(records.read[item.letter].unread) for item in begun)
+        said.append(
+            f"The result has to deal with all of {_named(begun)}, and this was not read: {rest}."
+        )
+    if damaged := [item for item in unopened if not item.file.readable]:
+        said.append(f"Dobby cannot read {_named(damaged)}.")
+    if missed := [item for item in unopened if item.file.readable]:
+        said.append(f"Not opened: {_named(missed)}.")
     return " ".join(said)
+
+
+def _named(items: Sequence[Item]) -> str:
+    return listed(f"{item.letter}, {item.name}" for item in items)
 
 
 def _how_much(records: JobRecords, item: Item) -> str:
@@ -236,6 +243,21 @@ def _how_much(records: JobRecords, item: Item) -> str:
     program = ". A program opened it" if read.by_program else ""
     note = f". {item.file.note}" if item.file.note else ""
     return f"{item.letter}, {item.name}: {words}{program}{note}"
+
+
+def _unread(records: JobRecords, item: Item) -> str:
+    """For the person, who knows a file by its name and not by its letter."""
+    reading = records.read[item.letter]
+    if item.file.note and reading.unread.startswith("What could not be read"):
+        return f"{item.name}: {item.file.note}"
+    how = "Only programs read" if reading.coverage.by_program else "Not read:"
+    return f"{how} {_lowered(reading.unread).removesuffix(item.letter)}{item.name}"
+
+
+def _share(records: JobRecords, item: Item) -> str:
+    """ "All 6 pages of A were read", and of a text without units "All of A was read"."""
+    words = records.read[item.letter].coverage.words
+    return "All" if words == "All of it" else words
 
 
 def _was(records: JobRecords, item: Item) -> str:

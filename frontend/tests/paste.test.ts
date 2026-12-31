@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freeName, nameOf, readPaste } from "@/lib/paste";
+import { freeName, nameInTrace, nameOf, readPaste } from "@/lib/paste";
 
 // The cases that the rule was made from, by the designer, two critics and the coordinator. They keep
 // it as it is; how well it does on other people's texts they cannot say. "?" is a case without a
@@ -124,6 +124,59 @@ describe("what becomes of a paste", () => {
     expect(readPaste(`Fix it for me please.\n\n    def f(x):\n        return x\n    y = f(3)`).file).toMatch(/^ {4}def/);
   });
 
+  it("makes two files of a program and what it stopped with", () => {
+    const python = `import csv\n\n\n${py}\nprint(load("rates.csv"))`;
+    const line = python.split("\n").length;
+    const chained = `Traceback (most recent call last):\n  File "C:\\jobs\\rates.py", line ${line}, in <module>\n    print(load("rates.csv"))\nKeyError: 'NW'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File "rates.py", line 3, in x\nValueError: no`;
+    const asked = "Since Monday this stops. Please repair it.";
+    expect(readPaste(`${asked}\n\n${python}\n\n${chained}`)).toEqual({ what: "code", words: [asked], file: `${python}\n\n`, trace: chained });
+    // Without a line between them, with the command, and with words in between.
+    expect(readPaste(`${python}\n${chained}`)).toMatchObject({ file: `${python}\n`, trace: chained });
+    expect(readPaste(`${python}\n\n$ python rates.py\n${chained}`)).toMatchObject({ file: `${python}\n\n`, trace: `$ python rates.py\n${chained}` });
+    expect(readPaste(`${python}\n\nI get:\n\n${chained}\n\nWhat is wrong here?`)).toEqual({ what: "code", words: ["I get:", "What is wrong here?"], file: `${python}\n`, trace: `${chained}\n` });
+    expect(readPaste(`I get this:\n\n${chained}\n\nCode:\n\n${python}`)).toEqual({ what: "code", words: ["I get this:", "Code:"], file: python, trace: `${chained}\n\n` });
+    const large = `${"def f(x):\n    return x\n\n".repeat(3_000)}f(1)`;
+    expect(readPaste(`${large}\n\n${chained}`)).toMatchObject({ what: "code", trace: chained });
+    const [js, crash] = ["const a = {};\n\nfunction go() {\n  return a.b.c;\n}\n\ngo();\n", "/srv/app.js:4\n  return a.b.c;\n             ^\n\nTypeError: Cannot read properties of undefined\n    at go (/srv/app.js:4:14)\n    at Object.<anonymous> (/srv/app.js:7:1)"];
+    expect(readPaste(`${js}\n${crash}`)).toMatchObject({ file: `${js}\n`, trace: crash });
+    expect(readPaste(`${crash}\n\n${js}`)).toMatchObject({ file: js, trace: `${crash}\n\n` });
+    // What only speaks of traces is a program.
+    const speaks = `def show(text):\n    """\nTraceback (most recent call last):\n  File "x.py", line 1, in <module>\n    """\n${"    text = clean(text)\n".repeat(30)}    return text`;
+    expect(readPaste(speaks).trace).toBeUndefined();
+  });
+
+  it("takes a question for one without its full stop, and with a greeting", () => {
+    const python = `import csv\n\n\n${py}\nprint(load("rates.csv"))\n`;
+    const asked = "hallo, seit montag stürzt das hier ab, kannst du das reparieren";
+    expect(readPaste(`${asked}\n\n${python}`)).toEqual({ what: "code", words: [asked], file: python });
+    expect(readPaste(`fix this\n${python}`)).toEqual({ what: "code", words: ["fix this"], file: python });
+    expect(readPaste(`Hi\n\nmy script broke yesterday, no idea why\n\nCan you repair it?\n\n${python}\nThanks\nJonas`)).toEqual({
+      what: "code", words: ["Hi", "my script broke yesterday, no idea why", "Can you repair it?", "Thanks", "Jonas"], file: python,
+    });
+    const crash = `Traceback (most recent call last):\n  File "a.py", line 9, in <module>\n    load("a.csv")\nKeyError: 'NW'\n`;
+    expect(readPaste(`jetzt kommt das hier\n\n${crash}\n\ndanke`)).toEqual({ what: "trace", words: ["jetzt kommt das hier", "danke"], file: crash });
+    expect(readPaste(`${asked}\n\n${python}`.replaceAll("\n", "\r\n")).file).toBe(python.replaceAll("\n", "\r\n"));
+  });
+
+  it("takes no line of a program for a sentence", () => {
+    const whole = [
+      `from utils.dates import parse as p\n\n${py}`,
+      `def f(a, b):\n    g(a)\n\n    return lower, upper, name, size, count`,
+      `class A\n  def x\n    y(1)\n  end\n\nend`,
+      `Option Explicit\nDim rates As New Dictionary\n\nSub X()\n  y = 1\n  z(2)\nEnd Sub`,
+    ];
+    for (const text of whole) expect(readPaste(text)).toEqual({ what: "code", words: [], file: text });
+    expect(readPaste(`${whole[2]}\n\nwarum geht das nicht`)).toMatchObject({ words: ["warum geht das nicht"], file: `${whole[2]}\n` });
+  });
+
+  it("leaves what a program printed before it stopped with the trace", () => {
+    const [program, crash] = [`${py}\nload("a.csv")`, `Traceback (most recent call last):\n  File "a.py", line 9, in <module>\n    load("a.csv")\nKeyError: 'Köln '`];
+    for (const begins of ["PS C:\\Users\\jürgen> python .\\a.py\n", "jens@laptop:~/x$ python a.py\n", ""]) {
+      const console = `${begins}Lese Daten ...\nMünchen   44.94 EUR\n${crash}`;
+      expect(readPaste(`${program}\n\n${console}`)).toEqual({ what: "code", words: [], file: `${program}\n\n`, trace: console });
+    }
+  });
+
   it("changes nothing in the material", () => {
     const dump = `${"def f(x):\r\n\treturn x  \r\n\r\n".repeat(1_000)}# no end`;
     expect(readPaste(dump)).toEqual({ what: "code", words: [], file: dump });
@@ -152,6 +205,12 @@ describe("the name of a paste", () => {
       ["text", "", "pasted-text.txt"],
     ] as const;
     for (const [what, text, name] of names) expect(nameOf(what, text)).toBe(name);
+  });
+
+  it("is the one in the trace, when that quotes a line which stands there", () => {
+    const [there, elsewhere] = [8, 7].map((line) => `Traceback (most recent call last):\n  File "/usr/lib/python3/runpy.py", line 2, in run\n    exec(code)\n  File "C:\\jobs\\rates.py", line ${line}, in load\n    return rates\nKeyError: 'NW'`);
+    expect(nameInTrace(py, there!)).toBe("rates.py");
+    expect(nameInTrace(py, elsewhere!)).toBeNull();
   });
 
   it("is numbered beside another of the same name", () => {

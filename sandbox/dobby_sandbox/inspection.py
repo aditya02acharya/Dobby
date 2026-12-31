@@ -11,7 +11,7 @@ from typing import Any
 
 from .browser_models import BrowseRequest, BrowseResult
 from .confinement import AGENT_PYTHON, WORKERS, Program
-from .errors import CouldNotProcess, NotAllowed, SandboxError
+from .errors import CouldNotProcess, NotAllowed, NotStarted, SandboxError
 from .models import (
     RecalculateRequest,
     RecalculateResult,
@@ -137,6 +137,8 @@ def _read_report(workspace: Workspace, result_id: str, log: str) -> Report:
             report = json.loads(stream.read(_MAX_REPORT_BYTES))
     except (SandboxError, ValueError) as error:
         raise CouldNotProcess("The worker ended without a report.", log=log[-2000:]) from error
+    if report.get("not_started"):
+        raise NotStarted(report["error"], log=log[-2000:])
     if "error" in report:
         raise CouldNotProcess(report["error"], log=log[-2000:])
     return report

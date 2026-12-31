@@ -148,6 +148,26 @@ async def test_without_a_trace_a_test_that_fails_is_enough(services, give, use) 
     assert (row.failed, row.own_assertion) == (True, True)
 
 
+async def test_a_command_that_was_only_called_wrongly_shows_nothing(services, give, use) -> None:
+    """No repair changes how it ends. It counted once, and a right repair could not pass."""
+    reads = "import sys\n\nif len(sys.argv) < 2:\n    sys.exit('Usage: rates.py FILE')\n"
+    reads += "print(sum(map(int, open(sys.argv[1]))))\n"
+    await give("A", "rates.py", reads)
+    await give("B", "fares.txt", "1\n2\n", MaterialUse.FACTS)
+    for command in ("python rates.py fares.txt", "python rates.py"):
+        shown = await use("reproduce", item="A", command=command)
+        assert not shown.data["failed"], shown.text
+        assert "are in ../supplied/." in shown.text
+    # It looks for the file by itself, so the command does not name it.
+    await give("C", "sums.py", "print(open('fares.txt').read())\n")
+    shown = await use("reproduce", item="C", command="python sums.py")
+    assert not shown.data["failed"], shown.text
+    assert "“fares.txt” is not where the command runs" in shown.text
+    shown = await use("reproduce", item="A", command="python rates.py ../supplied/fares.txt")
+    assert "It ran without a failure" in shown.text
+    assert not any(row.failed for row in await rows(services, ReproductionRow))
+
+
 async def test_what_was_expected_has_to_be_printed(give, use) -> None:
     await give("A", "rates.py", PROGRAM)
     said = (await use("reproduce", item="A", command=COMMAND, expect="ZeroDivisionError")).text
@@ -368,6 +388,32 @@ async def test_the_letter_says_what_a_file_with_another_name_is_a_copy_of(
     assert (stored.base, stored.filename) == ("A", "final.docx")
     with pytest.raises(ToolFailed, match="There is no Q"):
         await use("register_file", path="final.docx", changes="Q")
+
+
+async def test_a_copy_keeps_its_line_ends(services, job, give, use) -> None:
+    """A program that writes text changes them all, and then nobody sees what was changed."""
+    mark = b"\xef\xbb\xbf"
+    given = mark + b"a = 1\r\nb = 2\r\n"
+    await give("A", "Umsatz M\u00e4rz (2).py", given)
+    await give("B", "alt.zip", documents.zipped({"src/a.py": given, "src/b.sh": b"ls\n"}))
+    await give("C", "ends.py", b"a = 1\r\n")
+    code = """
+from pathlib import Path
+for path in (Path("work/Umsatz M\u00e4rz (2).py"), Path("work/alt/src/a.py")):
+    path.write_text(path.read_text("utf-8-sig").replace("b = 2", "b = 3\\nc = 4"), "utf-8")
+Path("work/ends.py").write_text(Path("work/ends.py").read_text())
+"""
+    assert "It ran" in (await use("run_code", code=code)).text
+    for path in ("work/Umsatz M\u00e4rz (2).py", "work/alt", "work/ends.py"):
+        await use("register_file", path=path)
+    one, project, ends = await services.deliverables.of_job(job.id)
+    wanted = mark + b"a = 1\r\nb = 3\r\nc = 4\r\n"
+    assert (await services.deliverables.data(job.id, one.id, 1)) == wanted
+    await services.changes.make(project.id, 1)
+    [changed] = (await services.changes.read(job.id, project.id, 1)).files
+    assert (changed.path, changed.added, changed.removed) == ("src/a.py", 2, 1)
+    # Here it is all that was changed, so it was wanted.
+    assert (await services.deliverables.data(job.id, ends.id, 1)) == b"a = 1\n"
 
 
 @pytest.mark.parametrize("path", ["work/ferry", "work/ferry/ferry"])

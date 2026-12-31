@@ -34,7 +34,7 @@ test("the owner takes a passcode, and is not thrown out by doing so", async ({ p
   await page.getByRole("button", { name: "Change Owner" }).click();
   await page.getByLabel("Passcode").fill(PASSCODE);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("row", { name: /^Owner \(you\)/ })).toContainText("Set");
+  await expect(page.getByText(/^Nobody has a passcode/)).toBeHidden();
   await addPerson(page, READER, /^Viewer/);
   await addPerson(page, APPROVER, /^Approver/);
   await expect(page.getByRole("row", { name: new RegExp(READER) })).toContainText("Viewer");
@@ -66,7 +66,7 @@ test("a job is shared with somebody who may only read it", async ({ page, browse
   await signIn(page, "Owner");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/needs? you/);
   await openPastJob(page, BRIEFING_TITLE);
-  await page.getByRole("button", { name: "All limits" }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("button", { name: /^Who else may see this job\?/ }).click();
   await page.getByRole("checkbox", { name: new RegExp(READER) }).check();
   await expect(page.getByRole("button", { name: new RegExp(`^Who else may see this job\\?.*${READER}`) })).toBeVisible();

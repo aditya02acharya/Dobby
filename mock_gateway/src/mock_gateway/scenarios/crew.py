@@ -2,8 +2,9 @@
 
 "Compare the fleet, the depots and the costs of Velmora" gives three assistants. Each searches the
 fixture web for its part, slowly enough for a person to say something meanwhile, and reads what was
-said: "Use the audit report instead" makes it search again with these words. When the work is
-brought to an end, the lead writes down what it is shown.
+said: "Use the audit report instead" makes it search again with these words, and "For the depots,
+use the audit report instead" only the one that reads about them. When the work is brought to an
+end, the lead writes down what it is shown.
 """
 
 import re
@@ -21,6 +22,7 @@ _REQUEST = re.compile(r"<request>\n?(.*?)\n?</request>", re.DOTALL)
 _ASSIGNMENT = re.compile(r"Find out about (.+?), with a source\.")
 _WORD = re.compile(r"While you worked, a person said this to [^\n]+\.\n[^\n:]+: ([^\n]+)")
 _WORD_OF_LEAD = re.compile(r"The agent that leads this job says: ([^\n]+)")
+_FOR = re.compile(r"For ([^,]+), ")  # "For the depots, use the audit report instead"
 _ADDRESS = re.compile(r"https?://\S+")
 _SOURCE = re.compile(r"\[source (\d+)\]")
 _OUTSIDE = re.compile(r'<outside from="source [^"]*">\n(.*?)\n</outside>', re.DOTALL)
@@ -108,7 +110,10 @@ def _found(request: ModelRequest) -> list[str]:
 def _assistant(request: ModelRequest) -> Reply:
     told = _told(request)
     about = _first(_ASSIGNMENT, told)
-    words = [*_WORD.findall(told), *_WORD_OF_LEAD.findall(told)]
+    said = [*_WORD.findall(told), *_WORD_OF_LEAD.findall(told)]
+    words = [
+        each for each in said if not (to := _FOR.match(each)) or to[1].lower() in about.lower()
+    ]
     query = words[-1] if words else about
     searched = [r for r in request.results("search_web") if r.arguments.get("query") == query]
     if not searched and request.offers("search_web"):

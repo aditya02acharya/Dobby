@@ -215,7 +215,7 @@ async def test_a_file_without_text_is_explained_and_not_added(database, services
     await attach(database, job, file.id)
     opened = await sources.add_file(job, file.id)
     assert (opened.source, opened.message) == (None, file.note)
-    assert "scans, so its words cannot be quoted" in opened.message
+    assert "scans, so their words cannot be quoted" in opened.message
 
 
 # --- Reading ----------------------------------------------------------------------------

@@ -87,6 +87,7 @@ class JobRecords:
     opened: frozenset[str]  # ids of the files that were read
     barred: Mapping[str, str]  # ids of the sources that support nothing, with the reason
     headline: str  # the result in a sentence of the lead, as it last handed it in
+    report: str  # with which it handed in: the cause, open points, doubts about a check
     standing: StandingWorkRow | None
     told: Sequence[str]  # names of those who hear about the results of standing work
     spending: history.Spending
@@ -178,6 +179,13 @@ class JobRecords:
 
     def version(self, deliverable: DeliverableRow) -> DeliverableVersionRow | None:
         return self.versions.get(deliverable.id)
+
+    def told_above(self, deliverables: Iterable[DeliverableRow]) -> str:
+        """What the lead said to a changed copy of a person's file, which is no place to say what
+        was wrong with it. The person reads it above the work."""
+        if not any(each.base_file_id for each in deliverables):
+            return ""
+        return "\n".join(filter(None, [self.headline, self.report]))
 
     def deliverables_of(self, clause: ClauseRow) -> list[DeliverableRow]:
         """Those the clause names, or all of them when it names none that exists."""
@@ -324,6 +332,7 @@ async def load(
         opened=await opened_files(session, job_id, material, sources, parts),
         barred=barred,
         headline=await history.last_said(session, job, "headline"),
+        report=await history.last_said(session, job, "report"),
         standing=standing,
         told=await history.told(session, standing) if standing else (),
         spending=await history.spending(session, job_id),

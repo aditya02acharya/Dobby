@@ -19,7 +19,7 @@ const NAMES: Record<string, string> = { code: "code", diff: "changes to code", t
 /** Something the words leave open. The job can start without an answer, and it says what happens then. */
 export function OneOffer({ items, lines, keptAsText, hand, onLinesTaken }: OneOfferProps) {
   const open = items.filter(({ use }) => use === null).map((item) => Object.assign(asHanded(item), { item }));
-  const offer = offerFor(open, items.length === 1, lines, keptAsText);
+  const offer = offerFor(open, items.map(asHanded), lines, keptAsText);
   if (!offer) return null;
   if (offer.kind === "lines") {
     const take = () => {

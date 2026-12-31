@@ -63,6 +63,12 @@ export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
     return () => removeEventListener("message", listen);
   }, [pointing, places, instruct, leave, deliverable.id, version]);
 
+  // On a phone nobody looks at a page that is closed, and one that is out of date is not to be downloaded.
+  const closed = isPhone && !full;
+  useEffect(() => {
+    if (closed) onNew?.();
+  }, [closed, onNew]);
+
   useEffect(() => {
     if (!full) return undefined;
     const before = document.body.style.overflow;
@@ -93,7 +99,6 @@ export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
       {isPhone && !full ? (
         <Button
           onClick={() => {
-            if (!opened) onNew?.();
             setOpened(true);
             setFull(true);
           }}

@@ -23,7 +23,7 @@ SHOWN, LOOKED, BY_PROGRAM = "shown", "looked", "program"  # `MaterialPartRow.how
 
 _MOST_RANGES = 3  # named one by one
 _GAP = 2  # characters: the empty line after a page
-_TABLES = frozenset({"row"})  # what programs read, because nobody can read them line by line
+_TABLES = frozenset({"row", "table"})  # what programs read, and nobody line by line
 
 type Range = tuple[int, int]
 
@@ -176,11 +176,17 @@ def _of_text(item: Item, seen: _Seen, size: int) -> Reading:
     if not characters or not size:
         return _nothing(item, seen, total)
     if _holds(shown, 0, size):
+        if unit == "table":  # a database, whose text says what is in it and not the rows
+            words = "The names of its tables and columns"
+            unread = "" if seen.by_program else f"The rows of {item.letter}"
+            return Reading(_covered(seen, words, 0, total), unread)
         whole = f"All {total:,} {unit}s" if total > 1 and unit else "All of it"
         if not _is_partly_read(item):
             return Reading(_covered(seen, whole, total, total))
         coverage = _covered(seen, "All that Dobby could read", 0, total)
         return Reading(coverage, f"What could not be read of {item.letter}")
+    if seen.by_program and unit in _TABLES:  # a look at the first rows makes that no worse
+        return _nothing(item, seen, total)
     share = min(characters / size, 0.99)
     read = round(total * share)
     words = f"About {max(share, 0.01):.0%} of it"

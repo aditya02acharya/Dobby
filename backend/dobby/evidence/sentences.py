@@ -154,14 +154,14 @@ def _column(letters: str) -> int:
 
 
 def _cells(text: str, start: int, end: int, row: int, table: int) -> Iterator[Block]:
-    column = 0
+    """Those with words. An empty one counts too, as in the corner of most comparisons."""
+    column, previous = -1 if text[start:end].lstrip().startswith("|") else 0, start
     for match in _CELL.finditer(text, start, end):
+        column += match.start() - previous  # a bar for each step
+        previous = match.end()
         cell = _trimmed(text, BlockKind.CELL, *match.span())
         if cell.start < cell.end:
             yield Block(cell.kind, cell.start, cell.end, row, column, table)
-        elif not column:
-            continue  # only the indentation before the first bar
-        column += 1
 
 
 def _trimmed(text: str, kind: BlockKind, start: int, end: int) -> Block:

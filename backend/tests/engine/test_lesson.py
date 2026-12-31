@@ -99,7 +99,7 @@ async def test_after_a_repair_the_page_is_seen_in_the_next_step(
     assert sum(each.images for each in after.messages) == (4 if sees else 0)
 
 
-async def test_the_words_of_a_scanned_letter_are_said_not_to_be_quotable(
+async def test_a_scanned_letter_is_said_to_have_been_read_by_sight(
     engine: Engine, script: Script
 ) -> None:
     script.triage = substantial()
@@ -120,6 +120,7 @@ async def test_the_words_of_a_scanned_letter_are_said_not_to_be_quotable(
     outcome = await engine.until_done(job_id)
     (given,) = await engine.services.materials.of_job(job_id)
     assert given.covered.words == "All 2 pages"
-    assert any(
-        "only looked at" in each and "cannot be quoted" in each for each in outcome.not_tried
-    ), outcome.not_tried
+    assert (
+        "letter.pdf was read by sight, which no program can check. Compare what matters to you "
+        "with it." in outcome.not_tried
+    )

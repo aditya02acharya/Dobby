@@ -1,6 +1,7 @@
 """Seeing a fault before anybody repairs it."""
 
 from collections.abc import Collection, Sequence
+from dataclasses import replace
 from pathlib import PurePosixPath
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,8 +24,8 @@ from dobby.store.tables import JobRow, MaterialPartRow, ReproductionRow
 from .attempts import attempt, home_of, reports, target_of, traces_about
 from .base import ToolContext, ToolFailed, ToolResult, middle_out, outside
 from .builtin import Arguments, BuiltIn
-from .failures import Failure, failure_of, is_same
-from .workcopy import WORK
+from .failures import Failure, called_wrongly, failure_of, is_same
+from .workcopy import SUPPLIED, WORK
 from .workspace import given_items
 
 PROGRAM = "program"  # how a part of the material was read
@@ -101,11 +102,22 @@ class Reproduce(BuiltIn):
         reported = await traces_about(self._blobs, written, items, target)
         failure = failure_of(result, target, reported)
         same = failure is not None and any(is_same(failure, one, target) for one in reported)
+        misled = ""
+        if failure and not same:
+            others = {each.name for each in items if each.letter != item.letter}
+            misled = called_wrongly(failure, args.command, _printed(result), others)
+            failure = replace(failure, why_not=misled or failure.why_not)
         says_so = not args.expect or args.expect.casefold() in _printed(result).casefold()
         fits = same or not reported or (failure is not None and failure.own_assertion)
         counts = failure is not None and not failure.why_not and fits and (same or says_so)
         await self._record(ctx, item, args.command, files, result, failure, counts=counts)
         said = _said(failure, reported, args.expect, same=same, counts=counts)
+        if misled:
+            up = "../" * len(PurePosixPath(folder).parts)
+            said = (
+                f"This does not show the fault: {misled}. It runs beside what is to be changed. "
+                f"The other files of the person are in {up}{SUPPLIED}/."
+            )
         data = {"failed": counts, "exit_code": result.exit_code}
         output = outside("the program", middle_out(_printed(result)))
         return ToolResult(f"{said}\nOutput:\n{output}", data)

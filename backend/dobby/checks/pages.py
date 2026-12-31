@@ -1,10 +1,15 @@
-"""Looking at rendered pages, as images."""
+"""Looking at rendered pages."""
 
 import io
+import re
 from dataclasses import dataclass
 
+import pypdf
 from PIL import Image
 
+from dobby.deliverables.exports.word import NOTES_HEADING
+
+_DIGITS = re.compile(r"\d+")
 _PAPER = 245  # grey levels above this are paper
 _BLANK = 0.0002  # share of a page that has ink; a page number alone is less than this
 _EDGE = 0.006  # of the width: closer to the edge than any margin
@@ -34,6 +39,19 @@ def look_at(number: int, png: bytes) -> PageLook:
             sum(edge.resize((1, height), Image.Resampling.BOX).point(_any_ink).tobytes()) / 255
         )
     return PageLook(number, ink, cut_off=0.002 < touched / height < 0.6)
+
+
+def pages_of_text(pdf: bytes) -> int:
+    """How many pages come before those with nothing but the source notes that Dobby adds."""
+    pages = [page.extract_text().split("\n") for page in pypdf.PdfReader(io.BytesIO(pdf)).pages]
+    # "Page 2 of 3" is the same furniture on every page.
+    lines = [[_DIGITS.sub("0", line.strip()) for line in page if line.strip()] for page in pages]
+    for index in reversed(range(len(lines))):
+        if NOTES_HEADING in lines[index]:
+            before = lines[index][: lines[index].index(NOTES_HEADING)]
+            starts = all(line in page for line in before for page in lines)
+            return max(index if starts else index + 1, 1)
+    return len(pages)
 
 
 def _any_ink(level: int) -> int:

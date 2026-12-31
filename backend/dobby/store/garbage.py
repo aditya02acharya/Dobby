@@ -70,12 +70,14 @@ async def _used(session: AsyncSession) -> set[str]:
 
 
 def _references() -> list[Select[Any]]:
-    """One query for each column marked as a blob reference in the tables, and one for pictures
-    that an agent looked at, which stand in the data of the call that brought them."""
-    each = cast("$.pictures[*].sha256", JSONPATH)
-    pictures = func.jsonb_path_query(ToolCallRow.data, each, type_=JSONB)
+    """One query for each column marked as a blob reference in the tables, and those for
+    pictures that an agent looked at, which stand in the data of the call that brought them."""
+    shown = (
+        func.jsonb_path_query(ToolCallRow.data, cast(path, JSONPATH), type_=JSONB)
+        for path in ("$.pictures[*].sha256", "$.looked.sha256")
+    )
     return [
-        select(pictures.op("#>>", return_type=Text)(cast([], ARRAY(Text)))),
+        *(select(each.op("#>>", return_type=Text)(cast([], ARRAY(Text)))) for each in shown),
         *(
             select(func.unnest(column) if isinstance(column.type, ARRAY) else column)
             for table in Base.metadata.sorted_tables

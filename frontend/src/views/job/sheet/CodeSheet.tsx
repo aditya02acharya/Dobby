@@ -20,7 +20,7 @@ export function CodeSheet({ deliverable, content }: { deliverable: Deliverable; 
     <>
       {deliverable.base && deliverable.repairs && (
         <p className={styles.switch}>
-          <TextButton onClick={() => go({ compare: 0 })}>What changed</TextButton>
+          <TextButton onClick={() => go({ view: undefined, compare: 0 })}>What changed</TextButton>
         </p>
       )}
       {content.text !== null ? (

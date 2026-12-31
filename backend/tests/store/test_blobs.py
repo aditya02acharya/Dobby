@@ -106,7 +106,9 @@ async def test_a_picture_that_an_agent_looked_at_stays_with_its_job(database, se
         )
         session.add(message)
         await session.flush()
-        for number, data in enumerate(({"pictures": [{"sha256": s} for s in pictures]}, {})):
+        first, second = pictures
+        kept = ({"pictures": [{"sha256": first}]}, {"looked": {"sha256": second}}, {})
+        for number, data in enumerate(kept):
             session.add(
                 ToolCallRow(
                     job_id=job.id, number=number, strand_id=strand.id, message_id=message.id,

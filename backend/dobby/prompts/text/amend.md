@@ -41,7 +41,7 @@ What there is or was promised:
 {{/files}}
 {{#about}}
 
-They pointed at: {{about}}
+They said it {{about}}.
 {{/about}}
 
 <instruction>

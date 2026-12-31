@@ -5,6 +5,7 @@ import re
 from itertools import pairwise, zip_longest
 
 from dobby.checks.context import CheckContext
+from dobby.checks.given import added_words, passed_as_given
 from dobby.checks.pages import PageLook, look_at
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, failed, passed
@@ -73,9 +74,11 @@ class PagesReadWell(Checker):
         proofs = [_page_proof(ctx, number) for number in [*blank, *cut][:10]]
         if problems:
             return failed(f"{listed(problems)}.".capitalize(), *proofs)
-        return passed(
-            f"{count(len(looks), 'page')} rendered: none is blank or cut off.", _page_proof(ctx, 1)
-        )
+        said = f"{count(len(looks), 'page')} rendered: none is blank or cut off."
+        if paper and (text := await ctx.pages_of_text()) < len(looks):
+            # Somebody who asks for two pages does not count the list of sources behind them.
+            said += f" The text ends on page {text}, and only source notes follow."
+        return passed(said, _page_proof(ctx, 1))
 
     @staticmethod
     async def _look(ctx: CheckContext) -> list[PageLook]:
@@ -109,25 +112,32 @@ class HeadingsInOrder(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         text = without_fences(await ctx.text())
-        found = headings(text)
-        problems = [
-            f"“{after[1]}” jumps from level {before[0]} to level {after[0]}."
-            for before, after in pairwise(found)
-            if after[0] > before[0] + 1
-        ]
-        problems += [
-            f"The heading {quoted(name)} appears twice in a row."
-            for (_, name), (_, following) in pairwise(found)
-            if name.casefold() == following.casefold()
-        ]
-        problems += [
-            ended(f"There is nothing under {quoted(name)}") for name in _empty_sections(text)
-        ]
-        if problems:
-            return failed(problems[0], text_proof("Headings", problems))
-        if not found:
+        good = f"{count(len(headings(text)), 'heading')} in order."
+        if problems := _heading_problems(text):
+            given = without_fences(await ctx.bench.changes.words_given(ctx.deliverable))
+            new, old = added_words(problems, _heading_problems(given))
+            if not new:
+                return passed_as_given(good, old)
+            return failed(new[0], text_proof("Headings", new))
+        if not headings(text):
             return passed("It has no headings, so there is no order to keep.")
-        return passed(f"{count(len(found), 'heading')} in order.")
+        return passed(good)
+
+
+def _heading_problems(text: str) -> list[str]:
+    found = headings(text)
+    problems = [
+        f"“{after[1]}” jumps from level {before[0]} to level {after[0]}."
+        for before, after in pairwise(found)
+        if after[0] > before[0] + 1
+    ]
+    problems += [
+        f"The heading {quoted(name)} appears twice in a row."
+        for (_, name), (_, following) in pairwise(found)
+        if name.casefold() == following.casefold()
+    ]
+    problems += [ended(f"There is nothing under {quoted(name)}") for name in _empty_sections(text)]
+    return problems
 
 
 def _empty_sections(text: str) -> list[str]:

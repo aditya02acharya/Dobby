@@ -104,7 +104,7 @@ async def test_a_long_program_comes_back_repaired_with_its_proof(
     assert outcome.status == JobStatus.COMPLETE, await about(engine, job_id, outcome)
     line = line_of_the_fault(program)
     assert f"It failed before with KeyError in line {line} and passes now." in outcome.shown
-    assert any("rates.py changed" in each for each in outcome.disclosures)
+    assert not any("rates.py changed" in each for each in outcome.disclosures)  # the page shows it
     [seen] = await engine.rows(ReproductionRow, job_id)
     assert (seen.failed, seen.place) == (True, f"rates.py, line {line}")
 
@@ -116,6 +116,44 @@ async def test_a_long_program_comes_back_repaired_with_its_proof(
     (tmp_path / "p").write_bytes(await engine.services.blobs.get(sha))
     subprocess.run(["git", "apply", "p"], cwd=tmp_path, check=True)  # noqa: ASYNC221
     assert (tmp_path / "rates.py").read_bytes() == data
+
+
+async def test_a_second_report_is_repaired_and_goes_with_its_round(engine: Engine) -> None:
+    table = 'PLACES = {"Z1": "Hull"}\n\n\ndef place(zone):\n    return PLACES[zone]\n\n\n'
+    program = long_program(40).replace("def main():", f"{table}def main():")
+    place = program[: program.index("    return PLACES")].count("\n") + 1
+    again = (
+        f'Traceback (most recent call last):\n  File "/srv/rates.py", line {place}, in place\n'
+        "    return PLACES[zone]\nKeyError: 'Z1 '\n"
+    )
+    job_id = await add_job(
+        engine,
+        "This stops with an error. Repair it.",
+        await handed(engine, "rates.py", program),
+        await handed(engine, "error.txt", trace(program)),
+    )
+    engine.start()
+    first = await engine.until_done(job_id)
+    assert first.status == JobStatus.COMPLETE, await about(engine, job_id, first)
+    _, before, _ = await result(engine, job_id)
+
+    engine.clock.advance(60)
+    news = await handed(engine, "error 2.txt", again)
+    await engine.tell(job_id, CommandKind.REVISE, "Now it stops with this.", materials=[news])
+    second = await engine.until_done(job_id)
+    assert second.status == JobStatus.COMPLETE, await about(engine, job_id, second)
+    assert f"It failed before with KeyError in line {place} and passes now." in second.shown
+    _, both, _ = await result(engine, job_id)
+    assert both.decode() == before.decode().replace("PLACES[zone]", "PLACES[zone.strip()]")
+
+    # What was seen in the round that is left behind says nothing about the one that stands again.
+    engine.clock.advance(60)
+    await engine.tell(job_id, CommandKind.REVISE, from_round=1)
+    third = await engine.until_done(job_id)
+    told = (third.status, third.headline, third.shown)
+    assert told == (first.status, first.headline, first.shown), await about(engine, job_id, third)
+    _, stands, _ = await result(engine, job_id)
+    assert stands == before
 
 
 async def test_a_project_that_cannot_run_here_ends_with_its_cause(engine: Engine) -> None:

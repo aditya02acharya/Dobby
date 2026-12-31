@@ -43,9 +43,10 @@ from .plan import PlannedCheck, planned_checks
 from .proved import not_tried, shown
 from .records import JobRecords, load
 from .registry import Registry
-from .words import gap, headline, summary, worst_first
+from .words import ended, gap, headline, summary, worst_first
 
 _ALL_SEEN = Looked()
+_NOT_MADE = frozenset({CheckStatus.NOT_RUN, CheckStatus.STALE})
 _READS_THE_HEADLINE = "reader_review"
 
 
@@ -275,14 +276,24 @@ def judge(
     headline_said: str = "",
 ) -> Outcome:
     """The decision, as a function of the records."""
-    open_checks = worst_first(each for each in planned if not each.is_closed)
-    matters = open_matters(records)
-    if ended_by == EndedBy.CANCELLED:
+    stopped = ended_by == EndedBy.CANCELLED
+    open_checks = worst_first(
+        each
+        for each in planned
+        if not each.is_closed and not (stopped and each.status in _NOT_MADE)
+    )
+    matters = open_matters(records, stopped=stopped)
+    if stopped:
         status = JobStatus.CANCELLED
     elif planned and not open_checks and not matters and _useful(records, planned):
         status = JobStatus.COMPLETE
     else:
         status = JobStatus.PARTIAL if _useful(records, planned) else JobStatus.BLOCKED
+    report = records.report
+    is_alone = status == JobStatus.BLOCKED or records.told_above(records.deliverables)
+    if is_alone and ended_by == EndedBy.HANDED_IN and records.headline and not headline_said:
+        # What stood in its way, or what was wrong with a person's file, stands nowhere else.
+        report = f"{ended(records.headline)} {report}".strip()
     proved = shown(planned)
     guesses = open_guesses(
         records.clauses, records.questions, records.claims, records.evidence, records.material
@@ -296,7 +307,7 @@ def judge(
         gaps=[*matters, *(gap(each) for each in together(open_checks))],
         guesses=guesses,
         sent=_sent(records),
-        disclosures=disclosures(records, planned, seen, guesses),
+        disclosures=disclosures(records, planned, seen, guesses, report),
         shown=proved,
         not_tried=not_tried(planned),
         decided_at=at,

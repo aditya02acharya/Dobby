@@ -22,6 +22,8 @@ export interface ToolsProps {
   shape: Shape;
   shapes: readonly Shape[];
   canEdit: boolean;
+  /** What it is compared with on the sheet: an earlier version, or 0 for what the person handed over. */
+  compare: number | undefined;
   onEdit: () => void;
   onNewest: () => void;
 }
@@ -66,15 +68,14 @@ export function Tools(props: ToolsProps) {
   );
 }
 
-function Version({ deliverable, version, shape, shapes, canEdit, onEdit, onNewest, onDone }: ToolsProps & { onDone: () => void }) {
-  const { search, go } = useProof();
+function Version({ deliverable, version, shape, shapes, compare, canEdit, onEdit, onNewest, onDone }: ToolsProps & { onDone: () => void }) {
+  const { go } = useProof();
   const now = useNow();
   const { versions, locked } = deliverable;
   // A program is compared with what the person handed over, and a text with the version before.
   // For any other file they handed over, the way to what changed in it stands above it.
   const base = shapes.includes("code") ? deliverable.base : null;
   const before = versions.findLast((each) => each.number < version.number);
-  const comparing = search.compare !== undefined;
   const show = (patch: Parameters<typeof go>[0]) => () => {
     go(patch);
     onDone();
@@ -101,14 +102,15 @@ function Version({ deliverable, version, shape, shapes, canEdit, onEdit, onNewes
         ))}
       </ol>
       <ul className={styles.verbs}>
-        {comparing ? (
+        {/* The way back from what changed in their file stands above it. */}
+        {compare === 0 ? null : compare !== undefined ? (
           <li>
             <TextButton onClick={show({ compare: undefined })}>Stop comparing</TextButton>
           </li>
         ) : (
           (before ?? base) && (
             <li>
-              <TextButton onClick={show({ compare: base ? 0 : before!.number })}>
+              <TextButton onClick={show(base ? { view: undefined, compare: 0 } : { compare: before!.number })}>
                 {base ? `What changed in ${base}` : `What changed since version ${before!.number}`}
               </TextButton>
             </li>

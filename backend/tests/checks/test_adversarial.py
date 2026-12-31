@@ -186,7 +186,13 @@ async def test_a_marker_without_a_claim(world: World) -> None:
     await world.deliver(REPORT)
     check = (await world.run())["nothing_unfinished"]
     assert check.status == CheckStatus.FAILED
-    assert "[^c1] (no such claim)" in check.summary
+    # In the words of the page, where the marker is only a number. Whoever mends it gets both.
+    assert check.summary == "The text cites statement 1, and there is nothing behind that."
+    assert check.proofs[0].content == "[^c1]"
+    # The claim comes after the text that cites it, and the text stays as it is.
+    source = await world.source("The price is 140 euros per unit.")
+    await world.claim("A unit costs 140 euros.", source, "The price is 140 euros per unit")
+    assert (await world.run())["nothing_unfinished"].status == CheckStatus.PASSED
 
 
 async def test_a_reviewer_that_disagrees_with_a_citation(

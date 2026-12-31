@@ -89,7 +89,7 @@ class Intake:
         except SandboxRefused, SandboxUnavailable:
             return data  # Office calculates them on opening; the check of formulas reports errors
         results: dict[str, CellValue] = {
-            each.cell: each.error or each.after for each in answer.formulas
+            _unquoted(each.cell): each.error or each.after for each in answer.formulas
         }
         return await asyncio.to_thread(with_results, data, results)
 
@@ -131,6 +131,14 @@ class Intake:
         if await asyncio.to_thread(measure, data) is None:
             raise Invalid(f"“{name}” is not a picture that documents can show. Save it as PNG.")
         return data
+
+
+def _unquoted(address: str) -> str:
+    """ "Five years!B4" for "'Five years'!B4", as a formula has to write it."""
+    sheet, _, cell = address.rpartition("!")
+    if sheet.startswith("'"):
+        sheet = sheet[1:-1].replace("''", "'")
+    return f"{sheet}!{cell}"
 
 
 def _require_sound(filename: str, data: bytes) -> None:

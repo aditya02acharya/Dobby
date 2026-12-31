@@ -98,10 +98,24 @@ def _picture(given: Given) -> Extracted:
                 width, height = picture.size
                 if picture.getexif().get(0x0112) in _TURNED:
                     width, height = height, width
+                _require_whole(picture)
         except UnidentifiedImageError:
             return Extracted.unreadable("This picture is damaged and could not be opened.")
+        except OSError, SyntaxError:
+            return Extracted.unreadable(
+                "Part of this picture is missing, as after a transfer that broke off. Add it again."
+            )
     return Extracted(
         readable=False,
         receipt=Receipt(what=f"Picture, {width:,} × {height:,}"),
         remark="This is a picture. It has no text to quote.",
     )
+
+
+def _require_whole(picture: Image.Image) -> None:
+    """Its first bytes tell the size, and no model can be shown what ends in the middle."""
+    if picture.format == "JPEG":
+        picture.draft("RGB", (1_600, 1_600))  # a smaller one is made from the same bytes
+        picture.load()
+    else:
+        picture.verify()

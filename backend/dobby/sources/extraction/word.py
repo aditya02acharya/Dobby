@@ -10,6 +10,7 @@ from docx.opc.part import PartFactory
 from docx.oxml.ns import qn
 from docx.package import Package
 from docx.parts.document import DocumentPart
+from docx.parts.hdrftr import FooterPart, HeaderPart
 from docx.text.paragraph import Paragraph
 from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 
@@ -55,6 +56,7 @@ def read_word(given: Given) -> Extracted:
     try:
         _write_body(writer, document)
         _write_notes(writer, document)
+        _write_margins(writer, document)
     except TextFull:
         note = "The document is very long, and its end was not read."
     is_template = "template" in document.part.content_type.lower()
@@ -142,12 +144,13 @@ def _rows(table: etree._Element) -> Iterator[list[str]]:
     """A cell that is merged over several rows is given in each, because it is about each."""
     merged: dict[int, str] = {}  # by column
     for table_row in _inside(table, _ROW):
-        cells: list[str] = []
         column = table_row.grid_before
+        cells = [""] * column
         for cell in _inside(table_row, _CELL):
             text = merged.get(column, "") if cell.vMerge == "continue" else _cell_text(cell)
             merged[column] = text
-            cells.append(text)
+            # What stands behind a wide cell stays in its own column.
+            cells += [text, *[""] * (cell.grid_span - 1)]
             column += cell.grid_span
         yield cells
 
@@ -210,3 +213,23 @@ def _write_notes(writer: Writer, document: Document) -> None:
             writer.heading(heading, 2)
             for line in lines:
                 writer.paragraph(line)
+
+
+def _write_margins(writer: Writer, document: Document) -> None:
+    """What stands above and below every page, such as the parties to a contract."""
+    lines: dict[str, None] = {}  # each section can repeat them
+    parts = (
+        part
+        for part in document.part.package.iter_parts()
+        if isinstance(part, (HeaderPart, FooterPart))
+    )
+    for part in sorted(parts, key=lambda each: str(each.partname), reverse=True):
+        for block in _inside(part.element, _PARAGRAPH, _TABLE):
+            if block.tag == _TABLE:
+                lines |= dict.fromkeys(row(cells) for cells in _rows(block) if any(cells))
+            else:
+                lines[paragraph_text(block)] = None
+    if said := [each for each in lines if any(map(str.isalpha, each))]:
+        writer.heading("Header and footer", 2)
+        for line in said:
+            writer.line(line)

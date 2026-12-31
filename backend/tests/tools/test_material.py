@@ -19,9 +19,21 @@ from dobby.contract import (
 )
 from dobby.core.canonical import sha256
 from dobby.core.errors import Invalid, NotFound
+from dobby.sandbox.errors import SandboxFileMissing
 from dobby.sandbox.models import FileList, SandboxFile
-from dobby.store.tables import FileRow, JobFileRow, QuestionRow, SourceRow, StrandRow
+from dobby.store.tables import (
+    FileRow,
+    JobFileRow,
+    MessageKind,
+    MessageRow,
+    QuestionRow,
+    SourceRow,
+    StrandRow,
+    ToolCallRow,
+    ToolCallState,
+)
 from dobby.tools.base import ToolFailed
+from dobby.tools.files import ReadFile, ReadFileArguments
 from dobby.tools.workspace import Workspace
 from tests.support import documents
 from tests.support.rows import MOMENT, job_file
@@ -244,6 +256,41 @@ async def test_a_statement_can_rest_on_a_guess(services, job, use) -> None:
         await use("cite", **arguments, follows_from=["the timetable"])
 
 
+async def test_a_figure_that_a_program_worked_out_rests_on_the_file(
+    services, job, use, give
+) -> None:
+    """Nobody can quote the largest of 5,000 amounts: no line of the file says that it is."""
+    await give("A", "shop.sqlite", "orders: number, amount")
+    arguments = {
+        "statement": "The largest amount is 7,498.50.",
+        "kind": "calculation",
+        "working": "SELECT max(amount) FROM orders = 7498.5",
+        "follows_from": ["A"],
+    }
+    with pytest.raises(ToolFailed, match=r"No program has read shop\.sqlite\. Quote its words"):
+        await use("cite", **arguments)
+    async with services.database.session() as session:
+        said = MessageRow(
+            job_id=job.id, strand_id="str_1", position=1, role="assistant",
+            kind=MessageKind.SAID, raw={}, created_at=MOMENT,
+        )  # fmt: skip
+        session.add(said)
+        await session.flush()
+        session.add(
+            ToolCallRow(
+                job_id=job.id, number=1, strand_id="str_1", message_id=said.id, call_id="1",
+                step=1, tool="run_code", effect=True, state=ToolCallState.DONE,
+                arguments={"code": "import sqlite3\nsqlite3.connect('supplied/shop.sqlite')"},
+                result="It ran.\nOutput:\n5000 7498.5", data={"exit_code": 0},
+            )
+        )  # fmt: skip
+    await use("cite", **arguments)
+    [claim] = await services.evidences.of_job(job.id)
+    assert (claim.guesses, claim.warnings) == (["A"], [])
+    with pytest.raises(ToolFailed, match=r"No program that read shop\.sqlite printed 9,000"):
+        await use("cite", **arguments | {"statement": "The largest amount is 9,000."})
+
+
 # --- the workspace --------------------------------------------------------------------------------
 
 
@@ -257,6 +304,11 @@ class FakeSandbox:
             for path, data in self.files.items()
         ]
         return FileList(files=found, total_bytes=0)
+
+    async def get(self, job: str, path: str, *, max_bytes: int) -> bytes:
+        if path not in self.files:
+            raise SandboxFileMissing(f"There is no workspace for job {job!r}.")
+        return self.files[path]
 
     async def put(self, _: str, path: str, data: bytes) -> None:
         self.files[path] = data
@@ -285,6 +337,17 @@ def sandbox() -> FakeSandbox:
 @pytest.fixture
 def workspace(services, sandbox) -> Workspace:
     return Workspace(services.database, services.blobs, sandbox, services.sources, Bases())
+
+
+async def test_a_file_asked_for_by_half_its_name_leads_to_the_letters(
+    services, workspace, context, give
+) -> None:
+    """Before any program has run there is no workspace, which is nothing the agent can act on."""
+    await give("A", "Protokoll 14.11. (ENDGÜLTIG) – Kopie.docx", OFFER)
+    read = ReadFile(services.database, services.sources, services.deliverables, workspace)
+    with pytest.raises(ToolFailed, match=r"no file “Protokoll”.+by their letter: A\.") as failure:
+        await read(context(), ReadFileArguments(name="Protokoll"))
+    assert "workspace for job" not in failure.value.message
 
 
 async def test_a_program_finds_the_base_of_a_look_and_not_its_words(

@@ -13,7 +13,7 @@ import { Button, TextButton } from "@/components/Button";
 import { Field } from "@/components/Field";
 import { AddFiles } from "@/components/material/AddFiles";
 import type { Item } from "@/components/material/handing";
-import { isOnItsWay, itemsAt, letterOf, missing, useHanding } from "@/components/material/handing";
+import { hasToBeSeen, isOnItsWay, itemsAt, letterOf, missing, useHanding } from "@/components/material/handing";
 import { MaterialList } from "@/components/material/MaterialList";
 import { useDrop } from "@/components/material/useDrop";
 import { PlanSentence, planProblem } from "@/components/plan/PlanSentence";
@@ -54,9 +54,9 @@ export function JobSheet({ me, layout, size = "usual", typical, titled = true }:
   const schedule = useSaveStanding();
   const form = useRef<HTMLFormElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [fresh, setFresh] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<readonly number[]>([]);
   /** The last paste with the lines before it, as long as nothing was done since. */
-  const last = useRef<{ key: number; lines: readonly Line[] } | null>(null);
+  const last = useRef<{ keys: readonly number[]; lines: readonly Line[] } | null>(null);
   const over = useDrop(hand);
   const waiting = useStarting();
   const busy = create.isPending || schedule.isPending || waiting;
@@ -67,13 +67,13 @@ export function JobSheet({ me, layout, size = "usual", typical, titled = true }:
     changeDraft({ lines: next });
   };
   const takeMaterial = (paste: Paste, { line, at }: Caret) => {
-    const key = hand.paste(paste, { line, at });
-    last.current = { key, lines };
-    setFresh(key);
+    const keys = hand.paste(paste, { line, at });
+    last.current = { keys, lines };
+    setFresh(keys);
   };
   const undo = () => {
-    if (!last.current || !items.some(({ key }) => key === last.current?.key)) return false;
-    hand.remove(last.current.key);
+    if (!last.current || !items.some(({ key }) => last.current?.keys.includes(key))) return false;
+    last.current.keys.forEach(hand.remove);
     setLines([...last.current.lines]);
     return true;
   };
@@ -228,7 +228,7 @@ function Terms({ me, people, items, typical }: { me: Person | null; people: read
   const ended = useDesk().data?.finished.length;
   const [opened, setOpened] = useState(false);
   if (!settings || !models || !gateways) return null;
-  const pictures = items.flatMap(({ key, file }) => (file?.media_type.startsWith("image/") ? [letterOf(key)] : []));
+  const pictures = items.flatMap(({ key, file }) => (file && hasToBeSeen(file) ? [letterOf(key)] : []));
   const chosen = { settings, models, gateways, limits, model, onModel: (next: string | null) => changeDraft({ model: next }) };
   const differs = model !== null || reviewModel !== null || Object.keys(limits).length > 0 || viewers.length + approvers.length > 0;
   const repeats = plan !== null && plan.trigger.kind !== "once";
@@ -277,7 +277,8 @@ const EXAMPLES: Partial<Record<PasteKind, string>> = {
 /** The grey words on the first line follow from what was pasted. */
 function promptFor(items: readonly Item[]): string {
   if (items.length === 0) return "What should exist when this is done?";
-  return EXAMPLES[items.at(-1)!.what ?? "text"] ?? "What should Dobby do with it?";
+  const { what } = items.find((item) => item.what === "code") ?? items.at(-1)!;
+  return EXAMPLES[what ?? "text"] ?? "What should Dobby do with it?";
 }
 
 function obstacle({ lines, plan }: ReturnType<typeof currentDraft>, items: readonly Item[]): string | null {

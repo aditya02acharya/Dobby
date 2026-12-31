@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { createContext, use } from "react";
+import { createContext, use, useEffect, useRef } from "react";
 import type { Claim } from "@/api/contract";
 import type { Standing } from "@/lib/evidence";
 import { claimStanding } from "@/lib/evidence";
@@ -23,18 +23,25 @@ export const Claims = createContext<ClaimContext>({
   says: undefined,
 });
 
+/** In milliseconds: a second click within this time means the words, and not what is behind them. */
+const SECOND_CLICK = 300;
+
 /** Words with claims behind them. `claims` holds their numbers, "4 5". */
 export function ClaimWords({ claims: numbers, children }: { claims: string; children?: ReactNode }) {
   const { claims, current, related, select } = use(Claims);
   const behind = numbers.split(" ").map(Number);
+  const opening = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(opening.current), []);
   // The number after the words is the button. Clicking the words is a shortcut for a mouse, which
-  // must not get in the way of selecting them.
+  // must not get in the way of selecting them: opening a column or scrolling after the first of two
+  // clicks would put other words under the second.
   const onClick = (event: MouseEvent) => {
-    if (!select || !getSelection()?.isCollapsed) return;
+    clearTimeout(opening.current);
+    if (!select || event.detail > 1 || !getSelection()?.isCollapsed) return;
     event.stopPropagation();
     // Words with two claims behind them: a second click moves on to the next one.
     const next = current === null ? 0 : behind.indexOf(current) + 1;
-    select(behind[next % behind.length]!);
+    opening.current = window.setTimeout(() => select(behind[next % behind.length]!), SECOND_CLICK);
   };
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions

@@ -29,7 +29,7 @@ from dobby.store.session import Database
 from dobby.store.tables import ClauseRow, DecisionRow, JobRow, QuestionRow
 
 from .accepted import accept_no_longer
-from .agreement import add_version, read_brief
+from .agreement import add_version, points_about, points_stand_again, read_brief
 from .state import is_final, move
 
 
@@ -87,6 +87,8 @@ class Briefs:
                 return await read_brief(session, job_id)
             if was_assumed and clause.origin != ClauseOrigin.ASSUMED:
                 await self._settle_guesses(session, job, clause, person)
+            if edit.unchanged_by and "left as it was" in changes:
+                await points_stand_again(session, clause, [edit.unchanged_by])
             if {"withdrawn", "restored"} & set(changes):
                 await self._note_its_limits(session, job, clause, person)
                 await self._follow_with_questions(session, job, clause, person)
@@ -190,7 +192,7 @@ class Briefs:
     ) -> None:
         """A yes to an assumed line, or other words for it, also answers what was guessed about it.
         A question with nothing to assume goes on waiting: they may only have mended a word."""
-        for point in await _about(session, clause):
+        for point in await points_about(session, clause):
             if point.is_open and not point.is_awaited:
                 point.answer, point.agreed = clause.text, _is_yes(clause.text, point.assumption)
                 point.answered_by, point.answered_at = person.name, self._clock.now()
@@ -202,7 +204,7 @@ class Briefs:
     ) -> None:
         """Nobody need answer a question about a line that was taken out. It stands again with the
         line. Until then the line itself is noted as what the question gave way to."""
-        for point in await _about(session, clause):
+        for point in await points_about(session, clause):
             if not clause.active and point.is_open:
                 point.replaced_by = clause.id
             elif clause.active and point.replaced_by == clause.id:
@@ -263,13 +265,6 @@ class Briefs:
 
 def _limits_set_by(job: JobRow, clause: ClauseRow) -> list[str]:
     return [limit["field"] for limit in job.brief_limits if limit.get("clause_id") == clause.id]
-
-
-async def _about(session: AsyncSession, clause: ClauseRow) -> Sequence[QuestionRow]:
-    query = select(QuestionRow).where(
-        QuestionRow.job_id == clause.job_id, QuestionRow.clause_id == clause.id
-    )
-    return (await session.scalars(query)).all()
 
 
 def _is_yes(answer: str, assumption: str) -> bool:

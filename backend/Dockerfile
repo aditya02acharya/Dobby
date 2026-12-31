@@ -32,6 +32,9 @@ FROM python:3.14-slim AS base
 # Named volumes take their owner from the directory they cover.
 RUN useradd --uid 10001 --no-create-home --home-dir /tmp dobby \
     && install --directory --owner=dobby --group=dobby --mode=0700 /data /data/blobs /data/keys
+# This image has Python's own library as source only, and nobody may write beside it later. Each
+# file that Dobby reads starts a process, which would translate the library all over again.
+RUN python -m compileall -q -x site-packages "$(python -c 'import os; print(os.path.dirname(os.__file__))')"
 ENV PATH=/app/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

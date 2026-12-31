@@ -28,6 +28,7 @@ from .words import quoted
 _PART = 150_000  # characters in one question; halved when the model cannot take that much
 _SMALLEST_PART = 12_000
 _MOST_PARTS = 8
+MOST_PICTURES = 8  # in one question
 _OVERLAP = 1_000
 
 type Ask = Callable[[str], RenderedPrompt]
@@ -231,7 +232,8 @@ async def _ask[T: BaseModel](
         {"role": "assistant", "content": answer.model_dump_json()},
         {
             "role": "user",
-            "content": f"These words are not in the content:\n{listed}\n"
+            "content": "These words are not in the content, or are too few to show one place:\n"
+            f"{listed}\n"
             "Lines that start with === name a file and are not part of it. "
             "Answer again. Copy the words exactly, or change your answer if they are not there.",
         },

@@ -6,7 +6,8 @@
 }
 .item[data-lettered] { grid-template-columns: 26px minmax(0, 1fr) auto auto; column-gap: var(--s3); }
 .letter { font-weight: 700; color: var(--ink); }
-.name { justify-self: start; overflow-wrap: anywhere; padding: 0; }
+/* A button lines up by its last line, and the letter belongs beside the first. */
+.name { display: inline-flex; justify-self: start; overflow-wrap: anywhere; padding: 0; }
 button.name { text-decoration-color: transparent; }
 button.name:hover, button.name[aria-expanded="true"] { text-decoration-color: currentColor; }
 .remove { padding: 0; }

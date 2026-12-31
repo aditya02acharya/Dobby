@@ -19,7 +19,7 @@ from dobby.sandbox.errors import SandboxRefused, SandboxUnavailable
 from dobby.sandbox.models import ExecResult
 from dobby.sources.languages import language_of
 from dobby.sources.material_rows import Item
-from dobby.sources.projects import open_project
+from dobby.sources.projects import open_project, top_folder
 from dobby.sources.quotable import why_not_read
 from dobby.sources.traces import Trace
 from dobby.store.blobs import Blobs
@@ -34,16 +34,13 @@ _REPORTS = re.compile(r"\.(?:txt|log|md|markdown|out|err|eml)$|^[^.]+$", re.IGNO
 
 
 async def home_of(blobs: Blobs, item: Item) -> tuple[str, list[str]]:
-    """Where its commands run, and its files as they are named there. Archives often hold one
-    folder with everything in it, and that is the project then."""
+    """Where its commands run, and its files as they are named there."""
     if not item.is_archive:
         return str(PurePosixPath(copy_path(item)).parent), [item.name]
     project = await asyncio.to_thread(open_project, blobs.path(item.file.sha256))
     paths = [member.path for member in project.members]
-    tops = {path.split("/", 1)[0] for path in paths}
-    if len(tops) != 1 or any("/" not in path for path in paths):
+    if not (top := top_folder(paths)):
         return copy_path(item), paths
-    top = tops.pop()
     return f"{copy_path(item)}/{top}", [path.removeprefix(f"{top}/") for path in paths]
 
 

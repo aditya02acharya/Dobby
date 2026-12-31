@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dobby.checks.context import CheckContext
 from dobby.checks.nature import WITHOUT_WORDS
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
-from dobby.checks.words import count, ended, quoted
+from dobby.checks.words import count, ended, every, quoted
 from dobby.contract import Claim, ClaimKind, DeliverableKind, Located, SourceKind
 from dobby.evidence.guards import figure_warnings
 from dobby.evidence.locate import SearchableText, locate
@@ -24,7 +24,8 @@ _HARD = ("Number differs", "Unit differs", "Date differs", "The working does not
 
 
 def named(claim: Claim) -> str:
-    return f"[^c{claim.number}] {quoted(claim.text, most=100)}"
+    """As the page calls it. A person reads this too, and nobody but a model knows "[^c2]"."""
+    return f"Statement {claim.number}, {quoted(claim.text, most=100)}"
 
 
 def without_barred(claim: Claim, barred: Mapping[str, str]) -> Claim:
@@ -63,8 +64,10 @@ class CitationsLocated(Checker):
         if not claims:
             return passed("It cites nothing, so there is no passage to find.")
         undated = [s for s in ctx.records.sources if s.id in used and s.published_at is None]
-        note = f" {count(len(undated), 'source')} gives no date." if undated else ""
-        return passed(f"All {count(len(claims), 'cited claim')} lead to a passage.{note}")
+        gives = "gives" if len(undated) == 1 else "give"
+        note = f" {count(len(undated), 'source')} {gives} no date." if undated else ""
+        lead = every(len(claims), "cited claim", one="leads", many="lead")
+        return passed(f"{lead} to a passage.{note}")
 
     @staticmethod
     def _why_not(claim: Claim, barred: Mapping[str, str]) -> str:
@@ -77,7 +80,7 @@ class CitationsLocated(Checker):
         if not claim.evidence:
             if claim.kind in _ON_ITS_OWN:
                 return "no passage is given."
-            return "" if claim.inputs else "nothing says what it follows from."
+            return "" if claim.inputs or claim.guesses else "nothing says what it follows from."
         worst = [each for each in claim.evidence if each.located not in _FOUND]
         if not worst:
             return ""
@@ -112,13 +115,6 @@ class FiguresMatchSources(Checker):
                 if warning.startswith(_HARD)
             ]
         by_number = {each.number: each for each in claims}
-        problems += [
-            f"{named(claim)}: {warning}"
-            for claim in claims
-            if claim.kind == ClaimKind.CALCULATION
-            for warning in figure_warnings(claim.text, _behind(claim, by_number))
-            if warning.startswith(_HARD)
-        ]
         text = await ctx.text()
         problems += _text_against_claims(text, by_number)
         for block in noted_data(text):
@@ -145,12 +141,6 @@ class FiguresMatchSources(Checker):
         )
 
 
-def _behind(claim: Claim, claims: dict[int, Claim]) -> list[str]:
-    """What the result of a calculation can come from."""
-    quotes = [each.quote for each in claim.evidence]
-    return [claim.working, *quotes, *(claims[n].text for n in claim.inputs if n in claims)]
-
-
 def _text_against_claims(text: str, claims: dict[int, Claim]) -> list[str]:
     """What the deliverable says beside a marker, against the claim it points to.
 
@@ -170,9 +160,9 @@ def _text_against_claims(text: str, claims: dict[int, Claim]) -> list[str]:
             for part in (claim.text, claim.working, *(each.quote for each in claim.evidence))
             if part
         ]
-        numbers = ", ".join(f"[^c{claim.number}]" for claim in cited)
+        numbers = " and ".join(str(claim.number) for claim in cited)
         problems += [
-            f"{quoted(words[place], most=100)} {numbers}: {warning}"
+            f"{quoted(words[place], most=100)}, cited as statement {numbers}: {warning}"
             for warning in figure_warnings(words[place], known)
             if warning.startswith(_HARD)
         ]

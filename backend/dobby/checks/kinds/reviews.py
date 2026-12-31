@@ -16,18 +16,17 @@ from dobby.checks.material import (
     measured_facts,
     other_files,
     shown_text,
+    told_above,
 )
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Stage, Watch
-from dobby.checks.reviewing import find_problems, judge_requirement
+from dobby.checks.reviewing import MOST_PICTURES, find_problems, judge_requirement
 from dobby.checks.vouching import without_vouching
 from dobby.contract import CheckMethod, CheckStatus, DeliverableKind
 from dobby.core.errors import DobbyError
 from dobby.gateway.errors import ImagesUnsupported
 from dobby.prompts.registry import RenderedPrompt
 from dobby.store.tables import DeliverableRow
-
-_MOST_PICTURES = 8
 
 
 async def _requirement(
@@ -48,12 +47,13 @@ async def _requirement(
             facts=facts,
         )
 
-    result = await judge_requirement(ctx, await shown_text(ctx, deliverables), ask)
+    above = told_above(ctx.records, deliverables)
+    text = "\n\n".join(filter(None, [await shown_text(ctx, deliverables), above]))
+    result = await judge_requirement(ctx, text, ask)
     if result.status != CheckStatus.COULD_NOT_RUN:
         return result
     try:
         pictures = await _pictures(ctx, deliverables)
-        text = await shown_text(ctx, deliverables)
         return await judge_requirement(ctx, text, ask, pictures=pictures)
     except ImagesUnsupported:
         return replace(
@@ -71,7 +71,7 @@ async def _pictures(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) -
         for image in await ctx.pages(each)
     ]
     return [f"data:image/png;base64,{base64.b64encode(image).decode()}" for image in images][
-        :_MOST_PICTURES
+        :MOST_PICTURES
     ]
 
 
@@ -83,7 +83,7 @@ class RequirementMet(Checker):
     method = CheckMethod.REVIEW
     stage = Stage.REVIEW
     scope = Scope.CLAUSE
-    watches = frozenset({Watch.FILE, Watch.CLAUSE, Watch.ACTIONS})
+    watches = frozenset({Watch.FILE, Watch.CLAUSE, Watch.ACTIONS, Watch.ABOVE})
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         clause = ctx.subject.clause
@@ -105,7 +105,7 @@ class RequestAnswered(Checker):
     method = CheckMethod.REVIEW
     stage = Stage.REVIEW
     scope = Scope.JOB
-    watches = frozenset({Watch.EVERY_FILE, Watch.BRIEF, Watch.ACTIONS})
+    watches = frozenset({Watch.EVERY_FILE, Watch.BRIEF, Watch.ACTIONS, Watch.ABOVE})
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         records = ctx.records

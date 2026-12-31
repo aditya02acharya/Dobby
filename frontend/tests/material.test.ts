@@ -2,7 +2,7 @@ import { unzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileInfo } from "@/api/contract";
 import type { Item } from "@/components/material/handing";
-import { asMaterials, handTo, itemsAt, letterOf, missing } from "@/components/material/handing";
+import { asMaterials, handTo, hasToBeSeen, itemsAt, letterOf, missing } from "@/components/material/handing";
 import { troublesOf } from "@/components/material/trouble";
 import { insert, linesOf } from "@/lib/brief";
 import { foldersOf, isProject, pack, sourceOf } from "@/lib/folder";
@@ -29,6 +29,9 @@ describe("the guess of what something is for", () => {
     ["ledger.py", "Explain what this program does", null],
     ["ledger.py", "Compare these", null],
     ["ledger.py", "Explain why it fails, and repair it", "change"],
+    ["ventas.ipynb", "¿Cuánto más vendió diciembre que noviembre?", null],
+    ["ventas.ipynb", "Is the last figure correct?", null],
+    ["ledger.py", "Can you correct the dates?", "change"],
     ["board.pptx", "Eight slides in our look", "look"],
     ["board.pptx", "Make it look like this deck", "look"],
     ["board.pptx", "Update this deck with the Q4 figures", "change"],
@@ -40,12 +43,26 @@ describe("the guess of what something is for", () => {
     ["handbook.pdf", "Use the terms as background", "background"],
     ["marking scheme.pdf", "Mark these essays", null],
     ["sales.csv", "Update the forecast", null],
-  ] as const)("%s, “%s”: %s", (name, words, use) => expect(guessUse(handed(name), words, true)).toBe(use));
+  ] as const)("%s, “%s”: %s", (name, words, use) => expect(guessUse(handed(name), words, [handed(name)])).toBe(use));
 
   it("takes one of several files for background only when it is named", () => {
     const words = "Use the handbook as background";
-    expect(guessUse(handed("handbook 2026.pdf"), words, false)).toBe("background");
-    expect(guessUse(handed("letter.pdf"), words, false)).toBeNull();
+    const both = [handed("handbook 2026.pdf"), handed("letter.pdf")];
+    expect(guessUse(handed("handbook 2026.pdf"), words, both)).toBe("background");
+    expect(guessUse(handed("letter.pdf"), words, both)).toBeNull();
+  });
+
+  it.each([
+    ["Eight slides from the trial report, in the look of brand.pptx", [null, "look"]],
+    ["Use brand.pptx as the template for slides from the trial report", [null, "look"]],
+    ["Eight slides from the trial report with brand.pptx as the template", [null, "look"]],
+    ["Eight slides in the look of the brand, from the trial report", [null, "look"]],
+    ["Eight slides from the trial report in our look", [null, null]],
+    ["Update this deck with the figures of the trial report", [null, "change"]],
+    ["Shorten the report to a page", ["change", null]],
+  ] as const)("knows which of two documents is meant: %s", (words, uses) => {
+    const both = [handed("Library trial report.docx"), handed("brand.pptx")];
+    expect(both.map((each) => guessUse(each, words, both))).toEqual(uses);
   });
 
   it("never offers to give back what cannot be written, or a look that is not there", () => {
@@ -60,17 +77,17 @@ describe("the guess of what something is for", () => {
 describe("the one offer", () => {
   it("comes when the words point both ways, and not otherwise", () => {
     const deck = handed("board.pptx");
-    expect(offerFor([deck], true, linesOf("Update our board deck in this look"), false)).toEqual({ kind: "deck", item: deck });
-    expect(offerFor([deck], true, linesOf("Update our board deck"), false)).toBeNull();
-    expect(offerFor([deck], false, linesOf("Find why the forecast is wrong, and fix it\nPresent it in our look"), false)).toBeNull();
-    expect(offerFor([handed("a.pdf")], true, linesOf("Update this report in our look"), false)).toBeNull();
+    expect(offerFor([deck], [deck], linesOf("Update our board deck in this look"), false)).toEqual({ kind: "deck", item: deck });
+    expect(offerFor([deck], [deck], linesOf("Update our board deck"), false)).toBeNull();
+    expect(offerFor([deck], [deck, handed("sales.csv")], linesOf("Find why the forecast is wrong, and fix it\nPresent it in our look"), false)).toBeNull();
+    expect(offerFor([handed("a.pdf")], [handed("a.pdf")], linesOf("Update this report in our look"), false)).toBeNull();
   });
 
   it("makes a file of code that stands on the lines, unless somebody wanted it there", () => {
     const code = linesOf(Array.from({ length: 12 }, (_, index) => `total_${index} = compute(${index});`).join("\n"));
-    expect(offerFor([], false, code, false)).toEqual({ kind: "lines", what: "code" });
-    expect(offerFor([], false, code, true)).toBeNull();
-    expect(offerFor([], false, linesOf(Array.from({ length: 12 }, (_, index) => `The report covers depot ${index}`).join("\n")), false)).toBeNull();
+    expect(offerFor([], [], code, false)).toEqual({ kind: "lines", what: "code" });
+    expect(offerFor([], [], code, true)).toBeNull();
+    expect(offerFor([], [], linesOf(Array.from({ length: 12 }, (_, index) => `The report covers depot ${index}`).join("\n")), false)).toBeNull();
   });
 });
 
@@ -99,6 +116,9 @@ describe("what somebody has to know about a file", () => {
 
   it("names gaps, passwords and secrets, and never a value", () => {
     expect(troublesOf(file("f", "a.pdf", { readable: false, note: "It has a password." }))).toEqual([{ strong: "It has a password." }]);
+    const photo = { readable: false, note: "This is a picture. It has no text to quote." };
+    expect(troublesOf(file("f", "a.jpg", { ...photo, media_type: "image/jpeg" }))).toEqual([]);
+    expect(troublesOf(file("f", "a.pdf", photo))).toEqual([{ strong: photo.note }]);
     const secrets = [2, 3].map((line) => ({ kind: "password", member: ".env", line, last: "9f2c" }));
     expect(troublesOf(file("f", "shop.zip", { receipt: receipt("", { secrets }) }))).toEqual([
       { strong: ".env has 2 values that look like secrets.", rest: "Hidden from the models." },
@@ -182,8 +202,19 @@ describe("the list of what is handed over", () => {
     expect(asMaterials(items, "In our look")).toEqual([{ file_id: "deck", guess: "look" }, { file_id: "facts" }, { file_id: "rules", use: "follow", replaces: "B" }]);
     // What somebody writes on the start sheet names things by its letters, also once one is gone.
     expect(asMaterials([{ ...items[1]!, key: 1 }], "Change B", true)).toEqual([{ file_id: "facts", letter: "B" }]);
-    expect(missing([item(file("x", "x.csv"), { file: null, problem: "Gone" })])).toBe("x.csv did not arrive. Send it again, or remove it.");
+    const lost = (name: string) => item(file("x", name), { name, file: null, problem: "This file is empty. Choose another file." });
+    expect(missing([lost("x.csv")])).toBe("x.csv did not arrive. Its row says what to do.");
+    expect(missing([lost("x.csv"), item(file("y", "y.csv")), lost("z.bin")])).toBe("x.csv and z.bin did not arrive. Their rows say what to do.");
   });
+});
+
+it("knows a scan for something that has to be seen, whatever the file is called", () => {
+  const scan = receipt("1 page", { missing: [{ text: "It is a scan, so its words cannot be quoted.", act: "look" }] });
+  expect(hasToBeSeen({ ...file("s", "invoice.docx"), receipt: scan })).toBe(true);
+  expect(hasToBeSeen({ ...file("p", "photo.jpg"), media_type: "image/jpeg" })).toBe(true);
+  expect(hasToBeSeen(file("r", "rows.csv"))).toBe(false);
+  const heic = receipt("Photo", { missing: [{ text: "Nothing here opens HEIC photos.", act: "" }] });
+  expect(hasToBeSeen({ ...file("h", "photo.heic"), media_type: "image/heic", receipt: heic })).toBe(false);
 });
 
 it("puts sentences on the lines at the caret, and the caret behind them", () => {

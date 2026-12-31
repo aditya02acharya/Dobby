@@ -92,6 +92,15 @@ class Content(BaseModel):
     def questions(self) -> list[ContentItem]:
         return [each for each in self.items if each.is_question]
 
+    @property
+    def words(self) -> str:
+        """All of it to be read, a line for each thing."""
+        lines = []
+        for each in self.items:
+            answer = [f"Answer: {' or '.join(each.answer)}"] if each.answer else []
+            lines += [each.text, each.ask, *each.options, *answer, each.explain, ""]
+        return "\n".join(lines).strip()
+
 
 def content_of(page: str) -> Content | None:
     """None when the page has no block. `Invalid` says what is wrong with one that has."""

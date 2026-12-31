@@ -61,7 +61,7 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 ## Anatomy
 
-**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "From your preferences" with whose they are, "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
+**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "Your later words count" for a line that an answer or an instruction speaks about (the words stand in *Why*), "From your preferences" with whose they are, "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
 
 **Kept for later jobs.** Under Setup, one list: what is offered for everybody, yours, everybody's. A sentence says which work it is for, where it came from and that no job uses it only where that is unusual. The result of a trial stands beside the decision of an owner as counts, and never as a promise. Its earlier wording stands in *Change*. What Dobby suggests is shown once on the finished job, below the work, with *Keep it* and *No*, and never on the desk. How well jobs went and what the models are told are reached from *Models*.
 
@@ -69,9 +69,9 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin, your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
 
-**Code.** Numbered lines on the sheet, with a field to find something. *What changed* folds what is the same. In a document or a deck somebody handed over, it shows only the passages that changed, each under its heading or slide. A project has its files beside the code, those that run by themselves are named.
+**Code.** Numbered lines on the sheet, with a field to find something. A repaired file opens at *What changed*, which folds what is the same. In a document or a deck somebody handed over, it shows only the passages that changed, each under its heading or slide. A project has its files beside the code, those that run by themselves are named.
 
-**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become numbered corrections. A new version waits until somebody asks for it with *Show the new version*, because it begins the page anew. On a phone a page opens in the full window.
+**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become numbered corrections. A new version waits until somebody asks for it with *Show the new version*, because it begins the page anew. On a phone a page opens in the full window, and one that is closed there is always the newest.
 
 **How it went.** What the job turned on, in order, from its record. A tick adds everything else. Whatever is selected has the four rows of *Why*, and leads to the version as it was.
 

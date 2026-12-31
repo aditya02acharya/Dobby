@@ -144,7 +144,9 @@ class TestsPass(_OfPrograms):
             if original is not None and not suites(original):
                 return replace(
                     passed("You gave it without tests, and it still has none."),
-                    not_tried=["Only what was changed was tried: it has no tests of its own."],
+                    not_tried=[
+                        "It has no tests of its own, so nothing shows that all else still works."
+                    ],
                 )
             return failed("It has no tests, so nothing shows that it does its job.")
         if stopped := _other_runner(project):
@@ -373,6 +375,8 @@ class UntestedPartsNamed(Checker):
         if original := await original_of(ctx):
             # Nobody asked for tests of what was there already, and the change has a check itself.
             apart = [path for path in apart if path not in original.files]
+            if not apart:
+                return passed("No file of code was added to yours without a test.")
         version = ctx.version_of(ctx.deliverable)
         others = [
             each

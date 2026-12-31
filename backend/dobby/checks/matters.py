@@ -6,10 +6,11 @@ from .records import JobRecords
 from .words import effect, quoted
 
 
-def open_matters(records: JobRecords) -> list[Gap]:
-    """What stands in the way of `complete` besides checks. Nobody can waive these."""
+def open_matters(records: JobRecords, *, stopped: bool = False) -> list[Gap]:
+    """What stands in the way of `complete` besides checks. Nobody can waive these. Who `stopped`
+    a job knows that nothing was agreed or delivered."""
     return [
-        *_nothing_agreed(records),
+        *([] if stopped else _nothing_agreed(records)),
         *_questions(records),
         *_unsettled_actions(records),
         *_unread_words(records),

@@ -18,7 +18,10 @@ _PLACE = re.compile(
 )
 _NUMBER = re.compile(r"\d+")
 _FEWEST = 8  # letters and digits; less could be anywhere
+_FEWEST_DIGITS = 3
 _WRITTEN_HERE = re.compile(rf"{re.escape(REMOVED)}|^=== File: .* ===$", re.MULTILINE)
+
+_HIDDEN = re.compile(r"\[hidden (?:\d+|in line \d+)\]")  # what a model reads in place of a secret
 
 
 class Shown:
@@ -33,6 +36,12 @@ class Shown:
     def has(self, pointer: str) -> bool:
         """Whether these words, or this named place such as “slide 3” or “Costs!B4”, are there."""
         pointer = pointer.strip().strip("\"'“”‘’").strip()
+        if _HIDDEN.search(pointer):  # the value itself stands here, so what is around it counts
+            around = [each.strip() for each in _HIDDEN.split(pointer)]
+            enough = sum(character.isalnum() for character in "".join(around)) >= _FEWEST
+            return enough and all(
+                each in self.text or _is_in(self._raw, each) for each in around if each
+            )
         letters = sum(character.isalnum() for character in pointer)
         if letters == 0:
             return False
@@ -40,8 +49,15 @@ class Shown:
             named = rf"(?<!\w){re.escape(pointer)}(?!\w)"  # slide 1 is not slide 12
             return re.search(named, self.text, re.IGNORECASE) is not None
         if letters < _FEWEST and letters < sum(c.isalnum() for c in self.text) / 2:
-            return False
+            return self._is_the_one_figure(pointer)
         return _is_in(self._raw, pointer) or _is_in(self._plain, _plain(pointer))
+
+    def _is_the_one_figure(self, pointer: str) -> bool:
+        """A figure such as “8.380 €” in a table is short, and yet it names one place."""
+        if sum(character.isdigit() for character in pointer) < _FEWEST_DIGITS:
+            return False
+        alone = rf"(?<![\w.,]){re.escape(pointer)}(?!\w|[.,]\d)"
+        return len(re.findall(alone, self.text)) == 1
 
 
 def _is_in(text: SearchableText, pointer: str) -> bool:

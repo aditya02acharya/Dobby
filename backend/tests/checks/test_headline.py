@@ -56,3 +56,14 @@ async def test_so_does_a_reviewer_who_reads_the_work_otherwise(
 )
 def test_figures_and_dates_are_looked_up_with_their_units(headline: str, stated: bool) -> None:
     assert _is_stated(headline, LETTER) == stated
+
+
+async def test_where_nothing_came_of_it_the_agent_says_why(world: World) -> None:
+    await world.job("Repair it.", ["It starts again"])
+    said = "Without the trace the fault was not found"
+    await world.tool_call(
+        "submit", {}, {"report": "", "headline": said}, finished_at=world.services.clock.now()
+    )
+    outcome = await world.decide()
+    assert outcome.status == JobStatus.BLOCKED
+    assert any(said in each and "The agent said" in each for each in outcome.disclosures)

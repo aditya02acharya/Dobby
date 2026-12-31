@@ -29,9 +29,10 @@ from dobby.evidence.normalise import normalise
 from dobby.gateway.errors import InvalidAnswer
 from dobby.gateway.types import ModelCall
 from dobby.jobs.accepted import accept_no_longer
-from dobby.jobs.agreement import add_version
+from dobby.jobs.agreement import add_version, points_give_way
 from dobby.prompts.schemas import Amendment, ReadLine, WantedDeliverable
 from dobby.store.tables import ClauseRow, CommandRow, DecisionRow, JobRow
+from dobby.tools.pointed import pointed_at
 
 from . import wording
 from .kit import Hold
@@ -138,7 +139,7 @@ class Amender:
             request=job.request,
             brief=wording.brief(None, clauses),
             files="\n".join(f"- {each.filename} ({each.kind}, “{each.title}”)" for each in files),
-            about=_about(command, clauses),
+            about=pointed_at(command, clauses),
             instruction=command.text,
             short_answer="yes" if job.mode == JobMode.DIRECT else "",
         )
@@ -173,14 +174,6 @@ def _waiting(job_id: str) -> Select[CommandRow]:
 async def _clauses(session: AsyncSession, job_id: str) -> Sequence[ClauseRow]:
     query = select(ClauseRow).where(ClauseRow.job_id == job_id).order_by(ClauseRow.number)
     return (await session.scalars(query)).all()
-
-
-def _about(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
-    line = next((each for each in clauses if each.id == command.clause_id), None)
-    named = [f"line {line.number} of the brief"] if line else []
-    if command.passage:
-        named.append(f"the passage “{command.passage}”")
-    return " and ".join(named)
 
 
 # --- What becomes of it --------------------------------------------------------------
@@ -256,6 +249,9 @@ async def _store(
             why = "What a job may use is changed there, and never read out of an instruction."
             session.add(DecisionRow(job_id=job.id, text=text, rationale=why, by="engine", at=now))
             await kit.events.append(session, job.id, "decision", {"text": text})
+    for clause in lines.touched:
+        if any(each["command_id"] == command.id for each in clause.changed_by):
+            await points_give_way(session, clause, command.id)
     version = None
     if lines.touched or grew:
         await session.flush()

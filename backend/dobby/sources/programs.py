@@ -51,8 +51,26 @@ async def read_by_programs(
     """Ids of the files that a program read by name or pattern."""
     if not items:
         return frozenset()
-    programs = await session.scalars(
-        select(ToolCallRow.arguments["code"].astext).where(
+    found = set[str]()
+    for code, _ in await _that_ran(session, job_id):
+        found |= {
+            item.file.id
+            for item in items
+            if item.file.id not in found and any(reads(code, name) for name in _names(item))
+        }
+    return frozenset(found)
+
+
+async def results_over(session: AsyncSession, job_id: str, item: Item) -> list[str]:
+    """What the programs that read this file reported."""
+    ran = await _that_ran(session, job_id)
+    return [result for code, result in ran if any(reads(code, name) for name in _names(item))]
+
+
+async def _that_ran(session: AsyncSession, job_id: str) -> list[tuple[str, str]]:
+    """The programs that ended well, each with its result."""
+    rows = await session.execute(
+        select(ToolCallRow.arguments["code"].astext, ToolCallRow.result).where(
             ToolCallRow.job_id == job_id,
             ToolCallRow.tool == "run_code",
             ToolCallRow.state == ToolCallState.DONE,
@@ -60,14 +78,7 @@ async def read_by_programs(
             ToolCallRow.data["exit_code"].astext == "0",
         )
     )
-    found = set[str]()
-    for code in filter(None, programs):
-        found |= {
-            item.file.id
-            for item in items
-            if item.file.id not in found and any(reads(code, name) for name in _names(item))
-        }
-    return frozenset(found)
+    return [(code, result) for code, result in rows if code]
 
 
 def _names(item: Item) -> list[str]:

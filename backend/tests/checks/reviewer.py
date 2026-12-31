@@ -58,7 +58,10 @@ class ScriptedReviewer:
         ]
 
     def models(self) -> list[Model]:
-        return [Model(name, name, "", self.respond, vision=False) for name in (REVIEWER, WORKER)]
+        return [
+            Model(REVIEWER, REVIEWER, "", self.respond, vision=True),
+            Model(WORKER, WORKER, "", self.respond, vision=False),
+        ]
 
 
 def approve(clause: str, content: str) -> dict[str, Any]:

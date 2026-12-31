@@ -23,8 +23,9 @@ from dobby.sources.extraction.extractor import Extractor
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
-from dobby.store.tables import DeliverableRow
+from dobby.store.tables import DeliverableRow, DeliverableVersionRow
 
+from .content_block import content_of
 from .exports import export
 from .exports.exporter import export_name
 from .exports.stamped import stamped
@@ -305,10 +306,7 @@ class Deliverables:
         """What changed in the words, sentence by sentence and word by word."""
         record = await self._record(job_id, deliverable_id)
         old, new = record.version(before), record.version(after)
-        texts = [
-            await self._blobs.get_text(each.text_sha256) if each.text_sha256 else ""
-            for each in (old, new)
-        ]
+        texts = [await self._all_words(each, record.row.filename) for each in (old, new)]
         note = ""
         if old.sha256 != new.sha256 and texts[0] == texts[1]:
             note = "The words are the same. What changed is something else, such as the layout."
@@ -318,6 +316,18 @@ class Deliverables:
         return VersionDiff(
             deliverable_id=deliverable_id, before=before, after=after, parts=parts, note=note
         )
+
+    async def _all_words(self, version: DeliverableVersionRow, filename: str) -> str:
+        """With the questions of a page for use, which its scripts write and its text leaves out."""
+        text = await self._blobs.get_text(version.text_sha256) if version.text_sha256 else ""
+        if ending(filename) not in (".html", ".htm"):
+            return text
+        page = (await self._blobs.get(version.sha256)).decode("utf-8", "replace")
+        try:
+            content = await asyncio.to_thread(content_of, page)
+        except Invalid:
+            return text
+        return f"{text}\n\n{content.words}" if content else text
 
     async def _rename(self, record: Record, name: str) -> None:
         name = safe_filename(name)

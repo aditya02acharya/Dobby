@@ -96,7 +96,7 @@
   };
   const wordsOf = (element) => {
     const name = nameOf(element);
-    const words = name ? `The ${name} ${kindOf(element)}` : `A ${kindOf(element)}`;
+    const words = name ? `the “${name}” ${kindOf(element)}` : `a ${kindOf(element)}`;
     const question = element.closest('[data-question]');
     const about = question && question !== element && question.querySelector('legend, h2, h3, h4, p');
     return about && about !== element ? `${words}, in “${short(about.textContent, 80)}”` : words;

@@ -68,7 +68,7 @@ function AsAsked() {
   return (
     <div className={styles.asked}>
       <p className="ink">{job.request}</p>
-      {!ended && <p className="quiet small">Dobby turns this into numbered lines before it starts.</p>}
+      {!ended && job.mode !== "direct" && <p className="quiet small">Dobby turns this into numbered lines before it starts.</p>}
     </div>
   );
 }

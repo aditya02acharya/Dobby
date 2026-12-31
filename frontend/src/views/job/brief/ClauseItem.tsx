@@ -13,7 +13,7 @@ import { HandingField } from "@/components/material/HandingField";
 import { Problem } from "@/components/Said";
 import { useProof } from "../proof";
 import styles from "./Brief.module.css";
-import { checkMark, originMark } from "./standing";
+import { checkMark, isGuess, originMark } from "./standing";
 
 /** One line of the brief: its number, its words, and a mark only for what is unusual. */
 export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut: () => void }) {
@@ -33,7 +33,7 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
   }, [selected]);
 
   return (
-    <li ref={item} className={styles.clause} data-selected={selected || undefined} data-origin={clause.origin}>
+    <li ref={item} className={styles.clause} data-selected={selected || undefined} data-guess={isGuess(clause) || undefined}>
       <button
         type="button"
         data-pick
@@ -45,7 +45,6 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
         <span className={styles.number}>{clause.number}</span>
         <span>
           {clause.text}
-          {!clause.required && !isKept && <span className="quiet"> If there is room.</span>}
           {marks.map(({ words, tone }) => (
             <span key={words} className={styles.mark} data-tone={tone}>
               {words}
@@ -53,10 +52,10 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
           ))}
         </span>
       </button>
-      {selected && clause.origin === "assumed" && clause.why && <p className={styles.reason}>{clause.why}</p>}
+      {selected && isGuess(clause) && clause.why && <p className={styles.reason}>{clause.why}</p>}
       {selected && mayAct && !editing && (
         <div className={styles.acts}>
-          {clause.origin === "assumed" && (
+          {isGuess(clause) && (
             <Button size="lesser" busy={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { confirm: true } })}>
               That is right
             </Button>

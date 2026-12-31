@@ -168,6 +168,19 @@ async def test_what_changed_in_a_file_is_told_by_its_paragraphs(world, reviewer,
     assert (file.changed, file.of, file.first) == (1, 4, ["It costs $400."])
 
 
+async def test_a_round_that_changed_nothing_says_so(world, reviewer, clock) -> None:
+    """Every check still passes, so the stamp alone would read as if the change had been made."""
+    await finished(world, clock)
+    await revise(world, clock, "Say what it costs.")
+    unchanged = "Nothing in the result was changed in this round."
+    outcome = await world.decide()
+    assert outcome.status == JobStatus.COMPLETE
+    assert unchanged in outcome.disclosures
+
+    await world.deliver(LETTER + "\nIt costs $400.\n", filename="letter.txt")
+    assert unchanged not in (await world.decide()).disclosures
+
+
 async def test_a_round_is_opened_as_it_was(world, reviewer, clock) -> None:
     letter = await finished(world, clock)
     await revise(world, clock, "In French.")

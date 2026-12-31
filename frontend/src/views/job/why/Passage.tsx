@@ -15,11 +15,14 @@ const kindWords: Record<Source["kind"], string> = {
   person: "Your words",
 };
 
+/** What begins a place or a version, and stands within the sentence here. */
+const WITHIN = /^(?:Page|Sheet|Section|Clause|Table|Row|Line|Last|Updated)\b/;
+
 /** "Pennard Networks, 18 December 2026. Your file, page 2" */
 export function sourceWords(source: Source, locator: string, now: number): string {
   const who = [source.author || source.publisher, source.published_at && day(source.published_at, now)].filter(Boolean).join(", ");
-  const place = [source.version, locator].filter(Boolean).join(", ");
-  const where = place ? `${kindWords[source.kind]}, ${place.replace(/^(Page|Sheet|Section|Clause|Table|Row|Line)\b/, (word) => word.toLowerCase())}` : kindWords[source.kind];
+  const places = [source.version, locator].filter(Boolean).map((each) => each.replace(WITHIN, (word) => word.toLowerCase()));
+  const where = [kindWords[source.kind], ...places].join(", ");
   return who ? `${who}. ${where}` : where;
 }
 

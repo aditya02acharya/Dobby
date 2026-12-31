@@ -8,9 +8,9 @@ export async function accessible(page: Page): Promise<void> {
   expect(violations.map(({ id, nodes }) => ({ id, where: nodes.map((node) => node.target.join(" ")) }))).toEqual([]);
 }
 
-/** Nothing makes the page scroll sideways. */
+/** Nothing makes the page scroll sideways. A phone widens `innerWidth` to what does not fit, so it proves nothing. */
 export async function fits(page: Page): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 
 export function isPhone(page: Page): boolean {

@@ -316,7 +316,10 @@ def _note(answer: SupportJudgement) -> str:
     if answer.verdict == Support.SUPPORTED:
         return ""
     fix = f" The passage does support: “{answer.narrower}”" if answer.narrower else ""
-    return f"{answer.missing}{fix}".strip()
+    missing = answer.missing.strip()
+    if fix and missing and missing[-1] not in ".!?":
+        missing += "."
+    return f"{missing[:1].upper()}{missing[1:]}{fix}".strip()
 
 
 def _suspects(pairs: Sequence[_Pair], material: _Material) -> list[Suspect]:

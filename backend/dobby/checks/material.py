@@ -10,6 +10,7 @@ from dobby.evidence.marks import without_markers
 from dobby.jobs.guesses import open_guesses
 from dobby.sources.said import answered, in_force, own_lines
 from dobby.store.tables import ClauseRow, DeliverableRow
+from dobby.tools.pointed import pointed_at
 
 from .context import CannotCheck, CheckContext
 from .nature import WITHOUT_WORDS, kinds_of
@@ -36,6 +37,7 @@ _FOCUS = {
     "with it, and whether its explanations are right",
 }
 HEADLINE = "=== The result in one sentence, as the person reads it above the work ==="
+_ABOVE = "=== What the person reads above the work ==="
 _OTHERS = 20_000  # characters of the other files
 _CHANGED = 12_000  # characters of the lines that differ from what the person gave
 _SIGNS = {"added": "+", "removed": "-"}
@@ -64,14 +66,21 @@ async def shown_text(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) 
     return "\n\n".join(parts)
 
 
+def told_above(records: JobRecords, deliverables: Sequence[DeliverableRow]) -> str:
+    said = without_vouching(records.told_above(deliverables)).strip()
+    return f"{_ABOVE}\n{said}" if said else ""
+
+
 async def _words(ctx: CheckContext, deliverable: DeliverableRow) -> str:
     """Of an archive with a program in it, the program."""
     if suffix(deliverable.filename) == ".zip":
         project = await ctx.project(deliverable)
         if project.code:
             return project.listing
-    text = await ctx.text(deliverable)
-    return own_code(text) if deliverable.kind == DeliverableKind.INTERACTIVE else text
+    if deliverable.kind == DeliverableKind.INTERACTIVE and suffix(deliverable.filename) != ".zip":
+        # What it asks, explains and does stands in its scripts, and the words leave those out.
+        return own_code((await ctx.data(deliverable)).decode("utf-8", "replace"))
+    return await ctx.text(deliverable)
 
 
 async def other_files(ctx: CheckContext, besides: DeliverableRow) -> str:
@@ -191,8 +200,11 @@ def _mark(clause: ClauseRow) -> str:
 
 def later_words(records: JobRecords) -> str:
     """What the person said after the request, which takes precedence over it."""
-    instructions = in_force(records.instructions)
-    lines = [f"Later instruction: {each.text}" for each in instructions if each.text]
+    lines = []
+    for each in in_force(records.instructions):
+        if each.text:
+            about = pointed_at(each, records.clauses)
+            lines.append(f"Later instruction{f' ({about})' if about else ''}: {each.text}")
     lines += [
         f"Asked “{each.text}”, the person answered: {each.answer}"
         for each in answered(records.questions)

@@ -55,6 +55,7 @@ class Original:
     written_at: datetime
     claims: Mapping[int, ClaimRecord] = field(default_factory=dict)
     sources: Mapping[str, SourceRow] = field(default_factory=dict)
+    files: Mapping[str, str] = field(default_factory=dict)  # names of the material, by letter
     pictures: Mapping[str, bytes] = field(default_factory=dict)
     locked: Sequence[str] = ()  # passages that must still be there
     label: Label | None = None
@@ -74,7 +75,7 @@ def export(original: Original, fmt: str) -> Exported:
             f"{original.filename} cannot be downloaded as {fmt}. It is available as "
             f"{', '.join(known)}."
         )
-    notes = SourceNotes(original.claims, original.sources, original.zone)
+    notes = SourceNotes(original.claims, original.sources, original.files, original.zone)
     written = _from_markdown(original, fmt, notes) if original.is_markdown else None
     data, actual = written or _from_file(original, fmt, notes)
     if actual in _OFFICE:
@@ -164,7 +165,7 @@ def _site(original: Original, notes: SourceNotes) -> bytes:
     for path, content in files.items():
         if ending(path) not in WEB_PAGES:
             continue
-        own = SourceNotes(notes.claims, notes.sources, notes.zone)
+        own = SourceNotes(notes.claims, notes.sources, notes.files, notes.zone)
         page = finished_page(content.decode("utf-8", "replace"), own, original.label)
         if own.used and (missing := losses(page.encode(), "html", own.used)):
             raise ExportIncomplete(f"{path} was not handed out, because it lost {missing[0]}.")

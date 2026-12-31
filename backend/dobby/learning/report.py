@@ -132,7 +132,9 @@ def _notes(jobs: list[_Job], judged: list[_Job], decisions: int) -> list[str]:
     claimed = [job for job in judged if job.status == JobStatus.COMPLETE]
     if claimed:
         right = sum(job.verified for job in claimed)
-        notes.append(f"Of {len(claimed)} jobs called complete and then judged, {right} were right.")
+        of = f"Of {len(claimed)} {'job' if len(claimed) == 1 else 'jobs'}"
+        were = "was" if right == 1 else "were"
+        notes.append(f"{of} called complete and then judged, {right} {were} right.")
     if unknown := sum(job.unknown_calls for job in judged):
         notes.append(f"The cost of {unknown} model calls is not known, so real costs are higher.")
     if 0 < decisions < ENOUGH:

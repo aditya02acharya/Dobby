@@ -21,10 +21,10 @@ test("a job asked for on the new-job sheet is watched while it reads, writes and
   await page.keyboard.press("Control+Enter");
   await expect(page).toHaveURL(/\/jobs\/job_/);
 
-  // The request becomes a title and numbered lines, one of them an assumption.
+  // The request becomes a title and numbered lines, two of which nobody has said.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(BRIEFING_TITLE);
-  await expect(lines(page)).toHaveCount(3);
-  await expect(lines(page).filter({ hasText: "Dobby assumed" })).toHaveCount(1);
+  await expect(lines(page)).toHaveCount(4);
+  await expect(lines(page).filter({ hasText: "Dobby assumed" })).toHaveCount(2);
 
   // What it is doing, in words, and what it has read so far.
   await expect(page.getByText(/^(Searching for|Opening|Reading (Electric bus programme|Audit))/)).toBeVisible();
@@ -38,8 +38,9 @@ test("a job asked for on the new-job sheet is watched while it reads, writes and
 
   // It stops for the two emails, and says what would come of stopping now.
   await expect(page.getByText("Waiting for your approval")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Not finished", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^If it stopped now: partial, \d+ gaps$/ })).toBeVisible();
+  await page.getByRole("button", { name: "Waiting for you", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "If it stopped now: partial" })).toBeVisible();
+  await page.keyboard.press("Escape");
   // One decision stands above the work, and the others behind a link.
   await page.getByRole("button", { name: /^\d more to decide$/ }).click();
   await expect(page.getByRole("link", { name: "Read it and decide" })).toHaveCount(2);
@@ -47,28 +48,31 @@ test("a job asked for on the new-job sheet is watched while it reads, writes and
 
 test("a statement says why it is so beside the words", async ({ page }) => {
   await openRunningJob(page, BRIEFING_TITLE);
-  await sheet(page).getByRole("button", { name: /^Statement 1\./ }).click();
+  await sheet(page).getByRole("button", { name: /^Statement 1\b/ }).click();
   await expect(page).toHaveURL(/claim=1/);
   await expect(why(page)).toContainText("Audit of the electric bus programme: summary");
   await expect(why(page)).toContainText("On 30 September 2026 there were 104 electric buses in passenger service, 34% of the fleet of 310");
   await expect(why(page)).toContainText("Nobody has judged this yet.");
 
-  // A calculation shows its working, not a source.
-  await sheet(page).getByRole("button", { name: /^Statement 4\./ }).click();
-  await expect(why(page)).toContainText("120 - 104 = 16");
-
-  // The two sources that disagree are set side by side under Why.
+  // The two sources that disagree about it are set side by side.
+  await why(page).getByText("Sources disagreed on this").click();
   const disagreement = why(page).getByRole("table", { name: /different numbers of electric buses/ });
   await expect(disagreement.getByRole("row")).toHaveText([/Who\s*Says/, /Electric bus programme.*120 in service/, /Audit.*104 in passenger service/]);
+
+  // A calculation shows its working, not a source.
+  await sheet(page).getByRole("button", { name: /^Statement 4\b/ }).click();
+  await expect(why(page)).toContainText("120 - 104 = 16");
 });
 
 test("a question is answered, an assumption confirmed and a line of the brief changed", async ({ page }) => {
   await openRunningJob(page, BRIEFING_TITLE);
   await page.getByRole("button", { name: /^\d more to decide$/ }).click();
   const question = page.getByRole("listitem").filter({ hasText: "Should the briefing cover the cost of the programme as well?" });
-  await expect(question).toContainText("Dobby goes on with No, only the number of buses meanwhile.");
+  await expect(question).toContainText("Until you answer, Dobby assumes: Leaves out what the programme costs.");
   await page.getByRole("button", { name: "No, only the buses" }).click();
   await expect(page.getByRole("button", { name: "No, only the buses" })).toBeHidden();
+  // The line that Dobby had assumed goes by the answer now.
+  await expect(lines(page).filter({ hasText: "Leaves out what the programme costs" })).toContainText("Your later words count");
 
   const assumed = brief(page).getByRole("listitem").filter({ hasText: "Figures are those of 30 September 2026" });
   await assumed.getByRole("button", { name: /Figures are those/ }).click();
@@ -83,7 +87,7 @@ test("a question is answered, an assumption confirmed and a line of the brief ch
   await expect(brief(page).getByRole("button", { name: /Stays under 350 words/ })).toBeVisible();
 
   await page.reload();
-  await expect(lines(page)).toHaveCount(3);
+  await expect(lines(page)).toHaveCount(4);
   await expect(lines(page).filter({ hasText: "Stays under 350 words" })).toHaveCount(1);
   await expect(lines(page).filter({ hasText: "Dobby assumed" })).toHaveCount(0);
 });
@@ -166,12 +170,15 @@ test("the job goes on, follows the instruction in a second version and passes it
   await page.getByRole("button", { name: "Version 2", exact: true }).click();
   await page.getByRole("button", { name: "What changed since version 1" }).click();
   await expect(page).toHaveURL(/compare=1/);
+  // The panel is gone, and not only the button in it that turned into another.
+  await expect(page.getByRole("button", { name: "Stop comparing" })).toBeHidden();
   await expect(sheet(page).locator("ins")).toContainText("Harrow Lane depot");
+  await page.getByRole("button", { name: "Version 2", exact: true }).click();
   await page.getByRole("button", { name: "Stop comparing" }).click();
   await expect(sheet(page).locator("ins")).toHaveCount(0);
 
   // Every statement was judged by the reviewer, and it is said to whoever asks.
-  await sheet(page).getByRole("button", { name: /^Statement 1\./ }).click();
+  await sheet(page).getByRole("button", { name: /^Statement 1\b/ }).click();
   await expect(why(page).getByRole("term").filter({ hasText: "Checked" })).toBeVisible();
   await expect(why(page)).not.toContainText("Nobody has judged this yet.");
   await page.getByRole("button", { name: "Complete", exact: true }).click();

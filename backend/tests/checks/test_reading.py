@@ -160,6 +160,24 @@ def test_places_are_looked_up() -> None:
     assert not shown.has("")
 
 
+def test_a_figure_that_stands_in_one_place_shows_that_place() -> None:
+    shown = Shown(
+        "| Grant | none | 8.380 €[^c6] |\n| Price | 34.007,34 € | 41.900 € |\n2027, 2027, 25 %"
+    )
+    assert shown.has("8.380 €")
+    assert shown.has("41.900")
+    for elsewhere in ("8.38", "007,34", "2027", "25 %", "8.390 €"):
+        assert not shown.has(elsewhere), elsewhere
+
+
+def test_a_line_with_a_hidden_value_is_found_though_the_reviewer_never_saw_the_value() -> None:
+    shown = Shown("import smtplib\ns.login('me@example.com', 'Wint3r-2025!')  # accounts\ns.quit()")
+    assert shown.has("s.login('me@example.com', '[hidden 2]')  # accounts")
+    assert not shown.has("ftp.connect(host='files.example', user='[hidden 2]')")
+    assert not shown.has("[hidden 2]")
+    assert not shown.has("s [hidden 2]")
+
+
 def test_lists_and_counts() -> None:
     assert listed(["a", "b", "c"]) == "a, b and c"
     assert listed(["a", "b", "c"], most=2) == "a, b and 1 more"

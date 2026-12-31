@@ -24,7 +24,7 @@ const isGuess = (origin: UseOrigin) => origin === "guessed" || origin === "infer
 
 /** What something is for, as a blank: blue when Dobby guessed it, ink once a person chose. */
 export function UseBlank({ name, handed, use, origin, together = 1, onChoose }: UseBlankProps) {
-  const [forAll, setForAll] = useState(true);
+  const [forAll, setForAll] = useState(false);
   const [more, setMore] = useState(false);
   const { suits, others } = usesFor(handed);
   // What it is used for now is always among them, also where it is an unusual choice.

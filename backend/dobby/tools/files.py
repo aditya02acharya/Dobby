@@ -10,7 +10,7 @@ from pydantic import Field
 from dobby.contract import Coverage, Deliverable, MaterialUse, UseOrigin
 from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables
-from dobby.sandbox.errors import SandboxUnavailable
+from dobby.sandbox.errors import SandboxFileMissing, SandboxUnavailable
 from dobby.sources.coverage import readings
 from dobby.sources.languages import format_of
 from dobby.sources.library import Opened, Slice, Sources
@@ -22,6 +22,7 @@ from dobby.store.session import Database
 from .base import ToolContext, ToolFailed, ToolResult, in_one_line, outside
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 from .delivering import find_deliverable
+from .looking import can_be_seen
 from .reading import describe_source, shown
 from .trees import tree
 from .workcopy import WORK
@@ -164,7 +165,7 @@ class ReadFile(BuiltIn):
                 ctx.job_id, item.file.id, limits=ctx.limits, epoch=ctx.epoch
             )
         return await self._read_opened(
-            ctx, _number(item, opened), args, _missing(item) or [opened.message]
+            ctx, _number(ctx, item, opened), args, _missing(item) or [opened.message]
         )
 
     async def _read_opened(
@@ -225,7 +226,13 @@ class ReadFile(BuiltIn):
         await ctx.say(f"Reading {PurePosixPath(path).name}")
         if ctx.to_change and path.removeprefix("./").startswith(f"{WORK}/"):
             await self._workspace.prepare(ctx.job_id, ctx.epoch)  # no program has run yet, perhaps
-        data = await self._workspace.sandbox.get(ctx.job_id, path, max_bytes=_LARGEST_TEXT)
+        try:
+            data = await self._workspace.sandbox.get(ctx.job_id, path, max_bytes=_LARGEST_TEXT)
+        except SandboxFileMissing as error:
+            raise ToolFailed(
+                f"There is no file “{in_one_line(path)}”. Files from the person are read by their "
+                f"letter: {', '.join(supplied) or 'there are none'}. list_files names everything."
+            ) from error
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError as error:
@@ -236,9 +243,11 @@ class ReadFile(BuiltIn):
         return ToolResult(f"{path}\n{outside(path, _piece(text, args))}", {"path": path})
 
 
-def _number(item: Item, opened: Opened) -> int:
+def _number(ctx: ToolContext, item: Item, opened: Opened) -> int:
     if opened.source is None:
-        raise ToolFailed(f"{item.letter} has no text to read. {opened.message}")
+        may_look = ctx.to_see and (ctx.sees or bool(ctx.eyes)) and can_be_seen(item.name)
+        instead = f" Look at it with look_at and {item.letter}." if may_look else ""
+        raise ToolFailed(f"{item.letter} has no text to read. {opened.message}{instead}")
     return opened.source.number
 
 

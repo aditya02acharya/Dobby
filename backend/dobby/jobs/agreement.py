@@ -1,6 +1,6 @@
 """The lines of a brief as they stand, and the version that every change to them makes."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Brief, Clause, ClauseOrigin, StrandRole
 from dobby.store.events import EventLog
-from dobby.store.tables import BriefRow, ClauseRow, JobRow, StrandRow
+from dobby.store.tables import BriefRow, ClauseRow, JobRow, QuestionRow, StrandRow
 
 
 async def read_brief(session: AsyncSession, job_id: str) -> Brief:
@@ -59,6 +59,30 @@ async def add_version(
     return brief
 
 
+async def points_give_way(session: AsyncSession, clause: ClauseRow, command_id: str) -> None:
+    """Whoever said something new about a line is not asked about it any more. Where nothing could
+    be assumed, the question stays: only an answer settles that."""
+    for point in await points_about(session, clause):
+        if point.is_open and not point.is_awaited:
+            point.replaced_by = command_id
+
+
+async def points_stand_again(
+    session: AsyncSession, clause: ClauseRow, command_ids: Collection[str]
+) -> None:
+    """The words that they gave way to were taken back, or do not concern the line."""
+    for point in await points_about(session, clause):
+        if point.replaced_by in command_ids:
+            point.replaced_by = None
+
+
+async def points_about(session: AsyncSession, clause: ClauseRow) -> Sequence[QuestionRow]:
+    query = select(QuestionRow).where(
+        QuestionRow.job_id == clause.job_id, QuestionRow.clause_id == clause.id
+    )
+    return (await session.scalars(query)).all()
+
+
 async def take_back_lines(
     session: AsyncSession,
     events: EventLog,
@@ -77,6 +101,7 @@ async def take_back_lines(
         goes = clause.active and was_only_read and clause.command_id in command_ids
         if goes or len(kept) < len(clause.changed_by):
             clause.active, clause.changed_by = clause.active and not goes, kept
+            await points_stand_again(session, clause, command_ids)
             touched.append(clause)
     if touched:
         numbers = [each.number for each in touched]

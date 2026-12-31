@@ -43,6 +43,17 @@ export function GapList({ gaps, acts = true, onGo }: GapListProps) {
                   Line {line.number}
                 </TextButton>
               )}
+              {!line && check && check.proofs.length > 0 && (
+                <TextButton
+                  onClick={() => {
+                    go({ why: undefined, clause: undefined, check: check.id, claim: undefined });
+                    open("evidence");
+                    onGo?.();
+                  }}
+                >
+                  Why
+                </TextButton>
+              )}
             </p>
             {/* While it works, Dobby sees to it. */}
             {acts && ended && check && <CheckActs check={check} also={gap.also} />}

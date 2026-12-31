@@ -13,8 +13,8 @@
 }
 .grid tr > :first-child { border-inline-start: 0; width: 38px; }
 .grid tr > :last-child { border-inline-end: 0; }
-.grid td { border: 1px solid var(--rule); padding: 5px 10px; height: 31px; white-space: nowrap; cursor: cell; }
-.grid td[data-number] { text-align: end; }
+.grid td { border: 1px solid var(--rule); padding: 5px 10px; height: 31px; line-height: 1.25; cursor: cell; }
+.grid td[data-number] { text-align: end; white-space: nowrap; }
 .grid td:hover { background: var(--sheet-tint); }
 .grid td[aria-selected="true"] { outline: 2px solid var(--text); outline-offset: -2px; }
 .grid td[data-bad] { background: var(--fail-wash); }
@@ -31,6 +31,5 @@
   .grid { font-size: 0.8125rem; }
   .grid :is(td, th) { padding: 5px 6px; }
   .grid tr > :first-child { width: 26px; padding-inline: 3px; }
-  .grid td:not([data-number]) { white-space: normal; line-height: 1.2; }
 }
 @media (max-width: 960px) { .sheets button { min-height: 44px; } }

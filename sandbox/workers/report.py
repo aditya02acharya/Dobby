@@ -9,7 +9,11 @@ from typing import Any
 
 
 class Unusable(Exception):
-    """The input cannot be processed. The message is shown to the agent and to people."""
+    """It cannot be done. The message is shown to the agent and to people."""
+
+
+class NotStarted(Exception):
+    """A program that the worker needs did not start, which says nothing about the file."""
 
 
 def answer(work: Callable[[dict[str, Any], Path], dict[str, Any]]) -> None:
@@ -20,7 +24,12 @@ def answer(work: Callable[[dict[str, Any], Path], dict[str, Any]]) -> None:
         report = work(request, out)
     except Unusable as problem:
         report = {"error": str(problem)}
+    except NotStarted as problem:
+        traceback.print_exc()
+        report = {"error": str(problem), "not_started": True}
     except Exception as problem:
         traceback.print_exc()
         report = {"error": f"{type(problem).__name__}: {problem}"[:2000]}
+        if isinstance(problem, BlockingIOError) or "can't start new thread" in str(problem):
+            report = {"error": "The sandbox has too much to do at once.", "not_started": True}
     (out / "report.json").write_text(json.dumps(report), encoding="utf-8")

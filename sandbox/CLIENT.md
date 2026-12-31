@@ -217,6 +217,7 @@ the sandbox could not check that part.
 | 409 | `conflict` | The run id is in use, or a folder is in the way |
 | 413 | `too_large` | File over 256 MB (a setting), workspace over 2 GB, or an archive that unpacks to too much. `exec` still runs then, but no file can grow, so that a program can delete what is not needed |
 | 422 | `could_not_process` | Broken or unsupported file, wrong cell, time limit; `detail.log` has more |
+| 503 | `not_started` | The browser of the sandbox did not start, which says nothing about the file |
 | 507 | `no_space` | The volume is almost full |
 | 500 | `internal_error` | A defect in the sandbox; its log has the details |
 

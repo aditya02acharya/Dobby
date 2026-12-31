@@ -28,7 +28,6 @@ log = logging.getLogger(__name__)
 
 _WAITING_AT_ONCE = 20
 _STRIKES = 3  # a file that breaks a sandbox which is otherwise well is not tried for ever
-_NO_PAGES = "This kind of file has no pages to show."
 _NOT_DRAWN = "The pages could not be drawn."
 
 type _Key = tuple[str, int]  # deliverable and version
@@ -73,12 +72,14 @@ class Pages:
         self._strikes: Counter[_Key] = Counter()
 
     async def render(self, deliverable_id: str, number: int) -> int:
-        """Harmless to repeat: pages are drawn again only if the file, or its notes, changed."""
+        """Harmless to repeat: pages are drawn again only if the file, or its notes, changed, or if
+        they could not be drawn: a person who asks for that check again wants another try."""
         key = (deliverable_id, number)
         async with self._drawing.setdefault(key, asyncio.Lock()):
             loaded = await self._originals.load(deliverable_id, number)
             file = await printable(loaded.original)
-            if _is_drawn(loaded.version, file):
+            failed = bool(loaded.version.render_note) and not loaded.version.pages
+            if _is_drawn(loaded.version, file) and not failed:
                 if loaded.version.pdf_asked_at:
                     await self._answer(key)
                 return loaded.version.page_count
@@ -145,7 +146,7 @@ class Pages:
 
     async def _draw(self, key: _Key, file: Printable) -> _Drawn:
         if ending(file.file.filename) not in WITH_PAGES:
-            return _Drawn([], None, _NO_PAGES)
+            return _Drawn([], None, "")
         # Another worker may be drawing the same version, and each clears up after itself.
         workspace = f"pages-{key[0]}-{key[1]}-{token_hex(4)}"
         try:
@@ -163,7 +164,7 @@ class Pages:
     async def _in_sandbox(self, workspace: str, file: Printable) -> _Drawn:
         path = await self._upload(workspace, file)
         if path is None:
-            return _Drawn([], None, _NO_PAGES)
+            return _Drawn([], None, "")
         answer = await self._sandbox.render(workspace, path)
         pages = [
             await self._blobs.put(
