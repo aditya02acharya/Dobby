@@ -5,7 +5,7 @@ import { fromAddress } from './address.ts';
 import { all, html, make, read, wanted } from './dom.ts';
 import { drawing } from './drawing.ts';
 import { faults, part } from './faults.ts';
-import { firstValues, listenToFields } from './fields.ts';
+import { asFieldsHaveThem, firstValues, listenToFields } from './fields.ts';
 import { drawLinks } from './links/links.ts';
 import { drawMap } from './map/list.ts';
 import { map } from './map/map.ts';
@@ -32,7 +32,7 @@ const FIGURES = [
 
 function start(): void {
   page.data = part('data', () => read('data'));
-  state.begin(firstValues(), framed ? {} : fromAddress(location.hash));
+  state.begin(firstValues(), framed ? {} : asFieldsHaveThem(fromAddress(location.hash)));
   listenToFields(state, set);
   addSteppers(state, set);
   for (const button of all('[data-copy]')) part('data-copy', () => wanted(button.dataset.copy, 'data-copy'));

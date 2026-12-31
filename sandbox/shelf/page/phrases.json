@@ -74,6 +74,9 @@
   "#: no difference": {
     "ar": "#: لا فرق", "de": "#: kein Unterschied", "es": "#: ninguna diferencia", "fr": "# : aucune différence"
   },
+  "#: here it turns": {
+    "ar": "#: هنا ينقلب الأمر", "de": "#: hier kippt es", "es": "#: aquí cambia", "fr": "# : ici, cela bascule"
+  },
   "What this rests on": {
     "ar": "ما يستند إليه هذا", "de": "Worauf das beruht", "es": "En qué se basa esto", "fr": "Sur quoi cela repose"
   },

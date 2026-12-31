@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from bs4 import BeautifulSoup, Tag
 
-type Value = bool | int | float | str
+type Value = bool | int | float | str | None  # None: nothing stands in a number field yet
 
 MOST_VALUES = 3000  # of one field, and of all fields together
 _WHERE = ["main", "aside"]  # where the shelf looks for fields
@@ -38,11 +38,12 @@ def _values(field: Tag, name: str) -> list[Value]:
     match field.get("type"):
         case "checkbox":
             return [False, True]
-        case "range":
+        case "range" | "number":
             return _steps(field, name)
     raise ValueError(
-        f'What can be put into the field {name} cannot be listed. Use type="range", "checkbox" or '
-        '"radio", or a select of one choice; or leave out work and write a page with its own calc.'
+        f'What can be put into the field {name} cannot be listed. Use type="range", "number", '
+        '"checkbox" or "radio", or a select of one choice; or leave out work and write a page with '
+        "its own calc."
     )
 
 
@@ -60,7 +61,7 @@ def _choices(group: list[Tag]) -> list[Value]:
 def _steps(field: Tag, name: str) -> list[Value]:
     try:
         low, high, step = (_number(field[key]) for key in ("min", "max", "step"))
-        start = _number(field.get("value", field["min"]))
+        start = _number(field.get("value") or field["min"])
     except (KeyError, ValueError) as error:
         raise ValueError(f"The field {name} needs min, max and step, each a number.") from error
     if step <= 0 or high <= low:
@@ -75,7 +76,8 @@ def _steps(field: Tag, name: str) -> list[Value]:
     if not low <= start <= high or (start - low) % step:
         # The page would show this value, and the results of the step beside it.
         raise ValueError(f"The field {name} begins with {start}, which is none of its steps.")
-    return [_plain(low + index * step) for index in range(count)]
+    steps: list[Value] = [_plain(low + index * step) for index in range(count)]
+    return steps if field.get("value") or field["type"] == "range" else [None, *steps]
 
 
 def _number(written: object) -> Decimal:
@@ -92,7 +94,7 @@ def _refuse_values_between(html: BeautifulSoup, fields: dict[str, list[Value]]) 
     """The page looks up the nearest step, so any other value would stand beside wrong results."""
     for output in html.select("output[name][data-step]"):
         name, by = str(output["name"]), str(output["data-step"])
-        field = html.find("input", {"name": name, "type": "range"})
+        field = html.find("input", {"name": name, "type": ["range", "number"]})
         if field and by and _number(by) % _number(field["step"]):
             raise ValueError(f"data-step={by} of {name} leads between the steps of its field.")
     for sentence in html.select("[data-show]"):

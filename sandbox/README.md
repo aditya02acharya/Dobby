@@ -18,7 +18,8 @@ shelf/           libraries for single-file pages, pinned by hash, and the comman
   page/          Dobby's own: `dobby.js` and `dobby.css`, made into one file each by `bundle.mjs`
 modules/         Dobby's own Python for the agent's code, imported by name; each folder is a package
   dobby_page/    writes a page that reacts, from HTML and one Python function
-  dobby_check/   reads back what was made
+  dobby_draw/    finishes a picture that is written as SVG
+  dobby_check/   reads back what was made, and looks at a finished page
 fonts/           stand-ins for Office fonts, and fonts for posters, pinned by hash in `display.toml`
 ```
 
@@ -95,15 +96,26 @@ Python function for every combination of their values (3,000 at most) and puts t
 which only looks them up. So nobody writes JavaScript, and page and Python cannot disagree. What would
 mislead is refused in a sentence while the page is written: NaN, a result that is not returned, a field
 that begins or ends between its steps, decimals that the page would cut off, a whole number that a
-browser would round. `type="number"` is refused as well, since a person can type a value there that was
-never worked out.
+browser would round. The shelf keeps to the same steps: a figure that is typed or comes from the address
+of a page goes to the nearest one, and a chart over a field names only values that were worked out. A
+number field may begin empty: `work()` then gets `None`, and also for a figure that the field cannot have.
+
+**`dobby_draw`** sets words as large as their box allows, saves SVG as PNG, JPEG, WebP, PDF or a short
+film, and prints what to mend: words that are cut off, covered, faint, too small for a phone, or in a font
+that is not there or lacks some of their letters. A picture for paper, up to A2, is printed at its real
+size and may have small words. What the picture shows is left to whoever draws it.
 
 **`dobby_check`** finds what other programs pass over without a word: a path in an SVG that a browser
 draws only in part, bars that do not add up, a solid that is open or inside out, a code that cannot be
-scanned. `page()` looks through the drawings in its HTML by itself.
+scanned. `page()` looks through the drawings in its HTML by itself. `python -m dobby_check.pages page.html`
+opens a finished page at 1440 and at 390 wide, tries its values, prints `dobby.faults` with the values at
+which each was seen, and saves pictures. A sheet for paper it prints as well, with a picture of each side, and it
+says for which fields the result is out of sight on a phone. The interface's `/browse` is for the product and its checks: it
+tries steps and controls, and knows nothing of the shelf.
 
 A new module of our own is a folder in `modules/`. The image takes all of them, and their tests are in
-`tests/unit`. The licences are listed in [docs/LICENCES.md](../docs/LICENCES.md).
+`tests/unit`, or in `tests/image` if they need the browser and the fonts of the image. The licences are
+listed in [docs/LICENCES.md](../docs/LICENCES.md).
 
 ## Tests
 

@@ -28,7 +28,11 @@ export const clamp = (value: number, low: number, high: number): number =>
 
 /** The nearest value that a field with this step can have. Its steps begin at its lowest value. */
 export const stepped = (value: number, step: number, low = 0): number =>
-  Number((low + Math.round((value - low) / step) * step).toFixed(6));
+  Number((low + Math.round((value - low) / step) * step).toPrecision(14)); // 0.3, not 0.30000000000000004
+
+/** The highest value that a step leads to. */
+export const lastStep = (low: number, high: number, step: number): number =>
+  low + Math.floor((high - low) / step + 1e-6) * step; // 0.8 / 0.1 is a little less than 8
 
 /** How many places it takes to write each of these values as it is, and not rounded. */
 export const placesOf = (values: readonly number[]): number =>

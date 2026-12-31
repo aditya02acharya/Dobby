@@ -110,7 +110,12 @@ def test_a_body_that_would_not_work(target: Path, body: str, named: str) -> None
         ('<input type="range" name="n" min="3" max="1" step="1">', "a max above its min"),
         ('<input type="range" name="n" min="0" max="9" step="0.001">', "9001 steps, at most 3000"),
         ('<input type="range" name="n" min="1" max="9" step="2" value="4">', "begins with 4"),
-        ('<input type="number" name="n" min="1" max="3" step="1">', "cannot be listed"),
+        ('<input type="number" name="n" value="1">', "n needs min, max and step"),
+        (
+            RANGE.replace("range", "number") + '<output name="n" data-step="0.5"></output>',
+            "between the steps",
+        ),
+        ('<input name="n">', "cannot be listed"),
         ('<textarea name="n"></textarea>', "cannot be listed"),
         (RANGE + RANGE, "Two fields are called n"),
         (f"</main><footer>{RANGE}</footer><main>", "outside of <main>"),
@@ -141,6 +146,20 @@ def test_fields_that_a_table_cannot_follow(target: Path, fields: str, named: str
     with pytest.raises(ValueError, match=re.escape(named)):
         page(target, BODY.format(fields), work=_twice)
     assert not target.exists()
+
+
+def test_a_figure_that_is_typed(target: Path) -> None:
+    page(target, BODY.format(RANGE.replace("range", "number")), work=_twice)
+    assert _table(target)["fields"] == [["n", [1, 2, 3]]]
+
+
+@pytest.mark.parametrize("value", ["", ' value=""'])
+def test_a_figure_that_nobody_gave_yet(target: Path, value: str) -> None:
+    field = f'<input type="number" name="n" min="1" max="3" step="1"{value}>'
+    page(target, BODY.format(field), work=lambda n: {"twice": n and 2 * n, "late": n is None})
+    table = _table(target)
+    assert table["fields"] == [["n", [None, 1, 2, 3]]]
+    assert table["rows"] == [[None, True], [2, False], [4, False], [6, False]]
 
 
 def test_too_many_combinations(target: Path) -> None:

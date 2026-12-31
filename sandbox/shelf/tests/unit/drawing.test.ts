@@ -4,6 +4,7 @@ import { turns } from '../../page/across.ts';
 import { rowsOf } from '../../page/links/rows.ts';
 import { apart, middleOf, type Point, regionsView, streetsView } from '../../page/map/geometry.ts';
 import { Room, wideOf } from '../../page/room.ts';
+import { type Box, crosses, placeForSide, placesBeside } from '../../page/sides.ts';
 import { scale, ticks } from '../../page/scales.ts';
 
 test('round values on an axis', () => {
@@ -14,8 +15,41 @@ test('round values on an axis', () => {
 });
 
 test('where the answer turns', () => {
-  assert.deepEqual(turns([[0, 4], [2, -4], [4, -8], [6, 8]]), [1, 5]);
+  assert.deepEqual(turns([[0, 4], [2, -4], [4, -8], [6, 8]]), [{ at: 1, between: [0, 2] }, { at: 5, between: [4, 6] }]);
+  assert.deepEqual(turns([[0, 4], [2, 0], [4, -8]]), [{ at: 2, between: [2, 2] }]);
+  assert.deepEqual(turns([[0, -4], [2, 0], [4, 0], [6, 8]]), [{ at: 4, between: [4, 4] }]);
   assert.deepEqual(turns([[0, 1], [1, 2]]), []);
+});
+
+test('the words for a side of nought stand where it is so, clear of the line and of what is there', () => {
+  const line = (...ys: number[]): Point[] => ys.map((y, index) => [index * 100, y]);
+  const at = (points: Point[], below: 1 | -1, taken: Box[] = []) => {
+    const place = placeForSide(points, 'Better than 60', below, 200, [40, 400], taken);
+    return place && [place.x, place.anchor, place.rows.length];
+  };
+  const falling = line(100, 100, 100, 200, 300, 300);
+  assert.deepEqual([at(falling, -1), at(falling, 1)], [[8, 'start', 1], [492, 'end', 1]]);
+  assert.deepEqual(at(line(195, 170, 200, 200, 150, 100), -1), [492, 'end', 1]);
+  assert.deepEqual(at(line(300, 300, 120, 120, 300, 300), -1), [250, 'middle', 1]);
+  assert.deepEqual(at(line(300, 195, 190, 195, 300, 300), -1), [200, 'middle', 1], 'beyond a flat side');
+  assert.equal(at(falling, -1, [[0, 0, 500, 200]]), undefined);
+  assert.equal(at(line(195, 190, 195, 300, 300, 300), -1, []), undefined);
+  assert.equal(at(line(300, 300, 300, 300, 300, 300), -1), undefined);
+  assert.equal(crosses([[0, 0], [100, 100]], [40, 40, 60, 60]), true);
+  assert.equal(crosses([[0, 0], [100, 100]], [40, 70, 60, 90]), false);
+});
+
+test('the words of a point stand where the line does not run, and inside of the chart', () => {
+  const beside = (at: Point, line: Point[], taken: Box[] = []) => {
+    const { all, clear } = placesBeside(at, '€1,284', line, [0, 0, 400, 300], taken);
+    return [all.length, ...clear.map(({ anchor, box }) => `${anchor} ${box[1] < at[1] ? 'above' : 'below'}`)];
+  };
+  const rising: Point[] = [[0, 300], [400, 0]];
+  assert.deepEqual(beside([100, 225], rising), [4, 'start below', 'end above']);
+  assert.deepEqual(beside([300, 75], rising), [4, 'end above', 'start below']);
+  assert.deepEqual(beside([100, 75], [[0, 0], [400, 300]]), [4, 'start above', 'end below']);
+  assert.deepEqual(beside([0, 300], rising), [1]);
+  assert.deepEqual(beside([100, 225], rising, [[110, 230, 200, 260]]), [4, 'end above']);
 });
 
 test('words keep clear of marks and of each other, and must-words always stand', () => {

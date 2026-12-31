@@ -121,7 +121,7 @@ test('an axis of small figures and of years is written as it is', async () => {
     <input type="range" name="year" min="2021" max="2031" step="2" value="2023" aria-label="Year"></figure>`,
   { more: calc('return { gap: (now.year - 2026.5) / 10 };') });
   const words = await page.frame.locator('figure svg text').allTextContents();
-  assert.ok(['−€0.50', '€0.25', '2022', '−€0.35', '2026.5: no difference'].every((each) => words.includes(each)), words.join());
+  assert.ok(['−€0.50', '€0.25', '2022', '−€0.35', '2025 – 2027: here it turns'].every((each) => words.includes(each)), words.join());
   const box = await page.frame.locator('figure svg').boundingBox();
   assert.ok(box);
   for (const [share, year] of [[0.5, '2025'], [0.99, '2031']] as const) {
@@ -130,6 +130,67 @@ test('an axis of small figures and of years is written as it is', async () => {
     assert.equal(await page.frame.evaluate(() => String(window.dobby.now.year)), year);
   }
   await page.end();
+});
+
+test('a chart asks only for values that its field can have, and names no other', async () => {
+  const chart = (step: string, turn: number, width: number) => open(`<h1>One</h1>
+    <figure data-chart="across" data-x="n" data-y="gap" data-title="Gain" data-xunit=" m">
+    <input type="range" name="n" min="0" max="1000" step="${step}" value="0" aria-label="N"></figure>`,
+  { width, more: `<script>window.asked = new Set();</script>${calc(`asked.add(now.n); return { gap: now.n - ${turn} };`)}` });
+  for (const [step, turn, width, said, most] of [
+    ['100', 430, 1280, '400 – 500 m: here it turns', 11], ['100', 500, 1280, '500 m: no difference', 11],
+    ['1', 630.5, 1280, '630 – 631 m: here it turns', 420], ['1', 630.5, 390, '630 – 631 m', 420],
+  ] as const) {
+    const page = await chart(step, turn, width);
+    const words = await page.frame.locator('figure svg text').allTextContents();
+    assert.ok(words.includes(said), `${said}: ${words.join()}`);
+    const asked = await page.frame.evaluate(() => [...(window as unknown as { asked: Set<number> }).asked]);
+    assert.deepEqual(asked.filter((n) => n % Number(step)), []);
+    assert.ok(asked.includes(1000) && asked.length <= most, String(asked.length));
+    const coloured = await page.frame.locator('figure svg').evaluate((svg) => {
+      const [x, y] = ['cx', 'cy'].map((name) => Number(svg.querySelector('circle')?.getAttribute(name))) as [number, number];
+      return [-5, 5].flatMap((beside) => [...svg.querySelectorAll<SVGPathElement>('path[fill^=var]')].map((side) =>
+        side.isPointInFill(new DOMPoint(x + beside, y - 0.5)) || side.isPointInFill(new DOMPoint(x + beside, y + 0.5))));
+    });
+    assert.deepEqual(coloured, [false, true, true, false], 'better and worse before it turns, and after');
+    await page.end();
+  }
+});
+
+test('a figure that no step leads to is not counted with, typed or from the address', async () => {
+  const field = '<input type="number" name="n" min="0" max="100" step="5" value="50" aria-label="N">';
+  const page = await open(`<h1>It is <output name="twice"></output></h1>${field}`, { more: calc('return { twice: 2 * now.n };') });
+  const n = page.frame.locator('input');
+  await n.focus();
+  for (const [key, shows, counts] of [['3', '3', 100], ['5', '35', 70], ['7', '357', 70]] as const) {
+    if (key === '3') await n.press('ControlOrMeta+a');
+    await n.press(key);
+    assert.deepEqual([await n.inputValue(), await page.frame.locator('h1').innerText()], [shows, `It is ${counts}`]);
+  }
+  await n.fill('38');
+  await n.press('Tab');
+  assert.deepEqual([await n.inputValue(), await page.frame.locator('h1').innerText()], ['40', 'It is 80']);
+  await n.fill('999');
+  await n.press('Tab');
+  assert.equal(await n.inputValue(), '100');
+  await page.end();
+
+  show.write('kept', `<!doctype html><html lang="en"><meta charset="utf-8"><title>Kept</title>
+    <link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script><main><h1>Kept</h1>${field}
+    <input type="range" name="far" min="0.1" max="0.8" step="0.1" value="0.1" aria-label="Far">
+    <input type="checkbox" name="tax" aria-label="Tax"><select name="town" aria-label="Town"><option>Bern<option>Genf</select>
+    <input type="radio" name="way" value="bus" checked aria-label="Bus"><input name="who" value="Ada" aria-label="Who"></main></html>`);
+  const { page: disk } = await show.fromDisk('kept');
+  const kept = async (values: Record<string, unknown>) => {
+    await disk.goto(`${disk.url().split('#')[0]}#${encodeURIComponent(JSON.stringify(values))}`);
+    await disk.reload();
+    return disk.evaluate(() => ({ ...window.dobby.values() }));
+  };
+  const first = { n: 50, far: 0.1, tax: false, town: 'Bern', way: 'bus', who: 'Ada' };
+  assert.deepEqual(await kept({ n: 38, far: 9, tax: true, town: 'Genf', who: 'Bo', place: 'oak' }),
+    { ...first, n: 40, far: 0.8, tax: true, town: 'Genf', who: 'Bo', place: 'oak' });
+  assert.deepEqual(await kept({ n: '38', far: null, tax: 'yes', town: 'Rome', way: 'tram', who: 5 }), first);
+  await disk.context().close();
 });
 
 test('a drawing that is given no number is named and left out, now and after a change', async () => {

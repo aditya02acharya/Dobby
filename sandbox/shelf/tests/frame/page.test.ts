@@ -68,6 +68,29 @@ test('a half typed figure changes nothing, and "That is right" makes a guess the
   await page.context().close();
 });
 
+test('a field that begins empty has no result until it has a figure, and can be emptied for the next one', async () => {
+  const { page, frame } = await show.framed('empty');
+  const field = frame.locator('[name=weight]');
+  const result = frame.locator('#result');
+  const type = async (words: string) => { await field.fill(''); await field.pressSequentially(words); };
+  assert.deepEqual(await faults(frame), []);
+  assert.equal(await result.isVisible(), false);
+  await type('8');
+  assert.equal(await field.inputValue(), '8', 'what is half typed stays');
+  assert.equal(await result.isVisible(), false);
+  await type('86');
+  assert.equal(await result.innerText(), 'Give 172');
+  await type('900');
+  await field.press('Tab');
+  assert.equal(await result.isVisible(), false, 'nothing is said about a figure beyond its limits');
+  await type('50');
+  await frame.getByRole('button', { name: 'Next' }).click();
+  assert.equal(await field.inputValue(), '');
+  assert.equal(await result.isVisible(), false);
+  assert.deepEqual(await faults(frame), []);
+  await page.context().close();
+});
+
 test('a source: the app shows it, and where no app answers the page does', async () => {
   const { page, frame, messages } = await show.framed('loan');
   const claim = frame.getByRole('button', { name: 'You may leave' });

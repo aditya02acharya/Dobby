@@ -27,6 +27,25 @@ const map = (figure = 'data-from="Home"', around = '') => `<h1>One</h1><div styl
   <ol class="places" id="list" data-pick="one"><li data-place="yard"><h3>The yard</h3><li data-place="farm"><h3>The farm</h3></ol>`;
 const chosen = calc('return { one: "yard" };');
 
+test('a chart has nothing to mend at any of its values, at any width', async () => {
+  const chart = `<h1>One</h1><figure data-chart="across" data-x="n" data-y="gain" data-unit="€" data-title="Gain"
+    data-up="Better than 60" data-down="Worse than 60"><input type="range" name="n" min="20" max="80" step="1" value="48" aria-label="N"></figure>
+    <input type="range" name="cost" min="0" max="4" step="1" value="0" aria-label="Cost">`;
+  for (const width of [1440, 700, PHONE]) {
+    const page = await show.open(chart, { width, more: calc('return { gain: 12 - (now.n - 48) ** 2 / 12 - now.cost * (now.n - 60) };') });
+    const names = new Set<string>();
+    for (let cost = 0; cost <= 4; cost += 1) {
+      for (let n = 20; n <= 80; n += 4) {
+        await page.frame.evaluate((to) => window.dobby.set(to), { n, cost });
+        assert.deepEqual(await page.faults(), [], `n ${n}, cost ${cost}, ${width} wide`);
+        for (const words of await page.frame.locator('figure svg').allTextContents()) names.add(words.includes('Worse') ? 'worse' : '');
+      }
+    }
+    assert.ok(names.has('worse') || width === PHONE, 'a phone may have no room for it');
+    await page.end();
+  }
+});
+
 test('a list has its numbers or dots, and one with numbers of its own has no others', async () => {
   const page = await show.open(`<h1>One</h1><ul id="dots"><li>First<li>Second</ul><ol id="numbers"><li>First<li>Second</ol>
     ${map()}`, { data: { town: TOWN }, more: chosen });

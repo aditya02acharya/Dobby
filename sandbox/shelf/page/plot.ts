@@ -23,8 +23,7 @@ export interface PlotOptions {
   /** `width` in units of x. */
   bars?: { x: number; y: number; from?: number; width: number; colour: string }[];
   lines?: { points: Point[]; colour?: string; width?: number }[];
-  marks?: { x: number; y: number; words?: string; colour?: string; radius?: number; bold?: boolean;
-    /** The words stand on the left of the mark. */ left?: boolean }[];
+  marks?: { x: number; y: number; words?: string; colour?: string; radius?: number; bold?: boolean }[];
   /** Whatever else belongs into the drawing, below and above the rest. */
   under?: (svg: SVGSVGElement, x: Scale, y: Scale) => void;
   over?: (svg: SVGSVGElement, x: Scale, y: Scale) => void;
@@ -57,7 +56,7 @@ export function plot(box: HTMLElement, get: (width: number) => PlotOptions): Dra
     }
     for (const mark of options.marks ?? []) {
       const at = x(mark.x);
-      const before = mark.left ?? at > width * 0.62;
+      const before = at > width * 0.62;
       svg.append(
         make('circle', {
           cx: at, cy: y(mark.y), r: mark.radius ?? 5, fill: mark.colour ?? 'var(--text)',

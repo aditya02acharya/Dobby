@@ -1,6 +1,7 @@
 """What the agent's Python can make: each library makes one small thing, and pages come alive."""
 
 import json
+from pathlib import Path
 
 import pytest
 from conftest import Job
@@ -127,3 +128,28 @@ def test_a_page_shows_what_python_worked_out(job: Job) -> None:
     seen = job.shell('python look.py "$PWD/page.html"', stdin=worked_out)
     assert seen["exit_code"] == 0, seen["stderr"]
     assert json.loads(seen["stdout"]) == [[], json.loads(worked_out)]
+
+
+def test_the_example_of_the_reference_and_a_look_at_it(job: Job) -> None:
+    made = job.python(Path(__file__).with_name("example.py").read_text(encoding="utf-8"))
+    assert (made["exit_code"], made["stderr"]) == (0, "")
+    seen = job.shell("python -m dobby_check.pages order.html")
+    pictures = [f"order-{each}.png" for each in ("1440", "1440-changed", "390", "390-changed")]
+    assert (seen["exit_code"], seen["stdout"]) == (0, f"LOOK AT: {', '.join(pictures)}\n"), seen
+    files = job.files()
+    assert all(files[picture]["size"] > 10_000 for picture in pictures)
+
+
+DRAWING = """
+from dobby_draw import Box, Picture
+picture = Picture("tall", "#0e2a3b")
+picture.text("Moon over Bern", Box(80, 60, 900, 300), "Anton", "#ffffff")
+picture.save("moon.png", "moon.svg", "moon.pdf")
+"""
+
+
+def test_a_picture_is_drawn(job: Job) -> None:
+    done = job.python(DRAWING)
+    assert (done["exit_code"], done["stderr"]) == (0, "")
+    assert done["stdout"] == "LOOK AT: moon.png, moon.svg, moon.pdf\n"
+    assert {"moon.png", "moon.svg", "moon.pdf"} <= job.files().keys()

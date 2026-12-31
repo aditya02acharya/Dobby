@@ -4,7 +4,7 @@ The same hashes are in `sandbox/shelf/libraries.json`; a test compares the two.
 """
 
 BLOCKS = {
-    "228489187b7c87d65978c3dcd7d9d9625331e7d8b5a1a9b09ca495bbc0bb0af2": "Dobby's page 1",
+    "c8b833bc32002454ec1e66f2cf34692d35d66b304aeda922bd52a4e3fe024f6f": "Dobby's page 1",
     "d31ac77a5f755413df3c4f4a668937da4a4e8eb584b8080a88a9efcdabaebace": "Dobby's page styles 1",
     "3b959f6babbf95d174a89b1e375df63854959cbe12cdb2507d93780c843e1ba2": "Chart.js 4.6.4",
     "79b27a511baf3cb5bd1d724031c78588ec490472d6b9598b43d45c5f9db898bd": "D3 7.9.2",

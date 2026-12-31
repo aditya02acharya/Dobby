@@ -27,11 +27,13 @@ services:
     environment:
       SANDBOX_URL: http://sandbox:8070
       HOME: /tmp
+      PATH: /opt/agent/bin:/usr/bin:/bin
+      PLAYWRIGHT_BROWSERS_PATH: /opt/browsers # as the service sets it for the agent's code
     volumes:
       - token:/run/dobby:ro
       - ./tests:/tests:ro
     networks: [sandbox]
-    command: ["/opt/agent/bin/pytest", "-p", "no:cacheprovider", "-q", "/tests/service"]
+    command: ["/opt/agent/bin/pytest", "-p", "no:cacheprovider", "-q", "/tests/service", "/tests/image"]
 networks:
   sandbox:
     internal: true

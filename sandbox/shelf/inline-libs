@@ -13,18 +13,24 @@ It also names what the page would still load from elsewhere.
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 SHELF = Path(__file__).resolve().parent.parent / "shelf"
 _SCRIPT = re.compile(r"<script\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)[^>]*>\s*</script\s*>", re.I)
 _LINK = re.compile(r"<link\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)[^>]*>", re.I)
 _RECORD = re.compile(r"<!--\s*record\s+(.+?\.json)(?:\s+as\s+([\w-]+))?\s*-->", re.I)
-_LOADED = re.compile(
-    r"<(?:script|img|iframe|audio|video|source|link|embed|image|use)\b[^>]*?"
-    r"\b(?:src|href)\s*=\s*[\"']?(?!data:|blob:|#)([^\"'\s>]+)",
-    re.I,
-)
-_IMPORTED = re.compile(r"@import\s+(?:url\()?[\"']?([^\"')\s;]+)", re.I)
+_LOADING = {
+    *("script", "link", "iframe", "embed", "object", "audio", "video", "source", "track"),
+    *("img", "input", "image", "feimage", "use"),
+}
+_STYLED = {
+    *("style", "fill", "stroke", "filter", "mask", "clip-path", "cursor"),
+    *("marker-start", "marker-mid", "marker-end"),
+}
+_LOADS_NOTHING = re.compile(r"/\*.*?\*/|@namespace[^;]*;", re.I | re.S)
+_IN_STYLES = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)|@import\s+(['\"])(.*?)\3", re.I | re.S)
+_IN_SRCSET = re.compile(r"(\S*[^\s,])(?:,|\s[^,]*(?:,|$)|$)")
 _LANGUAGE = re.compile(r"<html\b[^>]*?\blang\s*=\s*[\"']?([a-z]+)", re.I)
 _OWN_WORDS = re.compile(r"<script\b[^>]*?\bid\s*=\s*[\"']?shelf-words\b", re.I)
 
@@ -80,11 +86,10 @@ def _inline(page: Path) -> int:
     text = _LINK.sub(block, _SCRIPT.sub(block, text))
     page.write_text(text, encoding="utf-8")
     print(f"{page}: " + (f"put in {', '.join(put_in)}." if put_in else "nothing to put in."))
-    own = _without_blocks(text)
-    wrong += [
-        f"it still loads {address[:200]}. Put it into the page."
-        for address in dict.fromkeys(_LOADED.findall(own) + _IMPORTED.findall(own))
-    ]
+    loads = _Loads()
+    loads.feed(text)
+    loads.close()
+    wrong += [f"it still loads {each[:200]}. Put it into the page." for each in loads.addresses]
     for each in wrong:
         print(f"{page}: {each}")
     if "dobby.js" in put_in and (missing := _words_missing(text)):
@@ -108,9 +113,41 @@ def _words_missing(text: str) -> str:
     )
 
 
-def _without_blocks(text: str) -> str:
-    """Code may mention tags, so only what stands outside of scripts counts; styles do load."""
-    return re.sub(r"(<script\b[^>]*>).*?(</script\s*>)", r"\1\2", text, flags=re.I | re.S)
+class _Loads(HTMLParser):
+    """What a page asks for outside of itself. A script may mention any address, so none counts."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.addresses: dict[str, None] = {}  # each once, in their order
+        self._in_style = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._in_style = tag == "style"
+        for name, value in attrs:
+            if not value:
+                continue
+            if name in _STYLED:
+                self._read_style(value)
+            elif tag in _LOADING and name in ("srcset", "imagesrcset"):
+                self._add(_IN_SRCSET.findall(value))
+            elif tag in _LOADING and name in ("src", "href", "xlink:href", "poster", "data"):
+                self._add([value])
+
+    def handle_endtag(self, tag: str) -> None:
+        self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_style:
+            self._read_style(data)
+
+    def _read_style(self, style: str) -> None:
+        found = _IN_STYLES.finditer(_LOADS_NOTHING.sub("", style))
+        self._add([each[2] or each[4] or "" for each in found])
+
+    def _add(self, addresses: list[str]) -> None:
+        for address in map(str.strip, addresses):
+            if address and not address.lower().startswith(("data:", "blob:", "#")):
+                self.addresses[address] = None
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromAddress } from '../../page/address.ts';
-import { number, placesFor, placesOf, stepped } from '../../page/numbers.ts';
+import { lastStep, number, placesFor, placesOf, stepped } from '../../page/numbers.ts';
 import phrases from '../../page/phrases.json' with { type: 'json' };
 import { holds, unknownIn } from '../../page/rules.ts';
 
@@ -30,6 +30,10 @@ test('figures as people write them', () => {
   assert.equal(number('19:30', 0, 'en'), '19:30');
   assert.equal(stepped(4.2000000001, 0.1), 4.2);
   assert.equal(stepped(5.9, 2, 1), 5);
+  assert.equal(stepped(0.31, 0.1), 0.3);
+  assert.equal(stepped(0.00000032, 0.0000001), 0.0000003);
+  assert.equal(stepped(lastStep(0.1, 0.8, 0.1), 0.1, 0.1), 0.8);
+  assert.equal(lastStep(1, 10, 2), 9);
 });
 
 test('an axis says no value twice, and a small figure is not rounded to nothing', () => {

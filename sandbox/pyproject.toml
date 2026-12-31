@@ -12,6 +12,7 @@ agent = [
     "beautifulsoup4",
     "duckdb",
     "fastapi",
+    "fonttools",
     "icalendar",
     "jinja2",
     "lxml",

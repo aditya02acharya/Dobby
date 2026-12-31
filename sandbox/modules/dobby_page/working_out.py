@@ -14,16 +14,16 @@ from .fields import MOST_VALUES, Value, values_of_fields
 
 type Work = Callable[..., Mapping[str, Any]]
 
-# Finds the row for the values that are set. The chart of the shelf also asks between two steps,
-# where the nearer one counts.
+# Finds the row for the values that are set. The shelf keeps every figure on a step of its field.
+# The nearest is taken, as a browser may add up to 0.30000000000000004 where Python has 0.3.
 _LOOK_UP = """<script>function calc(now) {
   const {fields, names, rows} = worked_out;
   let at = 0;
   for (const [name, values] of fields) {
     const value = now[name];
+    const away = (each) => (typeof each === 'number' ? Math.abs(each - value) : Infinity);
     const index = typeof value === 'number'
-      ? values.reduce((best, each, i) =>
-        Math.abs(each - value) < Math.abs(values[best] - value) ? i : best, 0)
+      ? values.reduce((best, each, i) => (away(each) < away(values[best]) ? i : best), 0)
       : values.indexOf(value);
     if (index < 0) throw new Error(`${name} cannot be ${value}`);
     at = at * values.length + index;

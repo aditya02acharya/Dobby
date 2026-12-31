@@ -68,6 +68,55 @@ def test_what_is_not_on_the_shelf_or_still_far_away(shelf: Path) -> None:
     assert "still loads https://a.example/b.png" in said
 
 
+FAR = "https://a.example/b"
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "<style>p{background:url(%s)}</style>",
+        "<STYLE>@font-face{src:local(x), URL( '%s' )}</STYLE>",
+        "<style>@import url(%s);</style>",
+        '<style>@import "%s" print;</style>',
+        "<style>/* one */ p{background:url(data:image/png;base64,AA),url(%s)}</style>",
+        '<p style="background:url(&quot;%s&quot;)">1',
+        '<svg><rect fill="url(%s)"/></svg>',
+        '<img srcset="%s 2x">',
+        '<img src="data:," srcset="data:image/png;base64,AA 1x, %s 2x">',
+        '<source srcset="data:image/png;base64,AA 400w,%s">',
+        '<link rel="preload" as="image" imagesrcset="%s">',
+        '<svg><image xlink:href="%s"/></svg>',
+        '<video poster="%s"></video>',
+        '<video><track src="%s"></video>',
+        '<object data="%s"></object>',
+        '<input type="image" src="%s">',
+        '<svg><feImage href="%s"/></svg>',
+        '<img alt="a > b" src="%s">',
+    ],
+)
+def test_every_way_to_load_something(shelf: Path, part: str) -> None:
+    code, said, _ = _run(shelf, part % FAR)
+    assert (code, said.count("still loads"), f"still loads {FAR}. " in said) == (1, 1, True), said
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "<style>/* url(%s) */ p{fill:url(#a)}</style>",
+        "<style>@namespace svg url(%s);</style>",
+        "<style>p{background:url(\"data:image/svg+xml,<svg fill='url(%s)'/>\")}</style>",
+        "<p>Write url(%s) or srcset=x",
+        '<a href="%s">1</a>',
+        "<script>const style = '<style>p{background:url(%s)}</style>'</script>",
+        "<!-- <img src='%s'> -->",
+        '<svg><rect fill="url(#a)" style="mask:url(#b)"/></svg><img srcset="data:,a 2x">',
+    ],
+)
+def test_what_only_looks_like_loading(shelf: Path, part: str) -> None:
+    code, said, _ = _run(shelf, part % FAR if "%s" in part else part)
+    assert code == 0, said
+
+
 @pytest.mark.parametrize(
     ("page", "missing"),
     [

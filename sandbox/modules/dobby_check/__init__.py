@@ -6,4 +6,6 @@
     from dobby_check.codes import check_code          # a picture with a QR or shop code in it
 
 Each takes what was made, returns nothing, and raises a ValueError that says what to mend.
+
+`python -m dobby_check.pages page.html` opens a finished page, tries its values and takes pictures.
 """
