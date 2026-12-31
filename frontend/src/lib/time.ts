@@ -76,12 +76,13 @@ export function ago(at: Moment, now: Moment = Date.now()): string {
   return `${count(Math.floor(minutes / 1440), "day")} ago`;
 }
 
-/** "26 min", "3 h" or "1 h 48 min". */
+/** "26 min", "3 h", "1 h 48 min" or, from two days on, "6 days 5 h". */
 export function duration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 1) return seconds > 0 ? "under a minute" : "0 min";
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
+  if (hours >= 48) return `${Math.floor(hours / 24)} days${hours % 24 === 0 ? "" : ` ${hours % 24} h`}`;
   if (hours === 0) return `${rest} min`;
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }

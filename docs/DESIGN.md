@@ -12,7 +12,7 @@ Four more rules carry the rest:
 
 1. **White is the sheet.** The room is a neutral grey viewing booth. The only white area is the work itself: the paper, the workbook, the letter, the answer, the blank new job. (Popovers borrow it while open.) Selection is a lighter grey, never white.
 2. **Red is a failed check.** Not stop, not refuse, not over budget, not deleted text.
-3. **A mark must encode state.** If a mark could be removed without losing information, it is removed.
+3. **A mark must encode state, order, or what belongs to what.** If a mark could be removed without losing information, it is removed.
 4. **Everything on a page has a purpose and a place.** Show what somebody must decide or could act on now. Say the unusual. Everything else is one step away, in one place. That a fact is known is no reason to show it.
 
 **Before anything is added to a page, answer in one sentence each: who needs it, at which moment, to do what?** Without an answer it goes into *Why*, *Details*, the stamp or *How it went*, or nowhere. The person who adds something looks first for what it replaces.
@@ -24,7 +24,7 @@ Four more rules carry the rest:
 | Mark | Encodes | States |
 |---|---|---|
 | Crop marks | The exact bounds of what will leave Dobby | Blue: not agreed. Thick ink: a person approved these bytes. None: not a deliverable |
-| Patch strip | Checks, one patch each, in clause order. Only in the opened stamp and, as one red patch, on the tab of a file with a failed check | Solid passed, red with a cross failed, half blue running, outline not run, hatched could not run, dotted out of date, barred waived |
+| Patch strip | Checks, one patch each, in clause order. Only in the opened stamp and, as one red patch, on the tab of a file with a failed check. Single patches also stand in *How it went*, each beside its words | Solid passed, red with a cross failed, half blue running, outline not run, hatched could not run, dotted out of date, barred waived |
 | Stamp | Outcome from the server | Solid Complete, double-ruled Partial, dashed Not finished and Waiting for you |
 
 Every mark is paired with words. None relies on colour alone.
@@ -90,7 +90,7 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become a numbered list, from which each can be left out. A new version waits until somebody asks for it with *Show the new version*, because it begins the page anew. On a phone a page opens in the full window, and one that is closed there is always the newest.
 
-**How it went.** What the job turned on, in order, from its record. A tick adds everything else. Whatever is selected has the four rows of *Why*, and leads to the version as it was.
+**How it went.** The stamp stands beside the heading, so nobody scrolls for the result, and the line ends with when, how long after it began and what is missing. The versions of the work in order, down the middle, each shown as what it is: its first lines, the words that changed, the corner of a sheet, the picture of a page. On the left what went into it, on the right what the checks found, for which file, what could not be checked, by name, and *Not checked* where no check ran. The line breaks where the job waited or was paused, and says where it got stuck. What did not come about has a dashed edge. A question stands above what was answered or assumed. At first sight there are at most five rounds, and an earlier one is told as one step. The newest is told in full up to five steps; a longer one is its beginning, its end and what lies between as one. Of a long list four are in view, with what people said, what is still asked and what was read before the rest. Assistants are a number, with names only for those at work and those that gave up. Whatever is left out is one press away. Everything can be pressed for the four rows of *Why* and leads to the version as it was; the whole record is at the end. The length of the line says nothing, and nothing says why unless the record does. An answer in one go is a sentence.
 
 **Limits strip.** Money, working time and deadline in words, *Pause*, *Stop*, *All limits*. Permissions and the source rule only when they differ from the usual. Dashed underlines are editable in place.
 

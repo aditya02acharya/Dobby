@@ -4,20 +4,20 @@ import { useMemo, useState } from "react";
 import type { JobDetail, TraceEvent } from "@/api/contract";
 import { useTrace } from "@/api/jobs";
 import { useModels } from "@/api/setup";
-import { useWhy } from "@/api/why";
 import type { JobSearch } from "@/app/search";
 import { useTitle } from "@/app/title";
-import { Tick } from "@/components/Field";
+import { TextButton } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { LoadedJob } from "@/components/LoadedJob";
-import { clock, day } from "@/lib/time";
-import { useIsNarrow } from "@/lib/useMediaQuery";
-import { useNow } from "@/lib/useNow";
+import { Stamp } from "@/components/Stamp";
 import type { ProofValue } from "../job/proof";
 import { Proof } from "../job/proof";
-import { OpenRef, Rows } from "../job/why/Why";
+import { Course } from "./Course";
+import { Entries } from "./Entries";
+import { isPlain } from "./fold";
+import { Plain } from "./Plain";
 import styles from "./ReplayView.module.css";
-import type { Moment } from "./story";
+import { roundsOf } from "./stages";
 import { storyOf } from "./story";
 
 const route = getRouteApi("/shell/jobs/$id/replay");
@@ -62,74 +62,45 @@ function InJob({ job, children }: { job: JobDetail; children: ReactNode }) {
   return <Proof value={value}>{children}</Proof>;
 }
 
-/** What the job turned on, in order, and why each of it was so. */
+/** How the result became what it is, and behind it the whole record. */
 function Story({ job, events }: { job: JobDetail; events: readonly TraceEvent[] }) {
   useTitle(`How it went: ${job.title}`);
   const { at } = route.useSearch();
   const navigate = route.useNavigate();
   const models = useModels().data;
-  const now = useNow();
-  const isNarrow = useIsNarrow();
-  const [everything, setEverything] = useState(false);
-  const all = useMemo(() => storyOf(events, job, models), [events, job, models]);
-  // One that the address names stays in the list, even when it is a small one.
-  const moments = useMemo(() => all.filter((moment) => everything || moment.turning || moment.seq === at), [all, everything, at]);
-  const chosen = moments.find((moment) => moment.seq === at);
-  const choose = (seq: number) => void navigate({ search: { at: seq === at ? undefined : seq }, replace: true, resetScroll: false });
-  const answer = chosen && <WhyThen key={chosen.seq} job={job} moment={chosen} />;
+  const [listed, setListed] = useState(false);
+  const rounds = useMemo(() => roundsOf(events, job), [events, job]);
+  const plain = isPlain(rounds);
+  const moments = useMemo(() => storyOf(events, job, models), [events, job, models]);
+  const choose = (seq: number | undefined) => void navigate({ search: { at: seq }, replace: true, resetScroll: false });
 
   return (
     <div className={styles.page}>
       <header>
         <Link to="/jobs/$id" params={{ id: job.id }}>
-          {job.title}
+          <bdi>{job.title}</bdi>
         </Link>
-        <h1>How it went</h1>
-      </header>
-      <div className={styles.body}>
         <div>
-          <ol className={styles.moments} aria-label="What happened">
-            {moments.map((moment, index) => {
-              const date = day(moment.at, now);
-              return (
-                <li key={moment.seq}>
-                  {/* The day is said where it is not today, and once for all that happened on it. */}
-                  {date !== "" && date !== day(moments[index - 1]?.at ?? now, now) && <h2>{date}</h2>}
-                  <button type="button" aria-pressed={moment === chosen} onClick={() => choose(moment.seq)}>
-                    <time dateTime={moment.at}>{clock(moment.at)}</time>
-                    <span className={moment.guess ? "pencil" : undefined}>{moment.title}</span>
-                  </button>
-                  {isNarrow && moment === chosen && answer}
-                </li>
-              );
-            })}
-          </ol>
-          {moments.length === 0 && <p>Nothing has happened yet.</p>}
-          <Tick label="Everything it read, wrote down, checked and paid" checked={everything} onChange={(event) => setEverything(event.target.checked)} />
+          <h1>How it went</h1>
+          {!plain && <Stamp job={job} />}
         </div>
-        {!isNarrow && <aside aria-label="Why">{answer}</aside>}
-      </div>
-    </div>
-  );
-}
-
-function WhyThen({ job, moment }: { job: JobDetail; moment: Moment }) {
-  const why = useWhy(job.id, `e${moment.seq}`);
-  const openRef = why.data?.open_ref ?? "";
-  return (
-    <section className={styles.why} aria-label="Why it is so">
-      <h2>{moment.title}</h2>
-      {moment.detail && !why.data?.rests_on.some(({ text }) => text === moment.detail) && <p>{moment.detail}</p>}
-      <Loaded query={why} reading="Reading the record">
-        {(record) => <Rows why={record} assumed={moment.guess} />}
-      </Loaded>
-      {moment.version ? (
-        <Link to="/jobs/$id" params={{ id: job.id }} search={{ deliverable: moment.version.deliverable, version: moment.version.number }}>
-          Open this version
-        </Link>
-      ) : (
-        openRef !== `e${moment.seq}` && <OpenRef to={openRef} />
+      </header>
+      {plain ? <Plain job={job} round={rounds[0]!} /> : <Course job={job} rounds={rounds} moments={moments} at={at} choose={choose} />}
+      {job.outcome?.said && (
+        // Its own account, which nobody held against the work.
+        <section aria-label="What Dobby says">
+          <h2>What Dobby says</h2>
+          <p dir="auto" className="pencil">
+            {job.outcome.said}
+          </p>
+        </section>
       )}
-    </section>
+      <footer>
+        <TextButton aria-expanded={listed} onClick={() => setListed(!listed)}>
+          {listed ? "Close the record" : "The whole record, entry by entry"}
+        </TextButton>
+        {listed && <Entries moments={moments} at={at} choose={choose} />}
+      </footer>
+    </div>
   );
 }

@@ -1,11 +1,14 @@
 .page { max-width: 1312px; padding: var(--s8) var(--s8) var(--s16); }
-.page h1 { font-size: var(--t-display); margin-top: var(--s1); }
-.body { display: grid; grid-template-columns: minmax(0, 1fr) 388px; gap: 64px; padding-top: var(--s5); }
-.body > aside { position: sticky; top: var(--s5); align-self: start; }
+.page > header > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s1); }
+.page h1 { font-size: var(--t-display); }
+.page > footer { padding-top: var(--s10); font-size: var(--t-small); }
+.plain { padding-top: var(--s6); font-size: var(--t-lead); }
+.plain > span { white-space: nowrap; }
+.plain i { vertical-align: -1px; margin-inline: 2px; }
 
-.moments { border-top: var(--heavy); margin-bottom: var(--s4); }
+.moments { border-top: var(--heavy); margin-top: var(--s4); font-size: var(--t-body); }
 .moments li { border-bottom: var(--hair); content-visibility: auto; contain-intrinsic-block-size: auto 45px; }
-.moments h2 { font-size: var(--t-body); font-weight: 700; padding: var(--s4) 0 var(--s1); }
+.moments h4 { font-size: var(--t-body); font-weight: 700; padding: var(--s4) 0 var(--s1); }
 .moments button {
   display: grid; grid-template-columns: 66px minmax(0, 1fr); width: 100%; min-height: 44px; align-items: center; padding: 8px 0; border: 0; background: none;
   text-align: start; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere;
@@ -15,10 +18,4 @@
 .moments button[aria-pressed="true"] { background: var(--booth-lift); font-weight: 600; }
 .moments time { color: var(--text-2); font-weight: 400; }
 
-.why { display: grid; gap: var(--s3); justify-items: start; padding-bottom: var(--s5); }
-.why > dl { width: 100%; }
-.why h2 { font-size: var(--t-lead); line-height: 1.25; overflow-wrap: anywhere; }
-.why > p { color: var(--text-2); font-size: var(--t-small); white-space: pre-line; overflow-wrap: anywhere; }
-
-@media (max-width: 1240px) { .body { grid-template-columns: minmax(0, 1fr); } .moments .why { padding-top: var(--s3); } .moments .why h2 { display: none; } }
 @media (max-width: 960px) { .page { padding: var(--s5) var(--s4) var(--s12); } .page h1 { font-size: var(--t-title); } .moments button { grid-template-columns: 54px minmax(0, 1fr); } }

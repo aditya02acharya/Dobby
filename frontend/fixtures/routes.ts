@@ -38,6 +38,7 @@ import type {
 } from "../src/api/contract.ts";
 import { compareTexts } from "../src/lib/diff.ts";
 import type { JobFixture } from "./build.ts";
+import { cellName } from "../src/lib/cells.ts";
 import { card, clause, command as newCommand, content, defaultLimits, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
 import { at } from "./clock.ts";
 import { addTo, boardLook, changeIn, kept, peekAt, takeIn } from "./material.ts";
@@ -52,6 +53,10 @@ import { newTools, presets, session } from "./setup.ts";
 import { whyOf } from "./why.ts";
 import type { World } from "./world.ts";
 import { deskIn } from "./world.ts";
+
+/** A workbook is compared by its cells, "Costs!B4: 104", as the server does it. */
+const wordsOf = (written: JobFixture["contents"][number] | undefined): string =>
+  written?.text ?? written?.sheet.flatMap(({ name, rows }) => rows.flatMap((row, line) => row.flatMap((cell, column) => (cell ? `${name}!${cellName(line, column)}: ${cell}` : [])))).join("\n") ?? "";
 
 /** What the server puts into a page before it is shown, so that a person can point at a part of it. */
 const preview = readFileSync(join(import.meta.dirname, "../../backend/dobby/deliverables/preview.js"), "utf8");
@@ -459,7 +464,7 @@ export const routes: Record<string, Answer> = {
     const after = contentIn(request);
     const wanted = Number(request.query.get("before") ?? after.version - 1);
     const before = jobIn(request).contents.find((each) => each.deliverable_id === after.deliverable_id && each.version === wanted);
-    return diff(after.deliverable_id, before ?? { version: 0, text: "" }, after);
+    return diff(after.deliverable_id, { version: before?.version ?? 0, text: wordsOf(before) }, { version: after.version, text: wordsOf(after) });
   },
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/pages/:page": (request): Raw => {
     const { deliverable = "", version: number, page } = request.params;

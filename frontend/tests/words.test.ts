@@ -32,7 +32,7 @@ describe("time", () => {
   });
 
   it("says how long", () => {
-    expect([0, 20, 1_560, 6_480, 10_800].map(duration)).toEqual(["0 min", "under a minute", "26 min", "1 h 48 min", "3 h"]);
+    expect([0, 20, 1_560, 6_480, 10_800, 262_800, 172_800].map(duration)).toEqual(["0 min", "under a minute", "26 min", "1 h 48 min", "3 h", "3 days 1 h", "2 days"]);
   });
 });
 

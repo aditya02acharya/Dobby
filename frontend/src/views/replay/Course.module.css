@@ -1,0 +1,121 @@
+/* Three columns, as on the page of a job: what went in, the work, what the checks found. One line
+   runs down through the versions, and is broken where nothing was done. */
+.course { isolation: isolate; --work: 472px; --right: 304px; --gap: 56px; }
+.heads, .stage, .end { display: grid; grid-template-columns: minmax(0, 1fr) var(--work) var(--right); column-gap: var(--gap); }
+.heads { margin-top: var(--s6); padding-bottom: var(--s2); border-bottom: var(--heavy); font-weight: 700; }
+.older { padding-block: var(--s4); border-bottom: var(--hair); }
+
+.round { position: relative; padding-bottom: var(--s5); }
+.round + .round { border-top: var(--hair); }
+.round:last-child { padding-bottom: 0; }
+.round > header { display: flex; align-items: baseline; gap: var(--s3); min-height: 45px; padding-top: var(--s4); }
+.round > header h2 { font-size: var(--t-body); font-weight: 700; }
+.round > header > :is(span, button) { font-size: var(--t-small); color: var(--text-2); }
+.round::before {
+  content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline-end: calc(var(--right) + var(--gap) + var(--work) - 26px); border-inline-end: 2px solid var(--rule-strong);
+}
+.heads + .round::before, .older + .round::before { inset-block-start: 60px; }
+.stage + .stage { padding-top: var(--s6); }
+
+/* What lies on the line covers it. */
+.name, .version > .label, .made > p:has(button), .nothing, .end > * { background: var(--booth); }
+
+.made { display: grid; gap: var(--s4); align-content: start; min-width: 0; }
+.wentIn { display: grid; gap: var(--s4); align-content: start; min-width: 0; }
+.wait { grid-column: 2; position: relative; margin-top: calc(-1 * var(--s6)); padding: var(--s6) 0 var(--s6) 48px; }
+.wait::before { content: ""; position: absolute; inset-inline-start: 24px; inset-block: 0; width: 2px; background: repeating-linear-gradient(var(--text-2) 0 5px, var(--booth) 5px 11px); }
+.wait + * { grid-column: 1; }
+.took { padding: var(--s2) 0 var(--s2) 48px; }
+
+.press {
+  display: block; width: 100%; padding: 0; border: 0; background: none; text-align: start; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere;
+}
+.press:hover :is(.words, bdi, .name b) { text-decoration: underline; text-decoration-color: var(--text-2); text-underline-offset: 4px; }
+.press[aria-expanded="true"] { background: var(--booth-lift); box-shadow: 0 0 0 6px var(--booth-lift); }
+.press[aria-expanded="true"] :is(.name, .label) { background: none; }
+.press.took { padding: var(--s2) 0 var(--s2) 48px; }
+.label { display: block; font-size: var(--t-small); color: var(--text-2); line-height: 1.35; }
+/* The question, on a line of its own. */
+.asked { display: block; text-align: left; }
+/* Beside its label, whichever way it is read. The work itself stands as its own words run. */
+.words { display: block; text-align: left; }
+.words > bdi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: left; }
+.words[data-by="dobby"] { color: var(--pencil-text); }
+/* A long request is cut here, and whole after a press. */
+.words[data-by="person"] { color: var(--ink); font-weight: 600; }
+.words[data-by="person"]:not(:has(> bdi)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.reading ul { display: grid; gap: 5px; margin-top: var(--s1); padding-inline-start: var(--s4); font-size: var(--t-small); }
+.reading li .press[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--booth-lift); }
+
+/* A cutting of the sheet */
+.name { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding-bottom: 6px; }
+.name time, .action time { font-size: var(--t-small); color: var(--text-2); white-space: nowrap; }
+.sheet {
+  display: grid; gap: 6px; align-content: start; min-height: 60px; padding: var(--s4) var(--s5);
+  background: var(--sheet); border: 1px solid var(--sheet-edge); font-family: var(--text-face); line-height: 1.45;
+}
+/* A page is cut below, and a picture is shown whole. */
+.page { display: block; width: 66%; border: 1px solid var(--sheet-edge); background: var(--sheet); }
+.page > img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top; }
+.page[data-whole] { width: fit-content; max-width: 100%; }
+.page[data-whole] > img { width: auto; max-width: 100%; max-height: 260px; aspect-ratio: auto; }
+.line > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.sheet:has(> .cells) { justify-content: space-between; column-gap: var(--s4); font-family: var(--sans); }
+.cells { display: contents; }
+/* Narrow columns are whole, and the wide ones share what is left. */
+.cells > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cells > span:only-child { grid-column: 1 / -1; width: 0; min-width: 100%; font-weight: 600; }
+.cells > [data-number] { text-align: end; }
+.line[data-title] { font-size: var(--t-lead); font-weight: 600; }
+.line del + ins { margin-inline-start: 0.25em; }
+.line[data-only] { position: relative; padding-inline-start: 18px; }
+.line[data-only] ins { text-decoration: none; background: none; }
+.line[data-only]::before { position: absolute; inset-inline-start: 4px; font-family: var(--sans); content: "+"; }
+.line[data-only="removed"]::before { content: "−"; }
+.line[data-only="added"] { background: var(--select); }
+.sheet[data-code] { font-family: var(--code-face); font-size: 0.8125rem; }
+.sheet[data-code] .line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); padding-inline-start: 18px; white-space: pre-wrap; }
+.number { min-width: 4ch; color: var(--text-2); }
+.version > .label { padding-top: 6px; }
+.nothing { display: grid; gap: 2px; align-content: center; min-height: 88px; padding: var(--s4) var(--s5); border: 1.5px dashed var(--text-2); }
+.press.action { padding: var(--s3) var(--s5); border: 1.5px solid var(--text); background: var(--booth); }
+.press.action[aria-expanded="true"] { background: var(--booth-lift); }
+.press.notDone { border: 1.5px dashed var(--text-2); }
+.action > span { display: flex; justify-content: space-between; gap: var(--s3); }
+
+.found { display: grid; gap: var(--s4); align-content: start; padding-top: 28px; }
+.found .press, .count { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 4px 10px; line-height: 1.35; }
+.found i { margin-top: 3px; }
+
+.end { padding-top: var(--s6); }
+.end > * { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.end > p { display: block; padding-block: var(--s2); }
+.end bdi { flex-basis: 100%; }
+
+.band { grid-column: 1 / -1; display: grid; gap: var(--s3); margin-top: var(--s5); padding: var(--s5); background: var(--booth-lift); }
+.band h2 { font-size: var(--t-lead); }
+.band dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); column-gap: var(--s6); }
+.band dl > div { display: block; }
+.acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); }
+.sources { columns: 3 220px; column-gap: var(--s6); }
+.sources > li { break-inside: avoid; }
+
+@media (max-width: 1160px) { .course { --gap: 32px; --right: 220px; --work: 400px; } }
+
+/* One column: what went in, then the sheet it went into, then what was found. */
+@media (max-width: 960px) {
+  .course { --work: 100%; --right: 0px; --gap: 0px; margin-top: var(--s4); border-top: var(--heavy); }
+  .heads { display: none; }
+  .stage, .end { display: block; }
+  .stage > * + * { margin-top: var(--s4); }
+  .round > header, .wentIn, .found { background: var(--booth); }
+  .round > header { position: relative; }
+  .wentIn, .found { padding-block: var(--s2); }
+  .stage > div:empty { display: none; }
+  .reading ul { gap: 0; }
+  .press, .count { min-height: 44px; align-content: center; }
+  .wentIn { gap: var(--s2); }
+  .found { gap: 0; }
+  .sheet { padding: var(--s3) var(--s4); }
+  .acts :is(button, a) { padding-block: 8px; }
+}

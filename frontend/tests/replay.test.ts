@@ -3,6 +3,7 @@ import type { TraceEvent } from "@/api/contract";
 import { storyOf } from "@/views/replay/story";
 import { traceOf } from "../fixtures/history.ts";
 import { jobs } from "../fixtures/jobs/index.ts";
+import { courses } from "../fixtures/jobs/courses.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 
 const job = depot.detail;
@@ -11,8 +12,6 @@ const told = (...events: TraceEvent[]) => storyOf(events, job, []);
 const only = (type: string, data?: TraceEvent["data"], actor?: string) => told(event(1, type, data, actor))[0]!;
 
 const finished = (seq: number, status: string) => event(seq, "check.finished", { check_id: "a", name: "It adds up", status });
-
-const saved = (seq: number, actor: string) => event(seq, "deliverable.version", { deliverable_id: "del_paper", title: "Paper", version: seq }, actor);
 
 /** Everything `events.append` is called with. A new type belongs here and in story.ts. */
 const TYPES = [
@@ -27,13 +26,11 @@ const TYPES = [
   .split(" ");
 
 describe("how it went", () => {
-  it("comes down to what each job turned on", () => {
-    for (const { detail } of jobs) {
+  it("begins with who asked, and has words for everything after it", () => {
+    for (const { detail } of [...jobs, ...courses]) {
       const story = storyOf(traceOf(detail), detail, []);
-      const turns = story.filter(({ turning }) => turning);
-      expect(turns.length).toBeLessThanOrEqual(15 + detail.round);
       for (const { title } of story) expect(title).not.toMatch(/undefined|null|\[object|NaN/);
-      expect(turns[0]!.title).toBe("Mara Lindqvist asked for this.");
+      expect(story[0]!.title).toBe(`${detail.requested_by} asked for this.`);
     }
   });
 
@@ -47,7 +44,7 @@ describe("how it went", () => {
 
   it("says from what to what a limit and a model were changed, and who did it", () => {
     const changes = [{ field: "budget_usd", before: "8.00", after: "12.00" }];
-    expect(only("limits.changed", { changes }, "Mara")).toMatchObject({ title: "Mara changed the money from $8.00 to $12.00.", turning: true });
+    expect(only("limits.changed", { changes }, "Mara")).toMatchObject({ title: "Mara changed the money from $8.00 to $12.00." });
     expect(only("limits.changed", { changes: [{ field: "working_minutes", before: null, after: 90 }] }, "Mara").title).toBe("Mara changed the working time to 1 h 30 min.");
     expect(only("limits.changed", { changes: [{ field: "budget_usd", before: "8", after: null }] }, "Mara").title).toContain("no limit of its own now");
     expect(only("limits.changed", { part: "people" }, "Mara").title).toBe("Mara changed who may see or approve this.");
@@ -55,10 +52,9 @@ describe("how it went", () => {
     expect(only("fact.changed", { key: "price.kwh", from: "0.20", to: "0.24" }).title).toBe("Dobby changed “price kwh” from 0.20 to 0.24.");
   });
 
-  it("says of a failed check when it was repaired, and counts one trouble once", () => {
+  it("says of a failed check when it passed later", () => {
     const story = told(finished(1, "failed"), finished(2, "failed"), finished(3, "passed"), finished(4, "failed"));
-    expect(story.map(({ turning }) => turning)).toEqual([true, false, false, true]);
-    expect(story[0]!.title).toBe("A check failed: It adds up. Repaired at 09:03.");
+    expect(story[0]!.title).toBe("A check failed: It adds up. Passed at 09:03.");
     expect(story[3]!.title).toBe("A check failed: It adds up.");
   });
 
@@ -71,18 +67,17 @@ describe("how it went", () => {
   it("does not say of an answer that the person changed the brief as well", () => {
     const [clause] = job.brief.clauses;
     const data = { version: 2, clause_id: clause!.id, changes: ["changed by an answer"] };
-    expect(only("brief.changed", data, "Mara")).toMatchObject({ title: "Line 1 goes by what Mara answered.", turning: false });
-    expect(only("brief.changed", { ...data, changes: ["reworded"] }, "Mara")).toMatchObject({ title: "Mara changed line 1.", turning: true });
+    expect(only("brief.changed", data, "Mara")).toMatchObject({ title: "Line 1 goes by what Mara answered." });
+    expect(only("brief.changed", { ...data, changes: ["reworded"] }, "Mara")).toMatchObject({ title: "Mara changed line 1." });
   });
 
   it("marks what Dobby supplied", () => {
-    expect(only("question.asked", { asked: false, text: "How long?" })).toMatchObject({ guess: true, turning: true });
+    expect(only("question.asked", { asked: false, text: "How long?" })).toMatchObject({ guess: true });
     expect(only("question.asked", { asked: true, text: "How long?" })).toMatchObject({ guess: false });
   });
 
-  it("turns on the first version of a file and on those of a person", () => {
-    const story = told(saved(1, "agent"), saved(2, "agent"), saved(3, "Mara"));
-    expect(story.map(({ turning }) => turning)).toEqual([true, false, true]);
-    expect(story[2]).toMatchObject({ version: { deliverable: "del_paper", number: 3 } });
+  it("leads from a saved version to the work as it was", () => {
+    const data = { deliverable_id: "del_paper", title: "Paper", version: 3 };
+    expect(only("deliverable.version", data, "Mara")).toMatchObject({ title: "Mara saved version 3 of “Paper”.", version: { deliverable: "del_paper", number: 3 } });
   });
 });

@@ -1,10 +1,13 @@
 import type { JobDetail, TraceEvent } from "../src/api/contract.ts";
 import { WRITER } from "./build.ts";
+import { told } from "./jobs/courses.ts";
 
 type Unnumbered = Omit<TraceEvent, "seq">;
 
 /** Makes a job's recorded history out of the job itself, so that the two always agree. Types and data are the engine's. */
 export function traceOf(job: JobDetail): TraceEvent[] {
+  const kept = told.get(job.id);
+  if (kept) return kept;
   const events: Unnumbered[] = [];
   const add = (type: string, moment: string | null, data: TraceEvent["data"] = {}, actor = "agent") => {
     if (moment) events.push({ job_id: job.id, type, actor, at: moment, data });

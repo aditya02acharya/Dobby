@@ -3,6 +3,7 @@ import { modelName } from "@/lib/models";
 import { formatMoney } from "@/lib/money";
 import { clock, count, duration, fullMoment } from "@/lib/time";
 import { actionStatusWords, commandWords, jobStatusWords, list, phrase, purposeWords } from "@/lib/words";
+import { isPerson } from "./inputs";
 
 /** One thing that happened, told in a sentence. */
 export interface Moment {
@@ -11,8 +12,6 @@ export interface Moment {
   title: string;
   /** What else the record has of it. */
   detail: string;
-  /** What the job turned on: a person's word, a decision, a guess, a failed check, an end. The rest is there for whoever asks. */
-  turning: boolean;
   /** Dobby supplied something nobody had said. */
   guess: boolean;
   /** The version that was saved, to be opened. */
@@ -24,8 +23,6 @@ type Told = Partial<Omit<Moment, "seq" | "at">> & { title: string };
 /** Words for what the record holds only by id come from the job itself, which may have changed since. */
 export function storyOf(events: readonly TraceEvent[], job: JobDetail, models: readonly ModelInfo[] | undefined): Moment[] {
   const passed = new Map<string, string>();
-  const failing = new Set<string>();
-  const begun = new Set<string>();
   // From the end, so that a check that failed knows when it was put right.
   const repaired = new Map<number, string>();
   for (const { seq, type, data, at } of events.toReversed()) {
@@ -35,28 +32,12 @@ export function storyOf(events: readonly TraceEvent[], job: JobDetail, models: r
     else if (data["status"] === "failed" && passed.has(id)) repaired.set(seq, passed.get(id)!);
   }
   return events.map((event) => {
-    const { seq, type, data, at } = event;
-    const told: Told = tell(event, job, models);
-    if (type === "check.finished") {
-      const id = String(data["check_id"]);
-      // Failing again after a repair that did not help is one trouble and not two.
-      if (data["status"] === "failed") {
-        told.turning = !failing.has(id);
-        failing.add(id);
-        if (repaired.has(seq)) told.title += ` Repaired at ${clock(repaired.get(seq)!)}.`;
-      } else if (data["status"] === "passed") failing.delete(id);
-    }
-    if (type === "deliverable.version") {
-      const id = String(data["deliverable_id"]);
-      told.turning = !begun.has(id) || isPerson(event);
-      begun.add(id);
-    }
-    return { seq, at, detail: "", turning: false, guess: false, version: null, ...told };
+    const { seq, at } = event;
+    const told = tell(event, job, models);
+    const later = repaired.get(seq);
+    return { seq, at, detail: "", guess: false, version: null, ...told, title: later ? `${told.title} Passed at ${clock(later)}.` : told.title };
   });
 }
-
-const NOT_A_PERSON = new Set(["agent", "engine", "system", "reviewer", "worker", "gateway", ""]);
-const isPerson = ({ actor }: Pick<TraceEvent, "actor">): boolean => !NOT_A_PERSON.has(actor);
 
 const phaseWords: Record<Phase, string> = {
   triage: "Dobby began to read the request.",
@@ -106,7 +87,7 @@ const fileWords: Partial<Record<DeliverableKind, string>> = { slides: "the slide
 
 function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | undefined): Told {
   const { type, data } = event;
-  const who = isPerson(event) ? event.actor : "Dobby";
+  const who = isPerson(event.actor) ? event.actor : "Dobby";
   const text = (key: string) => (typeof data[key] === "string" ? data[key] : "");
   const number = (key: string) => (typeof data[key] === "number" ? data[key] : 0);
   const letters = (Array.isArray(data["letters"]) ? data["letters"].map(String) : [text("letter")]).filter(Boolean);
@@ -116,7 +97,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
   const strand = text("title") || job.strands.find((each) => each.id === data["strand_id"])?.title || "";
   switch (type) {
     case "job.created":
-      return { title: `${who} asked for this.`, detail: job.request, turning: true };
+      return { title: `${who} asked for this.`, detail: job.request };
     case "job.deleted":
       return { title: `${who} deleted the job.` };
     case "job.phase":
@@ -135,44 +116,45 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       if (line && changes.includes("changed by an answer")) return { title: `Line ${line.number} goes by what ${who} answered.`, detail: line.text }; // the answer is told
       const confirmed = changes.includes("confirmed");
       const title = line ? `${who} ${confirmed ? "confirmed" : line.active ? "changed" : "took out"} line ${line.number}.` : `${who} changed the brief.`;
-      return { title, detail: line?.text ?? "", turning: isPerson(event) };
+      return { title, detail: line?.text ?? "" };
     }
     case "brief.read":
       return { title: `Dobby read what ${words} means for the brief.` };
     case "question.asked": {
       const question = job.questions.find((each) => each.id === data["question_id"]);
-      if (data["asked"]) return { title: `Dobby asked: ${text("text")}`, detail: question?.why ?? "", turning: true };
-      return { title: `Dobby assumed: ${question?.assumption || text("text")}`, detail: question?.why ?? "", turning: true, guess: true };
+      if (data["asked"]) return { title: `Dobby asked: ${text("text")}`, detail: question?.why ?? "" };
+      return { title: `Dobby assumed: ${question?.assumption || text("text")}`, detail: text("text") || (question?.text ?? ""), guess: true };
     }
     case "question.answered": {
       const question = job.questions.find((each) => each.id === data["question_id"]);
-      return { title: sentence(`${who} answered: ${question?.answer ?? ""}`), detail: question?.text ?? "", turning: true };
+      return { title: sentence(`${who} answered: ${question?.answer ?? ""}`), detail: question?.text ?? "" };
     }
     case "limits.changed": {
       const changes = (Array.isArray(data["changes"]) ? (data["changes"] as { field: string; before: unknown; after: unknown }[]) : []).map(changeWords);
       const what = data["part"] === "people" ? "who may see or approve this" : changes.length > 0 ? list(changes) : "the limits";
-      return { title: `${who} changed ${what}.`, turning: true };
+      return { title: `${who} changed ${what}.` };
     }
     case "model.changed": {
       const change = (from: string, to: string) => (text(to) ? [`from ${modelName(text(from), models)} to ${modelName(text(to), models)}`] : []);
       const work = change("from", "to").map((each) => `the model ${each}`);
       const review = change("review_from", "review_to").map((each) => `the model that judges ${each}`);
-      return { title: `${who} changed ${list([...work, ...review]) || "the model"}.`, turning: true };
+      return { title: `${who} changed ${list([...work, ...review]) || "the model"}.` };
     }
     case "command.received":
-      return { title: `${who} said: ${words}`, detail: command?.passage ?? "", turning: true };
+      if (!isPerson(event.actor)) return { title: "Dobby told this run to finish." };
+      return { title: `${who} said: ${words}`, detail: command?.passage ?? "" };
     case "command.applied":
       return { title: `Dobby took in ${words}.` };
     case "command.withdrawn":
-      return { title: data["withdrawn"] === false ? `${who} let ${words} hold again.` : `${who} took back ${words}.`, turning: true };
+      return { title: data["withdrawn"] === false ? `${who} let ${words} hold again.` : `${who} took back ${words}.` };
     case "command.covered":
       return { title: `${who} said which lines of the brief cover ${words}.` };
     case "command.routed":
       return { title: `Those at work heard ${words}.` };
     case "material.added":
-      return { title: `${who} added ${materials || "a file"}.`, turning: isPerson(event) };
+      return { title: `${who} added ${materials || "a file"}.` };
     case "material.changed":
-      return { title: `${who} changed what ${materials || "a file"} is for.`, turning: isPerson(event) };
+      return { title: `${who} changed what ${materials || "a file"} is for.` };
     case "material.told":
       return { title: `Dobby looked at ${materials || "what was added"}.` };
     case "step.started":
@@ -198,7 +180,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       return { title: data["resolved"] ? "Dobby settled a disagreement between sources." : "Dobby found sources that disagree.", detail: conflict?.summary ?? "" };
     }
     case "fact.changed":
-      return { title: `${who} changed ${text("key") ? `“${text("key").replaceAll(/[._]/g, " ")}” from ${text("from")} to ${text("to")}` : "a figure"}.`, turning: isPerson(event) };
+      return { title: `${who} changed ${text("key") ? `“${text("key").replaceAll(/[._]/g, " ")}” from ${text("from")} to ${text("to")}` : "a figure"}.` };
     case "deliverable.added":
     case "deliverable.promised":
       return { title: `Dobby planned “${text("title")}”.` };
@@ -209,7 +191,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       return { title: version === 1 ? `${who} wrote ${title}.` : `${who} saved version ${version} of ${title}.`, detail: text("note"), version: file ? { deliverable: file.id, number: version } : null };
     }
     case "deliverable.passages":
-      return { title: sentence(text("note")) || `${who} said what stays as it is.`, detail: text("title"), turning: isPerson(event) };
+      return { title: sentence(text("note")) || `${who} said what stays as it is.`, detail: text("title") };
     case "deliverable.rendered":
       return { title: `The pages of “${text("title") || job.deliverables.find((each) => each.id === data["deliverable_id"])?.title || "a file"}” were drawn.`, detail: number("pages") > 0 ? count(number("pages"), "page") : "" };
     case "deliverable.stale":
@@ -227,12 +209,12 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
     case "action.proposed":
       return { title: `Dobby asked to do this: ${text("title")}.` };
     case "action.decided":
-      return { title: `${who} ${text("status") === "denied" ? "refused" : "approved"}: ${text("title")}.`, turning: true };
+      return { title: `${who} ${text("status") === "denied" ? "refused" : "approved"}: ${text("title")}.` };
     case "action.started":
       return { title: `Dobby began: ${text("title")}.` };
     case "action.finished":
     case "action.voided":
-      return { title: `${text("title")}: ${lower(actionStatusWords[text("status") as ActionStatus] ?? "no longer valid")}.`, turning: type === "action.finished" };
+      return { title: `${text("title")}: ${lower(actionStatusWords[text("status") as ActionStatus] ?? "no longer valid")}.` };
     case "strand.started":
       return { title: `${data["role"] === "assistant" ? "An assistant" : "Dobby"} began: ${strand}.` };
     case "strand.told":
@@ -244,28 +226,27 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
     case "strand.finished":
       return { title: `${text("status") === "failed" ? "An assistant gave up" : "An assistant ended"}: ${strand}.` };
     case "round.opened":
-      return { title: `${who} went on with this job.`, detail: command?.text ?? "", turning: true };
+      return { title: `${who} went on with this job.`, detail: command?.text ?? "" };
     case "round.closed":
       return { title: `Round ${number("number")} ended.` };
     case "round.restored":
-      return { title: `${who} went back to how it was after round ${number("number")}.`, turning: true };
+      return { title: `${who} went back to how it was after round ${number("number")}.` };
     case "closing.started":
-      return { title: "Dobby began to finish, before time or money ran out.", turning: true };
+      return { title: "Dobby began to finish, before time or money ran out." };
     case "milestone":
     case "decision":
       return {
         title: sentence(text("text")),
         detail: job.decisions.find((each) => each.id === data["id"] || each.text === data["text"])?.rationale ?? "",
-        turning: true,
       };
     case "notice":
       return { title: sentence(text("text")) || "Dobby sent a notice." };
     case "choice.weighed":
-      return { title: sentence(`Dobby weighed the options: ${text("result")}`), turning: true };
+      return { title: sentence(`Dobby weighed the options: ${text("result")}`) };
     case "choice.changed":
-      return { title: `${who} said how much ${text("criterion")} counts.`, detail: text("result"), turning: true };
+      return { title: `${who} said how much ${text("criterion")} counts.`, detail: text("result") };
     case "stall.entered":
-      return { title: `${count(number("steps"), "step")} brought nothing new.`, detail: text("obstacle"), turning: true };
+      return { title: `${count(number("steps"), "step")} brought nothing new.`, detail: text("obstacle") };
     case "stall.left":
       return { title: "Dobby found something new again." };
     case "spend":
@@ -294,10 +275,10 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       return { title: `${who} changed the standing work this belongs to.` };
     case "outcome": {
       const [status, headline] = [jobStatusWords[text("status") as JobStatus] ?? "Finished", sentence(text("headline"))];
-      return { title: headline.startsWith(status) ? headline : `${status}. ${headline}`.trim(), turning: true };
+      return { title: headline.startsWith(status) ? headline : `${status}. ${headline}`.trim() };
     }
     case "verdict":
-      return { title: `${who} said that this was ${data["correct"] ? "right" : "wrong"}.`, turning: true };
+      return { title: `${who} said that this was ${data["correct"] ? "right" : "wrong"}.` };
     default:
       return { title: sentence(type.replaceAll(/[._]/g, " ").replace(/^./, (first) => first.toUpperCase())) };
   }
@@ -329,3 +310,7 @@ const toolWords = (tool: string) => tool.replaceAll("_", " ") || "use a tool";
 const checkName = (job: JobDetail, id: string) => job.checks.find((check) => check.id === id)?.name ?? "one that is no longer needed";
 const lower = (words: string) => words.replace(/^./, (first) => first.toLowerCase());
 const sentence = (words: string) => (words === "" || /[.?!”]$/.test(words) ? words : `${words}.`);
+
+/** "Version 1", "Versions 1 and 2", "Versions 1 to 3". */
+export const spanWords = (what: string, first: number, last: number): string =>
+  first === last ? `${what} ${first}` : `${what}s ${first} ${last === first + 1 ? "and" : "to"} ${last}`;

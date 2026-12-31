@@ -127,7 +127,8 @@ Each browser gets a world of its own, which starts again at `/__scenario/<name>?
 `usual`, `quiet` (set up, nothing asked yet), `first-run`, `demo`, `signed-out` (the passcode is `let me in`),
 `offline` (no event stream), `decisions` (every kind of question on the desk), `viewer` (somebody who may only look),
 `company` (gateways signed in to with Microsoft Entra ID, one of them failing), `approvals` (an action of every kind and in every state, all in `job_outside`), `ended` (six jobs that ended, with what each asks
-of a person: `fixtures/jobs/digest.ts`), `broken` (the worker and the sandbox stopped).
+of a person: `fixtures/jobs/digest.ts`), `courses` (jobs for How it went: many rounds, much said, long waits, a workbook, slides
+and a picture: `fixtures/jobs/courses.ts`), `broken` (the worker and the sandbox stopped).
 
 The story takes place at 10:40 UTC on 30 December 2026. Times are moved so that this is now, except with `&clock=fixed`,
 which tests use with a fixed clock in the browser. Changes work: decide on an action, and the desk follows.
