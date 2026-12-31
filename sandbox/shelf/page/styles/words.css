@@ -19,6 +19,18 @@ p {
 }
 ul,
 ol {
+  margin: 0 0 0.8em;
+  padding-inline-start: 1.6em;
+}
+li + li,
+li > :is(ul, ol) {
+  margin-top: 0.3em;
+}
+li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+/* These have numbers of their own. */
+:is(.places, .notes, [data-pick]) {
   margin: 0;
   padding: 0;
   list-style: none;

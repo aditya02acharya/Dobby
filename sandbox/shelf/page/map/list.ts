@@ -54,8 +54,11 @@ export function drawMap(box: HTMLElement, page: Page): void {
     small: rest.includes(item),
     note: all('[data-note]', item).find((each) => !each.closest('[hidden]'))?.dataset.note,
   });
-  const from = ground.places.from;
-  const start: Place[] = from ? [{ id: 'from', name: box.dataset.from ?? '', at: from.at }] : [];
+  const ways = Object.values(ground.places).flatMap(({ walk }) => walk ? [walk] : []);
+  const from = ground.places.from?.at ?? ways[0]?.[0];
+  const { from: name = '' } = box.dataset;
+  if (ways.length && !name) fault('map: nothing says where its ways begin. Name the place in data-from');
+  const start: Place[] = from ? [{ id: 'from', name, at: from }] : [];
   const drawn = map(box, {
     ground,
     places: () => [...start, ...items.map(asPlace)],

@@ -48,6 +48,31 @@ test('a map holds every place, and never shows what is not on record', () => {
   assert.equal(streetsView(560, [], 520, 560).size, 0.5);
 });
 
+test('on a narrow map too, no place is cut off, even one at the edge of the record', () => {
+  for (const places of [[[-690, 160], [600, 170]], [[-719, -719], [719, 719]], [[700, 0]]] as Point[][]) {
+    for (const [width, height] of [[390, 410], [320, 336], [1000, 560]] as const) {
+      const { to } = streetsView(720, places, width, height);
+      for (const [x, y] of places.map(to)) {
+        const isInside = x >= 23.9 && y >= 23.9 && x <= width - 23.9 && y <= height - 23.9;
+        assert.ok(isInside, `${places.join(' | ')} at ${width}: ${x}, ${y}`);
+      }
+    }
+  }
+});
+
+test('words that must stand are not cut off, and leave the marks free, when their place is at the edge', () => {
+  const room = new Room(390, 400);
+  for (const [x, y] of [[366, 166], [334, 172], [234, 131]] as const) room.block(x, y, 15);
+  for (let x = 200; x < 366; x += 10) room.block(x, 166, 5); // the way that leads there
+  const [text, x, y, tall] = ['Car A first: old boatyard', 366, 166, 17];
+  const placed = room.beside(x, y, 15, [{ text, weight: 700 }], true);
+  assert.ok(placed);
+  const wide = wideOf(text, 15);
+  const left = placed.x - { start: 0, middle: wide / 2, end: wide }[placed.anchor];
+  assert.ok(left >= 0 && left + wide <= 390, `from ${left}`);
+  assert.ok(placed.y >= y + 15 || placed.y + tall <= y - 15, `at ${placed.y}`);
+});
+
 test('a region is drawn as wide as it is, away from the equator', () => {
   const square: Point[] = [[10, 59.5], [12, 59.5], [12, 60.5], [10, 60.5]];
   const { to } = regionsView([{ id: 'a', name: 'A', shape: [square] }], 300, 300);

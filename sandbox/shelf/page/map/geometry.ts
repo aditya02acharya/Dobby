@@ -18,6 +18,8 @@ export interface View {
 }
 
 const PLACES_KEEP = 130; // pixels for the names of places at the edges
+const MARK_KEEPS = 24; // pixels from the middle of a mark to the sides of the map
+const CREDIT_KEEPS = 36; // the same to its top and its foot, where the credit stands
 
 const bounds = (points: readonly Point[]) => {
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
@@ -46,7 +48,8 @@ export function regionsView(regions: readonly Region[], width: number, height: n
 }
 
 /**
- * Streets fill the room, as near as the places allow, and never show what is not on record.
+ * Streets fill the room, as near as the places allow. They show nothing beyond the record, unless
+ * a place would be cut off otherwise.
  * `half`: how far the record goes in each direction. `closer`: the point to look at from near.
  */
 export function streetsView(
@@ -58,15 +61,23 @@ export function streetsView(
   if (places.length) {
     const across = (width - PLACES_KEEP) / (right - left || 1);
     const up = (height - PLACES_KEEP) / (high - low || 1);
-    size = Math.max(size, Math.min(across, up, width / 500));
+    const room = (side: number, keeps: number) => Math.max(side - 2 * keeps, side / 2);
+    size = Math.min(
+      Math.max(size, Math.min(across, up, width / 500)),
+      room(width, MARK_KEEPS) / (right - left || 1), room(height, CREDIT_KEEPS) / (high - low || 1));
     centre = [(left + right) / 2, (low + high) / 2];
   }
   if (closer) [size, centre] = [size * 1.8, closer];
-  const inside = (value: number, side: number) => {
+  const inside = (value: number, side: number, keeps: number, first: number, last: number) => {
     const most = Math.max(0, half - side / 2 / size);
-    return Math.max(-most, Math.min(most, value));
+    const within = Math.max(-most, Math.min(most, value));
+    if (closer || !places.length) return within;
+    const reach = (side / 2 - keeps) / size;
+    return Math.max(last - reach, Math.min(first + reach, within));
   };
-  return view([inside(centre[0], width), inside(centre[1], height)], size, width, height);
+  const middle: Point = [
+    inside(centre[0], width, MARK_KEEPS, left, right), inside(centre[1], height, CREDIT_KEEPS, low, high)];
+  return view(middle, size, width, height);
 }
 
 export const outline = ({ to }: View, points: readonly Point[], closed = false): string =>

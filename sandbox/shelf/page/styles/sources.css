@@ -11,7 +11,7 @@
 sup.c {
   margin-inline-start: 0.12em;
   color: var(--text-2);
-  font: 600 0.72em/0 var(--sans);
+  font: 600 max(11px, 0.72em) / 0 var(--sans);
 }
 .slip {
   position: absolute;
@@ -37,6 +37,7 @@ sup.c {
 }
 .notes li {
   max-width: 46em;
+  margin: 0;
   padding: 8px 0;
   font: 400 0.9375rem/1.45 var(--sans);
 }

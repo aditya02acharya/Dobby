@@ -44,9 +44,14 @@ export class Room {
     this.#height = height;
   }
 
-  #isFree([left, top, right, bottom]: Box): boolean {
+  #holds([left, top, right, bottom]: Box): boolean {
     return left >= MARGIN && top >= MARGIN && right <= this.#width - MARGIN &&
-      bottom <= this.#height - MARGIN &&
+      bottom <= this.#height - MARGIN;
+  }
+
+  #isFree(box: Box): boolean {
+    const [left, top, right, bottom] = box;
+    return this.#holds(box) &&
       !this.#taken.some(([l, t, r, b]) => left < r && right > l && top < b && bottom > t);
   }
 
@@ -63,7 +68,8 @@ export class Room {
   }
 
   /** A place beside a round mark. Words that `must` stand go further out, then over others. */
-  beside(x: number, y: number, radius: number, lines: Line[], must: boolean): Placed | null {
+  beside(x: number, y: number, radius: number, said: Line[], must: boolean): Placed | null {
+    const lines = this.#shortened(said);
     const wide = width(lines);
     const tall = lines.length * LINE;
     const [above, below, near] = [y - radius - tall, y + radius, radius * 0.7 + 3];
@@ -78,9 +84,10 @@ export class Room {
       [x - near - wide, below, 'end'],
     ];
     if (must) {
+      const left = this.#within(x - wide / 2, wide);
       for (const far of [2, 3.5, 5]) {
-        corners.push([x - wide / 2, y - radius - tall * far, 'middle']);
-        corners.push([x - wide / 2, below + tall * far, 'middle']);
+        corners.push([left, y - radius - tall * far, 'middle']);
+        corners.push([left, below + tall * far, 'middle']);
       }
     }
     const placed = this.#first(corners, lines, must);
@@ -91,21 +98,38 @@ export class Room {
   }
 
   /** A place on a point, or close to it. Without room for all lines, the last one stands alone. */
-  on(x: number, y: number, lines: Line[], must: boolean): Placed | null {
+  on(x: number, y: number, said: Line[], must: boolean): Placed | null {
+    const lines = this.#shortened(said);
     const [wide, tall] = [width(lines), lines.length * LINE];
+    const left = must ? this.#within(x - wide / 2, wide) : x - wide / 2;
     const corners: Corner[] = [
-      [x - wide / 2, y - tall / 2, 'middle'],
-      [x - wide / 2, y - tall / 2 - LINE, 'middle'],
-      [x - wide / 2, y - tall / 2 + LINE, 'middle'],
+      [left, y - tall / 2, 'middle'],
+      [left, y - tall / 2 - LINE, 'middle'],
+      [left, y - tall / 2 + LINE, 'middle'],
     ];
     return this.#first(corners, lines, must) ??
       (lines.length > 1 ? this.on(x, y, lines.slice(-1), must) : null);
   }
 
+  /** Moved so that nothing of it is cut off at the sides. */
+  #within(left: number, wide: number): number {
+    return Math.max(MARGIN, Math.min(left, this.#width - MARGIN - wide));
+  }
+
+  /** Cuts words that are wider than the drawing. The list beside it has all of them. */
+  #shortened(lines: Line[]): Line[] {
+    return lines.map((line) => {
+      const signs = [...line.text];
+      while (signs.length > 1 && width([{ ...line, text: `${signs.join('')}…` }]) > this.#width - 2 * MARGIN) signs.pop();
+      return signs.length < [...line.text].length ? { ...line, text: `${signs.join('').trimEnd()}…` } : line;
+    });
+  }
+
   #first(corners: Corner[], lines: Line[], must: boolean): Placed | null {
     const [wide, tall] = [width(lines), lines.length * LINE];
     const box = ([left, top]: Corner): Box => [left, top, left + wide, top + tall];
-    const corner = corners.find((each) => this.#isFree(box(each))) ?? (must ? corners[0] : undefined);
+    const corner = corners.find((each) => this.#isFree(box(each))) ??
+      (must ? corners.find((each) => this.#holds(box(each))) ?? corners[0] : undefined);
     if (!corner) return null;
     this.#taken.push(box(corner));
     const [left, y, anchor] = corner;

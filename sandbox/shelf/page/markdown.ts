@@ -2,6 +2,7 @@
 // exports these words, so what a person reads on the page and what was checked are the same.
 import { all } from './dom.ts';
 import { isField, wordsInField } from './fields.ts';
+import { marksOf } from './lists.ts';
 
 const NOT_WORDS = 'figure, svg, canvas, script, style, sup.c, .no, .sr, .noprint, .broken, [hidden]';
 const NOT_BLOCKS = `aside, .slip, .notes, .rests, ${NOT_WORDS}`;
@@ -61,8 +62,9 @@ function blocksIn(where: Element): string[] {
 
 function listIn(list: Element, inwards = ''): string {
   const items = [...list.children].filter((item) => !item.matches(NOT_WORDS));
-  return items.map((item, index) => {
-    const mark = list.localName === 'ol' ? `${index + 1}.` : '-';
+  const marks = marksOf(list);
+  return items.map((item) => {
+    const mark = marks.get(item) ?? '-';
     const further = [...item.children]
       .filter((child) => child.matches('ul, ol') && !child.matches(NOT_WORDS))
       .map((child) => `\n${listIn(child, `${inwards}   `)}`);

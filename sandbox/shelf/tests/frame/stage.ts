@@ -1,5 +1,6 @@
 // A browser that shows the pages of tests/pages the way Dobby does: put together by `inline-libs`,
 // in a sealed frame under the policy of the product, with the script of the preview in front.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -44,6 +45,19 @@ addEventListener('message', ({ data, source }) => {
   if (window.answers && data.kind === 'claim') source.postMessage({ dobby: 1, kind: 'claim' }, '*');
 });
 </script>`;
+
+/** The script of a page that works something out. */
+export const calc = (body: string) => `<script>function calc(now, data) { ${body} }</script>`;
+
+interface Made {
+  /** What stands after `main`. */
+  more?: string;
+  lang?: string;
+  data?: Record<string, unknown>;
+  width?: number;
+  /** Attributes of `main`. */
+  as?: string;
+}
 
 export async function stage() {
   const folder = mkdtempSync(join(tmpdir(), 'shelf-pages-'));
@@ -91,10 +105,33 @@ export async function stage() {
     return { page, wrong };
   };
 
-  return {
+  const made = {
     /** Adds a page that is made in a test. */
     write: (name: string, text: string) => writeFileSync(join(pages, `${name}.html`), text),
     writeRecord: (name: string, data: unknown) => writeFileSync(join(pages, name), JSON.stringify(data)),
+
+    /** Opens a page with this in `main`. */
+    async open(main: string, { more = '', lang = 'en', data = {}, width = 1280, as = '' }: Made = {}) {
+      const records = Object.entries(data).map(([name, record]) => {
+        made.writeRecord(`${name}.json`, record);
+        return `<!-- record ${name}.json as ${name} -->`;
+      });
+      made.write('made', `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>Made</title>
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
+        <main ${as}>${main}</main>${records.join('')}${more}</html>`);
+      const opened = await made.framed('made', { viewport: { width, height: 900 } });
+      const { frame, page, wrong } = opened;
+      return {
+        ...opened,
+        faults: () => frame.evaluate(() => window.dobby.faults),
+        markdown: () => frame.evaluate(() => window.dobby.markdown()),
+        async end() {
+          assert.deepEqual(wrong, []);
+          await page.context().close();
+        },
+      };
+    },
 
     async framed(name: string, options: BrowserContextOptions = {}) {
       put(name);
@@ -125,6 +162,7 @@ export async function stage() {
       rmSync(folder, { recursive: true });
     },
   };
+  return made;
 }
 
 export type Stage = Awaited<ReturnType<typeof stage>>;

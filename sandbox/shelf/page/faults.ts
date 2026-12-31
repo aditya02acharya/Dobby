@@ -1,5 +1,5 @@
-/** What the page could not draw or say, by name. The checks read it, and a page with one in it is
- *  not handed over. */
+/** What the page could not draw or say, by name. Together with what checks/look.ts sees it is
+ *  `dobby.faults`, and a page with one in it is not handed over. */
 export const faults: string[] = [];
 
 export function fault(text: string): void {

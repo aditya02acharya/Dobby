@@ -7,6 +7,12 @@ figcaption {
   color: var(--text-2);
   font: 400 0.875rem/1.4 var(--sans);
 }
+img {
+  max-width: 100%;
+}
+img[width][height] {
+  height: auto;
+}
 /* A drawing has its own left and right, in every language. */
 svg {
   display: block;

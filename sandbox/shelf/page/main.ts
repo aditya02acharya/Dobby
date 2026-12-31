@@ -13,7 +13,9 @@ import { markdown } from './markdown.ts';
 import { number } from './numbers.ts';
 import { copy, copyPicture, framed, photograph, save, say, wordsToCopy } from './outside.ts';
 import { Page } from './page.ts';
+import { look } from './checks/look.ts';
 import { fitPaper, unfoldForPaper } from './paper.ts';
+import { onPhone } from './phone.ts';
 import { plot } from './plot.ts';
 import { addSteppers, shownBy } from './saying.ts';
 import { showSources } from './sources.ts';
@@ -63,7 +65,7 @@ function press(event: MouseEvent): void {
     set(to);
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // On a phone the thing stands above or below the words, and may be out of sight.
-    if (innerWidth <= 760) {
+    if (onPhone()) {
       document.querySelector('.stay')?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     }
   }
@@ -99,7 +101,11 @@ const dobby = {
   save,
   photograph,
   markdown,
-  faults,
+  /** What is wrong with the page as it stands now, in this window. */
+  get faults(): string[] {
+    const seen = look();
+    return [...faults, ...seen];
+  },
 };
 Object.assign(window, { dobby });
 export type Dobby = typeof dobby;

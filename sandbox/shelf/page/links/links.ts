@@ -18,6 +18,7 @@ interface Item extends Link {
 
 const ROW = 124; // between two rows, and between two things in a row where the drawing is turned
 const TURNED_ROW = 62;
+const MOST = 25; // things in one drawing
 
 export function drawLinks(box: HTMLElement, page: Page): void {
   const list = wanted(box.dataset.links, 'data-links');
@@ -27,8 +28,12 @@ export function drawLinks(box: HTMLElement, page: Page): void {
     return;
   }
   const pick = pickOf(list);
-  const things = (page.data as { things?: Things } | null)?.things;
-  if (!things) throw new Error('data has no `things`');
+  const things = thingsFor(items, page);
+  const many = Object.keys(things).length;
+  if (many > MOST) {
+    throw new Error(`${many} things are too many for one drawing, because their lines cross. Make a ` +
+      `figure and a list for each group of up to ${MOST}, or leave the figure out: the list says it in words`);
+  }
   page.state.picks.add(pick);
   const spots = rowsOf(Object.keys(things), items);
   for (const { item, id } of items) {
@@ -37,7 +42,7 @@ export function drawLinks(box: HTMLElement, page: Page): void {
   }
   const chosen = () => String(page.state.values()[pick]);
   const label = phrase(
-    'How # things hang together. The list says the same in words.', Object.keys(things).length);
+    'How # things hang together. The list says the same in words.', many);
   const rows = Math.max(...[...spots.values()].map(({ row }) => row)) + 1;
   const wide = Math.max(...[...spots.values()].map(({ across }) => across)) + 1;
   const drawn: Drawing = drawing(
@@ -54,6 +59,16 @@ export function drawLinks(box: HTMLElement, page: Page): void {
     for (const { item, id } of items) showChosen(item, id === chosen());
     drawn.again();
   });
+}
+
+/** The things of one drawing: those that its list links, and those that no list on the page does. */
+function thingsFor(items: Item[], page: Page): Things {
+  const things = (page.data as { things?: Things } | null)?.things;
+  if (!things) throw new Error('data has no `things`');
+  const namedIn = (links: Link[]) =>
+    new Set(links.flatMap(({ from, with: second, to }) => [from, second, to]));
+  const [own, linked] = [namedIn(items), namedIn(all('[data-link]').map(itemOf))];
+  return Object.fromEntries(Object.entries(things).filter(([id]) => own.has(id) || !linked.has(id)));
 }
 
 function itemOf(item: HTMLElement, index: number): Item {

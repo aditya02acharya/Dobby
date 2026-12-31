@@ -1,7 +1,7 @@
 import { html, make } from '../dom.ts';
 import { type Drawing, drawing } from '../drawing.ts';
 import { phrase } from '../phrases.ts';
-import { Room } from '../room.ts';
+import { Room, wideOf } from '../room.ts';
 import { type Point, type Region, regionsView, streetsView } from './geometry.ts';
 import { drawPlaces, type Place } from './places.ts';
 import { drawRegions, type RegionLook } from './regions.ts';
@@ -34,17 +34,7 @@ export function map(box: HTMLElement, options: MapOptions): Drawing {
   const { ground, places, pick } = options;
   if (!ground.credit) throw new Error('the record does not say whose streets these are');
   let closer = false;
-  const drawn = drawing(box, options.height ?? tall, (svg, width, height) => {
-    const [g, room, now] = [clipped(svg, width, height), new Room(width, height), places()];
-    const look = now.find(({ on, at }) => on && at) ?? now.find(({ at }) => at);
-    const view = streetsView(
-      ground.half, corners(now), width, height, (closer && look?.at) || undefined);
-    drawStreets(g, ground, view);
-    drawScale(g, view, room, width, height);
-    drawPlaces(g, now, view, room, pick);
-    g.append(make('text', { x: 8, y: height - 8, class: 'halo', style: 'font-size:12px' }, ground.credit));
-    nameStreets(g, ground, view, room);
-  }, options.label);
+  const says = html('p', { class: 'small map-says' });
   const button = html('button', {
     class: 'box noprint near',
     onclick: () => {
@@ -53,9 +43,64 @@ export function map(box: HTMLElement, options: MapOptions): Drawing {
       drawn.again();
     },
   }, phrase('Closer'));
-  box.append(button);
+  box.append(button); // before the drawing, which looks at how large it is
+  const drawn = drawing(box, options.height ?? tall, (svg, width, height) => {
+    const [g, room, now] = [clipped(svg, width, height), new Room(width, height), places()];
+    const look = now.find(({ on, at }) => on && at) ?? now.find(({ at }) => at);
+    const view = streetsView(
+      ground.half, corners(now), width, height, (closer && look?.at) || undefined);
+    svg.toggleAttribute('data-closer', closer);
+    const at = now.flatMap((place) => place.at ? [{ place, spot: view.to(place.at) }] : []);
+    const marks = at.filter(({ place }) => !place.small || place.on);
+    placeButton(button, marks.map(({ spot }) => spot), room, width);
+    room.take([4, height - 24, 12 + wideOf(ground.credit, 13), height - 3]);
+    const cutOff = at.filter(({ spot: [x, y] }) => x < 0 || y < 0 || x > width || y > height);
+    says.replaceChildren(...sayWays(now), ...sayCutOff(cutOff.map(({ place }) => place)));
+    drawStreets(g, ground, view);
+    drawScale(g, view, room, width, height);
+    drawPlaces(g, now, view, room, pick);
+    g.append(make('text', { x: 8, y: height - 8, class: 'halo', style: 'font-size:12px' }, ground.credit));
+    nameStreets(g, ground, view, room);
+  }, options.label);
+  drawn.svg.after(says);
   walkWithKeys(drawn.svg, () => places().filter(({ number }) => number).map(({ id }) => id), pick);
   return drawn;
+}
+
+const CORNER = 10; // pixels from the button to the edges, as in styles/places.css
+const MARK = 16; // the radius of a mark
+
+/** The button stands on no goal: in the one corner, in the other, or below the map. */
+function placeButton(
+  button: HTMLElement, spots: readonly [number, number][], room: Room, width: number,
+): void {
+  const [wide, tall] = [button.offsetWidth, button.offsetHeight];
+  const hides = (left: number) => spots.some(([x, y]) =>
+    x > left - MARK && x < left + wide + MARK && y > CORNER - MARK && y < CORNER + tall + MARK);
+  const [right, left] = [width - CORNER - wide, CORNER];
+  const free = [right, left].find((each) => !hides(each));
+  button.classList.toggle('other', free === left);
+  button.classList.toggle('below', free === undefined);
+  if (free !== undefined) room.take([free, CORNER, free + wide, CORNER + tall]);
+}
+
+/** Only one way is drawn, and nobody may think that there are no others. */
+function sayWays(places: Place[]): Node[] {
+  const chosen = places.find(({ on, walk, about }) => on && walk && !about);
+  if (!chosen || places.filter(({ walk }) => walk).length < 2) return [];
+  return [
+    html('span', {}, `${phrase('Only the way to # is drawn.', chosen.number ?? chosen.name)} `),
+    html('span', { class: 'noprint' }, `${phrase('Press another place to see its way.')} `),
+  ];
+}
+
+/** What lies outside of the map: by its number, and those without one by how many they are. */
+function sayCutOff(places: Place[]): Node[] {
+  if (!places.length) return [];
+  const named = places.filter(({ small, on }) => !small || on).map(({ number, name }) => String(number ?? name));
+  const more = places.length - named.length;
+  const list = [...named, ...(more ? [`+${more}`] : [])].join(', ');
+  return [html('span', {}, phrase('Not in this view: #', list))];
 }
 
 /** Everything that has to be in sight. An area counts with its whole edge. */

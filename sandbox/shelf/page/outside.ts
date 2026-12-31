@@ -1,7 +1,10 @@
 // The ways out of a page. In Dobby it stands in a sealed frame, so the app acts for it, and only
 // after a press. A page that is opened from disk does the same by itself.
+import { needsFonts, NO_FONTS } from './checks/fonts.ts';
 import { all, html } from './dom.ts';
+import { fault } from './faults.ts';
 import { isField, wordsInField } from './fields.ts';
+import { marksOf } from './lists.ts';
 import { phrase } from './phrases.ts';
 import { tell } from './telling.ts';
 
@@ -43,6 +46,11 @@ export function wordsToCopy(from: HTMLElement): string {
   });
   for (const each of all('sup.c, .no, .sr, .noprint, button:not([data-show])', twin)) each.remove();
   from.after(twin); // in its place it has its breaks and lines, and nobody sees it before it goes
+  for (const list of [twin, ...all('*', twin)].filter((each) => each.matches('ul, ol'))) {
+    for (const [item, mark] of marksOf(list)) {
+      if (getComputedStyle(item).listStyleType !== 'none') item.prepend(`${mark} `); // a browser copies no marks
+    }
+  }
   const words = twin.innerText;
   twin.remove();
   return words.trim();
@@ -81,6 +89,7 @@ export async function save(name: string, file: Blob, button?: HTMLElement | null
 
 /** A drawing as a PNG. It is drawn by itself, so its colours have to stand in it. */
 export async function photograph(svg: SVGElement, width: number, height: number): Promise<Blob> {
+  if (needsFonts(svg)) fault(NO_FONTS);
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
     new XMLSerializer().serializeToString(svg),

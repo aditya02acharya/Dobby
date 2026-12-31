@@ -1,35 +1,13 @@
 // Pages as a model in a hurry writes them, and data that was never meant for a page.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { type Stage, stage } from './stage.ts';
+import { calc, type Stage, stage } from './stage.ts';
 
 let show: Stage;
 before(async () => { show = await stage(); });
 after(() => show.end());
 
-/** Opens a page with this in `main`. */
-async function open(main: string, { more = '', lang = 'en', data = {} as Record<string, unknown>, width = 1280 } = {}) {
-  const records = Object.entries(data).map(([name, record]) => {
-    show.writeRecord(`${name}.json`, record);
-    return `<!-- record ${name}.json as ${name} -->`;
-  });
-  show.write('made', `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>Made</title>
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
-    <main>${main}</main>${records.join('')}${more}</html>`);
-  const opened = await show.framed('made', { viewport: { width, height: 900 } });
-  const { frame, page, wrong } = opened;
-  return {
-    ...opened,
-    faults: () => frame.evaluate(() => window.dobby.faults),
-    markdown: () => frame.evaluate(() => window.dobby.markdown()),
-    async end() {
-      assert.deepEqual(wrong, []);
-      await page.context().close();
-    },
-  };
-}
-const calc = (body: string) => `<script>function calc(now, data) { ${body} }</script>`;
+const open: Stage['open'] = (...page) => show.open(...page);
 
 test('a language or a number of places that does not exist stops no page', async () => {
   const page = await open('<h1>It costs <output name="cost" data-places="two"></output></h1>',

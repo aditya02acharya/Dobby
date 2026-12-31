@@ -52,8 +52,8 @@ export function drawPlaces(
     const r = Math.max(24, (place.about ?? 0) * view.size);
     g.append(make('circle', { cx, cy, r, ...press(place.id), class: `map-area${place.on ? ' on' : ''}` }));
   }
-  const leads = make('g'); // below the marks, or a line to one place strikes through another
-  g.append(leads);
+  const words = make('g'); // below the marks, or a name or its line hides the number of another place
+  g.append(words);
   const chosenLast = [...sure].sort((a, b) => Number(a.place.on ?? 0) - Number(b.place.on ?? 0));
   for (const mark of chosenLast) g.append(numbered(mark, press));
 
@@ -66,13 +66,13 @@ export function drawPlaces(
         { text: `${number}  ${name}`, weight: 700 },
         { text: phrase('somewhere in here'), size: 14, italic: true },
       ];
-      g.append(...written(room.on(...at, lines, true), at));
+      words.append(...written(room.on(...at, lines, true), at));
       continue;
     }
     const lines = [{ text: name, weight: on || !number ? 700 : 500 }];
     const more = note ? [{ text: note, size: 14, italic: true }] : [];
     const placed = room.beside(...at, radius, [...lines, ...more], Boolean(on) || !number);
-    for (const each of written(placed, at)) (each.localName === 'path' ? leads : g).append(each);
+    words.append(...written(placed, at));
   }
 }
 

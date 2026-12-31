@@ -14,15 +14,19 @@ main.paper {
 .framed body:has(main.paper) {
   background: var(--booth);
 }
-main.paper + main.paper {
+main.paper ~ main.paper {
   margin-top: 24px;
 }
-aside:has(+ main.paper) {
+aside:has(~ main.paper) {
   width: min(210mm, 100vw - 36px);
   margin-inline: auto;
 }
-/* `whole` keeps its layout and is made smaller, by page/paper.ts. */
+/* `whole` keeps its layout and is made smaller, by page/paper.ts. On a phone only one that is `kept`
+   is, and the others flow. */
 main.paper.whole {
   max-width: none;
   zoom: var(--fit, 1);
+}
+.nearer {
+  margin: 0 18px 12px;
 }

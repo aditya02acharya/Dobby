@@ -45,7 +45,12 @@ export function drawStreets(g: SVGElement, ground: Streets, view: View): void {
   const add = (d: string, stroke: string, wide: number, dashes?: string) =>
     g.append(make('path', { d, stroke, 'stroke-width': wide, 'stroke-dasharray': dashes, class: 'map-line' }));
 
-  g.append(make('rect', { width: '100%', height: '100%', fill: 'var(--land)' }));
+  // Where the record ends, the map says so: an empty land would look like one without streets.
+  const [[left, top], [right, bottom]] = [view.to([-ground.half, ground.half]), view.to([ground.half, -ground.half])];
+  g.append(
+    make('rect', { width: '100%', height: '100%', fill: 'var(--tint)' }),
+    make('rect', { x: left, y: top, width: right - left, height: bottom - top, fill: 'var(--land)' }),
+  );
   for (const [kind, colour] of AREAS) {
     const areas = ground[kind];
     if (areas?.length) g.append(make('path', { d: lines(areas, true), fill: `var(${colour})` }));
@@ -83,11 +88,11 @@ export function nameStreets(g: SVGElement, ground: Streets, view: View, room: Ro
 }
 
 export function drawScale(g: SVGElement, view: View, room: Room, width: number, height: number): void {
-  const metres = [50, 100, 200, 500].find((each) => each * view.size > 60) ?? 500;
+  const metres = [50, 100, 200, 500, 1000, 2000, 5000].find((each) => each * view.size > 60) ?? 10_000;
   const start = width - 14 - metres * view.size;
   room.block(width - 60, height - 20, 60);
   g.append(
     make('path', { d: `M${start} ${height - 18}v6h${metres * view.size}v-6`, class: 'lead' }),
-    make('text', { x: start + 4, y: height - 21, class: 'halo', style: 'font-size:13px' }, `${metres} m`),
+    make('text', { x: width - 16, y: height - 21, 'text-anchor': 'end', class: 'halo', style: 'font-size:13px' }, `${metres} m`),
   );
 }

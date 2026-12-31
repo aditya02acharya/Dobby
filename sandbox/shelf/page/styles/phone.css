@@ -51,7 +51,7 @@
   figure[data-map] {
     margin-inline: -18px;
   }
-  figure[data-map] figcaption {
+  figure[data-map] :is(figcaption, .map-says, .near.below) {
     margin-inline: 18px;
   }
   .places {
@@ -78,14 +78,31 @@
   body:has(main.paper) {
     background: var(--booth);
   }
-  main.paper:not(.whole),
-  .framed main.paper:not(.whole) {
+  main.paper:not(.kept),
+  .framed main.paper:not(.kept) {
     width: auto;
+    max-width: none;
     min-height: 0;
     padding: 24px 20px 36px;
+    zoom: 1;
   }
-  main.paper.whole,
-  .framed main.paper.whole {
+  .closer {
+    height: 100%;
+    overflow: hidden;
+  }
+  .closer body {
+    height: 100%;
+    overflow: auto;
+  }
+  .closer .nearer {
+    position: fixed;
+    z-index: 8;
+    top: 8px;
+    right: 8px;
+    margin: 0;
+  }
+  main.paper.kept,
+  .framed main.paper.kept {
     margin: 0 auto 24px;
     padding: 17mm 18mm;
   }

@@ -20,6 +20,24 @@
   "All of it": {
     "ar": "الكل", "de": "Alles zeigen", "es": "Verlo todo", "fr": "Tout voir"
   },
+  "Only the way to # is drawn.": {
+    "ar": "لا يُرسم إلا الطريق إلى #.",
+    "de": "Eingezeichnet ist nur der Weg zu #.",
+    "es": "Solo está dibujado el camino a #.",
+    "fr": "Seul le chemin vers # est tracé."
+  },
+  "Press another place to see its way.": {
+    "ar": "اضغط على مكان آخر لترى الطريق إليه.",
+    "de": "Ein Druck auf einen anderen Ort zeigt dessen Weg.",
+    "es": "Pulsa otro lugar para ver su camino.",
+    "fr": "Appuyez sur un autre lieu pour voir son chemin."
+  },
+  "Not in this view: #": {
+    "ar": "خارج هذا الجزء: #",
+    "de": "Nicht in diesem Ausschnitt: #",
+    "es": "Fuera de esta vista: #",
+    "fr": "Hors de cette vue : #"
+  },
   "somewhere in here": {
     "ar": "في مكان ما هنا", "de": "irgendwo hier", "es": "en algún punto de aquí", "fr": "quelque part ici"
   },
