@@ -127,9 +127,20 @@ Setup, Health says so.
 There is no way back to an older version other than its own files and the backup made before: check
 out the old version, [restore](#restore) the backup, and start with `docker compose up -d --build`.
 
-Until the first release, the one migration that exists is still being edited in place. A database
-made by an earlier development version may therefore not match a later one. Before the first
-release, start again with empty volumes (`docker compose down -v`) after an upgrade.
+Every version upgrades a database made by any earlier one that could run jobs, development versions
+included, and keeps the jobs with their rounds, files and results. The changes are applied together
+or not at all: if the upgrade is interrupted, the database is as it was, and the next start begins
+the upgrade again.
+
+If you already started a newer version on an older database and saw errors, for example on a page
+that did not open, there is nothing to repair and no volume to remove. Upgrade as above. What the
+jobs of a very old version never recorded cannot be added: checks are missing from their earlier
+rounds. Memories that had been retired or had run out are not kept, nor are old notices.
+When you accept something in an old job, checks that have changed since may ask to be made again.
+
+After an upgrade from a very old version, Setup, Health may say that the files do not say which
+database they belong to. If you restored or moved neither of the two, they belong together: accept
+them as described [above](#when-files-and-database-do-not-belong-together).
 
 The search, `searxng`, uses the one version that Dobby was tested with, and a new version of Dobby
 may bring another. When a search engine changes and searches begin to fail before that, choose a
@@ -144,8 +155,11 @@ A file that is handed over may have up to 250 MB, or less if you set `DOBBY_MAX_
 the API may have up to 2 MB. Of a long text, Dobby reads the first 5,000,000 characters itself, and
 the row of the file says so; programs in the sandbox have all of it.
 
-The API may use 2 GB of memory (`mem_limit` in `compose.yaml`). Files are not held in it. What takes
-memory is reading them, in at most two processes at a time.
+The API may use 2 GB of memory and the worker 3 GB (`mem_limit` in `compose.yaml`). Files that are
+handed over are not held in it. What takes memory is reading them, in at most two processes at a
+time. A result that would take too much memory to open is refused when the agent hands it in: a zip
+or Office file that unpacks to more than 512 MB, or to more than a hundred times its size, and a
+workbook of more than about 1.1 million filled cells. A longer table can be handed over as CSV.
 
 ## Changing keys
 
@@ -189,9 +203,18 @@ Then put the same password in `.env` and run `docker compose up -d`. Use letters
 
 ### Passcodes
 
-A person changes a passcode under Setup, People; an owner can do it for anybody. A new passcode
-ends that person's sessions. Passcodes are at least 8 characters. After five wrong ones in a row,
-the name is locked for 30 seconds, then longer, up to 15 minutes.
+An owner sets and changes passcodes under Setup, People, and tells each person theirs. A new
+passcode ends that person's sessions. Passcodes are at least 8 characters. After five wrong ones in
+a row, the name is locked for 30 seconds, then longer, up to 15 minutes.
+
+Whoever can reach the page can lock a name in this way, and keep it locked. Those who are signed in
+stay so. To let everybody try again at once:
+
+```sh
+docker compose exec -T db psql -U dobby -d dobby -c "UPDATE people SET failed_sign_ins = 0, locked_until = NULL"
+```
+
+If it goes on, keep the stranger out: with `DOBBY_BIND`, a firewall, or the proxy in front.
 
 If no owner can sign in any more, remove all passcodes. Dobby then again treats whoever opens the
 page as the owner, so do it only while `DOBBY_BIND` is `127.0.0.1`:

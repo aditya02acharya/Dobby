@@ -15,7 +15,8 @@ Dobby is four parts in one repository. Each has a README that says how to run an
 - A fix comes with a test that fails without it.
 - If you changed `backend/dobby/contract/` or the gateway presets, run `npm run codegen` in
   `frontend/`.
-- If you changed a table, add it to the migration as described in the backend's README.
+- If you changed a table, add a new migration as described in the backend's README. A migration that
+  is in the repository is never edited: somebody's database has already been through it.
 - If you changed what a person has to set or do, change `README.md`, `.env.example` and the pages
   in `docs/` with it. `backend/tests/docs/` compares them with the compose files and fails when
   they drift apart.

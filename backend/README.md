@@ -34,7 +34,7 @@ async def send_command(
 ) -> Command: ...
 ```
 
-`CurrentPerson` is anyone signed in. `Member`, `Approver` and `Owner` also check the role. What a
+`CurrentPerson` is anyone signed in. `Member` and `Owner` also check the role. What a
 person may do with one job is decided by `organisation.access`: `require_job(session, person,
 job_id, Authority.CHANGE)`, or `visible_to(person)` as a condition on `JobRow` in lists.
 
@@ -50,8 +50,13 @@ services above it. Nothing is global, and time comes from `clock`.
 Rows are in `dobby/store/tables`, grouped by what is written together. After changing one:
 
 ```sh
-DOBBY_DATABASE_URL=postgresql://… uv run alembic revision --autogenerate -m "what changed"
+DOBBY_DATABASE_URL=postgresql://… uv run alembic revision --autogenerate --rev-id 0003 -m "what changed"
 ```
+
+This writes a new migration; give it the number after the last one. Never edit one that is there
+already, `0001` and `0002` included: a database that has been through it does not go through it
+again, and lacks what you added. Say in the new one what existing rows get, so that old jobs still
+open.
 
 Point it at a database that has the current migrations. The API applies new ones when it starts,
 and the worker waits for them with `store.migrate.wait_for_schema`. A test compares the migrations
