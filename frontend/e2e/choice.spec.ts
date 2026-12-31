@@ -10,7 +10,7 @@ const sheet = (page: Page) => page.getByRole("region", { name: "Which of the fou
 for (const theme of ["light", "dark"] as const) {
   test(`a choice is one calm sheet, ${theme}`, async ({ page }) => {
     await open(page, FLAT, { theme });
-    await page.getByRole("tab", { name: "The choice" }).click();
+    await page.getByRole("tab", { name: "Comparison" }).click();
     await expect(sheet(page).getByRole("status")).toContainText("Harbour Row 12 comes first.");
     await expect(sheet(page).getByRole("row", { name: /Mill Lane 7/ })).toContainText("1,420 € is over your limit of 1,300 €");
     await expect(sheet(page).getByRole("row", { name: /Mill Lane 7/ })).toContainText("Not known");
@@ -27,7 +27,7 @@ test("the choice can be seen beside a file with a long name", async ({ page }) =
     await route.fulfill({ response, json: { ...job, deliverables: job.deliverables.map((each) => ({ ...each, title: "Which of the four flats" })) } });
   });
   await open(page, FLAT);
-  const tab = page.getByRole("tab", { name: "The choice" });
+  const tab = page.getByRole("tab", { name: "Comparison" });
   await expect(tab).toBeInViewport({ ratio: 0.95 });
   await tab.click();
   await expect(tab).toBeInViewport({ ratio: 0.95 });
@@ -90,7 +90,8 @@ test("what was assumed about it is put right on the sheet, and not with another 
     await route.fulfill({ response, json });
   });
   await open(page, FLAT);
-  await page.getByRole("list", { name: "What Dobby assumed" }).getByRole("button", { name: "Correct it" }).click();
+  if (isPhone(page)) await page.getByRole("button", { name: /^Look at/ }).click();
+  await page.getByRole("button", { name: /^Dobby assumed: Noise at night/ }).click();
   await expect(sheet(page).getByRole("combobox", { name: "How much noise at night counts, assumed by Dobby" })).toBeVisible();
 });
 

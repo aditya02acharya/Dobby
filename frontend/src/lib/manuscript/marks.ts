@@ -7,15 +7,24 @@ import { sourceOffsets } from "./offsets";
 export const CLAIM_WORDS = "claim-words";
 export const CLAIM_MARKER = "claim-marker";
 export const PERSON_WORDS = "person-words";
+export const SPOT_WORDS = "spot-words";
 
 export const MARKER = /\[\^c(\d+)\]/g;
 /** A marker cut off while the text is still being written. */
 const UNFINISHED_MARKER = /\[(?:\^(?:c\d*)?)?$/;
 
+/** Words that a question or a note is about. `key` is the name of the place on the page. */
+export interface TextSpot {
+  key: string;
+  start: number;
+  end: number;
+}
+
 export interface MarkOptions {
   source: string;
   marks: readonly ClaimMark[];
   locked: readonly Pick<LockedPassage, "text">[];
+  spots?: readonly TextSpot[];
 }
 
 interface Range {
@@ -28,26 +37,27 @@ interface Part {
   /** More than one when markers follow each other: they share the words before the first. */
   claims: readonly number[];
   person: number | null;
+  spots: readonly string[];
 }
 
 interface Stretch extends Range {
   part: Part;
 }
 
-const NOTHING: Part = { claims: [], person: null };
+const NOTHING: Part = { claims: [], person: null, spots: [] };
 
 /**
- * A remark plugin that finds the words behind each claim and the words a person wrote.
+ * A remark plugin that finds the words behind each claim, those a person wrote and those that something is asked about.
  *
  * `ClaimMark` offsets count UTF-16 units of the Markdown source, as `node.position` does. The
  * marker `[^c12]` has no definition in the text, so the parser leaves it in the text nodes.
  */
-export function remarkMarks({ source, marks, locked }: MarkOptions) {
+export function remarkMarks({ source, marks, locked, spots = [] }: MarkOptions) {
   const persons = locked.flatMap(({ text }): Range[] => {
     const start = text ? source.indexOf(text) : -1;
     return start < 0 ? [] : [{ start, end: start + text.length }];
   });
-  const stretches = cut(marks, persons);
+  const stretches = cut(marks, persons, spots);
 
   return (tree: Root) => {
     let cursor = 0;
@@ -128,14 +138,14 @@ function splitText(value: string, offsets: number[] | null, stretches: readonly 
   return pieces;
 }
 
-/** Cuts the text where a claim or a person's words begin or end, in order. Long texts have hundreds of claims. */
-function cut(marks: readonly ClaimMark[], persons: readonly Range[]): Stretch[] {
-  const edges = [...new Set([...marks, ...persons].flatMap(({ start, end }) => [start, end]))].toSorted((a, b) => a - b);
+/** Cuts the text where any of these begins or ends, in order. Long texts have hundreds of claims. */
+function cut(marks: readonly ClaimMark[], persons: readonly Range[], spots: readonly TextSpot[]): Stretch[] {
+  const edges = [...new Set([...marks, ...persons, ...spots].flatMap(({ start, end }) => [start, end]))].toSorted((a, b) => a - b);
   return edges.slice(0, -1).map((start, index) => {
     const holds = (range: Range) => range.start <= start && start < range.end;
     const person = persons.findIndex(holds);
     const claims = marks.filter(holds).map((mark) => mark.claim_number);
-    return { start, end: edges[index + 1]!, part: { claims, person: person < 0 ? null : person } };
+    return { start, end: edges[index + 1]!, part: { claims, person: person < 0 ? null : person, spots: spots.filter(holds).map(({ key }) => key) } };
   });
 }
 
@@ -153,11 +163,12 @@ function partAt(offset: number, stretches: readonly Stretch[]): Part {
 
 function samePart(a: Part, b: Part): boolean {
   if (a === b) return true;
-  return a.person === b.person && a.claims.join() === b.claims.join();
+  return a.person === b.person && a.claims.join() === b.claims.join() && a.spots.join() === b.spots.join();
 }
 
 function wrap(part: Part, children: PhrasingContent[]): PhrasingContent {
   let nodes = children;
+  if (part.spots.length > 0) nodes = [element(SPOT_WORDS, { spots: part.spots.join(" ") }, nodes)];
   if (part.claims.length > 0) nodes = [element(CLAIM_WORDS, { claims: part.claims.join(" ") }, nodes)];
   if (part.person !== null) nodes = [element(PERSON_WORDS, {}, nodes)];
   return nodes[0]!;

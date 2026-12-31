@@ -19,6 +19,8 @@
 }
 .number[data-pick] { cursor: pointer; }
 .number[data-pick]:hover { color: var(--text); text-decoration: underline; }
+.line[data-lit] { background: var(--select); }
+.line[data-wrong] .number { background: var(--fail-wash); font-weight: 700; }
 .line[data-chosen] { background: var(--select); }
 .line[data-chosen] .number { background: var(--text); color: var(--sheet); }
 
@@ -40,6 +42,7 @@
 .files button:hover { text-decoration: underline; }
 .files button:focus-visible { outline-offset: -2px; }
 .files button[aria-current] { font-weight: 700; }
+.files button[data-lit] { background: var(--select); }
 
 @media (max-width: 1240px) { .project { grid-template-columns: minmax(0, 1fr); } .files ul { max-height: 24dvh; } }
 @media (max-width: 960px) {

@@ -328,13 +328,11 @@ test("what changed in a Word file is read as passages, before and after", async 
 
 test("what one missing package leaves open is accepted once", async ({ page }) => {
   await open(page, "/jobs/job_permits");
-  const accept = page.getByRole("button", { name: "accept it: Django is not installed here, so nobody has seen it work." });
+  const accept = page.getByRole("button", { name: /^Leave it: Django is not installed here, so nobody has seen it work\./ });
   await expect(accept).toHaveCount(1);
-  await accept.click();
-  await page.getByLabel("Why is this acceptable?").fill("We try it on our own server.");
   const sent = page.waitForRequest((request) => request.url().endsWith("/checks/ck_starts/waive"));
-  await page.getByRole("button", { name: "Accept this gap" }).click();
-  expect((await sent).postDataJSON()).toEqual({ reason: "We try it on our own server.", also: ["ck_tests", "ck_broke"] });
+  await accept.click();
+  expect((await sent).postDataJSON()).toEqual({ reason: "Left as it is", also: ["ck_tests", "ck_broke"] });
   await expect(accept).toHaveCount(0);
   const waived = await page.evaluate(async () => ((await (await fetch("/api/jobs/job_permits")).json()) as { checks: { status: string }[] }).checks.map(({ status }) => status));
   expect(waived).toEqual(["waived", "waived", "waived", "passed"]);
@@ -424,10 +422,10 @@ test("whoever says no goes on writing what should be different", async ({ page }
   for (const address of ["job_repair", "job_lease", ...(isPhone(page) ? ["job_repair?panel=limits"] : [])]) {
     await open(page, `/jobs/${address}`);
     const again = page.getByRole("button", { name: "Change that" }).filter({ visible: true }).last();
-    const asks = page.getByText("Was this right?").filter({ visible: true }).last();
+    const asks = page.getByText("Did it do what you asked?").filter({ visible: true }).last();
     await expect(asks.or(again)).toBeVisible();
     if (await again.isVisible()) await again.click();
-    await asks.locator("..").getByRole("button", { name: "No", exact: true }).click();
+    await asks.locator("..").getByRole("button", { name: "No, change it" }).click();
     const field = page.getByPlaceholder("What should be different?");
     await expect(field).toBeFocused({ timeout: 1_000 });
     await page.keyboard.type("Shorter.");

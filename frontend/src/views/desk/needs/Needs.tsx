@@ -1,18 +1,19 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { Attention, JobCard } from "@/api/contract";
 import { useJob } from "@/api/jobs";
 import { ButtonLink } from "@/components/Button";
 import { When } from "@/components/When";
 import { sameTitles } from "@/lib/titles";
-import { list } from "@/lib/words";
+import { Ask } from "@/views/job/digest/Ask";
 import { FaultNeed } from "./FaultNeed";
 import { LimitNeed } from "./LimitNeed";
 import { ModelNeed } from "./ModelNeed";
 import styles from "./Needs.module.css";
-import { QuestionNeed } from "./QuestionNeed";
+import { askOf, QuestionNeed } from "./QuestionNeed";
 import { StandingNeed } from "./StandingNeed";
-import { UnknownNeed } from "./YesOrNo";
+import { UnknownNeed } from "./UnknownNeed";
 
 export interface NeedProps {
   item: Attention;
@@ -33,10 +34,12 @@ export interface NeedsProps {
   jobs: readonly JobCard[];
   /** On the page of the job itself, which need not be named. */
   here?: boolean;
+  /** Beside the question there: which one of several it is. */
+  aside?: ReactNode;
 }
 
 /** What only this person can decide, each decided where it is asked when that is possible. */
-export function Needs({ items, jobs, here = false }: NeedsProps) {
+export function Needs({ items, jobs, here = false, aside }: NeedsProps) {
   const askedAt = sameTitles(jobs);
   const [settled, setSettled] = useState<readonly Settled[]>([]);
   const isSettled = (id: string) => settled.some((each) => each.item.id === id);
@@ -55,6 +58,7 @@ export function Needs({ items, jobs, here = false }: NeedsProps) {
               key={each.id}
               item={each}
               here={here}
+              aside={aside}
               askedAt={askedAt.get(each.job_id ?? "")}
               onSettled={(words) => setSettled((now) => [...now, { item: each, words, place }].toSorted((a, b) => a.place - b.place))}
             />
@@ -65,11 +69,14 @@ export function Needs({ items, jobs, here = false }: NeedsProps) {
   );
 }
 
-function Need({ item, here, askedAt, onSettled }: NeedProps & { here: boolean; askedAt: string | undefined }) {
+function Need({ item, here, aside, askedAt, onSettled }: NeedProps & { here: boolean; aside: ReactNode; askedAt: string | undefined }) {
   return (
     <li className={styles.need} data-here={here || undefined}>
       {!here && <Holding item={item} askedAt={askedAt} />}
-      <h3>{item.text}</h3>
+      <div className={styles.top}>
+        <h3 dir="auto">{item.text}</h3>
+        {aside}
+      </div>
       {item.may_answer ? <Decision item={item} onSettled={onSettled} /> : <Waits item={item} />}
     </li>
   );
@@ -98,7 +105,7 @@ function Holding({ item, askedAt }: { item: Attention; askedAt: string | undefin
 /** For somebody who may read the job and not decide in it. */
 function Waits({ item }: { item: Attention }) {
   const names = useJob(item.job_id ?? "").data?.may_answer ?? [];
-  return <p>{`Waits for ${names.length > 0 ? list(names, "or") : "somebody who may decide"}.`}</p>;
+  return <Ask ask={{ id: item.id, look_for: item.detail, ...(item.question && askOf(item.question)) }} waitsFor={names} onAnswer={() => undefined} />;
 }
 
 function Decision({ item, onSettled }: NeedProps) {

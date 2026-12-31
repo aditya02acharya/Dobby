@@ -121,6 +121,15 @@ export interface components {
             /** @default null */
             suggested_limit_usd: string | null;
         };
+        /** @description What the job needs did not answer, or something broke. It tries again by itself. */
+        Away: {
+            /** @enum {string} */
+            with: "model" | "sandbox" | "";
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            tries_again_at: string;
+        };
         Brief: {
             /** @default 0 */
             version: number;
@@ -214,6 +223,8 @@ export interface components {
             objection: string;
             /** @default false */
             judged_again: boolean;
+            /** @default null */
+            was: components["schemas"]["CheckStatus"] | null;
         };
         /** @enum {string} */
         CheckMethod: "code" | "review";
@@ -1158,6 +1169,8 @@ export interface components {
             time: components["schemas"]["TimeSummary"];
             /** @default null */
             stall: components["schemas"]["Stall"] | null;
+            /** @default null */
+            away: components["schemas"]["Away"] | null;
             /** @default null */
             outcome: components["schemas"]["Outcome"] | null;
             /** @default null */
@@ -2570,6 +2583,7 @@ export type ActionStatus = components['schemas']['ActionStatus'];
 export type Ask = components['schemas']['Ask'];
 export type AskAnswer = components['schemas']['AskAnswer'];
 export type Attention = components['schemas']['Attention'];
+export type Away = components['schemas']['Away'];
 export type Brief = components['schemas']['Brief'];
 export type Capability = components['schemas']['Capability'];
 export type ChangedFile = components['schemas']['ChangedFile'];

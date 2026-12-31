@@ -16,6 +16,7 @@ import { useProof } from "../proof";
 import { Deadline, MoneyLimit, PermissionLimit, WorkingLimit, workingWords } from "./blanks";
 import styles from "./Limits.module.css";
 import { ThisJob } from "./ThisJob";
+import { Ended } from "./Ended";
 import { Verbs } from "./Verbs";
 
 /** Along the foot: money and time, and whatever else this job has of its own. The rest is one press away. */
@@ -122,6 +123,8 @@ function Details() {
   const setter = (field: keyof LimitFields) => (isDefault(field, limits) ? undefined : setBy(field, job));
   const parts = Object.entries(spend.by_purpose).filter(([, amount]) => Number(amount) > 0);
   return (
+    <>
+    {ended && <Ended />}
     <div className={styles.columns}>
       <section aria-label="Money">
         <h3>Money</h3>
@@ -184,6 +187,7 @@ function Details() {
       </section>
       <ThisJob />
     </div>
+    </>
   );
 }
 

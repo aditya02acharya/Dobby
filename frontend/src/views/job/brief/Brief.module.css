@@ -13,7 +13,7 @@
 .clauses > :first-child { border-top: 0; }
 .clause { border-top: var(--hair); padding: 11px var(--s5) 11px var(--s8); scroll-margin: 60px 0; }
 .clause:hover { background: var(--booth-deep); }
-.clause[data-selected] { background: var(--booth-lift); box-shadow: inset 4px 0 0 var(--text); }
+.clause:is([data-selected], [data-asked]) { background: var(--booth-lift); box-shadow: inset 4px 0 0 var(--text); }
 .pick {
   display: grid; grid-template-columns: 26px minmax(0, 1fr); width: 100%; text-align: start; cursor: pointer;
   background: none; border: 0; padding: 0; line-height: 1.35; overflow-wrap: anywhere;
@@ -24,6 +24,8 @@
 .clause[data-selected] .pick { font-weight: 600; }
 .mark { display: block; margin-top: 3px; font-size: var(--t-small); font-weight: 400; }
 .mark[data-tone="assumed"] { color: var(--pencil-text); }
+.mark[data-tone="yours"] { color: var(--ink); font-weight: 600; }
+.mark[data-tone="dobby"] { font-weight: 600; }
 .mark[data-tone="failed"] { color: var(--fail); font-weight: 600; }
 .reason { margin: 0 0 var(--s2) 26px; font-size: var(--t-small); line-height: 1.4; }
 .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s1) 0 var(--s1) 26px; }

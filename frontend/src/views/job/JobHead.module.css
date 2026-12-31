@@ -5,7 +5,9 @@
 .title h1 { font-size: var(--t-head); margin-bottom: 2px; }
 .title p { text-wrap: pretty; overflow-wrap: anywhere; } /* it may name a long address */
 .title p a { white-space: nowrap; }
-.title p > a + button { margin-inline-start: var(--s2); }
+.went { margin-inline-end: var(--s2); }
+.title strong { font-weight: 600; }
+.sent { display: grid; gap: var(--s2); }
 
 .standsAt { display: flex; align-items: center; gap: var(--s4); }
 .stillHere { display: block; }
@@ -21,5 +23,10 @@
 .checks li { display: grid; grid-template-columns: 24px minmax(0, 1fr); }
 .checks li span > span { display: block; }
 
-@media (max-width: 960px) { .head { grid-template-columns: 1fr; padding: var(--s3) var(--s4); border-bottom: 0; } }
-.usual { display: grid; gap: var(--s2); max-width: 40ch; }
+@media (max-width: 960px) {
+  .head { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px var(--s3); padding: 10px var(--s4); }
+  .title { display: contents; }
+  .title h1 { grid-column: 1; margin: 0; font-size: var(--t-lead); }
+  .title p { grid-column: 1 / -1; font-size: 0.9375rem; }
+  .standsAt { grid-area: 1 / 2; }
+}

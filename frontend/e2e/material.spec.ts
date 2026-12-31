@@ -398,7 +398,7 @@ test("a long paste becomes a file in every other field too", async ({ page }) =>
   await tell("/jobs/job_timetable", "Go on with this job", "Start round 2", "revise");
 
   await open(page, "/");
-  await page.getByRole("button", { name: "Answer in your own words" }).click();
+  await page.getByRole("button", { name: "Another answer" }).click();
   await paste(page.getByLabel("Your answer"), CODE);
   await expect(page.getByText("pasted-code.py")).toBeVisible();
   await page.getByLabel("Your answer").fill("See the program");

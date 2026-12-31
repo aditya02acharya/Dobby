@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
+  Ask,
+  AskAnswer,
+  Digest,
+  RoundCreate,
   Kept,
   KeptRevert,
   KeptVersion,
@@ -36,10 +40,10 @@ import type {
   VersionCreate,
   VersionDiff,
 } from "../src/api/contract.ts";
+import { cellName } from "../src/lib/cells.ts";
 import { compareTexts } from "../src/lib/diff.ts";
 import type { JobFixture } from "./build.ts";
-import { cellName } from "../src/lib/cells.ts";
-import { card, clause, command as newCommand, content, defaultLimits, hash, job as newJob, ME, spend, unsetLimits, version } from "./build.ts";
+import { card, clause, command as newCommand, content, defaultLimits, hash, job as newJob, jobRound, ME, spend, unsetLimits, version } from "./build.ts";
 import { at } from "./clock.ts";
 import { addTo, boardLook, changeIn, kept, peekAt, takeIn } from "./material.ts";
 import { traceOf } from "./history.ts";
@@ -53,10 +57,6 @@ import { newTools, presets, session } from "./setup.ts";
 import { whyOf } from "./why.ts";
 import type { World } from "./world.ts";
 import { deskIn } from "./world.ts";
-
-/** A workbook is compared by its cells, "Costs!B4: 104", as the server does it. */
-const wordsOf = (written: JobFixture["contents"][number] | undefined): string =>
-  written?.text ?? written?.sheet.flatMap(({ name, rows }) => rows.flatMap((row, line) => row.flatMap((cell, column) => (cell ? `${name}!${cellName(line, column)}: ${cell}` : [])))).join("\n") ?? "";
 
 /** What the server puts into a page before it is shown, so that a person can point at a part of it. */
 const preview = readFileSync(join(import.meta.dirname, "../../backend/dobby/deliverables/preview.js"), "utf8");
@@ -128,6 +128,10 @@ function diff(deliverable: string, before: { version: number; text: string | nul
   return { deliverable_id: deliverable, before: before.version, after: after.version, parts, note: "" };
 }
 
+/** A workbook is compared by its cells, "Costs!B4: 104", as the server does it. */
+const wordsOf = (written: JobFixture["contents"][number] | undefined): string =>
+  written?.text ?? written?.sheet.flatMap(({ name, rows }) => rows.flatMap((row, line) => row.flatMap((cell, column) => (cell ? `${name}!${cellName(line, column)}: ${cell}` : [])))).join("\n") ?? "";
+
 const statusAfter: Partial<Record<CommandCreate["kind"], [JobFixture["detail"]["status"], string]>> = {
   pause: ["paused", `Paused by ${ME}.`],
   resume: ["running", "Carrying on."],
@@ -135,6 +139,24 @@ const statusAfter: Partial<Record<CommandCreate["kind"], [JobFixture["detail"]["
   finish: ["running", "Checking what exists, to finish."],
   revise: ["running", "Reading what you asked for."],
 };
+
+/** A question is known by what it asks and offers, so one that has changed since is not there any more. */
+function askIn(request: Request): { ask: Ask; digest: Digest } {
+  const digest = jobIn(request).detail.outcome?.digest;
+  const ask = digest?.asks.find(({ id }) => id === request.params["ask"]);
+  if (!digest || !ask || ask.given?.command_id) throw new Refusal(409, "conflict", "What is open has changed. Reload the page.");
+  return { ask, digest };
+}
+
+const isOpen = ({ answers, given: said }: Ask) => said === null || said.answer === null || answers[said.answer]?.act !== "settle";
+
+/** A result is complete once nobody has anything left to do about it. */
+function settle(detail: JobFixture["detail"], digest: Digest): void {
+  if (digest.asks.length + digest.still_to_do.length === 0 && detail.outcome?.gaps.length) return; // it has no digest
+  const status = digest.still_to_do.length > 0 || digest.asks.some(isOpen) ? "partial" : "complete";
+  Object.assign(detail, { status, needs: digest.asks.filter((ask) => ask.given === null).length });
+  if (detail.outcome) detail.outcome.status = status;
+}
 
 function sendCommand(request: Request): Command {
   const { body, now, tell, later } = request;
@@ -313,6 +335,47 @@ export const routes: Record<string, Answer> = {
       .filter((each) => each.seq > after)
       .slice(0, Number(request.query.get("limit") ?? 500));
   },
+  "POST /jobs/:job/asks/:ask/answer": (request) => {
+    const { detail } = jobIn(request);
+    const { ask, digest } = askIn(request);
+    const { answer = null, words = "", materials = [] } = request.body as AskAnswer;
+    if (ask.given && (ask.given.answer !== answer || ask.given.words !== words)) throw new Refusal(409, "conflict", `${ask.given.by} has answered this already.`);
+    const letters = addTo(detail, materials, request.now, null);
+    ask.given = { answer, words, files: detail.materials.filter(({ letter }) => letters.includes(letter)).map(({ name }) => name), by: ME, at: request.now, command_id: null };
+    settle(detail, digest);
+    request.tell("ask.answered", detail.id);
+    return detail;
+  },
+  "DELETE /jobs/:job/asks/:ask/answer": (request) => {
+    const { detail } = jobIn(request);
+    const { ask, digest } = askIn(request);
+    ask.given = null;
+    settle(detail, digest);
+    request.tell("ask.answered", detail.id);
+    return detail;
+  },
+  "POST /jobs/:job/changes": (request) => {
+    const { detail } = jobIn(request);
+    const digest = detail.outcome?.digest;
+    const { limits } = request.body as RoundCreate;
+    if (!digest) throw new Refusal(409, "conflict", "Dobby is at work on this already.");
+    const command = newCommand(newId("cmd"), "Do what was decided, and what is still to do.", { number: detail.commands.length + 1, round: detail.round, kind: "revise", status: "applied", at: request.now });
+    for (const ask of digest.asks) if (ask.given) ask.given.command_id = command.id;
+    detail.rounds = detail.rounds.length > 0 ? detail.rounds : [jobRound(1, detail.created_at, { opened_at: detail.created_at })];
+    Object.assign(detail.rounds.at(-1)!, {
+      status: "done",
+      closed_at: request.now,
+      outcome: detail.outcome,
+      checks: detail.checks,
+      spent_usd: detail.spend.spent_usd,
+      files: detail.deliverables.map((each) => ({ deliverable_id: each.id, title: each.title, before: null, after: each.current_version, changed: 0, of: 0, first: [] })),
+    });
+    detail.commands.push(command);
+    openRound(detail, command, { kind: "revise", ...(limits && { limits }) }, request.now);
+    Object.assign(detail, { status: "running", activity: "Doing what was decided." });
+    request.tell("command.received", detail.id);
+    return command;
+  },
   "POST /jobs/:job/commands": sendCommand,
   "PATCH /jobs/:job/commands/:command": (request) => {
     const { detail } = jobIn(request);
@@ -415,6 +478,11 @@ export const routes: Record<string, Answer> = {
     const action = byId(fixture.detail.actions, request.params["action"], "action");
     action.status = wanted.happened ? "confirmed" : "failed";
     action.receipt = wanted.note || `${ME} looked, and said so.`;
+    const digest = fixture.detail.outcome?.digest;
+    if (digest) {
+      digest.asks = digest.asks.filter(({ covers }) => !covers.includes(`action:${action.id}`));
+      settle(fixture.detail, digest);
+    }
     reopen(fixture);
     request.tell("action.finished", fixture.detail.id);
     return action;
@@ -425,6 +493,12 @@ export const routes: Record<string, Answer> = {
     const check = byId(detail.checks, request.params["check"], "check");
     for (const each of [check, ...also.map((id) => byId(detail.checks, id, "check"))]) {
       Object.assign(each, { status: "waived", waived_by: ME, waived_reason: reason });
+    }
+    const digest = detail.outcome?.digest;
+    if (digest) {
+      const isLeft = (cover: string) => detail.checks.some(({ id, status }) => `check:${id}` === cover && status === "waived");
+      digest.still_to_do = digest.still_to_do.filter(({ covers }) => !covers.some(isLeft));
+      settle(detail, digest);
     }
     request.tell("check.finished", detail.id);
     return check;
@@ -481,11 +555,13 @@ export const routes: Record<string, Answer> = {
     headers: { "content-disposition": 'attachment; filename="changes.patch"' },
   }),
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/files": (request) =>
-    Object.entries(found(jobIn(request).projects?.[request.params["deliverable"] ?? ""], "project")).map(([path, text]) => ({ path, size_bytes: text.length })),
+    Object.entries(found(jobIn(request).projects?.[request.params["deliverable"] ?? ""], "project")).map(([path, text]) => ({ path, size_bytes: text?.length ?? 1_840_000 })),
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/files/*": (request) => {
     const path = request.params["*"] ?? "";
-    const text = found(jobIn(request).projects?.[request.params["deliverable"] ?? ""]?.[path], "file");
-    return { path, text, size_bytes: text.length };
+    const project = found(jobIn(request).projects?.[request.params["deliverable"] ?? ""], "project");
+    if (!(path in project)) throw new Refusal(404, "not_found", "There is no such file.");
+    const text = project[path] ?? null;
+    return { path, text, size_bytes: text?.length ?? 1_840_000 };
   },
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/content-block": (request) => found(jobIn(request).questions?.[request.params["deliverable"] ?? ""], "page"),
   "GET /jobs/:job/why/:ref": (request) => whyOf(jobIn(request).detail, request.params["ref"] ?? ""),

@@ -159,7 +159,7 @@ function Specimen() {
           label="Deliverables"
           tabs={[
             { id: "paper", label: "Board paper" },
-            { id: "book", label: "Workbook", mark: <Patch status="failed" /> },
+            { id: "book", label: "Workbook", isWrong: true },
           ]}
           current={tab}
           onChange={setTab}

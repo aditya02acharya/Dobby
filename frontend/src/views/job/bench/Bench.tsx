@@ -4,14 +4,13 @@ import type { Deliverable, DeliverableContent } from "@/api/contract";
 import { usePageContent } from "@/api/changes";
 import { useDeliverableContent, useHasSite } from "@/api/deliverables";
 import { TextButton } from "@/components/Button";
-import { PatchFor } from "@/components/Patches";
 import { Problem } from "@/components/Said";
 import { Sheet } from "@/components/Sheet";
 import { Tabs } from "@/components/Tabs";
 import type { Answers } from "@/lib/clauses";
 import { answersIn, claimsOf } from "@/lib/clauses";
-import { JobNeeds } from "../JobNeeds";
-import { OutcomeOrNotice } from "../Outcome";
+import { Decide } from "../digest/Decide";
+import { useDeciding } from "../digest/deciding";
 import { Suggested } from "../Suggested";
 import { useProof } from "../proof";
 import { ChangedThen } from "../rounds/Earlier";
@@ -25,9 +24,8 @@ import { NoPreview } from "../sheet/NoPreview";
 import { PageText } from "../sheet/PageText";
 import { PagesSheet } from "../sheet/PagesSheet";
 import { SiteSheet } from "../sheet/SiteSheet";
-import { shapesOf, slidesOfClaims } from "../sheet/shape";
+import { originalOf, shapesOf } from "../sheet/shape";
 import { WorkbookSheet } from "../sheet/WorkbookSheet";
-import { spokenOf } from "../why/Speaking";
 import styles from "./Bench.module.css";
 import { Frame } from "./Frame";
 import { NothingWritten } from "./NothingWritten";
@@ -35,23 +33,31 @@ import { Tools } from "./Tools";
 
 /** The middle and the right: the work itself, with why it is so alongside. */
 export function Bench() {
-  const { job, search, go } = useProof();
-  const deliverable =
-    job.deliverables.find((each) => each.id === search.deliverable) ??
-    job.deliverables.find((each) => each.current_version > 0) ??
-    job.deliverables[0];
+  const { job, search, go, ended } = useProof();
+  const { digest, isPlain, at } = useDeciding();
+  // Once all is answered, the file of the last question stays in view.
+  const asked = (at ?? digest.asks.at(-1))?.spots[0]?.deliverable_id;
+  const files = job.deliverables.filter((each) => !originalOf(each, job.deliverables));
+  const named = job.deliverables.find((each) => each.id === (search.deliverable ?? asked));
+  const deliverable = (named && (originalOf(named, job.deliverables) ?? named)) ?? files.find((each) => each.current_version > 0) ?? files[0];
   if (!deliverable) return <NothingWritten />;
   const choice = job.choices.find((each) => each.id === search.choice);
-  const failed = (id: string) => job.checks.some((check) => check.deliverable_id === id && check.status === "failed");
+  // Without a digest nobody has sorted what the checks found, so each that failed counts.
+  const wrong = new Set(
+    ended && !isPlain
+      ? digest.still_to_do.flatMap(({ unchecked, spots }) => (unchecked ? [] : spots.map((spot) => spot.deliverable_id)))
+      : job.checks.flatMap((check) => (check.status === "failed" ? check.deliverable_id : null)),
+  );
+  const isWrong = (file: Deliverable) => job.deliverables.some((each) => wrong.has(each.id) && (each === file || each.same_as === file.id));
   return (
     <Tabs
       label="Files"
       tabs={[
-        ...job.deliverables.map((each) => ({ id: each.id, label: each.title, mark: failed(each.id) ? <PatchFor status="failed" /> : null })),
+        ...files.map((each) => ({ id: each.id, label: each.title, isWrong: isWrong(each) })),
         ...job.choices.map((each) => ({
           id: each.id,
-          label: job.choices.length > 1 ? `Choice ${each.number}` : "The choice",
-          mark: each.text_says ? <PatchFor status="failed" /> : null,
+          label: job.choices.length > 1 ? `Choice ${each.number}` : "Comparison",
+          isWrong: each.text_says !== "",
         })),
       ]}
       current={choice?.id ?? deliverable.id}
@@ -105,14 +111,8 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
   const runs = shape === "site" && !comparing && search.version === undefined;
   if (running !== newest && !runs) setRunning(newest);
   const waits = runs && version.number < newest;
-  const slides = useMemo(
-    () => (content.data && deliverable.kind === "slides" ? slidesOfClaims(content.data, version.page_count) : null),
-    [content.data, deliverable.kind, version.page_count],
-  );
   const page = usePageContent(job.id, deliverable.id, version.number, shape === "site");
   const canEdit = mayAct && shape === "text" && version.number === newest && !editing && content.isSuccess && !content.isPlaceholderData;
-  const asText = shape === "text" && !editing && !comparing;
-  const marked = useMemo(() => new Set(content.data?.marks.map((mark) => mark.claim_number)), [content.data]);
   // Something that runs is worth trying at once, and has to say that nobody has tried it yet.
   const untried = !ended && (shape === "site" || shape === "code") && !checks.some((check) => check.deliverable_id === deliverable.id && check.version === version.number && check.status === "passed");
 
@@ -129,16 +129,9 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
           )}
         </>
       }
-      spoken={{
-        ...spokenOf(job, claims, deliverable.id),
-        spelled: !asText,
-        placeOf: slides ? (claim) => (slides.has(claim) ? `Slide ${slides.get(claim)}` : undefined) : undefined,
-      }}
-      inText={(claim) => asText && marked.has(claim.number)}
       beside={page.data ? <PageText page={page.data} /> : null}
     >
-      <JobNeeds />
-      <OutcomeOrNotice />
+      <Decide />
       <ChangedThen deliverable={deliverable.id} />
       {deliverable.stale_reason && <p className={styles.stale}>{`This no longer agrees with the rest: ${deliverable.stale_reason}`}</p>}
       {!editing && !waits && version.number < newest && (

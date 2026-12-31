@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Claim, Evidence } from "@/api/contract";
 import { judgedWords } from "@/lib/judges";
 import { speaks } from "@/lib/speaks";
-import { sentWords } from "@/views/job/Outcome";
+import { sentWords } from "@/views/job/Sent";
 import { claim, passage } from "../fixtures/build.ts";
 import { offer } from "../fixtures/jobs/results.ts";
 

@@ -117,12 +117,21 @@ export interface DeskFacts {
   seen: boolean;
 }
 
+/** A job that ended is one line, however many questions its result leaves. */
+const leftOpen = ({ detail }: JobFixture): Attention[] => {
+  const open = detail.outcome?.digest.asks.filter(({ given }) => given === null).length ?? 0;
+  if (open === 0) return [];
+  const text = `${open === 1 ? "One thing needs" : `${open} things need`} you in ${detail.title}`;
+  return [{ ...nothing, id: `${detail.id}:result`, kind: "result", job_id: detail.id, job_title: detail.title, text, since: detail.finished_at ?? detail.updated_at }];
+};
+
 /** What is still undecided. Tools and standing work belong to no job that could have been answered. */
 function undecided({ jobs }: DeskFacts): Attention[] {
   const waiting = new Set(jobs.filter(({ detail }) => detail.needs > 0 || detail.status === "waiting").map(({ detail }) => detail.id));
   const rare = jobs.some(({ detail }) => detail.id === decisionJobs.poster.detail.id);
-  return [...attention, ...(rare ? rarer : [])]
+  return [...attention, ...(rare ? rarer : []), ...jobs.flatMap(leftOpen)]
     .filter((item) => {
+      if (item.kind === "result") return true;
       if (item.kind === "tool_change" || item.kind === "standing") return true;
       if (item.question && jobs.some(({ detail }) => detail.questions.some((each) => each.id === item.id && each.answer !== null))) return false;
       return item.job_id !== null && waiting.has(item.job_id);

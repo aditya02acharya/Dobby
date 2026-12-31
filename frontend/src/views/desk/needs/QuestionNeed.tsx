@@ -1,119 +1,58 @@
-import { useState } from "react";
 import { afterwards } from "@/api/afterwards";
 import { useSendCommand } from "@/api/commands";
+import type { Ask as Asked, AskAnswer, Question } from "@/api/contract";
 import { useAnswerQuestion, useJob } from "@/api/jobs";
-import { Button, TextButton } from "@/components/Button";
-import { Tick } from "@/components/Field";
-import { asMaterials, itemsAt, missing, useHanding } from "@/components/material/handing";
-import { HandingField } from "@/components/material/HandingField";
-import { Problem } from "@/components/Said";
+import { TextButton } from "@/components/Button";
 import { phrase } from "@/lib/words";
+import { Ask, clearAnswer } from "@/views/job/digest/Ask";
+import { plainAnswer } from "@/views/job/digest/answers";
 import type { NeedProps } from "./Needs";
-import styles from "./Needs.module.css";
 
-/**
- * A question of fact. Its answers are equal buttons: a filled one would tell the person what
- * Dobby would like to hear. What Dobby goes on with meanwhile is the first of them.
- */
+/** What Dobby goes on with meanwhile is the first of the answers, and is its choice. */
+export function askOf({ id, why, assumption, options }: Question): Pick<Asked, "id" | "look_for" | "answers"> {
+  return {
+    id,
+    look_for: why,
+    answers: [...(assumption ? [{ ...plainAnswer(phrase(assumption)), reason: "it goes on with this until you answer." }] : []), ...options.filter((option) => phrase(option) !== phrase(assumption)).map((option) => plainAnswer(phrase(option)))],
+  };
+}
+
+/** A question of an agent that is still at work. */
 export function QuestionNeed({ item, onSettled }: NeedProps) {
   const { question } = item;
-  const answer = useAnswerQuestion(item.job_id ?? "");
+  const send = useAnswerQuestion(item.job_id ?? "");
   const finish = useSendCommand(item.job_id ?? "");
-  const repeats = Boolean(useJob(item.job_id ?? "").data?.standing_id);
-  const place = `answer ${question?.id}`;
-  const { hand } = useHanding(place);
-  const [writing, setWriting] = useState(question?.options.length === 0 && question.assumption === "");
-  const [text, setText] = useState("");
-  const [forLater, setForLater] = useState(true);
-  const [waiting, setWaiting] = useState(false);
-  const [lost, setLost] = useState<string | null>(null);
+  const job = useJob(item.job_id ?? "").data;
   if (!question) return null;
-  const { assumption, options } = question;
-  const busy = answer.isPending || finish.isPending || waiting;
+  const { id, assumption, options } = question;
+  const ask = askOf(question);
 
-  const send = (words: string, own = false) =>
-    afterwards(
-      answer.mutateAsync({
-        questionId: question.id,
-        answer: words,
-        ...(repeats && { for_later_runs: forLater }),
-        ...(own && { materials: asMaterials(itemsAt(place), words) }),
-      }),
-      () => {
-        hand.clear();
-        onSettled(`You answered: ${words}`);
-      },
-    );
-  const sendOwn = () => {
-    setWaiting(true);
-    void hand.arrived().then(() => {
-      setWaiting(false);
-      const problem = missing(itemsAt(place));
-      setLost(problem);
-      if (!problem) send(text.trim(), true);
+  const onAnswer = ({ answer, words, materials, ...later }: AskAnswer) => {
+    // The words as they were asked, because an answer that repeats the assumption confirms it.
+    const label = typeof answer === "number" ? ask.answers[answer]?.label : undefined;
+    const said = [assumption, ...options].find((each) => phrase(each) === label) ?? words ?? "";
+    afterwards(send.mutateAsync({ questionId: id, answer: said, ...later, ...(materials && materials.length > 0 && { materials }) }), () => {
+      clearAnswer(id);
+      onSettled(`You answered: ${said}`);
     });
   };
-
   return (
-    <>
-      {(question.why || assumption) && (
-        <p>
-          {question.why}{" "}
-          {assumption && (
-            <>
-              Until you answer, Dobby assumes: <span className="pencil">{phrase(assumption)}.</span>
-            </>
-          )}
-        </p>
-      )}
-      <div className={styles.acts}>
-        {assumption && (
-          <Button busy={busy} onClick={() => send(assumption)}>
-            {phrase(assumption)}
-          </Button>
-        )}
-        {options.filter((option) => phrase(option) !== phrase(assumption)).map((option) => (
-          <Button key={option} busy={busy} onClick={() => send(option)}>
-            {option}
-          </Button>
-        ))}
-        {!writing && <TextButton onClick={() => setWriting(true)}>Answer in your own words</TextButton>}
-      </div>
-      {writing && (
-        <form
-          className={styles.own}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (text.trim() && !busy) sendOwn();
-          }}
-        >
-          <HandingField
-            label="Your answer"
-            rows={2}
-            place={place}
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to write here
-            autoFocus={options.length > 0 || assumption !== ""}
-            value={text}
-            onChange={setText}
-          />
-          <Button type="submit" busy={busy} disabled={text.trim() === ""}>
-            Send this answer
-          </Button>
-        </form>
-      )}
-      {repeats && <Tick label="Also for later runs" checked={forLater} onChange={(event) => setForLater(event.target.checked)} />}
-      {/* No answer to the question, so it does not stand among them */}
-      {!assumption && (
-        <p className={styles.instead}>
+    <Ask
+      ask={ask}
+      busy={send.isPending || finish.isPending}
+      error={send.error ?? finish.error}
+      repeats={Boolean(job?.standing_id)}
+      onAnswer={onAnswer}
+      under={
+        !assumption && (
           <TextButton
-            disabled={busy}
+            disabled={send.isPending || finish.isPending}
             onClick={() => afterwards(finish.mutateAsync({ kind: "finish", text: "" }), () => onSettled("It finishes with what it has, and says what is missing."))}
           >
             Finish with what it has
           </TextButton>
-        </p>
-      )}
-      {(lost !== null || answer.error || finish.error) && <Problem error={answer.error ?? finish.error ?? new Error(lost ?? "")} />}
-    </>
+        )
+      }
+    />
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellsNamed, formulaFromNeighbour, isTypedAmongFormulas } from "@/lib/cells";
+import { cellsAt, cellsNamed, formulaFromNeighbour, isTypedAmongFormulas } from "@/lib/cells";
 import { answersIn, claimsOf } from "@/lib/clauses";
 import { searchable } from "@/lib/findWords";
 import { setBy, sourceRuleWords } from "@/lib/limits";
@@ -7,11 +7,11 @@ import { withSources } from "@/views/job/answer/copy";
 import { checkMark, originMark } from "@/views/job/brief/standing";
 import { differs, readTable } from "@/views/job/why/ProofTable";
 import { placeIn } from "@/views/job/why/SourceReader";
-import { closesWhen } from "@/views/job/gaps";
-import { shapesOf, slidesOfClaims } from "@/views/job/sheet/shape";
+import { closesWhen } from "@/views/job/why/Why";
+import { shapesOf } from "@/views/job/sheet/shape";
 import { check, limits, ME, passage } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
-import { lease, slides } from "../fixtures/jobs/finished.ts";
+import { lease } from "../fixtures/jobs/finished.ts";
 import { handbook } from "../fixtures/jobs/working.ts";
 
 const contentOf = (id: string, version: number) => depot.contents.find((each) => each.deliverable_id === id && each.version === version)!;
@@ -70,6 +70,10 @@ describe("cells", () => {
   it("are read from the words of a check, on the sheet it names", () => {
     expect(cellsNamed("Running costs, cell D7 holds a typed number", workbook.sheet)).toEqual([{ sheet: 0, row: 6, column: 3 }]);
     expect(cellsNamed("Capital, cell B9 is off", workbook.sheet)).toEqual([{ sheet: 1, row: 8, column: 1 }]);
+    expect(cellsAt("'Running costs'!D7", workbook.sheet)).toEqual([{ sheet: 0, row: 6, column: 3 }]);
+    expect(cellsAt("Running costs!D7:E8", workbook.sheet), "a name with a space, and a block of cells").toHaveLength(4);
+    expect(cellsAt("Gone!D7", workbook.sheet)).toEqual([]);
+    expect(cellsAt("Capital!A:C", workbook.sheet), "nothing it can read").toEqual([]);
   });
 
   it("know that a number was typed where their neighbours have a formula, and which it should be", () => {
@@ -107,12 +111,6 @@ describe("the ways to show a file", () => {
     expect(shapesOf(file("software", "application/zip"), { page_count: 0 }, none, false)).toEqual(["code"]);
     expect(shapesOf(file("software", "text/x-python"), { page_count: 0 }, { text: "a", sheet: [] })).toEqual(["code"]);
     expect(shapesOf(file("document", "x"), { page_count: 0 }, none)).toEqual(["nothing"]);
-  });
-
-  it("says on which slide a claim is, and nothing when slides and text do not match", () => {
-    const deck = slides.contents.at(-1)!;
-    expect([...slidesOfClaims(deck, 4)]).toEqual([[1, 1], [2, 2]]);
-    expect(slidesOfClaims(deck, 5).size).toBe(0);
   });
 });
 

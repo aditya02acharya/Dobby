@@ -17,14 +17,14 @@ Four more rules carry the rest:
 
 **Before anything is added to a page, answer in one sentence each: who needs it, at which moment, to do what?** Without an answer it goes into *Why*, *Details*, the stamp or *How it went*, or nowhere. The person who adds something looks first for what it replaces.
 
-**Silence means fine, and only where code knows that it is fine.** Not met, could not look, could not check, not judged, partly supported, contradicted, assumed, sent, not read, nothing new and stopped always speak, on every width, without a click.
+**Silence means fine, and only where code knows that it is fine.** What is not met, not looked up, not checked, not judged, partly supported, contradicted, assumed, sent or not read always speaks once a job rests: as a question, as something Dobby still has to do, or as a place to look at. Nothing new and stopped speak at once. On a phone the places to look at are one tap away, and the bar counts them.
 
 **A job has four places:** the brief on the left (what was agreed), the work in the middle with at most one decision above it, *Why* on the right (what you asked about), the limits at the foot. A new feature goes into one of them. *Why* has four rows, By, Rests on, Checked, If wrong. They are made from records, never by a model.
 
 | Mark | Encodes | States |
 |---|---|---|
 | Crop marks | The exact bounds of what will leave Dobby | Blue: not agreed. Thick ink: a person approved these bytes. None: not a deliverable |
-| Patch strip | Checks, one patch each, in clause order. Only in the opened stamp and, as one red patch, on the tab of a file with a failed check. Single patches also stand in *How it went*, each beside its words | Solid passed, red with a cross failed, half blue running, outline not run, hatched could not run, dotted out of date, barred waived |
+| Patch strip | Checks, one patch each, in clause order. Only in the opened stamp. Single patches also stand in *How it went*, each beside its words | Solid passed, red with a cross failed, half blue running, outline not run, hatched could not run, dotted out of date, barred waived |
 | Stamp | Outcome from the server | Solid Complete, double-ruled Partial, dashed Not finished and Waiting for you |
 
 Every mark is paired with words. None relies on colour alone.
@@ -61,20 +61,24 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 ## Anatomy
 
-**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "Changed by what you said" for a line that an answer or an instruction speaks about, "From your preferences" with whose they are, "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
+**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "Changed by what you said" for a line that an answer or an instruction speaks about, "From your preferences" with whose they are, and once the job has ended whose turn it is: "Waits for you" and "Changes as you decided" in ink, "Dobby still has to", "As you decided". "Not met" is said only in an earlier round and a stopped job. Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
 
 **Later words.** A selected line shows what was said about it since, with *Reword the line* (the suggestion stands in the field already), *It does not concern this line* and *Withdraw it*. Once the job has ended, *Reword the line* goes into the next round, and a line whose check no longer counts has *Check it again*.
 
 **Kept for later jobs.** Under Setup, one list: what is offered for everybody, yours, everybody's. A sentence says which work it is for, where it came from and that no job uses it only where that is unusual. The result of a trial stands beside the decision of an owner as counts, and never as a promise. Its earlier wording stands in *Change*. What Dobby suggests is shown once on the finished job, below the work, with *Keep it* and *No*, and never on the desk. How well jobs went and what the models are told are reached from *Models*.
 
-**Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do, and then the few other things that speak. The name of a source opens it at the passage. Up to 1240px the column comes only when something is selected; the trouble with a statement stands under its paragraph, and is not said again in the column.
+**Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do, and then the few other things that speak. The name of a source opens it at the passage. Up to 1240px the column comes only when something is selected; what is wrong with a statement stands under its paragraph, and is not said again in the column. When nothing is selected it shows what **Result** says, and nothing where there is nothing to look at.
 
-**Result.** Above the sheet of a finished job stands what is particular to this result and could change what the person does with it. Whoever adds a sentence there asks two things. *Is it true of every result of this kind, or of everything these models do?* Then it goes behind *Not tried*, one quiet word beside *How it went*: nobody has tried it, not opened in Safari, judged only by the model that wrote it. *Would a person be angry to find it out later?* Then it speaks at once: what is missing, what was sent, contradicted sources, pages that nobody read, also of a contract or a workbook that was only changed by a program, a repair that was never run.
+**Result.** Once a job has ended, the page answers four questions in this order: can I use it, what do I have to decide, where do I have to look, what happens next.
 
-- The headline of a complete result is its answer. That of a partial one says the heaviest thing that is missing, in one sentence, and how many more are open. The model's own sentence never stands above gaps.
-- A gap is what is wrong and what can be done about it, one short sentence each, heaviest first. The verbs of the second sentence are the buttons. Three are in view and the rest behind "4 more", which never holds a single one. How a check found it stands in *Why*.
-- An assumption stands once: in its line of the brief. It stands above the result where no line holds it in the same words, and on a phone, where the brief is out of sight, if it changes more than a detail.
-- The cause of a repaired fault is said as the cause. What Dobby says of other work begins "Dobby says", because nobody held it against the work.
+- **The line under the title** is made of parts from records, each there only when it says something: *Dobby can fix:* with the names of up to two places that are wrong, and *2 more* that opens the whole list (*Not checked yet:* where nothing is wrong, *There is no result.* where nothing was made), what was sent, *Two things need you.* (*2 questions are not decided.* for somebody who may not) or *No open questions.*, and in blue what came of it where the work cannot say it itself. The stamp stays the only word for complete and partial. When it ended, what it cost, *How it went* and *Not tried* are in *Details*.
+- **One question above the work**, as somebody would ask it, with a sentence on what to look for and up to four answers. An answer says what it does. What Dobby advises comes first, with its reason in blue; a question of fact has no advice, and only its own answers. *Next* passes a question without answering. The words it is about are lit in the work, *Show where* goes there where the sheet can mark them, else the place is told in words, and pointing at an answer shows in blue what it would make of them. What is decided is ink. Nothing in the work changes before *Go on*. When somebody else was faster, the refusal stays while the page goes to the next question. Words that have not arrived are kept.
+- **Then what Dobby still has to do**, as one list for everything that needs another round, whatever the reason: what was decided in ink, what is wrong in black, five in view. Each entry has *Show where* and *Leave it*, which takes a fault as it is, without a reason to type. *Go on* is the one filled button, with what it can cost beside it. Where going on is itself the question, the list has no button.
+- **On the right, what to compare**: the passages word for word, with the words that decide lit. Below them, or alone when nothing is asked, the places worth a look, each a jump away. The column is called **Look at** whenever there is something to look at, and **Why** when something is chosen. What is wrong is in Dobby's list and at its place, and here only when its place cannot be marked: a name without a word on it tells nobody anything. With nothing to show, the column has no heading and a phone no button for it. A note stands at the place itself and is not said again. Last and closed, *3 smaller things, nothing to do*, each with the finding as the check wrote it.
+- **Nothing is said twice**, and nothing that a model wrote stands inside a sentence of the page. It has a direction and a language of its own.
+- A job that ended before there were digests has the same places, filled by plain rules from its record of gaps.
+
+While a job works, only its own question or need stands above the work, drawn the same way. Findings are not shown, because Dobby may still settle them. An earlier round shows what was asked and answered then, without buttons. A stopped job asks nothing.
 
 **Rounds.** *Go on with this job* starts the next round, with its own money, time and models in one sentence of blanks. Earlier rounds are one line each at the end of the brief, five in view. An opened one is the same page as it was then, with nothing to change on it, and *Back to now* always in sight. *Go back to this* starts the next round from it. While a round works, the head leads to the result before it, and *Stop* offers to keep that. The words are "round" and "assistant", and never context, token, strand or thread.
 
@@ -82,9 +86,11 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **What was said.** Above 40% of what the model can read, the instructions that take most room are listed with *Withdraw* and *The brief covers this*. Below that nothing is said about it.
 
-**Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin (lines that rest on one passage share a mark, "1–4"), your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
+**Files.** One tab for each. The name of one with something wrong in it has the wavy red line that the wrong words have in the work. A file that is another form of one beside it, such as a picture as SVG, shares its tab and stands under *Download*. Where the names do not fit in the line, *All 9* lists them. In a set of files, those that the open question is about come first.
 
-**Choice.** When somebody has to choose, *The choice* is a tab beside the files, on one sheet: what comes first and why, in sentences, what would change it, what counts, and one row for each option. *What counts for you* is prose with blanks. A blank is ink where the person's words said it or somebody set it, blue where Dobby assumed it, and a change counts at once. A value opens its source in *Why*; one that Dobby judged is blue, and its reason stands under the table. There are no points or scores, because nobody can act on them. When the text recommends another option than the one that comes first now, the sheet says so and offers *Bring the text in line*. People are set out and never ranked.
+**Sheet.** Rendered deliverable with the numbers of its claims, the number of the chosen line of the brief in its own margin, your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
+
+**Choice.** When somebody has to choose, *Comparison* is a tab beside the files, on one sheet: what comes first and why, in sentences, what would change it, what counts, and one row for each option. *What counts for you* is prose with blanks. A blank is ink where the person's words said it or somebody set it, blue where Dobby assumed it, and a change counts at once. A value opens its source in *Why*; one that Dobby judged is blue, and its reason stands under the table. There are no points or scores, because nobody can act on them. When the text recommends another option than the one that comes first now, the sheet says so and offers *Bring the text in line*. People are set out and never ranked.
 
 **Code.** Numbered lines on the sheet, with a field to find something. A repaired file opens at *What changed*, which folds what is the same. In a document or a deck somebody handed over, it shows only the passages that changed, each under its heading or slide. A project has its files beside the code, those that run by themselves are named.
 
@@ -104,11 +110,11 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **Approval.** Same three columns: terms, exact content in crop marks, then what changed and what it could give away. The agent's reason is last, in quotation marks and in blue. The scope of the approval is stated beside the button.
 
-**Answer.** One slip of white with *Why* beside it, when it was and what it cost in one line, and the field to go on, with earlier rounds under it. The stamp appears only when the answer is not complete.
+**Answer.** One slip of white with *Why* beside it, and the field to go on, with earlier rounds under it. The stamp and the line appear only when the answer is not complete. When it was and what it cost are in *Details*.
 
 ## Phone (below 960px)
 
-The sheet is the screen. The margins become panels over its lower part, opened from a bar at the thumb: *Brief*, *Why* (with "1 to look at" only when something speaks), the amount spent, *Tell Dobby*. Tapping a claim opens *Why* while the passage stays visible above. The approval bar is Terms, changes, Decide, so sending takes two deliberate taps. The workbook shrinks to fit rather than scroll, because a clipped figure is a wrong figure. A wider sheet needs snapping by whole column. The desk becomes needs, new job, under way, finished, which is also its source order.
+The sheet is the screen. The margins become panels over its lower part, opened from a bar at the thumb: *Brief*, *Look at* (with the earliest date under it, else how many things) or, where there is nothing to look at, *Why*, the amount spent or *Details*, *Tell Dobby*. The last is filled only when nothing is open. The stamp of an ended job stands beside its title. The work begins above 580px of 844, however many things are open; only texts that are all at their longest at once push it further, and it stays in sight. Tapping a claim opens *Why* while the passage stays visible above. The approval bar is Terms, changes, Decide, so sending takes two deliberate taps. The workbook shrinks to fit rather than scroll, because a clipped figure is a wrong figure. A wider sheet needs snapping by whole column. The desk becomes needs, new job, under way, finished, which is also its source order.
 
 ## Accessibility
 
@@ -121,9 +127,9 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 ## Decisions after review
 
 **Marks must not lie**
-1. Crop marks go round exactly what will leave Dobby and nothing else. An approval has two views, *Changes since …* and *Exactly as sent*. Crop marks appear only on *Exactly as sent*. Approving switches to it. Approved marks never surround struck-out text.
+1. Crop marks go round exactly what will leave Dobby and nothing else. An approval has two views, *Changes since …* and *Exactly as sent*. Crop marks appear only on *Exactly as sent*. Approving switches to it. Approved marks never surround struck-out text. The page of the job shows a letter without them, because their words are on the page of the approval.
 2. Every column of a view is derived from one server state object. When an action or job changes state, all of it changes. No column is patched by hand.
-3. The stamp says one thing: *Not finished*, *Waiting for you*, *Complete*, *Partial*, *Blocked* or *Stopped*. It always opens, first on what would close each gap, then on every check with who judged it.
+3. The stamp says one thing: *Not finished*, *Waiting for you*, *Complete*, *Partial*, *Blocked* or *Stopped*. It always opens, on every check with who judged it.
 4. Money, time, *Pause* and *Stop* are visible at every width. Permissions and sources are named at the foot only when they differ from the usual, with the line that set them.
 5. On a phone, the destination, whether it is outside the organisation and the number of changes sit directly above *Approve*.
 6. Marks always come with words. A patch strip never appears without its label or a sentence beside it.
@@ -135,8 +141,8 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 10. Removed code is struck through with a "−", never red. Added code has a tint and a "+". Red stays a failed check.
 
 **Trust**
-11. The underline of a claim carries its state. Located and supported: one thin line in `--text-2`. Not judged: dashed. Partly supported: dotted. Contradicted, overstated or not found: wavy red. All but the first are also said in words, in *Why* or under the paragraph.
-12. The gaps stand above the sheet of an unfinished or partial job, as **Result** says. While a job runs, the stamp holds them.
+11. The underline of a claim carries its state. Located and supported: none, only its number; a thin line comes while it is pointed at or chosen. Not judged: dashed. Partly supported: dotted. Contradicted, overstated or not found: wavy red. What is wrong is also said in words, in a note under the paragraph.
+12. What a result lacks stands above it as one question or one list, never as both and never as a list of gaps. While a job runs, the stamp holds its checks.
 13. A failed line or a disagreement opens in *Why*, with what each file or source says.
 14. Several passages under one claim are judged separately. Who judged stands in *Why*. Where the writer's own model is the only proof, *Not tried* says so.
 15. A source rule or limit that came from a line of the brief says "Set by line 4".
@@ -144,15 +150,15 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 
 **Acting on the work**
 17. Selecting words offers three verbs: *Change this*, *Keep this wording*, *Ask for proof*. *Tell Dobby* docks under the brief and never covers evidence, limits, *Pause* or *Stop*.
-18. Questions of fact get equal buttons, so the design never leans towards an answer. The filled button is kept for the one step that moves work forward.
+18. All answers look alike, so the design never leans towards one. Dobby's advice is said in words, and a question of fact has none. The filled button is kept for the one step that moves work forward.
 19. A button names its effect and how often: "Send this email once".
 20. *Why it has to ask* lists the reasons in words: it read something private, it read something from outside, this would leave the building.
 
 **The desk**
 21. Jobs under way are a list of titles with what they do. "Nothing new since 10:21" is said in words. No time line and no progress.
 22. Spending is on the desk from 80% of the day's limit. What similar jobs cost stands beside the amount while it is changed.
-23. An open question that would change the result stands above the work, one at a time.
+23. One question at a time stands above the work, five at most before the rest is announced. An answer can be undone until Dobby has begun with it. On the desk a job that ended is one line, however much it asks.
 
 **Layout**
-24. The margin shows only claims that speak, and what is selected. The leader line starts at the edge of the sheet, never between lines of text.
+24. The margin shows what the open question needs, where to look, and what is selected. The leader line starts at the edge of the sheet, never between lines of text.
 25. Deliverables that are web pages, PDFs, slides or workbooks are shown in an isolated frame or as rendered pages, with their claims listed in the right margin in page order.

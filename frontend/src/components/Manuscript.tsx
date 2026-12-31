@@ -9,10 +9,13 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import type { Claim, ClaimMark, LockedPassage } from "@/api/contract";
-import { CLAIM_MARKER, CLAIM_WORDS, PERSON_WORDS, remarkMarks } from "@/lib/manuscript/marks";
+import type { TextSpot } from "@/lib/manuscript/marks";
+import { CLAIM_MARKER, CLAIM_WORDS, PERSON_WORDS, remarkMarks, SPOT_WORDS } from "@/lib/manuscript/marks";
 import { DataFigure } from "./DataFigure";
 import styles from "./Manuscript.module.css";
 import { ClaimMarker, Claims, ClaimSays, ClaimWords } from "./ManuscriptClaims";
+import type { SpotLook } from "./ManuscriptSpots";
+import { SpotNotes, Spots, SpotWords } from "./ManuscriptSpots";
 import { Wide } from "./Wide";
 
 export interface ManuscriptProps {
@@ -30,6 +33,10 @@ export interface ManuscriptProps {
   onClaim?: (claim: number) => void;
   /** Where there is no margin beside the text: what to say of a claim under the words it belongs to. */
   says?: (claim: Claim) => string;
+  /** Places in the text that a question or a note is about. They are found again by `[data-spot~="key"]`. */
+  spots?: readonly TextSpot[];
+  /** How each of them is drawn now, by key. */
+  looks?: ReadonlyMap<string, SpotLook>;
   /** The level of the first heading. A page has one `h1` of its own, so the default is 2. */
   headingLevel?: 2 | 3 | 4;
   /** Gives the address of a picture that the text names: `(name) => pictureUrl(job, deliverable, version, name)`. */
@@ -40,6 +47,7 @@ export interface ManuscriptProps {
 
 const Pictures = createContext<ManuscriptProps["pictureAddress"]>(undefined);
 const none: readonly never[] = [];
+const noLooks: ReadonlyMap<string, SpotLook> = new Map();
 const noClaims: ReadonlySet<number> = new Set();
 
 /**
@@ -60,11 +68,13 @@ export function Manuscript({
   relatedClaims = noClaims,
   onClaim,
   says,
+  spots = none,
+  looks = noLooks,
   headingLevel = 2,
   pictureAddress,
   drafting = false,
 }: ManuscriptProps) {
-  const body = useMemo(() => draw(text, marks, locked, headingLevel), [text, marks, locked, headingLevel]);
+  const body = useMemo(() => draw(text, marks, locked, spots, headingLevel), [text, marks, locked, spots, headingLevel]);
   const byNumber = useMemo(() => new Map(claims.map((claim) => [claim.number, claim])), [claims]);
   const context = useMemo(
     () => ({ claims: byNumber, current: currentClaim, related: relatedClaims, select: onClaim, says }),
@@ -73,9 +83,11 @@ export function Manuscript({
   return (
     <Claims value={context}>
       <Pictures value={pictureAddress}>
-        <div className={styles.manuscript} data-drafting={drafting || undefined}>
-          {body}
-        </div>
+        <Spots value={looks}>
+          <div className={styles.manuscript} dir="auto" data-drafting={drafting || undefined}>
+            {body}
+          </div>
+        </Spots>
       </Pictures>
     </Claims>
   );
@@ -85,15 +97,17 @@ function draw(
   source: string,
   marks: readonly ClaimMark[],
   locked: readonly Pick<LockedPassage, "text">[],
+  spots: readonly TextSpot[],
   headingLevel: number,
 ): ReactNode {
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkMarks, { source, marks, locked })
+    .use(remarkMarks, { source, marks, locked, spots })
     .use(remarkRehype, { footnoteLabel: "Notes", footnoteBackContent: "Back", footnoteBackLabel: "Back to the text" })
     .use(rehypePlaces)
-    .use(rehypeSays);
+    .use(rehypeSays)
+    .use(rehypeSpots, spots);
   const tree = processor.runSync(processor.parse(source));
   return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: components(headingLevel), passNode: true });
 }
@@ -139,6 +153,47 @@ function roomFor(block: Element): Element[] {
 
 const claimsIn = (node: Element): number[] =>
   node.tagName === CLAIM_MARKER ? [Number(node.properties["claim"])] : node.children.flatMap((child) => (child.type === "element" ? claimsIn(child) : []));
+
+const SPOT_NOTES = "spot-notes";
+
+/**
+ * Says of each place where it ends, for what comes after it, and leaves room for its note after the
+ * block. A place in a chart or a code block has no words of its own here, so that room stands for it.
+ */
+function rehypeSpots(spots: readonly TextSpot[]) {
+  return (tree: Root) => {
+    if (spots.length === 0) return;
+    const last = new Map<string, Element>();
+    const holds = new Map<string, Element>();
+    const look = (node: Element, block: Element) => {
+      if (node.tagName === SPOT_WORDS) {
+        for (const key of String(node.properties["spots"]).split(" ")) {
+          last.set(key, node);
+          holds.set(key, block);
+        }
+      }
+      for (const child of node.children) if (child.type === "element") look(child, block);
+    };
+    const blocks = tree.children.flatMap((block) => (block.type !== "element" ? [] : block.tagName === "ul" || block.tagName === "ol" ? block.children.filter((item) => item.type === "element") : [block]));
+    for (const block of blocks) look(block, block);
+    for (const [key, node] of last) node.properties["ends"] = [node.properties["ends"], key].filter(Boolean).join(" ");
+    const room = new Map<Element, { spots: string[]; places: string[] }>();
+    for (const { key, start } of spots) {
+      const block = holds.get(key) ?? blocks.findLast(({ position }) => position && position.start.offset! <= start && start < position.end.offset!);
+      if (!block) continue;
+      const there = room.get(block) ?? { spots: [], places: [] };
+      room.set(block, there);
+      there.spots.push(key);
+      if (!holds.has(key)) there.places.push(key);
+    }
+    const notes = (block: Element): Element[] => {
+      const there = room.get(block);
+      return there ? [{ type: "element", tagName: SPOT_NOTES, properties: { spots: there.spots.join(" "), places: there.places.join(" ") }, children: [] }] : [];
+    };
+    for (const block of blocks) if (block.tagName === "li") block.children.push(...notes(block));
+    tree.children = tree.children.flatMap((block) => (block.type === "element" && block.tagName !== "li" ? [block, ...notes(block)] : [block]));
+  };
+}
 
 interface Place {
   "data-from"?: number;
@@ -197,6 +252,8 @@ function components(headingLevel: number): Partial<Components> {
       [CLAIM_MARKER]: ClaimMarker,
       [SAYS]: ClaimSays,
       [PERSON_WORDS]: PersonWords,
+      [SPOT_WORDS]: SpotWords,
+      [SPOT_NOTES]: SpotNotes,
     } as Partial<Components>),
   };
 }

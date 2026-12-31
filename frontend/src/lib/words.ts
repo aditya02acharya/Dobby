@@ -128,23 +128,15 @@ export function list(words: readonly string[], last: "and" | "or" = "and"): stri
   return `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`;
 }
 
-/** "1–4, 7" out of 1, 2, 3, 4 and 7, which are in order. */
-export function rangesOf(numbers: readonly number[]): string {
-  const ranges: [number, number][] = [];
-  for (const number of numbers) {
-    const last = ranges.at(-1);
-    if (last?.[1] === number - 1) last[1] = number;
-    else ranges.push([number, number]);
-  }
-  return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}${to === from + 1 ? ", " : "–"}${to}`)).join(", ");
-}
-
 const small = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 /** A number at the start of a sentence: "Three", "12". */
 export function numberWord(n: number): string {
   return small[n] ?? String(n);
 }
+
+/** "Two things need you." It is as true of something to look up or to approve as of something to decide. */
+export const needWords = (n: number): string => (n === 1 ? "One thing needs you." : `${n === 0 ? "Nothing needs" : `${numberWord(n)} things need`} you.`);
 
 /** What stands before a title that names only what is called. Other titles are words already. */
 const openings: Record<string, string> = { web_request: "Send a ", mcp: "Use " };

@@ -5,6 +5,7 @@
 }
 .answer h1 { grid-column: 1; font-size: var(--t-lead); font-weight: 600; margin-bottom: var(--s5); }
 .slip { grid-column: 1; grid-row: 2; min-width: 0; }
+.open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-bottom: var(--s4); }
 .paper { padding: 36px 44px 38px; }
 /* The answer is the largest thing on the page, and what qualifies it is smaller */
 .paper > * > * { font-size: 1.125rem; }

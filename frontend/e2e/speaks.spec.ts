@@ -4,7 +4,8 @@ import { isPhone } from "./checks.ts";
 import { open } from "./scene.ts";
 
 // The page is quiet, so silence has to mean that a thing is as it should be. One test for each kind of
-// trouble: its sentence is there without a click, on a wide screen and on a phone.
+// trouble: its sentence is there without a click. What has no place in the work and leaves nothing to
+// decide is one tap away on a phone, and the bar at the thumb counts it.
 
 type Item = Record<string, unknown>;
 type Job = Record<string, Item[]> & { outcome: Item | null; review_model: string; model: string };
@@ -24,6 +25,11 @@ async function said(page: Page, words: RegExp | string): Promise<void> {
   await expect(page.getByText(words).filter({ visible: true }).first()).toBeVisible();
 }
 
+/** Every passage of a source is judged like this. */
+const judged = (support: string) => (job: Job) => {
+  for (const claim of job["claims"]!) for (const passage of claim["evidence"] as Item[]) passage["support"] = support;
+};
+
 const PARTIAL = "/jobs/job_timetable";
 const DEPOT = "/jobs/job_depot";
 const SHELTERS = "/jobs/job_shelters";
@@ -31,7 +37,7 @@ const SHELTERS = "/jobs/job_shelters";
 test("a line that is not met", async ({ page }) => {
   await open(page, PARTIAL);
   await said(page, /^Route 14 has no December figures. The file you supplied stops at 28 November/);
-  if (!isPhone(page)) await said(page, "Not met");
+  if (!isPhone(page)) await said(page, "Dobby still has to");
 });
 
 test("something that could not be looked up", async ({ page }) => {
@@ -45,7 +51,8 @@ test("something that could not be checked", async ({ page }) => {
 });
 
 test("a statement that nobody has judged", async ({ page }) => {
-  await open(page, DEPOT);
+  await given(page, "job_timetable", judged("not_judged"));
+  await open(page, PARTIAL);
   await said(page, "Nobody has judged this yet.");
 });
 
@@ -55,26 +62,29 @@ test("a statement that its source supports only in part", async ({ page }) => {
 });
 
 test("a statement that says more than its source", async ({ page }) => {
-  await open(page, DEPOT);
+  await given(page, "job_timetable", judged("overstated"));
+  await open(page, PARTIAL);
   await said(page, "This says more than its source.");
 });
 
-test("a statement that its source contradicts, also above the work", async ({ page }) => {
+test("a statement that its source contradicts", async ({ page }) => {
   await open(page, PARTIAL);
   await said(page, "The source contradicts this.");
-  await said(page, /^A source contradicts statement 5/);
 });
 
 test("sources that disagree", async ({ page }) => {
-  await given(page, "job_depot", (job) => {
-    for (const conflict of job["conflicts"]!) conflict["resolved"] = false;
+  await given(page, "job_timetable", (job) => {
+    job["conflicts"] = [{ id: "cf", summary: "Two dates for the roadworks", effect: "", claim_ids: [], source_ids: [], positions: [], resolved: false, resolution: "", settled_by: "" }];
   });
-  await open(page, DEPOT);
-  await said(page, "Sources disagree");
+  await open(page, PARTIAL);
+  if (isPhone(page)) await page.getByRole("button", { name: "Why", exact: true }).click();
+  await page.getByText(/smaller things?, nothing to do/).click();
+  await said(page, "Two dates for the roadworks");
 });
 
 test("something Dobby assumed", async ({ page }) => {
   await open(page, SHELTERS);
+  if (isPhone(page)) await page.getByRole("button", { name: "Look at 1 thing" }).click();
   await said(page, /A shelter lasts twenty years\./);
 });
 
@@ -85,14 +95,19 @@ test("something that left Dobby", async ({ page }) => {
 
 test("something that nobody read", async ({ page }) => {
   await open(page, "/jobs/job_board");
-  // On a phone it is one step away, in the stamp, so that the work begins on the first screen.
-  if (isPhone(page)) await page.getByRole("button", { name: "Complete", exact: true }).click();
+  // On a phone it is one step away, and the bar counts it.
+  if (isPhone(page)) await page.getByRole("button", { name: /^Look at/ }).click();
   await said(page, /Pages 40 to 55 of Zone study were not read/);
 });
 
 test("a job that finds nothing new", async ({ page }) => {
   await given(page, "job_depot", (job) => {
     Object.assign(job, { questions: [], stall: { level: "change_approach", obstacle: "The register does not answer.", steps: 12, since: "2026-12-30T10:21:00Z" } });
+  });
+  // What somebody has to decide comes first, and here nothing is.
+  await page.route("**/api/desk", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as Item), attention: [] } });
   });
   await open(page, DEPOT);
   await said(page, "Nothing new for 19 minutes");
@@ -101,7 +116,6 @@ test("a job that finds nothing new", async ({ page }) => {
 
 test("a job that was stopped", async ({ page }) => {
   await open(page, "/jobs/job_cancelled");
-  await said(page, "Stopped by you at 15:41.");
   await said(page, "Stopped");
 });
 
@@ -134,15 +148,12 @@ test("the work begins on the first screen of a phone, whatever there is to say",
 test("what is wrong with a statement is said once beside a text, also with Why open", async ({ page }) => {
   test.skip(isPhone(page), "On a phone Why covers the text.");
   await page.setViewportSize({ width: 1100, height: 900 });
-  const words = page.getByText("Nobody has judged this yet.").filter({ visible: true });
-  await open(page, DEPOT);
-  await expect(words).toHaveCount(1);
-  await page.getByRole("button", { name: "Why", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Sources" })).toBeVisible();
+  const words = page.getByText("The source contradicts this.").filter({ visible: true });
+  await open(page, PARTIAL);
   await expect(words).toHaveCount(1);
   const claim = await page.evaluate(async () => {
-    const job = (await (await fetch("/api/jobs/job_depot")).json()) as { claims: { number: number; evidence: { support: string }[] }[] };
-    return job.claims.find(({ evidence }) => evidence.some(({ support }) => support === "not_judged"))!.number;
+    const job = (await (await fetch("/api/jobs/job_timetable")).json()) as { claims: { number: number; evidence: { support: string }[] }[] };
+    return job.claims.find(({ evidence }) => evidence.some(({ support }) => support === "contradicted"))!.number;
   });
   await page.locator(`sup[data-claim="${claim}"]`).getByRole("button").first().click();
   await expect(page.getByRole("region", { name: "Why it is so" })).toBeVisible();

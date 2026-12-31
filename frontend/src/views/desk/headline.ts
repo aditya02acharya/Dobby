@@ -1,12 +1,9 @@
 import type { Desk } from "@/api/contract";
 import { formatMoney } from "@/lib/money";
-import { numberWord } from "@/lib/words";
+import { needWords } from "@/lib/words";
 
 /** What needs the person, in one sentence. */
-export function headline({ attention }: Pick<Desk, "attention">): string {
-  if (attention.length === 0) return "Nothing needs you.";
-  return attention.length === 1 ? "One thing needs you." : `${numberWord(attention.length)} things need you.`;
-}
+export const headline = ({ attention }: Pick<Desk, "attention">): string => needWords(attention.length);
 
 const WORTH_SAYING = 0.8;
 

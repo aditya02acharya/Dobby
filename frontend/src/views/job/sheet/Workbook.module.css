@@ -5,6 +5,7 @@
 .formula > * { padding: 8px 12px; overflow-wrap: anywhere; }
 .formula b { border-inline-end: var(--hair); }
 .formula em { color: var(--fail); font-style: normal; font-weight: 600; margin-inline-start: var(--s2); }
+.note { padding: 0 var(--s3) var(--s3); border-bottom: var(--hair); }
 .scroll { overflow-x: auto; }
 .grid { width: 100%; font-size: 0.9375rem; }
 .grid :is(thead td, th) {
@@ -17,9 +18,10 @@
 .grid td[data-number] { text-align: end; white-space: nowrap; }
 .grid td:hover { background: var(--sheet-tint); }
 .grid td[aria-selected="true"] { outline: 2px solid var(--text); outline-offset: -2px; }
+.grid td[data-lit] { background: var(--select-now); }
 .grid td[data-bad] { background: var(--fail-wash); }
 .grid td[data-bad][aria-selected="true"] { outline-color: var(--fail); }
-.sheets { display: flex; overflow-x: auto; background: var(--sheet-tint); border-top: 1px solid var(--rule); }
+.sheets { display: flex; overflow-x: auto; background: var(--sheet-tint); border-bottom: 1px solid var(--rule); }
 .sheets button { border: 0; border-inline-end: 1px solid var(--rule); background: none; padding: 7px 14px; white-space: nowrap; color: var(--text-2); cursor: pointer; }
 .sheets button:hover { color: var(--text); }
 .sheets button:focus-visible { outline-offset: -2px; }

@@ -187,10 +187,14 @@ const formatWords: Record<string, string> = {
   csv: "CSV",
 };
 
+/** The same in another form. An earlier version has none that is known to agree with it. */
+const formsOf = (all: readonly Deliverable[], { id, current_version: newest }: Deliverable, version: number): Deliverable[] =>
+  version === newest ? all.filter((each) => each.same_as === id && each.current_version > 0) : [];
+
 function Download({ deliverable, version }: { deliverable: Deliverable; version: number }) {
   const { job } = useProof();
   const { formats } = deliverable;
-  if (deliverable.kind !== "interactive" && formats.length < 2) {
+  if (deliverable.kind !== "interactive" && formats.length < 2 && formsOf(job.deliverables, deliverable, version).length === 0) {
     return <DownloadLink href={downloadUrl(job.id, deliverable.id, version, formats[0])}>Download</DownloadLink>;
   }
   return (
@@ -204,14 +208,20 @@ function Formats({ deliverable, version }: { deliverable: Deliverable; version: 
   const { job } = useProof();
   const { formats } = deliverable;
   const isPage = deliverable.kind === "interactive";
+  const others = formsOf(job.deliverables, deliverable, version);
   return (
     <>
       <ul className={styles.formats}>
         {(formats.length > 0 ? formats : [undefined]).map((format) => (
           <li key={format ?? "file"}>
             <DownloadLink href={downloadUrl(job.id, deliverable.id, version, format)}>
-              {format === "html" && isPage ? "Download the page" : format ? (formatWords[format] ?? format) : "Download"}
+              {format === "html" && isPage ? "Download the page" : (formatWords[format ?? ""] ?? (others.length > 0 ? deliverable.filename : (format ?? "Download")))}
             </DownloadLink>
+          </li>
+        ))}
+        {others.map((each) => (
+          <li key={each.id}>
+            <DownloadLink href={downloadUrl(job.id, each.id, each.current_version, each.formats[0])}>{each.filename}</DownloadLink>
           </li>
         ))}
       </ul>

@@ -17,14 +17,15 @@ test("a question asked on the desk is answered on one slip, and can be watched m
   await expect(pencil).toContainText("104 electric buses");
   await expect(page.getByText("Being written now. Not saved, not checked.")).toBeVisible();
 
-  // Then nothing of the job view is left: the question, the slip, and one line of when and how much.
+  // Then nothing of the job view is left but the question and the slip.
   // A stamp or a count would say that all is as it should be, which silence says already.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(QUESTION);
   await expect(pencil).toHaveCount(0);
-  const ended = await page.getByText(/^Finished .* for \$0\.\d\d\. How it went$/).innerText();
-  expect(await clockNow(page)).toContain(/\d\d:\d\d/.exec(ended)?.[0]);
   await expect(page.getByText(/checks passed/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Statement \d\b/ })).toHaveCount(2);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const ended = await page.getByText(/^Finished .* for \$0\.\d\d\.$/).innerText();
+  expect(await clockNow(page)).toContain(/\d\d:\d\d/.exec(ended)?.[0]);
 });
 
 test("each statement of the answer says what it rests on, and leads to the source around it", async ({ page }) => {

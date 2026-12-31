@@ -43,8 +43,6 @@ test("where there is no room for three columns, the reason comes when something 
   await open(page, DEPOT);
   await expect(page.locator('sup[data-claim="3"]').first()).toBeVisible();
   await expect(why(page)).toHaveCount(0);
-  // What somebody has to know is said in the text itself.
-  await expect(page.getByRole("tabpanel").getByText("This says more than its source.")).toBeVisible();
   await page.locator('sup[data-claim="7"]').getByRole("button").first().click();
   await expect(why(page).getByText("Rests on")).toBeVisible();
   await expect(page.locator('sup[data-claim="7"]').first()).toBeInViewport();
@@ -58,13 +56,13 @@ test("a line of the brief shows where the text answers it", async ({ page }) => 
   await open(page, DEPOT);
   await show(page, /Brief/);
   await brief(page).getByRole("button", { name: /State when each grid connection/ }).click();
-  await expect(page.getByRole("button", { name: "This answers line 3 of the brief" })).toBeInViewport();
+  await expect(page.getByText("This answers line 3")).toBeInViewport();
   await accessible(page);
 });
 
 test("a question is answered above the work, and a guess in the brief", async ({ page }) => {
   await open(page, DEPOT);
-  const guess = page.getByRole("button", { name: "9 hours, 21:30 to 06:30", exact: true });
+  const guess = page.getByRole("button", { name: /^9 hours, 21:30 to 06:30/ });
   const sent = page.waitForRequest((request) => request.url().endsWith("/answer"));
   await guess.click();
   expect((await sent).postDataJSON()).toMatchObject({ answer: "9 hours, 21:30 to 06:30" }); // the guess in its own words, so that it counts as a yes
@@ -89,20 +87,15 @@ test("a line is corrected in place, and one taken out can be put back", async ({
   await expect(line).toBeVisible();
 });
 
-test("a failed check stands beside its cell, and can be accepted only with a reason", async ({ page }) => {
+test("a failed check stands beside its cell, and can be left as it is", async ({ page }) => {
   await open(page, DEPOT);
   await page.getByRole("tab", { name: /Workbook/ }).click();
   await expect(page.getByRole("gridcell", { name: /562,061/ })).toHaveAttribute("aria-selected", "true");
-  await show(page, /^Why/);
-  if (isPhone(page)) await why(page).getByRole("button", { name: /Changing the price/ }).click();
-  else await page.getByRole("gridcell", { name: /562,061/ }).click();
+  await page.getByRole("gridcell", { name: /562,061/ }).click();
   await why(page).getByRole("button", { name: "Open", exact: true }).click();
   await expect(why(page).getByRole("row", { name: "D7 56,206 0" })).toBeVisible();
   await accessible(page);
-  await why(page).getByRole("button", { name: "Accept it as it is" }).click();
-  await expect(why(page).getByRole("button", { name: "Accept this gap" })).toBeDisabled();
-  await why(page).getByRole("textbox", { name: "Why is this acceptable?" }).fill("Option C is not being chosen.");
-  await why(page).getByRole("button", { name: "Accept this gap" }).click();
+  await why(page).getByRole("button", { name: "Leave it" }).click();
   await expect(page.getByRole("tab", { name: "Workbook", exact: true })).toBeVisible(); // without its mark
 });
 
@@ -154,19 +147,6 @@ test("words are selected where they were clicked, whatever would open beside the
   await expect(why(page).getByText("Rests on")).toBeVisible();
 });
 
-test("a statement that was pressed in the text is brought back when it is chosen in the list", async ({ page }) => {
-  test.skip(isPhone(page), "The list is beside the text on a wide window.");
-  await page.setViewportSize({ width: 1440, height: 560 });
-  await open(page, DEPOT);
-  const number = page.locator('sup[data-claim="3"]').first();
-  await number.getByRole("button").click();
-  await why(page).getByRole("button", { name: "Close" }).click();
-  await page.locator("main [data-claim]").last().scrollIntoViewIfNeeded();
-  await expect(number).not.toBeInViewport();
-  await why(page).getByRole("button", { name: /^Statement 3/ }).click();
-  await expect(number).toBeInViewport();
-});
-
 test("a tab with a long name and a failed check does not widen the page", async ({ page }) => {
   await open(page, DEPOT);
   await expect(page.getByRole("tab").first()).toBeVisible();
@@ -213,7 +193,8 @@ test("pause and stop are always on the screen", async ({ page }) => {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop this job" }).click();
   await expect(page.getByRole("button", { name: "Stopped", exact: true })).toBeVisible();
-  await expect(page.getByText(/^Ended at 10:40|^Finished at 10:40/)).toBeVisible();
+  await page.getByRole("button", { name: /^Details/ }).click();
+  await expect(page.getByText(/^Ended at 10:40/)).toBeVisible();
 });
 
 test("a limit is changed where it stands", async ({ page }) => {
@@ -248,13 +229,15 @@ test("the assistants are said, without the one that leads them", async ({ page }
 
 test("a finished job says what is missing, and asks whether it was right", async ({ page }) => {
   await open(page, "/jobs/job_timetable");
-  await expect(page.getByRole("region", { name: "How it came out" })).toContainText("Route 14 has no December figures.");
+  await expect(page.getByRole("region", { name: "To decide" })).toContainText("Route 14 has no December figures.");
+  await expect(page.getByText("Did it do what you asked?"), "something is still open").toHaveCount(0);
   await page.getByRole("button", { name: "Partial", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "How it was decided" })).toContainText("Accepted by Mara Lindqvist");
   await accessible(page);
   await page.keyboard.press("Escape");
   await accessible(page);
-  await page.getByRole("button", { name: "No", exact: true }).click();
+  await open(page, "/jobs/job_repair");
+  await page.getByRole("button", { name: "No, change it" }).click();
   // The next thing is to say what should be different, so the cursor is there already.
   await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox").first()).toBeFocused();
   await expect(page.getByText(/^About/)).toHaveCount(0);
@@ -292,7 +275,7 @@ test("a small question gets a slip with its reason, and can be gone on with", as
   await open(page, "/jobs/job_lease");
   await expect(page.getByRole("heading", { level: 1, name: /How much notice/ })).toBeVisible();
   await expect(page.getByText("not less than twelve months’ notice")).toBeVisible();
-  await expect(page.getByText(/^Finished .*\d\d:\d\d for \$\d+\.\d\d\./)).toBeVisible();
+  await expect(page.getByText(/^Finished /)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy with its source" })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "Go on with this job" }).click();
   await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox").first()).toBeVisible();

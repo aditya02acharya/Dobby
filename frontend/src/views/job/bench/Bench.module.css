@@ -27,12 +27,11 @@
 .work { padding: var(--s4) 0 var(--s16); }
 .stale { padding-bottom: var(--s3); font-weight: 600; }
 .older { padding-bottom: var(--s3); font-size: var(--t-small); }
-.below { padding-top: var(--s6); }
 .reading { min-height: 50cqh; padding: 52px 60px; color: var(--text-2); }
 
 .nothing { padding: var(--s6) 0; display: grid; gap: var(--s2); max-width: 60ch; }
 .nothing h2 { font-size: var(--t-head); }
-.nothing[data-ended] h2 { font-size: var(--t-body); }
+.letters { display: grid; gap: var(--s6); padding-bottom: var(--s10); }
 .found { border-top: var(--hair); padding-top: var(--s4); }
 .found h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
 
@@ -46,6 +45,8 @@
   .scroll { container-type: normal; overflow: visible; padding: 0; }
   /* What can be done with a file goes under the names of the files when both do not fit in one line */
   .bar { position: static; flex-wrap: wrap; gap: 0 var(--s5); padding: 0 var(--s4); box-shadow: none; height: auto; min-height: 48px; }
+  /* Three files or more are moved through in any case, so a second line would show no more of them. */
+  .bar:has([role="tab"]:nth-of-type(3)) > :first-child { flex: 1 1 45%; }
   .work { padding: var(--s3) 14px var(--s8); }
   .tools > * { padding-block: 10px; }
   .version :is(button, a), .formats a { padding-block: 8px; }

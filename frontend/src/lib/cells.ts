@@ -46,6 +46,21 @@ export function cellsNamed(words: string, sheets: readonly Pick<SheetPreview, "n
   return found;
 }
 
+const RANGE = /^(?:'?(.+?)'?!)?\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?$/u;
+/** A whole column marked is no place to look at. */
+const MOST_CELLS = 200;
+
+/** The cells of a place as the server names it: "Costs!B4", "'Running costs'!B4:C9", or "B4" in a workbook of one sheet. */
+export function cellsAt(place: string, sheets: readonly Pick<SheetPreview, "name">[]): CellPlace[] {
+  const [, name, column = "", row = "", toColumn = column, toRow = row] = RANGE.exec(place.trim()) ?? [];
+  const sheet = name === undefined ? 0 : sheets.findIndex((each) => each.name === name.replaceAll("''", "'"));
+  if (!column || sheet < 0) return [];
+  const [from, to] = [readCell(column + row), readCell(toColumn + toRow)];
+  const wide = Math.max(1, to.column - from.column + 1);
+  const cells = Math.min(MOST_CELLS, wide * Math.max(1, to.row - from.row + 1));
+  return Array.from({ length: cells }, (_, at) => ({ sheet, row: from.row + Math.floor(at / wide), column: from.column + (at % wide) }));
+}
+
 /** Whether a value lines up on the right, as numbers, amounts and percentages do. */
 export function looksLikeNumber(value: string | null | undefined): boolean {
   return value !== null && value !== undefined && /^[-−+(]?\s?[£$€]?\s?\d[\d\s.,]*\s?%?\)?$/.test(value.trim());

@@ -12,17 +12,15 @@ test("past jobs are found by a word and by how they ended", async ({ page }) => 
   await expect(page.getByRole("link", { name: BRIEFING_TITLE })).toHaveCount(0);
 });
 
-test("how a job went is told by what it turned on, and leads to the work as it was", async ({ page }) => {
+test("how a job went is shown by its versions, and leads to the work as it was", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("link", { name: "How it went" }).click();
   await expect(page).toHaveURL(/\/replay/);
-  const happened = page.getByRole("list", { name: "What happened" });
-  await expect(happened.getByRole("listitem").first()).toBeVisible();
-  const turning = await happened.getByRole("listitem").count();
-  await page.getByRole("checkbox", { name: "Everything it read, wrote down, checked and paid" }).check();
-  await expect.poll(() => happened.getByRole("listitem").count()).toBeGreaterThan(turning);
-  await happened.getByRole("button", { name: /Dobby wrote “Briefing”/ }).click();
-  await page.getByRole("link", { name: "Open this version" }).click();
+  await page.getByRole("button", { name: "The whole record, entry by entry" }).click();
+  await expect(page.getByRole("list", { name: "Entries of the record" }).getByRole("button", { name: /Dobby paid / }).first()).toBeVisible();
+  await page.getByRole("button", { name: /^Version 1/ }).click();
+  await page.getByRole("region", { name: "Why it is so" }).getByRole("link", { name: "Open version 1" }).click();
   const sheet = page.getByRole("tabpanel", { name: "Briefing" });
   await expect(sheet).toContainText("Neither source says when the remaining buses will carry passengers.");
   await expect(sheet).not.toContainText("Harrow Lane");
@@ -34,7 +32,7 @@ test("an old request is asked again with one press, and thrown away with two", a
   await page.goto("/archive");
   const job = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: ANSWER_TITLE }) }).first();
   await job.getByRole("link", { name: ANSWER_TITLE }).click();
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("link", { name: "Start another like it" }).click();
   await expect(page.getByLabel("Line 1 of the brief")).toHaveValue(/electric buses/);
   await page.getByRole("button", { name: "Start", exact: true }).click();
@@ -73,10 +71,11 @@ test("a job with files is paused, goes on, is finished early and is deleted", as
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("dialog", { name: "Stop this job?" }).getByRole("button", { name: "Finish with what it has" }).click();
-  await expect(page.getByText(/^(Ended|Finished) /)).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByRole("region", { name: "How it came out" }).getByRole("heading", { name: /^Blocked: / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Blocked", exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("There is no result.")).toBeVisible();
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByText(/^Ended /)).toBeVisible();
   await page.getByRole("button", { name: "Delete this job" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Delete/ }).click();
   await expect(page).not.toHaveURL(/\/jobs\//);

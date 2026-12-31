@@ -13,12 +13,14 @@ import { asMaterials, itemsAt, missing, useHanding } from "@/components/material
 import { HandingField } from "@/components/material/HandingField";
 import { Problem } from "@/components/Said";
 import { useProof } from "../proof";
+import { useDeciding } from "../digest/deciding";
 import styles from "./Brief.module.css";
-import { checkMark, isGuess, isReadLater, originMark } from "./standing";
+import { checkMark, digestMark, isGuess, isReadLater, originMark } from "./standing";
 
 /** One line of the brief: its number, its words, and a mark only for what is unusual. */
 export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut: () => void }) {
-  const { job, search, go, mayAct, ended, instruct } = useProof();
+  const { job, search, go, mayAct, ended, earlier, instruct } = useProof();
+  const { digest, at } = useDeciding();
   const me = useSession().data?.person?.name;
   /** The words that the editing starts from. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -27,7 +29,10 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
   const isKept = clause.origin === "kept";
   const item = useRef<HTMLLIElement>(null);
   const selected = search.clause === clause.id;
-  const standing = checkMark(clause, job);
+  const isAsked = at?.clause_ids.includes(clause.id) ?? false;
+  const standing = earlier || job.status === "cancelled" ? checkMark(clause, job) : digestMark(clause, digest, mayAct);
+  // Why it is not met stands in the margin beside the work.
+  const check = checkMark(clause, job)?.check;
   const marks = [standing, originMark(clause, me)].filter((mark) => mark !== null);
 
   useEffect(() => {
@@ -35,14 +40,13 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
   }, [selected]);
 
   return (
-    <li ref={item} className={styles.clause} data-selected={selected || undefined} data-guess={isGuess(clause) || undefined}>
+    <li ref={item} className={styles.clause} data-selected={selected || undefined} data-asked={isAsked || undefined} data-guess={isGuess(clause) || undefined}>
       <button
         type="button"
         data-pick
         className={styles.pick}
         aria-pressed={selected}
-        // Why it is not met stands in the margin beside the work.
-        onClick={() => go({ clause: selected ? undefined : clause.id, check: selected ? undefined : standing?.check?.id, ...(standing && { claim: undefined }) })}
+        onClick={() => go({ clause: selected ? undefined : clause.id, check: selected ? undefined : check?.id, ...(check && { claim: undefined }) })}
       >
         <span className={styles.number}>{clause.number}</span>
         <span>

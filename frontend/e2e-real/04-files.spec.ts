@@ -52,8 +52,8 @@ test("a line rewritten by hand becomes a version of its own, whose PDF is waited
 test("after a change by hand the checks are made again, all with one press", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
   await expect(page.getByRole("button", { name: "Partial", exact: true })).toBeVisible();
-  await expect(page.getByText(/^Something changed after \d+ checks had been made/)).toBeVisible();
-  await page.getByRole("region", { name: "How it came out" }).getByRole("button", { name: "Check it again" }).click();
+  await expect(page.getByText("Check it again. Something has changed since.")).toBeVisible();
+  await page.getByRole("region", { name: "To decide" }).getByRole("button", { name: "Check it again" }).click();
   await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible({ timeout: 180_000 });
   await expect(sheet(page)).toContainText("For the members of the transport committee");
 });

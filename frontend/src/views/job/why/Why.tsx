@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSendCommand } from "@/api/commands";
 import type { Check, Claim, JobDetail, Why as WhyRecord } from "@/api/contract";
 import { useModels } from "@/api/setup";
@@ -16,16 +16,15 @@ import { count } from "@/lib/time";
 import { list } from "@/lib/words";
 import { isGuess } from "../brief/standing";
 import { Assistants } from "../assistants/Assistants";
+import { useDeciding } from "../digest/deciding";
+import { Looks, useIsBare, useLookCount } from "../digest/Looks";
+import { isInText } from "../digest/plain";
 import { askForProof, useProof } from "../proof";
 import { whyThen } from "../rounds/asItWas";
-import { closesWhen } from "../gaps";
 import { CheckActs } from "./CheckActs";
-import { Disagreement } from "./Conflicts";
 import { Passage } from "./Passage";
 import { Proofs } from "./Proofs";
 import { Sources } from "./Sources";
-import type { SpeakingProps } from "./Speaking";
-import { Speaking, spokenCount } from "./Speaking";
 import styles from "./Why.module.css";
 
 /** What is selected, as `GET /jobs/{id}/why/{ref}` names it, with its own record where the job has one. */
@@ -55,37 +54,30 @@ export function chosenIn(job: JobDetail, { why, check: checkId, claim: number, c
 const nothing: JobSearch = { why: undefined, check: undefined, claim: undefined, clause: undefined };
 
 export interface WhyProps {
-  spoken: SpeakingProps;
-  /** Statements of which the column beside this says already what is wrong with them. */
-  saidBeside?: (claim: Claim) => boolean;
   narrow: boolean;
   beside?: ReactNode;
 }
 
-/** The right margin: why the thing that is selected is as it is, and what somebody has to know without asking. */
-export function Why({ spoken, saidBeside, narrow, beside }: WhyProps) {
-  const { job, search, go, open } = useProof();
+/** The right margin: why the thing that is chosen is as it is, or else what to compare and where to look. */
+export function Why({ narrow, beside }: WhyProps) {
+  const { job, search, ended, go, open } = useProof();
+  const { at } = useDeciding();
   const [listing, setListing] = useState(false);
+  const looks = useLookCount();
   const chosen = chosenIn(job, search);
-  const found = useFound(chosen !== null);
-  // What is selected is explained above the others, and not listed once more.
-  const others = {
-    ...spoken,
-    claims: spoken.claims.filter((claim) => claim.id !== chosen?.claim?.id),
-    checks: spoken.checks.filter((check) => check.id !== chosen?.check?.id),
-  };
+  const isBare = useIsBare() && !beside;
   const close = () => {
     setListing(false);
-    go({ ...nothing, panel: undefined });
+    go({ ...nothing, panel: narrow ? undefined : search.panel });
   };
   const total = job.sources.length;
   return (
     <Panel
-      title="Why"
+      title={chosen || !ended || looks === 0 ? "Why" : "Look at"}
       aside={
         chosen || listing || narrow ? (
           <TextButton className={`${styles.close} wide-only`} onClick={close}>
-            Close
+            {at && chosen ? "Back to the question" : "Close"}
           </TextButton>
         ) : (
           total > 0 && <TextButton onClick={() => setListing(true)}>{count(total, "source")}</TextButton>
@@ -94,13 +86,18 @@ export function Why({ spoken, saidBeside, narrow, beside }: WhyProps) {
       open={search.panel === "evidence"}
       onClose={() => open(undefined)}
       className={styles.why}
+      quietTitle={isBare && !chosen}
     >
       <div className={styles.margin}>
-        {chosen && <Answer key={chosen.ref} chosen={chosen} said={chosen.claim !== undefined && saidBeside?.(chosen.claim)} />}
-        {!chosen && <Assistants />}
-        {spokenCount(others) > 0 && <Speaking {...others} />}
-        {!chosen && !found && <p className="quiet small">Select a statement, a line or a figure to see why it is so.</p>}
-        {!chosen && beside}
+        {chosen ? (
+          <Answer key={chosen.ref} chosen={chosen} />
+        ) : (
+          <>
+            <Assistants />
+            <Looks />
+            {beside}
+          </>
+        )}
         {(listing || (narrow && !chosen)) && total > 0 && (
           <section aria-label="Sources">
             <h3 className={styles.part}>What it has read</h3>
@@ -112,34 +109,14 @@ export function Why({ spoken, saidBeside, narrow, beside }: WhyProps) {
   );
 }
 
-const FOUND = "dobby-why";
-
-/** Whether this person has selected something here before. Then they need no hint. */
-function useFound(selected: boolean): boolean {
-  const [found] = useState(() => {
-    try {
-      return localStorage.getItem(FOUND) !== null;
-    } catch {
-      return false; // storage can be blocked, and then the hint stays
-    }
-  });
-  useEffect(() => {
-    if (!selected) return;
-    try {
-      localStorage.setItem(FOUND, "1");
-    } catch {
-      // as above
-    }
-  }, [selected]);
-  return found;
-}
-
-/** Four rows, from the records of the job and never from a model. `said`: what is wrong with it stands in the text already. */
-export function Answer({ chosen, said = false }: { chosen: Chosen; said?: boolean | undefined }) {
+/** Four rows, from the records of the job and never from a model. */
+export function Answer({ chosen }: { chosen: Chosen }) {
   const { job, earlier, search } = useProof();
+  const { isPlain } = useDeciding();
   const why = useWhy(job.id, earlier ? undefined : chosen.ref);
   const models = useModels().data;
-  const trouble = chosen.claim && !said && speaks(chosen.claim);
+  // It stands under the words already, where the work tells it.
+  const trouble = chosen.claim && !(isPlain && isInText(job, chosen.claim)) && speaks(chosen.claim);
   return (
     <section className={styles.answer} aria-label="Why it is so">
       {(chosen.title || why.data) && <h3>{chosen.title || why.data?.title}</h3>}
@@ -155,7 +132,6 @@ export function Answer({ chosen, said = false }: { chosen: Chosen; said?: boolea
         </Loaded>
       )}
       {chosen.claim && <AlsoIn claim={chosen.claim} />}
-      {chosen.claim && <Disagreement claim={chosen.claim} />}
       <Acts chosen={chosen} openRef={why.data?.open_ref ?? ""} />
     </section>
   );
@@ -259,6 +235,14 @@ function Acts({ chosen: { ref, title, claim, check }, openRef }: { chosen: Chose
       {check && <CheckActs check={check} />}
     </>
   );
+}
+
+/** "Closes when the check has run." Some records start with these words already. */
+export function closesWhen(resolution: string): string {
+  const words = resolution.trim();
+  if (!words) return "";
+  const whole = /^closes when\b/i.test(words) ? words : `Closes when ${words.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase())}`;
+  return /[.!?…]$/.test(whole) ? whole : `${whole}.`;
 }
 
 /** Where the whole of it can be seen: a source, an action, a file or a moment of the record. */

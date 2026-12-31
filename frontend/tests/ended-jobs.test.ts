@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { endedJobs } from "../fixtures/jobs/digest.ts";
+import { heldOut } from "../fixtures/jobs/held-out.ts";
 
-// The page is built against these six, so they have to keep what the server promises.
+// The page is built against these, so they have to keep what the server promises.
 
-describe.each(endedJobs.map((each) => [each.detail.id, each] as const))("%s", (_, { detail, contents }) => {
+describe.each(endedJobs.map((each) => [each.detail.id, each] as const))("%s", (_, { detail }) => {
   const { asks, still_to_do, look_at, minor } = detail.outcome!.digest;
 
   test("accounts for every open finding once", () => {
@@ -21,6 +22,10 @@ describe.each(endedJobs.map((each) => [each.detail.id, each] as const))("%s", (_
     expect(covered.filter((each) => each.startsWith("told:"))).toHaveLength(told.length);
     expect(asks.length + still_to_do.length === 0).toBe(detail.status === "complete");
   });
+});
+
+describe.each([...endedJobs, ...heldOut].map((each) => [each.detail.id, each] as const))("%s", (_, { detail, contents }) => {
+  const { asks, still_to_do, look_at } = detail.outcome!.digest;
 
   test("points at what is there", () => {
     const spots = [...asks, ...still_to_do].flatMap((each) => each.spots).concat(look_at.flatMap((each) => each.spot ?? []));

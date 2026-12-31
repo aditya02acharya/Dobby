@@ -61,7 +61,9 @@
 .claim[data-standing="unjudged"] { text-decoration-style: dashed; text-decoration-thickness: 1.5px; }
 .claim[data-standing="partial"] { text-decoration-style: dotted; text-decoration-thickness: 2px; }
 .claim[data-standing="wrong"] { text-decoration-style: wavy; text-decoration-thickness: 1.5px; text-decoration-color: var(--fail); }
-.claim[data-standing="own"] { text-decoration-line: none; }
+/* A statement that holds has its number, and that is enough until somebody looks for its words. */
+.claim:is([data-standing="own"], [data-standing="sound"]) { text-decoration-line: none; }
+.claim[data-standing="sound"]:is(:hover, [data-current], :has(+ .marker button:focus-visible)) { text-decoration-line: underline; }
 .claim[data-live] { cursor: pointer; }
 .claim[data-live]:hover, .claim[data-related] { background: var(--select); }
 .claim[data-current] { background: var(--select-now); }
@@ -84,6 +86,21 @@
   font-family: var(--sans); font-size: var(--t-small); line-height: 1.4; margin-top: 0.5em; padding-inline-start: 1.1em;
   border-inline-start: 2px solid var(--text); user-select: none; /* it is about the text and not in it */
 }
+
+/* What is asked or said about the work, where it stands in the work */
+.spot { scroll-margin-block: 90px 160px; }
+.spot[data-lit] { background: var(--select); box-shadow: 0 0 0 3px var(--select); }
+.spot[data-wrong] { text-decoration: underline wavy var(--fail) 1.5px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.claim:has(.spot[data-wrong], .draft), .spot[data-wrong] .claim, .spot[data-wrong]:has(.draft) { text-decoration-line: none; }
+.draft {
+  background: none; color: var(--pencil-text); text-decoration: underline 1.5px var(--pencil-line); text-underline-offset: 4px;
+}
+.draft[data-ink] { color: var(--ink); text-decoration-color: var(--ink); animation: ink-in var(--m-ink) var(--ease); }
+.note, .manuscript .note {
+  font-family: var(--sans); font-size: 0.9375rem; line-height: 1.4; margin-top: 0.55em; padding-inline-start: 1.1em; max-width: 62ch;
+  border-inline-start: 3px solid var(--text); user-select: none; /* it is about the text and not in it */
+}
+.note[data-by="dobby"] { color: var(--pencil-text); border-color: var(--pencil-line); }
 
 /* A person's wording: ink, a bar and a printed label */
 .person { color: var(--ink); }

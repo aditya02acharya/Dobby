@@ -11,11 +11,14 @@ import { LoadedJob } from "@/components/LoadedJob";
 import { Page, PageHead } from "@/components/Page";
 import { PanelBar } from "@/components/Panel";
 import { formatMoney } from "@/lib/money";
+import { count, day } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { DirectAnswer } from "./answer/DirectAnswer";
 import { Bench } from "./bench/Bench";
 import { Brief } from "./brief/Brief";
 import { Instruct } from "./brief/Instruct";
+import { DecidingProvider, useDeciding } from "./digest/deciding";
+import { useIsBare, useLookCount } from "./digest/Looks";
 import { JobHead, Stamped } from "./JobHead";
 import styles from "./JobView.module.css";
 import { Limits } from "./limits/Limits";
@@ -26,7 +29,7 @@ import { asItWas } from "./rounds/asItWas";
 import { EarlierActs } from "./rounds/Earlier";
 import { nothingChosen } from "./rounds/Rounds";
 import { SourceReader } from "./why/SourceReader";
-import { spokenCount, spokenOf } from "./why/Speaking";
+import { chosenIn } from "./why/Why";
 
 const route = getRouteApi("/shell/jobs/$id");
 const ENDED = new Set<JobDetail["status"]>(["complete", "partial", "blocked", "cancelled"]);
@@ -101,16 +104,19 @@ function Job({ job: newest }: { job: JobDetail }) {
   if (job.mode === "direct" && ended && !earlier && job.deliverables.some((each) => each.current_version > 0)) {
     return (
       <Proof value={value}>
-        <DirectAnswer asked={asked} />
+        <DecidingProvider>
+          <DirectAnswer asked={asked} />
+        </DecidingProvider>
         <SourceReader />
       </Proof>
     );
   }
   return (
     <Proof value={value}>
+      <DecidingProvider>
       <div className={styles.view} data-covered={covered || undefined}>
         <JobHead />
-        {isPhone && (
+        {isPhone && (!ended || earlier) && (
           <div ref={controls} className={styles.controls}>
             <Stamped />
             {!ended && <Verbs />}
@@ -132,6 +138,7 @@ function Job({ job: newest }: { job: JobDetail }) {
         <Limits />
         <Bar />
       </div>
+      </DecidingProvider>
       <SourceReader />
     </Proof>
   );
@@ -146,7 +153,16 @@ function alone({ claim, check, clause }: JobSearch): JobSearch {
 /** At the thumb, on a phone. */
 function Bar() {
   const { job, search, open, ended, mayAct } = useProof();
-  const looks = spokenCount(spokenOf(job, job.claims, search.deliverable ?? job.deliverables[0]?.id));
+  const { digest, open: asks, hasList } = useDeciding();
+  const looks = useLookCount();
+  const [first] = digest.look_at.flatMap(({ act_by: by }) => by ?? []).toSorted();
+  const isChosen = chosenIn(job, search) !== null;
+  const isWhy = !ended || looks === 0 || isChosen;
+  // What a page that runs says stands there too.
+  const hasPage = job.deliverables.some(({ media_type: type }) => type === "text/html" || type === "application/zip");
+  const isBare = useIsBare() && !isChosen && !hasPage;
+  // While something is open, the step that moves the work on stands above it.
+  const isOpen = ended && (asks.length > 0 || hasList);
   return (
     <PanelBar
       label="Beside the sheet"
@@ -154,9 +170,9 @@ function Bar() {
       onOpen={(panel) => open(panel ?? undefined)}
       items={[
         { id: "brief", label: "Brief" },
-        { id: "evidence", label: "Why", note: looks > 0 ? `${looks} to look at` : undefined },
+        ...(isBare ? [] : [{ id: "evidence" as const, label: isWhy ? "Why" : "Look at", note: isWhy ? undefined : first ? `by ${day(first, first)}` : count(looks, "thing") }]),
         { id: "limits", label: ended ? "Details" : formatMoney(job.round > 1 ? job.spend.round_usd : job.spend.spent_usd) },
-        ...(mayAct ? [{ id: "instruct" as const, label: ended ? "Go on" : "Tell Dobby", ink: true }] : []),
+        ...(mayAct ? [{ id: "instruct" as const, label: "Tell Dobby", ink: !isOpen }] : []),
       ]}
     />
   );

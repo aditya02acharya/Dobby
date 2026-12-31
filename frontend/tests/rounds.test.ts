@@ -1,11 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
-import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { JobDetail, Strand } from "@/api/contract";
 import { keys } from "@/api/keys";
-import { rangesOf } from "@/lib/words";
 import { namedIn } from "@/views/job/assistants/atWork";
-import { opensWith, partsOf, toldWords } from "@/views/job/gaps";
 import { asItWas, whyThen } from "@/views/job/rounds/asItWas";
 import { chargers } from "../fixtures/jobs/rounds.ts";
 import { roundOf } from "../fixtures/rounds.ts";
@@ -49,49 +46,6 @@ describe("a round as it was", () => {
     expect(checked("stale")).toBe("It opens: nobody checked this.");
     expect(checked("failed")).toBe("It opens: this did not pass.");
   });
-});
-
-describe("the sentence of a gap", () => {
-  it("is cut at the verbs that a person can press", () => {
-    expect(partsOf("Tell Dobby to correct the total, or accept it.")).toEqual([
-      { words: "Tell Dobby", verb: "tell" },
-      { words: " to correct the total, or " },
-      { words: "accept it", verb: "accept" },
-      { words: "." },
-    ]);
-    expect(partsOf("Give it a password in Setup.")).toEqual([{ words: "Give it a password in Setup." }]);
-    expect(partsOf("Check it again.")[0]).toEqual({ words: "Check it again", verb: "again" });
-  });
-
-  it("has a button for every way to accept that the server words", () => {
-    const folder = "../backend/dobby/checks"; // tests run in `frontend/`
-    const sources = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".py"));
-    const sentences = sources.flatMap((name) => readFileSync(`${folder}/${name}`, "utf8").match(/"[^"\n]*\baccept [^"\n]*\."/gi) ?? []);
-    expect(sentences.length).toBeGreaterThan(40);
-    const cut = sentences.filter((sentence) => {
-      const parts = partsOf(sentence.slice(1, -1));
-      const at = parts.findIndex(({ verb }) => verb === "accept");
-      return at === -1 || !/^(?:\.| (?:as|if|it|again|without)\b)/.test(parts[at + 1]?.words ?? "");
-    });
-    expect(cut).toEqual([]);
-  });
-
-  it("gives the words that Dobby is told", () => {
-    expect(toldWords("Tell Dobby to correct the total, or accept it.")).toBe("Correct the total.");
-    expect(toldWords("Tell Dobby to use formulas or accept it as it is.")).toBe("Use formulas.");
-    expect(toldWords("Tell Dobby to add the price, date and 5.2 % tax, or accept it.")).toBe("Add the price, date and 5.2 % tax.");
-    expect(toldWords("Check it again.")).toBe("");
-  });
-
-  it("is not repeated under a headline that begins with it", () => {
-    expect(opensWith("The total is wrong, and 2 more things are open.", { text: "The total is wrong." })).toBe(true);
-    expect(opensWith("The total is wrong.", { text: "Another one." })).toBe(false);
-  });
-});
-
-it("joins the numbers of lines that follow each other", () => {
-  expect(rangesOf([1, 2, 3, 4, 7])).toBe("1–4, 7");
-  expect(rangesOf([1, 2])).toBe("1, 2");
 });
 
 it("finds the one assistant that an instruction names", () => {

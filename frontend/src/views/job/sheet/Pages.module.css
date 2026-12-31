@@ -1,6 +1,7 @@
 .pages { display: grid; gap: var(--s6); }
 .pages li { scroll-margin-top: 60px; }
 .pages img { display: block; width: 100%; height: auto; }
+.pages li[data-lit] > :first-child { outline: 4px solid var(--select-now); }
 .pages[data-kind="slides"] img { aspect-ratio: 16 / 9; }
 .pages[data-kind="pages"] img { aspect-ratio: 210 / 297; object-fit: contain; object-position: top; }
 .pages p { margin-top: var(--s2); font-size: var(--t-small); color: var(--text-2); }

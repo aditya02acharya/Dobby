@@ -83,9 +83,9 @@ test("an earlier round shows the disagreement it had", async ({ page }) => {
   });
   await open(page, "/jobs/job_chargers?round=2");
   await inPanel(page, "Why");
-  const disagreement = page.getByRole("group").filter({ hasText: "Two dates for the connection", visible: true }).last();
-  await disagreement.getByText("Two dates for the connection").first().click();
-  await expect(disagreement.getByRole("table")).toContainText("Second quarter");
+  await page.getByText("1 smaller thing, nothing to do").click();
+  await page.getByText("Two dates for the connection").click();
+  await expect(page.getByText("Second quarter")).toBeVisible();
 });
 
 test("a short answer that was asked for again leads to the earlier one", async ({ page }) => {
@@ -125,7 +125,7 @@ test("a job of forty-one rounds shows five of them, and goes on from any", async
 
 test("a new round has terms of its own", async ({ page }) => {
   await open(page, "/jobs/job_tickets");
-  await inPanel(page, "Go on");
+  await inPanel(page, "Tell Dobby");
   await field(page).fill("Say what a third zone costs.");
   await page.getByRole("checkbox", { name: /Open the cited sources again first; the oldest was read 129 days ago/ }).check();
   await expect(page.getByRole("button", { name: "Start a new job from this instead" })).toBeVisible();
@@ -142,7 +142,7 @@ test("a new round can do without the deadline of the last one, and says so", asy
     await route.fulfill({ response, json: { ...job, limits: { ...job.limits, deadline_at: "2026-12-31T15:00:00Z" } } });
   });
   await open(page, "/jobs/job_tickets");
-  await inPanel(page, "Go on");
+  await inPanel(page, "Tell Dobby");
   await field(page).fill("Say what a third zone costs.");
   const deadline = page.getByRole("combobox", { name: "Deadline" });
   await deadline.selectOption("when it is ready");
@@ -152,7 +152,7 @@ test("a new round can do without the deadline of the last one, and says so", asy
 
 test("what was said is weighed when it takes too much room, and can be withdrawn", async ({ page }) => {
   await open(page, "/jobs/job_tickets");
-  await inPanel(page, "Go on");
+  await inPanel(page, "Tell Dobby");
   const share = page.getByRole("region", { name: "What you have said" });
   await expect(share.getByText(/takes 46%/)).toBeVisible();
   expect(await sent(page, () => share.getByRole("button", { name: /^The brief covers this/ }).first().click())).toEqual({ covered: true });

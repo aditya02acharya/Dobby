@@ -194,8 +194,7 @@ def _briefing(request: ModelRequest) -> Reply:
         return writing.delivered(seconds=8)
     if request.offers("propose_email") and not request.results("propose_email"):
         return Reply(calls=(_to_the_clerk(request), _to_the_newspaper(request)))
-    asked = request.last_user.partition("What the person has said since")[2].partition("\n\n")[0]
-    if "Harrow Lane" in asked and not request.results("edit_deliverable"):
+    if "Harrow Lane" in request.told and not request.results("edit_deliverable"):
         return use(
             request,
             "edit_deliverable",

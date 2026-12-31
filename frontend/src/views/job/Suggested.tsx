@@ -4,7 +4,7 @@ import type { Suggestion } from "@/api/contract";
 import { useAnswerSuggestion } from "@/api/learning";
 import { Button } from "@/components/Button";
 import { Problem } from "@/components/Said";
-import styles from "./Outcome.module.css";
+import styles from "./Suggested.module.css";
 import { useProof } from "./proof";
 
 /** The one thing that Dobby would keep from this job, once, for the person who asked for it. Below the work, which comes first. */

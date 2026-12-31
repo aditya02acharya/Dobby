@@ -124,6 +124,7 @@ export function check(id: string, clauseNumber: number | null, name: string, sta
     not_tried: [],
     accepted_in: null,
     accepted_finding: "",
+    was: null,
     objection: "",
     judged_again: false,
     ...more,
@@ -458,9 +459,9 @@ export interface JobFixture {
   sourceTexts?: Record<string, string>;
   /** Text to send over the event stream as if it were being written. */
   drafting?: { deliverableId: string; text: string };
-  /** What was changed in a program, the files of a project, the page that runs and what it asks, by deliverable. */
+  /** What was changed in a program, the files of a project (null when it is no text), the page that runs and what it asks, by deliverable. */
   changes?: Record<string, CodeChanges>;
-  projects?: Record<string, Record<string, string>>;
+  projects?: Record<string, Record<string, string | null>>;
   sites?: Record<string, Record<string, { type: string; body: string }>>;
   questions?: Record<string, PageContent>;
   /** What a file shows that is itself a picture, by deliverable. */
@@ -526,6 +527,7 @@ export function job(given: Given): JobDetail {
     mode: "substantial",
     phase: done ? "done" : "work",
     activity: "",
+    away: null,
     headline: given.outcome?.headline ?? "",
     model: WRITER,
     review_model: REVIEWER,

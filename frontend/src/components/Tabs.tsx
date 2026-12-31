@@ -2,12 +2,22 @@ import { Tabs as Base } from "@base-ui/react/tabs";
 import type { LinkProps } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useIsPhone } from "@/lib/useMediaQuery";
+import { TextButton } from "./Button";
+import { Popover } from "./Popover";
 import styles from "./Tabs.module.css";
+
+export interface Tab<T extends string> {
+  id: T;
+  label: string;
+  isWrong?: boolean;
+}
 
 export interface TabsProps<T extends string> {
   label: string;
-  /** `mark` goes after the words, such as a `<PatchFor status="failed" />`. */
-  tabs: readonly { id: T; label: string; mark?: ReactNode }[];
+  /** `isWrong` underlines the name as the work underlines a statement that failed a check. */
+  tabs: readonly Tab<T>[];
   current: T;
   onChange: (id: T) => void;
   /** Places the bar and the panel, which need not be next to each other. */
@@ -24,15 +34,51 @@ const intoView = (part: HTMLElement | null) => {
  * them.
  */
 export function Tabs<T extends string>({ label, tabs, current, onChange, children }: TabsProps<T>) {
+  const isPhone = useIsPhone();
+  const line = useRef<HTMLDivElement>(null);
+  const [isCut, setIsCut] = useState(false);
+  useLayoutEffect(() => {
+    const list = line.current;
+    if (!list) return undefined;
+    const measure = () => setIsCut(list.scrollWidth > list.clientWidth + 1);
+    const watching = new ResizeObserver(measure);
+    watching.observe(list);
+    measure();
+    return () => watching.disconnect();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- another name makes the line longer and not the box
+  }, [tabs.length]);
   const bar = (
-    <Base.List className={styles.line} aria-label={label} activateOnFocus>
-      {tabs.map((tab) => (
-        <Base.Tab key={tab.id} value={tab.id} ref={tab.id === current ? intoView : undefined} className={styles.tab}>
-          {tab.label}
-          {tab.mark}
-        </Base.Tab>
-      ))}
-    </Base.List>
+    <>
+      <Base.List ref={line} className={styles.line} aria-label={label} activateOnFocus>
+        {tabs.map((tab) => (
+          <Base.Tab key={tab.id} value={tab.id} ref={tab.id === current ? intoView : undefined} className={styles.tab}>
+            <Name tab={tab} />
+          </Base.Tab>
+        ))}
+      </Base.List>
+      {/* A finger moves the line. A mouse cannot, and nothing else says that there are more. */}
+      {isCut && !isPhone && (
+        <Popover trigger={<TextButton className={styles.all}>{`All ${tabs.length}`}</TextButton>} title={label} align="end">
+          {(close) => (
+            <ul className={styles.names}>
+              {tabs.map((tab) => (
+                <li key={tab.id}>
+                  <TextButton
+                    aria-current={tab.id === current || undefined}
+                    onClick={() => {
+                      onChange(tab.id);
+                      close();
+                    }}
+                  >
+                    <Name tab={tab} />
+                  </TextButton>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Popover>
+      )}
+    </>
   );
   const panel = (content: ReactNode, className?: string) => (
     <Base.Panel value={current} className={className}>
@@ -43,6 +89,16 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, childre
     <Base.Root value={current} onValueChange={(value) => onChange(value as T)} render={<TabsRoot />}>
       {children(bar, panel)}
     </Base.Root>
+  );
+}
+
+function Name({ tab: { label, isWrong } }: { tab: Tab<string> }) {
+  if (!isWrong) return label;
+  return (
+    <>
+      <span className={styles.wrong}>{label}</span>
+      <span className="visually-hidden">, something in it is wrong</span>
+    </>
   );
 }
 

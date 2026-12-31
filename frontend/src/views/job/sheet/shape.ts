@@ -1,9 +1,38 @@
-import type { Deliverable, DeliverableContent, DeliverableVersion } from "@/api/contract";
+import type { Deliverable, DeliverableContent, DeliverableVersion, Spot } from "@/api/contract";
 
 /** The ways to show a file. Each is as close as this page can come to what will be delivered. */
 export type Shape = "text" | "pages" | "workbook" | "site" | "code" | "nothing";
 
 const PROSE = new Set(["text/markdown", "text/plain"]);
+/** Files that are shown as something else than a text. */
+const SHOWN_OTHERWISE = /^image\/|html|zip|sheet|csv|presentation/;
+
+/** Whether a file is shown as a text, so that its words can be marked. */
+export const isText = ({ kind, media_type: type }: Pick<Deliverable, "kind" | "media_type">): boolean =>
+  kind !== "slides" && !SHOWN_OTHERWISE.test(type) && (kind !== "software" || PROSE.has(type));
+
+/** The file of which this is another form, such as a picture as SVG. They share a tab, and each can be downloaded. */
+export const originalOf = <T extends Pick<Deliverable, "id" | "same_as">>(file: T, all: readonly T[]): T | undefined =>
+  file.same_as === null ? undefined : all.find(({ id }) => id === file.same_as);
+
+/** Whether what is on the sheet, or one press from it, can mark a place of this kind. */
+export function marks({ kind, media_type: type, versions }: Deliverable, { kind: place, version, path, start, text_start: at }: Spot): boolean {
+  const hasCode = /html|zip/.test(type) || (kind === "software" && !PROSE.has(type));
+  switch (place) {
+    case "words":
+      return at !== null && isText({ kind, media_type: type });
+    case "cells":
+      return /sheet|csv/.test(type);
+    case "lines":
+      return hasCode;
+    case "page":
+      return !hasCode && versions.some(({ number, page_count: pages }) => number === version && pages >= (start ?? 1));
+    case "file":
+      return path === "" || type === "application/zip";
+    default:
+      return false;
+  }
+}
 
 /** Every way that works for this version, the most fitting first. */
 export function shapesOf(
@@ -24,19 +53,4 @@ export function shapesOf(
   // What matters on a slide is how it looks, and its text alone does not say.
   if (deliverable.kind === "slides") shapes.reverse();
   return shapes.length > 0 ? shapes : ["nothing"];
-}
-
-/**
- * Which slide each claim is on. The text has a rule between slides. When there are more pages than
- * that, a long table went on to another slide and the numbers would be wrong, so there are none.
- */
-export function slidesOfClaims(content: DeliverableContent, pages: number): ReadonlyMap<number, number> {
-  const text = content.text ?? "";
-  const breaks = Array.from(text.matchAll(/^---+[ \t]*$/gm), (match) => match.index);
-  if (breaks.length + 1 !== pages) return new Map();
-  const slides = new Map<number, number>();
-  for (const mark of content.marks) {
-    if (!slides.has(mark.claim_number)) slides.set(mark.claim_number, breaks.filter((at) => at < mark.start).length + 1);
-  }
-  return slides;
 }

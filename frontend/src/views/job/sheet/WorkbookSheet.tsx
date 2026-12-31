@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Check, DeliverableContent } from "@/api/contract";
 import { TextButton } from "@/components/Button";
+import { Becomes, Note } from "@/components/ManuscriptSpots";
 import { Sheet } from "@/components/Sheet";
 import type { CellPlace } from "@/lib/cells";
-import { cellName, cellsDrawn, cellsNamed, columnName, formulaFromNeighbour, isTypedAmongFormulas, looksLikeNumber } from "@/lib/cells";
+import { cellName, cellsAt, cellsDrawn, cellsNamed, columnName, formulaFromNeighbour, isTypedAmongFormulas, looksLikeNumber } from "@/lib/cells";
+import { useDeciding } from "../digest/deciding";
+import { placesIn } from "../digest/spots";
 import { useProof } from "../proof";
 import styles from "./Workbook.module.css";
 
@@ -17,18 +20,23 @@ interface BadCell extends CellPlace {
 
 /** A workbook as a grid, with the formula behind the chosen cell and the cells a failed check names. */
 export function WorkbookSheet({ content }: WorkbookSheetProps) {
-  const { job, search, go, open, mayAct, instruct } = useProof();
-  const failed = job.checks.filter((check) => check.status === "failed" && check.deliverable_id === content.deliverable_id);
-  const bad: BadCell[] = [];
-  for (const check of failed) for (const place of cellsNamed(check.summary, content.sheet)) bad.push({ ...place, check });
-  const index = Math.min(Math.max(0, (search.page ?? (bad[0]?.sheet ?? 0) + 1) - 1), content.sheet.length - 1);
+  const { job, search, ended, go, open, mayAct, instruct } = useProof();
+  const { digest, isPlain, looks, went } = useDeciding();
+  const failed = isPlain || !ended ? job.checks.filter((check) => check.status === "failed" && check.deliverable_id === content.deliverable_id) : [];
+  const bad: BadCell[] = failed.flatMap((check) => cellsNamed(check.summary, content.sheet).map((place) => Object.assign(place, { check })));
+  const marked = placesIn(digest, content).flatMap(({ key, spot }) => cellsAt(spot.cells, content.sheet).map((place) => Object.assign(place, { key, look: looks.get(key) ?? {} })));
+  // Whoever is brought to a cell, or asked about one, sees its sheet. Then one that is wrong comes first.
+  const first = marked.find(({ key }) => key === went) ?? marked.find(({ look }) => look.lit) ?? marked.find(({ look }) => look.wrong) ?? bad[0];
+  const index = Math.min(Math.max(0, (search.page ?? (first?.sheet ?? 0) + 1) - 1), content.sheet.length - 1);
   const sheet = content.sheet[index];
   const here = bad.filter((cell) => cell.sheet === index);
-  const [at, setAt] = useState<{ sheet: number; row: number; column: number } | null>(null);
+  const [at, setAt] = useState<{ sheet: number; row: number; column: number; went: string | null } | null>(null);
   const grid = useRef<HTMLTableElement>(null);
   const moved = useRef(false);
 
-  const chosen = at?.sheet === index ? at : (here[0] ?? { row: 0, column: 0 });
+  // Cells that are only asked about may be far down, and one that nobody chose would be named over other rows.
+  const brought = first?.sheet === index && !("look" in first && first.look.lit && first.key !== went) ? first : null;
+  const chosen = at?.sheet === index && !(brought && at.went !== went) ? at : (brought ?? { row: 0, column: 0 });
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
@@ -38,7 +46,7 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
   if (!sheet) return null;
   const columns = Math.max(...sheet.rows.map((row) => row.length), 1);
   const choose = (row: number, column: number) => {
-    setAt({ sheet: index, row, column });
+    setAt({ sheet: index, row, column, went });
     const failing = here.find((cell) => cell.row === row && cell.column === column);
     if (failing) {
       go({ check: failing.check.id, claim: undefined });
@@ -52,9 +60,10 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
     moved.current = true;
     const row = Math.min(Math.max(0, chosen.row + step[0]!), sheet.rows.length - 1);
     const last = cellsDrawn(sheet.rows[row] ?? [], columns) - 1;
-    setAt({ sheet: index, row, column: Math.min(Math.max(0, chosen.column + step[1]!), last) });
+    setAt({ sheet: index, row, column: Math.min(Math.max(0, chosen.column + step[1]!), last), went });
   };
   const checkAt = (row: number, column: number) => here.find((cell) => cell.row === row && cell.column === column)?.check;
+  const marksAt = (row: number, column: number) => marked.filter((cell) => cell.sheet === index && cell.row === row && cell.column === column);
 
   const named = cellName(chosen.row, chosen.column);
   const correct = () =>
@@ -65,13 +74,30 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
 
   return (
     <Sheet className={styles.workbook}>
+      {content.sheet.length > 1 && (
+        <nav className={styles.sheets} aria-label="Sheets">
+          {content.sheet.map((each, number) => (
+            <button key={each.name} type="button" aria-pressed={number === index} onClick={() => go({ page: number + 1 })}>
+              {each.name}
+            </button>
+          ))}
+        </nav>
+      )}
       <div className={styles.head}>
       <p className={styles.formula} aria-live="polite">
         <b>{named}</b>
-        <CellWords content={content} index={index} row={chosen.row} column={chosen.column} failed={checkAt(chosen.row, chosen.column) !== undefined} />
+        <CellWords content={content} index={index} row={chosen.row} column={chosen.column} failed={checkAt(chosen.row, chosen.column) !== undefined || marksAt(chosen.row, chosen.column).some(({ look }) => look.wrong)} />
       </p>
       {mayAct && <TextButton onClick={correct}>Correct it</TextButton>}
       </div>
+      {marksAt(chosen.row, chosen.column).map(
+        ({ key, look }) =>
+          look.note && (
+            <div key={key} className={styles.note}>
+              <Note look={look} />
+            </div>
+          ),
+      )}
       <div className={styles.scroll}>
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- its cells are moved through with the arrow keys */}
         <table ref={grid} role="grid" className={styles.grid} aria-label={`${sheet.name}. Move with the arrow keys.`} onKeyDown={onKeyDown}>
@@ -94,6 +120,9 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
                   <th scope="row">{rowIndex + 1}</th>
                   {Array.from({ length: drawn }, (_, column) => {
                     const check = checkAt(rowIndex, column);
+                    const marks = marksAt(rowIndex, column);
+                    const drawnAs = marks.find(({ look }) => look.becomes || look.adds)?.look;
+                    const isWrong = check !== undefined || marks.some(({ look }) => look.wrong);
                     const isChosen = chosen.row === rowIndex && chosen.column === column;
                     return (
                       // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the grid listens for keys
@@ -101,13 +130,16 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
                         key={columnName(column)}
                         tabIndex={isChosen ? 0 : -1}
                         aria-selected={isChosen}
-                        data-bad={check ? "" : undefined}
+                        data-bad={isWrong ? "" : undefined}
+                        data-lit={marks.some(({ look }) => look.lit) || undefined}
+                        data-spot={marks.map(({ key }) => key).join(" ") || undefined}
                         data-number={looksLikeNumber(row[column]) || undefined}
                         colSpan={column === drawn - 1 ? columns - column : undefined}
                         onClick={() => choose(rowIndex, column)}
                       >
-                        {row[column] ?? ""}
-                        {check && <span className="visually-hidden">, failed: {check.name}</span>}
+                        {drawnAs?.becomes ? <del>{row[column] ?? ""}</del> : (row[column] ?? "")}
+                        {drawnAs && <Becomes look={drawnAs} />}
+                        {isWrong && <span className="visually-hidden">{check ? `, failed: ${check.name}` : ", wrong"}</span>}
                       </td>
                     );
                   })}
@@ -117,15 +149,6 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
           </tbody>
         </table>
       </div>
-      {content.sheet.length > 1 && (
-        <nav className={styles.sheets} aria-label="Sheets">
-          {content.sheet.map((each, number) => (
-            <button key={each.name} type="button" aria-pressed={number === index} onClick={() => go({ page: number + 1 })}>
-              {each.name}
-            </button>
-          ))}
-        </nav>
-      )}
       {sheet.truncated && <p className={styles.cut}>This is the top left part. The download has all of it.</p>}
     </Sheet>
   );

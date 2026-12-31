@@ -81,7 +81,7 @@ const repaired = program(`        # The machines write "z4 " as well as "Z4".
         result += fare(zone, ride["kind"])`);
 
 /** As the server compares them: every line, with its number before and after. */
-function changed(path: string, before: string, after: string, more: Partial<ChangedFile> = {}): ChangedFile {
+export function changed(path: string, before: string, after: string, more: Partial<ChangedFile> = {}): ChangedFile {
   const old = before === "" ? [] : before.replace(/\n$/, "").split("\n");
   const now = after === "" ? [] : after.replace(/\n$/, "").split("\n");
   let from = 0;

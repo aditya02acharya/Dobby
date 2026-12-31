@@ -103,6 +103,9 @@ export function JobView() {
 | The outcome of a job | `<Stamp job={job} />`, or `<StampButton>` as the trigger of a `<Popover>` |
 | Checks | `<PatchFor status=…/>` beside its words |
 | What is wrong with a statement or a check | `speaks(claim)` or nothing: silence means that it is as it should be |
+| A question with ready answers | `<Ask ask waitsFor onAnswer />`, on the job and on the desk. It knows nothing of the job, so the caller sends the answer |
+| What an ended job asks, lights and lists | `useDeciding()` in `views/job/digest/`, the one state that the block above the work, the marks in it and the right column share |
+| A place in the work | A key from `placesIn(digest, file)` on the element as `data-spot`, with its look from `useDeciding().looks`. `show(key, spot)` opens the file and brings the place into view |
 | Why something is so | A search param (`claim`, `check`, `why`). The *Why* column does the rest |
 | Text with claims | `<Manuscript text marks claims currentClaim onClaim pictureAddress />`. Find a claim with `[data-claim~="4"]` |
 | Charts in a text | `Manuscript` does this: ```` ```chart ```` data becomes a table with a bar for each number. The real chart is on the rendered pages |
@@ -127,8 +130,9 @@ Each browser gets a world of its own, which starts again at `/__scenario/<name>?
 `usual`, `quiet` (set up, nothing asked yet), `first-run`, `demo`, `signed-out` (the passcode is `let me in`),
 `offline` (no event stream), `decisions` (every kind of question on the desk), `viewer` (somebody who may only look),
 `company` (gateways signed in to with Microsoft Entra ID, one of them failing), `approvals` (an action of every kind and in every state, all in `job_outside`), `ended` (six jobs that ended, with what each asks
-of a person: `fixtures/jobs/digest.ts`), `courses` (jobs for How it went: many rounds, much said, long waits, a workbook, slides
-and a picture: `fixtures/jobs/courses.ts`), `broken` (the worker and the sandbox stopped).
+of a person: `fixtures/jobs/digest.ts`), `held-out` (eleven more endings, written down before that page was planned:
+`fixtures/jobs/held-out.ts`), `courses` (seven jobs for How it went: many rounds, much said, long waits, a workbook, slides and a
+picture: `fixtures/jobs/courses.ts`), `broken` (the worker and the sandbox stopped).
 
 The story takes place at 10:40 UTC on 30 December 2026. Times are moved so that this is now, except with `&clock=fixed`,
 which tests use with a fixed clock in the browser. Changes work: decide on an action, and the desk follows.

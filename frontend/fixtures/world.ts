@@ -5,6 +5,7 @@ import { at } from "./clock.ts";
 import { deskOf, emptyDesk } from "./desk.ts";
 import { decisionJobs } from "./jobs/decisions.ts";
 import { endedJobs } from "./jobs/digest.ts";
+import { heldOut } from "./jobs/held-out.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { courses } from "./jobs/courses.ts";
 import { jobs } from "./jobs/index.ts";
@@ -24,6 +25,7 @@ export const SCENARIOS = {
   approvals: "One job with an action of every kind and in every state",
   courses: "Jobs with a way to look back on, for How it went",
   ended: "Six jobs that ended, with what each asks of a person",
+  "held-out": "Eleven more endings, which nobody who builds the page or writes prompts may look at",
   broken: "The worker and the sandbox have stopped",
   offline: "Pages load, but the event stream does not answer",
 } as const;
@@ -62,6 +64,8 @@ export function newWorld(scenario: Scenario): World {
       return { ...world, jobs: structuredClone([...courses]) };
     case "ended":
       return { ...world, jobs: structuredClone([...endedJobs]) };
+    case "held-out":
+      return { ...world, jobs: structuredClone([...heldOut]) };
     case "decisions":
       return { ...world, jobs: [...structuredClone(Object.values(decisionJobs)), ...world.jobs] };
     case "viewer":

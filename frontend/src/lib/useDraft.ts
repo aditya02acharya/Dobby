@@ -25,6 +25,9 @@ export function useDraft(name: string, initial = ""): [string, (words: string) =
   return [draft.words, write, clear];
 }
 
+/** For whoever sent the words and does not hold the field they were written in. */
+export const forgetDraft = (name: string): void => store(`${DRAFT_PREFIX}${name}`, null);
+
 // Storage can be switched off, or full. The words then last only as long as the page.
 
 function read(key: string): string | null {

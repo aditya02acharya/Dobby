@@ -12,13 +12,13 @@ import { tunnel as tunnelWork } from "./ended/tunnel.ts";
 // written these words, and a person wrote them here. Places are looked up as the server does it,
 // so words that are no longer in the work stop the fixtures from loading.
 
-function ended(work: JobFixture, digest: Partial<Digest>): JobFixture {
+export function ended(work: JobFixture, digest: Partial<Digest>): JobFixture {
   const made = { ...nothingToDigest, ...digest };
   return {
     ...work,
     detail: {
       ...work.detail,
-      headline: made.came_of_it || made.look_at[0]?.head || work.detail.deliverables[0]!.title,
+      headline: made.came_of_it || made.look_at[0]?.head || (work.detail.deliverables[0] ?? work.detail).title,
       needs: made.asks.length,
       not_ready: made.still_to_do.filter((each) => !each.unchecked).flatMap((each) => each.names),
       not_checked: made.still_to_do.filter((each) => each.unchecked).flatMap((each) => each.names),
@@ -33,17 +33,17 @@ function located(text: string, quoted: string): [number, number] {
   return [start, start + quoted.length];
 }
 
-const nowhere = { words: "", path: "", start: null, end: null, cells: "", selector: "", steps: [], text_start: null, text_end: null, part: "" };
+export const nowhere = { words: "", path: "", start: null, end: null, cells: "", selector: "", steps: [], text_start: null, text_end: null, part: "" };
 
 /** Words in the only version of a text. */
-function words(work: JobFixture, quoted: string): Spot {
+export function words(work: JobFixture, quoted: string): Spot {
   const file = work.contents.find((each) => each.text?.includes(quoted));
   if (!file?.text) throw new Error(`“${quoted}” is in no file`);
   const [text_start, text_end] = located(file.text, quoted);
   return { ...nowhere, kind: "words", words: quoted, deliverable_id: file.deliverable_id, version: file.version, text_start, text_end };
 }
 
-const answer = (label: string, follows: string, act: ReadyAnswer["act"], more: Partial<ReadyAnswer> = {}): ReadyAnswer => ({
+export const answer = (label: string, follows: string, act: ReadyAnswer["act"], more: Partial<ReadyAnswer> = {}): ReadyAnswer => ({
   label,
   follows,
   act,
@@ -54,14 +54,14 @@ const answer = (label: string, follows: string, act: ReadyAnswer["act"], more: P
   ...more,
 });
 
-const becomes = (spot: number, text: string) => ({ spot, becomes: text, adds: "" });
+export const becomes = (spot: number, text: string) => ({ spot, becomes: text, adds: "" });
 const adds = (spot: number, text: string) => ({ spot, becomes: null, adds: text });
 
-function ask(id: string, text: string, covers: string[], more: Partial<Ask>): Ask {
+export function ask(id: string, text: string, covers: string[], more: Partial<Ask>): Ask {
   return { id, text, look_for: "", run: "", answers: [], only_they_have_it: false, spots: [], passages: [], clause_ids: [], covers, may_answer: [], given: null, ...more };
 }
 
-const nothingToCompare: Passage = { title: "", about: "", text: "", lit: [], source_id: null, action_id: null, url: "" };
+export const nothingToCompare: Passage = { title: "", about: "", text: "", lit: [], source_id: null, action_id: null, url: "" };
 
 /** Part of a source, with the words that decide. */
 function from(work: JobFixture, number: number, about: string, text: string, ...lit: string[]): Passage {

@@ -22,8 +22,8 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a question is answered on the desk, and its answer stays there", async ({ page }) => {
   await open(page, "/");
-  await expect(page.getByRole("main")).toContainText("Until you answer, Dobby assumes: 9 hours, 21:30 to 06:30.");
-  await page.getByRole("button", { name: "9 hours, 21:30 to 06:30", exact: true }).click();
+  await expect(page.getByRole("main")).toContainText("Dobby’s advice: it goes on with this until you answer.");
+  await page.getByRole("button", { name: /^9 hours, 21:30 to 06:30/ }).click();
   await expect(page.getByText("You answered: 9 hours, 21:30 to 06:30")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);
   await page.reload();
@@ -41,7 +41,7 @@ test("work that Dobby paused is turned on again where it is asked", async ({ pag
 
 test("a question can be answered in one's own words", async ({ page }) => {
   await open(page, "/");
-  await page.getByRole("button", { name: "Answer in your own words" }).first().click();
+  await page.getByRole("button", { name: "Another answer" }).first().click();
   await expect(page.getByLabel("Your answer")).toBeFocused();
   await page.getByLabel("Your answer").fill("Seven hours from November to March");
   await page.getByRole("button", { name: "Send this answer" }).click();
@@ -56,8 +56,8 @@ test("ending the job is not offered as an answer to its question", async ({ page
     await route.fulfill({ response, json: { ...desk, attention: [{ ...item, question: { ...item.question!, assumption: "", options: ["Yes", "No"] } }] } });
   });
   await open(page, "/");
-  const answers = page.getByRole("button", { name: "Yes", exact: true }).locator("..");
-  await expect(answers.getByRole("button")).toHaveText(["Yes", "No", "Answer in your own words"]);
+  const answers = page.getByRole("list").filter({ has: page.getByRole("button", { name: "Yes", exact: true }) }).last();
+  await expect(answers.getByRole("button")).toHaveText(["Yes", "No"]);
   await page.getByRole("button", { name: "Finish with what it has" }).click();
   await expect(page.getByText("It finishes with what it has, and says what is missing.")).toBeVisible();
 });
@@ -68,14 +68,14 @@ test("a job at its limit gets the amount that was written", async ({ page }) => 
   const blank = page.getByLabel(/could spend|New limit|limit in dollars/i).first();
   await blank.fill("15");
   await blank.press("Enter");
-  await page.getByRole("button", { name: "Raise its limit to $15.00" }).click();
+  await page.getByRole("button", { name: /^Go on, for \$7\.00 more/ }).click();
   expect((await raise).postDataJSON()).toMatchObject({ budget_usd: "15" });
-  await expect(page.getByRole("button", { name: /^Raise its limit/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Go on, for/ })).toBeHidden();
 });
 
 test("an uncertain delivery has two answers of equal weight", async ({ page }) => {
   await open(page, "/");
-  const [yes, no] = [page.getByRole("button", { name: "It happened" }), page.getByRole("button", { name: "It did not happen" })];
+  const [yes, no] = [page.getByRole("button", { name: /^It did(?! not)/ }), page.getByRole("button", { name: /^It did not/ })];
   const looks = (button: typeof yes) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(await looks(yes)).toBe(await looks(no));
   await yes.click();
@@ -228,7 +228,7 @@ for (const kind of ["outage", "model"]) {
     await open(page, "/", { scenario: "decisions" });
     await expect(page.getByRole("heading", { name: /^The model that checks the work/ })).toBeVisible();
     const change = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith("/model"));
-    await page.getByRole("button", { name: /^Try .+ again$/ }).click();
+    await page.getByRole("button", { name: /^Try .+ again/ }).click();
     const { model, review_model: reviewer } = (await change).postDataJSON() as { model?: string; review_model?: string };
     expect(model).toBeUndefined();
     expect(reviewer).toBeTruthy();

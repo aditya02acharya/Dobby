@@ -5,16 +5,18 @@ import { Button, TextButton } from "@/components/Button";
 import { Popover } from "@/components/Popover";
 import { Problem } from "@/components/Said";
 import { useState } from "react";
+import { useDeciding } from "../digest/deciding";
 import { useProof } from "../proof";
 import styles from "./Limits.module.css";
 
 /** Pause and Stop while it works. Afterwards, whether it was right. Always on the page. */
 export function Verbs() {
   const { job, ended, mayAct } = useProof();
+  const { open, hasList } = useDeciding();
   if (!mayAct) return null;
   if (!ended) return <Controls />;
-  // Nobody can say whether work that was never finished is right.
-  return job.status === "cancelled" ? null : <Verdict />;
+  // Nobody can say whether work that was never finished is right, nor before what is open is settled.
+  return job.status === "cancelled" || open.length > 0 || hasList ? null : <Verdict />;
 }
 
 function useControl(kind: CommandKind) {
@@ -127,12 +129,12 @@ function Verdict() {
   };
   return (
     <div className={styles.verdict}>
-      <p>Was this right?</p>
+      <p>Did it do what you asked?</p>
       <Button busy={verdict.isPending} onClick={() => say(true)}>
         Yes
       </Button>
       <Button busy={verdict.isPending} onClick={() => say(false)}>
-        No
+        No, change it
       </Button>
       {given && <TextButton onClick={() => setAsking(false)}>Leave it as it was</TextButton>}
       {verdict.error && <Problem error={verdict.error} />}
