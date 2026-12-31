@@ -16,10 +16,8 @@ from dobby.contract import (
     JobMode,
     JobStatus,
     Phase,
-    StrandRole,
 )
 from dobby.core.errors import Conflict
-from dobby.engine.handover import end_assistant
 from dobby.store.tables import (
     ActionRow,
     CheckRow,
@@ -29,7 +27,6 @@ from dobby.store.tables import (
     JobRow,
     OutcomeRow,
     QuestionRow,
-    StrandRow,
     StrandStatus,
 )
 from tests.support.clock import FakeClock
@@ -431,27 +428,9 @@ async def test_what_no_assistant_reported_on_is_told_to_the_person_and_the_revie
             (StrandStatus.DONE, "engine", "There are 90 drivers."),
             (StrandStatus.STOPPED, "Ann", ""),
         ),
+        ("the routes", (StrandStatus.STOPPED, "agent", "")),  # the lead had enough
     ):
-        strand = StrandRow(
-            job_id=world.job_id,
-            role=StrandRole.ASSISTANT,
-            title=title,
-            model="m",
-            created_at=MOMENT,
-        )
-        await world.add(strand)
-        async with world.services.database.session() as session:
-            row = await session.get_one(StrandRow, strand.id)
-            for status, actor, report in ends:
-                await end_assistant(
-                    session,
-                    world.services.events,
-                    row,
-                    status,
-                    at=MOMENT,
-                    report=report,
-                    actor=actor,
-                )
+        await world.assistant(title, *ends)
     outcome = await world.decide()
     told = [each for each in outcome.disclosures if "before there was a report" in each]
     assert told == [

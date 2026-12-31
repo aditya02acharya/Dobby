@@ -11,7 +11,9 @@ from PIL import Image
 
 from dobby.contract import DeliverableKind, VersionCreate
 from dobby.core.errors import Invalid
-from dobby.deliverables import Deliverables, NotReady, Originals
+from dobby.deliverables.originals import Originals
+from dobby.deliverables.pages import NotReady
+from dobby.deliverables.service import Deliverables
 from dobby.sandbox.client import Sandbox, SandboxStatus
 from dobby.sandbox.errors import SandboxUnavailable
 from dobby.sandbox.models import SandboxFile

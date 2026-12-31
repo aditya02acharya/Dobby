@@ -52,6 +52,7 @@ class ExecResult(Answer):
     cancelled: bool = False
     out_of_memory: bool = False
     disk_full: bool = False
+    too_many_processes: bool = False
     duration_ms: int = 0
     changed_files: list[ChangedFile] = []  # without caches; `Sandbox.exec` leaves those out
     changes_left_out: int = 0  # by the service, when a program changed a great many files
@@ -59,7 +60,8 @@ class ExecResult(Answer):
 
     @property
     def ok(self) -> bool:
-        return self.exit_code == 0 and not (self.timed_out or self.cancelled)
+        stopped = self.timed_out or self.cancelled or self.too_many_processes
+        return self.exit_code == 0 and not stopped
 
 
 # --- Inspecting deliverables ------------------------------------------------

@@ -5,8 +5,10 @@ from collections.abc import AsyncGenerator
 import pytest
 
 from dobby.contract import ClaimKind
-from dobby.deliverables import Changes, Deliverables, Originals
-from dobby.evidence import QuoteIn
+from dobby.deliverables.changes import Changes
+from dobby.deliverables.originals import Originals
+from dobby.deliverables.service import Deliverables
+from dobby.evidence.claims import QuoteIn
 from dobby.sandbox.client import Sandbox
 from dobby.services import Services
 from dobby.sources.extraction.extractor import Extractor

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import StrandRole
 from dobby.core.errors import DobbyError
-from dobby.deliverables import Deliverables
+from dobby.deliverables.service import Deliverables
 from dobby.sources.library import Slice, Sources
 from dobby.sources.material_rows import Item, named
 from dobby.sources.quotable import withdrawn

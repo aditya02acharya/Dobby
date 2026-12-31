@@ -76,10 +76,17 @@ class JobRun:
             except Exception as error:  # noqa: BLE001 - every error has a meaning for the job
                 await self._crew.rest()  # what others have begun is not thrown away
                 await trouble.handle(self.hold, error)
+            await self._keep_copies()
             if (await self.hold.read()).status != JobStatus.RUNNING:
                 return
         if self.stopping:
             await self._crew.rest()
+        await self._keep_copies()  # a program may have been broken off
+
+    async def _keep_copies(self) -> None:
+        """What a program changed and could not be stored yet. After this the job may rest for
+        longer than the sandbox remembers it."""
+        await self.hold.kit.work_copies.settle(self.hold.job_id, epoch=self.hold.lease.epoch)
 
     async def _begin(self) -> JobRow | None:
         """The job, running. None when it has ended."""

@@ -37,6 +37,8 @@ from .word import write_word
 from .workbook import finished_workbook
 
 _STATUS_FILE = "NOT COMPLETE.txt"
+# What is read to finish it. Any other file is handed out as it is.
+OPENED = MARKDOWN | OFFICE | WEB_PAGES | TABLES.keys() | {".zip", ".txt"}
 
 
 class ExportIncomplete(DobbyError):

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from dobby.contract import Verb
-from dobby.deliverables import Deliverables
+from dobby.deliverables.service import Deliverables
 from dobby.sandbox.errors import SandboxRefused, SandboxUnavailable
 from dobby.sandbox.models import ExecResult
 
@@ -65,7 +65,10 @@ class RunCode(BuiltIn):
                 timeout=args.timeout_seconds,
                 loopback=args.server,
             )
-        except SandboxUnavailable as error:
+        except BaseException as error:  # also when the work is paused in the middle of it
+            self._copies.not_kept(ctx.job_id)
+            if not isinstance(error, SandboxUnavailable):
+                raise
             raise ToolFailed(
                 f"{error.message} The program may have run in part. Files it wrote before that "
                 "are still there: look with list_files, then run it again if it is needed."
@@ -90,13 +93,12 @@ class RunCode(BuiltIn):
 
     async def _keep(self, ctx: ToolContext, result: ExecResult) -> None:
         """What the program changed in the copies of the person's files, for when the sandbox has
-        forgotten them. The next run tries again when it is away now."""
+        forgotten them. When it is away now, the next run or the end of the step tries again."""
         changed = [file.path for file in result.changed_files]
         # Not every change is listed, and those in caches never are.
         known = None if result.changes_left_out else changed
-        if known is None or any(path.startswith(f"{WORK}/") for path in known):
-            with suppress(SandboxUnavailable, SandboxRefused):
-                await self._copies.keep(ctx.job_id, known, epoch=ctx.epoch)
+        with suppress(SandboxUnavailable, SandboxRefused):
+            await self._copies.keep(ctx.job_id, known, epoch=ctx.epoch)
 
     async def _changed_deliverables(self, job_id: str, result: ExecResult) -> list[str]:
         """Files this run wrote that are deliverables, which only `register_file` makes current."""
@@ -134,6 +136,8 @@ def _ending(result: ExecResult, limit: int) -> str:
         return f"Stopped after {limit} seconds. Make it faster, or allow more time."
     if result.out_of_memory:
         return "It ran out of memory. Work on the data in smaller parts."
+    if result.too_many_processes:
+        return "Stopped, because it had too many processes at once. Start fewer of them."
     if result.disk_full:
         return "The workspace is full. Delete files that are no longer needed."
     return "It ran." if result.exit_code == 0 else f"It failed with exit code {result.exit_code}."

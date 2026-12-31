@@ -159,6 +159,7 @@ def _call(ref: str, task: str, *tools: ToolSpec) -> ModelCall:
         model_ref=ref,
         messages=[{"role": "user", "content": task}],
         purpose=SpendPurpose.PROBE,
+        prompts=(),
         tools=list(tools),
         max_output=_MOST_OUTPUT,
     )

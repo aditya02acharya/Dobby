@@ -1,6 +1,7 @@
 """What a recipient finds when opening a downloaded file."""
 
 import io
+import re
 import zipfile
 
 import docx
@@ -14,11 +15,12 @@ from pptx.dml.color import RGBColor
 
 from dobby.contract import DeliverableKind, JobStatus, VersionCreate
 from dobby.core.errors import Invalid
-from dobby.deliverables import ExportedFile
 from dobby.deliverables.exports.label import Label
 from dobby.deliverables.exports.notes import SourceNotes
 from dobby.deliverables.exports.office import finished_deck
+from dobby.deliverables.exports.packages import read_package
 from dobby.deliverables.exports.stamped import stamped
+from dobby.deliverables.service import ExportedFile
 from dobby.store.tables import JobRow, OutcomeRow
 from tests.support.buses import Desk
 from tests.support.rows import MOMENT
@@ -168,6 +170,9 @@ async def test_a_workbook_gets_a_sheet_of_sources(desk: Desk) -> None:
     _, data = await _export(desk, DeliverableKind.SPREADSHEET, "fleet.xlsx", written.getvalue())
 
     result = openpyxl.load_workbook(io.BytesIO(data))
+    parts = read_package(data)
+    names = b"".join(part for path, part in parts.items() if path.startswith("xl/"))
+    assert not re.search(rb"(?<! r):id=", names), "some programs look for no other name"
     assert result.sheetnames == ["Fleet", "Sources"]
     assert result["Fleet"]["A2"].value == "Harrow Lane [1]"
     assert result["Fleet"]["B2"].value == 104

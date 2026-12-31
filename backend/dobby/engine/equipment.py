@@ -47,6 +47,7 @@ class Equipped:
     strand: StrandRow
     model: ModelInfo
     prompt: RenderedPrompt
+    used: tuple[RenderedPrompt, ...]  # with those of the tools
     turn: Turn
     dearer_from: int | None = None  # tokens of a question from which on the model costs more
     found: tuple[Part, ...] = ()  # what it has to have in view whatever else goes
@@ -82,6 +83,7 @@ class Equipped:
             tools=self.turn.box.specs,
             parallel_tools=self.model.profile != Profile.GUIDED and may(self.model.parallel_tools),
             purpose=purpose,
+            prompts=self.used,
             job_id=hold.job_id,
             strand_id=self.strand.id,
             max_output=self.window.output,
@@ -130,10 +132,10 @@ async def equip(
     guides = list[RenderedPrompt]()
     if DeliverableKind.INTERACTIVE in kinds and prompt in _MAKING:
         guides.append(kit.prompts.render("interactive_page", model=strand.model))
-    await kit.prompts.record(job.id, rendered, *guides, *box.prompts)
+    used = (rendered, *guides, *box.prompts)
     rendered = replace(rendered, text="\n\n".join(each.text for each in (rendered, *guides)))
     turn = Turn(strand, job.step, box, ctx)
-    return Equipped(job, strand, model, rendered, turn, dearer_from)
+    return Equipped(job, strand, model, rendered, used, turn, dearer_from)
 
 
 async def without_sight(hold: Hold, agent: Equipped) -> Equipped:

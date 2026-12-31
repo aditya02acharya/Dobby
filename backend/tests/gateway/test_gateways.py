@@ -494,7 +494,10 @@ async def test_the_organisation_can_require_that_nobody_trains(
     policy = settings.organisation.model_copy(update={"require_no_training": True})
     await services.preferences.put(settings.model_copy(update={"organisation": policy}), by="Owner")
     call = ModelCall(
-        f"{gateway.id}/mock/plain", [{"role": "user", "content": "x"}], SpendPurpose.TRIAGE
+        f"{gateway.id}/mock/plain",
+        [{"role": "user", "content": "x"}],
+        SpendPurpose.TRIAGE,
+        prompts=(),
     )
     with pytest.raises(ModelNotAllowed, match="training"):
         await services.model_client.complete(call)

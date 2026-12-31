@@ -1,6 +1,6 @@
 """What goes into a model call and what comes out, whichever API carries it."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from dobby.contract import SpendPurpose
+from dobby.prompts.registry import RenderedPrompt
 
 type OnText = Callable[[str], Awaitable[None]]
 """Receives all the text so far, not only what is new, so losing one does no harm."""
@@ -52,6 +53,9 @@ class ModelCall:
     max_output: int | None = None  # the most; less when the remaining money or context needs it
     reasoning_effort: str | None = None
     temperature: float | None = None
+    prompts: Sequence[RenderedPrompt] = field(kw_only=True)
+    """What its instructions were made from. `ModelClient` notes it on the job. There is no default,
+    so that whoever writes a call has to say it, also when there is none."""
 
 
 @dataclass(frozen=True)

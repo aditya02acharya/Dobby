@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from dobby.contract import DeliverableKind, MaterialUse
 from dobby.core.tokens import text_tokens
 from dobby.engine.assembly import built_in_tools
+from dobby.sandbox.errors import SandboxUnavailable
 from dobby.services import Services, build_services
 from dobby.store.tables import JobRow
 from dobby.tools.base import ToolFailed, ToolResult
@@ -200,6 +201,17 @@ async def test_trying_every_control_of_a_page_for_use(services, use, job) -> Non
     ]
 
 
+async def test_a_control_without_a_turn_is_no_problem_of_the_page(services, use, job) -> None:
+    slow = "const end = Date.now() + 9000; while (Date.now() < end); this.textContent += '!'"
+    buttons = "".join(f'<button onclick="{slow}">Slow {n}</button>' for n in range(5))
+    html = f"<!doctype html><html lang=en><title>x</title><main><h1>x</h1>{buttons}</main></html>"
+    await services.sandbox.put(job.id, "slow.html", html.encode())
+    result = await use("browse_local", path="slow.html", for_use=True)
+    assert "could never be used" not in result.text
+    assert "no time to try these in every way" in result.text
+    assert "'Slow 4'" in result.text
+
+
 async def test_a_page_that_was_written_is_opened_by_its_name(services, use, job) -> None:
     await services.sandbox.put(job.id, "deliverables/Lesson.html", page().encode())
     result = await use("browse_local", path="Lesson.html")
@@ -220,3 +232,16 @@ async def test_steps_with_a_fresh_page_in_between(services, use, job) -> None:
     assert result.data["problems"] == 0, result.text
     assert "controls tried" not in result.text
     assert result.pictures[0].words == "The page on a desktop, after the steps"
+
+
+async def test_a_picture_outlives_a_sandbox_that_cannot_tidy_up(
+    services, use, deliver, monkeypatch
+) -> None:
+    await deliver(DeliverableKind.INTERACTIVE, "lesson.html", page())
+
+    async def away(space: str) -> None:
+        raise SandboxUnavailable("The sandbox is away.")
+
+    monkeypatch.setattr(services.sandbox, "clear", away)
+    result = await use("look_at", name="lesson.html")
+    assert (await size_of(services, result))[0] > 0

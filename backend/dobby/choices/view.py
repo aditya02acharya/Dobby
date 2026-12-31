@@ -26,12 +26,12 @@ def as_contract(row: ChoiceRow, text_says: str = "") -> Choice:
         criteria=[
             ChoiceCriterion(
                 name=each.name,
-                limit=each.limit_in_words,
+                limit=limit,
                 importance=each.importance,
                 said=each.said,
                 set_by=each.set_by,
             )
-            for each in matter.criteria
+            for each, limit in zip(matter.criteria, matter.limits_in_words(), strict=True)
         ],
         options=[_option(weighed, each) for each in order(weighed)],
         winner=weighed.winner.name if ranked and weighed.winner else None,
@@ -55,8 +55,8 @@ def _option(weighed: Weighed, option: Option) -> ChoiceOption:
     return ChoiceOption(
         name=option.name,
         values=[
-            ChoiceValue(text=value.in_words(criterion.unit), claim=value.claim, reason=value.reason)
-            for criterion, value in pairs
+            ChoiceValue(text=words, claim=value.claim, reason=value.reason)
+            for words, value in zip(matter.in_words(option), option.values, strict=True)
         ],
         out=limit_broken(*pairs[broken[0]]) if ranked and broken else "",
         beaten_by=better.name if better else "",

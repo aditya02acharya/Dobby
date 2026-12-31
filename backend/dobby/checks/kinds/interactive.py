@@ -101,7 +101,7 @@ class AnswersHold(PageChecker):
             return replace(passed(unchecked), not_tried=(unchecked,))
         if not content.questions:
             return passed("It asks nothing that has a right answer.")
-        words, marked = await _marking(ctx, content)
+        words, marked, untried = await _marking(ctx, content)
         try:
             solved = await _solving(ctx, content, words)
         except DobbyError:
@@ -112,6 +112,14 @@ class AnswersHold(PageChecker):
         if found:
             plain = solved.plain if solved.wrong and not marked else ""
             result = failed(found[0], text_proof("What is wrong", found), plain=plain)
+        elif untried:
+            result = could_not_run(
+                "The browser ran out of time while it answered the page, so nobody knows whether "
+                "it marks every answer as its key says.",
+                text_proof("Not tried to the end", untried),
+                resolution="the browser has answered every question in the page",
+                to_do="Try these questions yourself, and accept it if they are marked rightly.",
+            )
         else:
             result = _held(ctx, content, solved)
         return replace(
@@ -157,17 +165,22 @@ def _held(ctx: CheckContext, content: Content, solved: _Solving) -> CheckResult:
 # --- how the page marks -------------------------------------------------------------------------
 
 
-async def _marking(ctx: CheckContext, content: Content) -> tuple[str, list[str]]:
-    """The words on the page as it opens, and how its marking differs from its own key."""
-    words, found = "", []
+async def _marking(ctx: CheckContext, content: Content) -> tuple[str, list[str], list[str]]:
+    """The words on the page as it opens, how its marking differs from its own key, and the
+    questions for which the browser ran out of time."""
+    words, found, untried = "", list[str](), dict[str, str]()
     for index, planned in enumerate(_visits(content.questions)):
         done = (await carried_out(ctx, planned.steps)).steps
+        if any(step.timed_out for step in done):  # the computer may have been busy
+            done = (await carried_out(ctx, planned.steps)).steps
         if index == 0 and done:
             words = done[0].text
         wrong: dict[str, str] = {}
         for step in done:
             attempt = planned.meaning.get(step.index)
-            if attempt and not step.ok and "Not tried" not in step.error:
+            if attempt and step.timed_out:
+                untried[attempt.question.id] = _named(attempt.question)
+            elif attempt and not step.ok and "Not tried" not in step.error:
                 wrong.setdefault(attempt.question.id, attempt.wrong)
         found += wrong.values()
     plain = _plain(words)
@@ -175,7 +188,7 @@ async def _marking(ctx: CheckContext, content: Content) -> tuple[str, list[str]]
         told = _plain(each.explain)
         if len(told) >= _TELLING and told in plain:
             found.append(f"{_named(each)}: its explanation can be read before it is answered.")
-    return words, found
+    return words, found, list(untried.values())
 
 
 def _visits(questions: Sequence[ContentItem]) -> list[_Visit]:
@@ -333,10 +346,10 @@ async def _solve(
             model_ref=ctx.reviewer.model,
             system=prompt.text,
             messages=prompt.messages(),
+            prompts=(prompt,),
             purpose=SpendPurpose.REVIEW,
             job_id=ctx.records.job.id,
         )
-        await ctx.bench.prompts.record(ctx.records.job.id, prompt)
         given = await ctx.bench.models.structured(call, SolvedQuestions)
         answers |= {each.id: each for each in given.solved}
     return answers

@@ -17,6 +17,7 @@ from playwright.sync_api import (
     Browser,
     BrowserContext,
     BrowserType,
+    Page,
     Request,
     Route,
     WebSocketRoute,
@@ -27,6 +28,9 @@ from report import NotStarted
 
 ORIGIN = "http://localhost"
 _LAUNCH_ARGUMENTS = ["--disable-dev-shm-usage", "--force-color-profile=srgb"]
+_NOT_STARTED = (
+    "The browser of the sandbox did not start. The machine may be too busy or short of memory."
+)
 _AROUND = "dobby-preview"  # the page that holds the frame
 _FRAME_PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><title>Preview</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -149,10 +153,15 @@ def _started(chromium: BrowserType, *, again: bool = True) -> Browser:
     except BrowserError as error:
         if again:
             return _started(chromium, again=False)
-        raise NotStarted(
-            "The browser of the sandbox did not start. The machine may be too busy or short of "
-            "memory."
-        ) from error
+        raise NotStarted(_NOT_STARTED) from error
+
+
+def new_page(context: BrowserContext) -> Page:
+    """An empty page. It can crash as it starts, and what is to be shown has no part in that."""
+    try:
+        return context.new_page()
+    except BrowserError as error:
+        raise NotStarted(_NOT_STARTED) from error
 
 
 @contextmanager

@@ -99,6 +99,7 @@ class Comparison:
             model_ref=model,
             system=prompt.text,
             messages=prompt.messages(),
+            prompts=(prompt,),
             purpose=SpendPurpose.LEARNING,
             run_id=run_id,
             max_output=OUTPUT_TOKENS,

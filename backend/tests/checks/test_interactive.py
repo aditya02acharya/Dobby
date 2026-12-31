@@ -164,6 +164,56 @@ async def test_a_check_button_that_never_works_is_not_a_pass(lesson: Any) -> Non
     assert "its button to check the answer cannot be used" in found.summary
 
 
+async def test_marking_that_takes_too_long_is_not_called_wrong(lesson: Any, lab: World) -> None:
+    marks = "return given.length === item.answer.length &&"
+    waits = (
+        "if (item.id === 'q6' && given[0] === item.answer[0]) "
+        "{ const end = Date.now() + 12000; while (Date.now() < end); } "
+    )
+    found = (await lesson(page().replace(marks, waits + marks)))["answers_hold"]
+    assert found.status == CheckStatus.COULD_NOT_RUN, found.summary
+    assert "ran out of time" in found.summary
+    assert "Question q6" in found.proofs[0].content
+    assert "Question q1" not in found.proofs[0].content
+
+
+@pytest.fixture
+def out_of_time(lab: World, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    """Makes a step run out of its time, in visits with that many steps."""
+
+    def begin(steps: int, step: int, visits: int) -> None:
+        browse, left = lab.services.sandbox.browse, iter(range(visits))
+
+        async def busy(job_id: str, request: BrowseRequest) -> BrowseResult:
+            result = await browse(job_id, request)
+            if len(request.steps) < steps or next(left, None) is None:
+                return result
+            for visit in result.visits:
+                late = {"ok": False, "timed_out": True, "error": "Timeout 5000ms exceeded."}
+                visit.steps[step] = visit.steps[step].model_copy(update=late)
+            return result
+
+        monkeypatch.setattr(lab.services.sandbox, "browse", busy)
+
+    return begin
+
+
+async def test_a_computer_that_was_busy_once_is_asked_again(
+    lesson: Any, out_of_time: Callable[..., None]
+) -> None:
+    out_of_time(steps=20, step=8, visits=1)
+    found = (await lesson(page()))["answers_hold"]
+    assert found.status == PASSED, found.summary
+
+
+async def test_an_expectation_that_ran_out_of_time_is_not_called_wrong(
+    lesson: Any, out_of_time: Callable[..., None]
+) -> None:
+    out_of_time(steps=2, step=1, visits=99)
+    found = (await lesson(page()))["interactions_work"]
+    assert found.status == CheckStatus.COULD_NOT_RUN, found.summary
+
+
 async def test_a_number_that_is_accepted_beyond_its_tolerance(lesson: Any) -> None:
     index = next(at for at, each in enumerate(QUESTIONS) if each["kind"] == "number")
     given = _changed(index, answer=["2.01"], tolerance=0.02)
@@ -324,6 +374,28 @@ async def test_a_control_that_does_nothing_is_only_told(lesson: Any) -> None:
     found = (await lesson(idle))["controls_respond"]
     assert found.status == PASSED
     assert found.not_tried == ["Pressing “Hint” had no effect that a browser can tell."]
+
+
+@pytest.mark.parametrize("some", [True, False])
+async def test_controls_without_a_turn_are_told_and_not_called_unusable(
+    lesson: Any, lab: World, monkeypatch: pytest.MonkeyPatch, some: bool
+) -> None:
+    browse = lab.services.sandbox.browse
+
+    async def slowly(*arguments: Any) -> Any:
+        result = await browse(*arguments)
+        now = {"controls_untried": ["Print"], "controls_left": []} | (
+            {} if some else {"controls": []}
+        )
+        visits = [each.model_copy(update=now) for each in result.visits]
+        return result.model_copy(update={"visits": visits})
+
+    monkeypatch.setattr(lab.services.sandbox, "browse", slowly)
+    found = (await lesson(page()))["controls_respond"]
+    assert found.status == (PASSED if some else CheckStatus.COULD_NOT_RUN), found.summary
+    assert some or "ran out of time" in found.summary
+    assert found.shows == ""
+    assert found.not_tried == (["There was no time to try “Print” in every way."] if some else [])
 
 
 async def test_a_page_without_a_list_of_its_questions(lesson: Any) -> None:

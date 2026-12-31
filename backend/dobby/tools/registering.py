@@ -9,7 +9,7 @@ from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, Verb
 from dobby.core.office import DECKS, WORD_FILES
-from dobby.deliverables import Deliverables
+from dobby.deliverables.service import Deliverables
 from dobby.sandbox.errors import SandboxRefused
 from dobby.sources.material_rows import Item, named
 from dobby.sources.quotable import why_not_read

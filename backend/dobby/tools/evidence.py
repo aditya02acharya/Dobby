@@ -9,8 +9,9 @@ from sqlalchemy import select
 
 from dobby.contract import Claim, ClaimKind, ConflictPosition, Located, Verb
 from dobby.core.errors import NotFound
-from dobby.deliverables import Facts
-from dobby.evidence import Conflicts, Evidences, QuoteIn
+from dobby.deliverables.facts import Facts
+from dobby.evidence.claims import Evidences, QuoteIn
+from dobby.evidence.conflicts import Conflicts
 from dobby.evidence.figures import figures
 from dobby.sources.material_rows import items_of, named
 from dobby.sources.programs import results_over

@@ -23,8 +23,13 @@ fonts/           stand-ins for Office fonts
 `DOBBY_SANDBOX_TOKEN`, or `DOBBY_SANDBOX_TOKEN_FILE`: a file that is created with a random token when
 it is missing, for a volume shared with the worker. Optional: `DOBBY_SANDBOX_` + `CONCURRENCY` (3),
 `MAX_TIMEOUT_S` (900), `MAX_FILE_MB` (256), `MAX_JOB_MB` (2048), `MIN_FREE_MB` (512),
-`MIN_FREE_FILES` (100000), `MAX_PROCESSES` (400, keep it below `pids_limit`), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070),
+`MIN_FREE_FILES` (100000), `MAX_PROCESSES` (400), `WORKSPACE_TTL_HOURS` (72), `PORT` (8070),
 `WORKSPACES` (`/workspaces`).
+
+`MAX_PROCESSES` is for one run, with its threads, and a run that has more is ended. `pids_limit`, which
+the kernel holds for the whole container, has to be more than `CONCURRENCY` times that. The service
+counts by itself because the kernel's own limit for a user, `RLIMIT_NPROC`, is shared by every container
+on the machine: with it, two sandboxes stopped each other's browsers.
 
 ## Running it
 

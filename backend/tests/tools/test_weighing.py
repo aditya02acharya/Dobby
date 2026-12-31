@@ -134,6 +134,19 @@ async def test_a_number_in_the_request_is_no_value_unless_it_names_the_option(
     assert "| Kranz | 40,000 € [^c1] | 9 weeks |" in (await use("weigh_options", **given)).text
 
 
+async def test_people_are_set_out_with_years_and_times(use, draft) -> None:
+    """Nothing is worked out from them, so nothing has to be counted from zero."""
+    given = draft(question="Who can take the early shift?", people=True)
+    given["criteria"] = [{"name": "licence since", "better": "low", "unit": ""}]
+    given["values"] = [
+        {"option": option, "criterion": "licence since", "value": year, "reason": "Their file."}
+        for option, year in (("Brandt", 2019), ("Kranz", 2021))
+    ]
+    with pytest.raises(Invalid, match="calendar years"):
+        await use("weigh_options", **given | {"people": False, "question": "Which one?"})
+    assert "| Brandt | 2019 |" in (await use("weigh_options", **given)).text
+
+
 async def test_no_figure_without_an_end_is_taken(use, draft) -> None:
     given = draft()
     given["values"][0] |= {"value": float("inf"), "claim": None, "reason": "Very dear."}

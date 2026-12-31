@@ -1,14 +1,17 @@
 import asyncio
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from dobby_sandbox import runner
 from dobby_sandbox.confinement import Program
+from dobby_sandbox.errors import NotStarted
 from dobby_sandbox.output import capture
 from dobby_sandbox.processes import descendants, kill_descendants
 from dobby_sandbox.settings import Settings
@@ -42,6 +45,51 @@ def test_kill_reaches_children_in_sessions_of_their_own() -> None:
     finally:
         parent.kill()
         parent.wait()
+
+
+def test_a_program_is_ended_for_its_own_processes_and_not_for_those_of_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "_SHARED_FOLDERS", ())
+    settings = Settings(token="t", workspaces=tmp_path, min_free_bytes=0, max_processes=20)
+    settings.scratch.mkdir()
+
+    async def scenario() -> tuple[str, ...]:
+        running = runner.Runner(settings)
+
+        async def start(processes: int) -> str:
+            script = f"for n in $(seq {processes}); do sleep 2 & done; wait"
+            program = Program(
+                argv=["bash", "-c", script], cwd=tmp_path, timeout_s=60, write=[tmp_path]
+            )
+            return (await running.run("job", f"run-{processes}", program)).stopped_by
+
+        return tuple(await asyncio.gather(*map(start, (15, 16, 40))))
+
+    assert asyncio.run(scenario()) == ("", "", "processes")
+
+
+def test_the_container_has_room_for_every_run() -> None:
+    root = Path(__file__).parents[3]
+    settings = Settings(token="t")
+    for file in ("compose.yaml", "sandbox/compose.test.yaml", "backend/tests/support/sandbox.py"):
+        found = re.search(r"pids[_-]limit\W+(\d+)", (root / file).read_text())
+        assert found, file
+        assert int(found[1]) > settings.concurrency * settings.max_processes + 200, file
+
+
+def test_a_program_that_could_not_be_started_is_not_one_that_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As when a neighbour has taken all processes. A test would otherwise count as failed."""
+    monkeypatch.setattr(runner, "_SHARED_FOLDERS", ())
+    launcher = Mock(to_json=lambda: b"what makes the launcher fail by itself")
+    monkeypatch.setattr(runner, "launch_spec", lambda *_: launcher)
+    settings = Settings(token="t", workspaces=tmp_path, min_free_bytes=0)
+    settings.scratch.mkdir()
+    program = Program(argv=["true"], cwd=tmp_path, timeout_s=60, write=[tmp_path])
+    with pytest.raises(NotStarted):
+        asyncio.run(runner.Runner(settings).run("job", "run", program))
 
 
 def test_an_impatient_caller_cannot_leave_a_program_behind(

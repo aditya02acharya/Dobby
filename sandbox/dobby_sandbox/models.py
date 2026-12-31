@@ -64,6 +64,7 @@ class ExecResult(Model):
     cancelled: bool
     out_of_memory: bool
     disk_full: bool
+    too_many_processes: bool
     duration_ms: int
     changed_files: list[ChangedFile]
     changes_left_out: int  # a program can change more files than anybody would read about

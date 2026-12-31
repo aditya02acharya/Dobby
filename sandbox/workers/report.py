@@ -7,6 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+# What starting a program or a thread ends with when there are too many, also one of the browser's.
+_NO_ROOM = ("Resource temporarily unavailable", "can't start new thread")
+
 
 class Unusable(Exception):
     """It cannot be done. The message is shown to the agent and to people."""
@@ -30,6 +33,6 @@ def answer(work: Callable[[dict[str, Any], Path], dict[str, Any]]) -> None:
     except Exception as problem:
         traceback.print_exc()
         report = {"error": f"{type(problem).__name__}: {problem}"[:2000]}
-        if isinstance(problem, BlockingIOError) or "can't start new thread" in str(problem):
+        if any(sign in str(problem) for sign in _NO_ROOM):
             report = {"error": "The sandbox has too much to do at once.", "not_started": True}
     (out / "report.json").write_text(json.dumps(report), encoding="utf-8")

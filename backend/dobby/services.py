@@ -29,10 +29,15 @@ from dobby.core.clock import Clock, SystemClock
 from dobby.core.config import Settings
 from dobby.core.crypto import KeyRing, SecretBox
 from dobby.core.logs import Redactor
-from dobby.deliverables import Changes, Deliverables, Facts, Originals, Sites
+from dobby.deliverables.changes import Changes
+from dobby.deliverables.facts import Facts
 from dobby.deliverables.looks.service import Looks
+from dobby.deliverables.originals import Originals
+from dobby.deliverables.service import Deliverables
+from dobby.deliverables.sites import Sites
 from dobby.engine.said import SaidShare
-from dobby.evidence import Conflicts, Evidences
+from dobby.evidence.claims import Evidences
+from dobby.evidence.conflicts import Conflicts
 from dobby.gateway.admission import Admission
 from dobby.gateway.client import ModelClient
 from dobby.gateway.credentials import Credentials
@@ -103,6 +108,7 @@ from dobby.store.pairing import Pairing
 from dobby.store.session import Database
 from dobby.system.heartbeat import Heartbeat
 from dobby.system.status import SystemReader
+from dobby.tools.workcopy import WorkCopies
 
 _LARGEST_TOKEN_ANSWER = 1024 * 1024  # bytes
 
@@ -153,6 +159,7 @@ class Services:
     deliverables: Deliverables
     changes: Changes
     looks: Looks
+    work_copies: WorkCopies
     sites: Sites
     facts: Facts
     conflicts: Conflicts
@@ -233,6 +240,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         starter_models,
     )
     admission = Admission(preferences, policy)
+    prompts = Prompts(database, events, clock)
     model_client = ModelClient(
         transport,
         gateways,
@@ -241,9 +249,9 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         Payments(budget, clock),
         Journal(database, events),
         Hiding(database, blobs),
+        prompts,
         clock,
     )
-    prompts = Prompts(database, events, clock)
     kept = KeptSentences(database, events, clock, preferences)
     suggesting = Suggesting(
         database, events, blobs, clock, preferences, prompts, model_client, kept
@@ -367,6 +375,7 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         deliverables=deliverables,
         changes=changes,
         looks=looks,
+        work_copies=WorkCopies(database, blobs, sandbox),
         sites=Sites(originals, clock, keys),
         facts=facts,
         conflicts=conflicts,

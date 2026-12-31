@@ -7,6 +7,7 @@ changed there is stored as a patch, and the copy is made again from the original
 """
 
 import asyncio
+import logging
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import suppress
 from secrets import token_hex
@@ -37,8 +38,11 @@ from dobby.store.tables import (
 
 from .workspace import SUPPLIED
 
+log = logging.getLogger(__name__)
+
 WORK = "work"
 _SECONDS = 300
+_NOBODY_KNOWS = -1  # no lease has this number
 # A program that reads and writes a text as text changes the end of every line of a file from
 # Windows. Nobody could see then what was changed, and the patch would fit nothing. Where only
 # that is different, somebody wanted it. A shell script does not run with such ends.
@@ -116,6 +120,10 @@ class WorkCopies:
         self._sandbox = sandbox
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self._followed = set[int]()  # events of going back
+        # Jobs whose every change is stored, with the lease that this is known for. After another
+        # worker had the job, or this one began anew, nobody knows what programs did meanwhile.
+        self._all_stored = dict[str, int | None]()
+        self._to_settle = set[str]()  # jobs in which a change may not be stored
 
     async def ensure(self, job_id: str) -> str:
         """Every item that is to be changed lies in `work/`, as programs left it. Returns in words
@@ -153,17 +161,62 @@ class WorkCopies:
         self, job_id: str, changed: Collection[str] | None = None, *, epoch: int | None = None
     ) -> None:
         """Stores what differs from the originals now. `changed` are the paths that a program
-        changed, where they are known: nothing else has to be compared."""
+        changed, where they are known: nothing else has to be compared, once every earlier change
+        is known to be stored."""
         async with self._lock(job_id):
-            async with self._database.session() as session:
-                items = [item for item in await items_of(session, job_id) if _is_worked_on(item)]
-            there = await self._there(job_id, [unpacked(item.name) for item in items])
-            for item in items:
-                if unpacked(item.name) not in there:
-                    continue  # a copy that is gone is made again as it was
-                if changed is not None and not _touches(changed, copy_path(item)):
-                    continue
+            if self._all_stored.pop(job_id, _NOBODY_KNOWS) != epoch:
+                changed = None
+            self._to_settle.discard(job_id)  # first, as a program may be broken off meanwhile
+            if changed is None or any(path.startswith(f"{WORK}/") for path in changed):
+                try:
+                    await self._keep(job_id, changed, epoch)
+                except BaseException:
+                    self.not_kept(job_id)
+                    raise
+            if job_id not in self._to_settle:
+                self._all_stored[job_id] = epoch
+
+    def not_kept(self, job_id: str) -> None:
+        """A program may have changed something, and nobody could look what. The next `keep`
+        compares everything."""
+        self._all_stored.pop(job_id, None)
+        self._to_settle.add(job_id)
+
+    async def settle(self, job_id: str, *, epoch: int) -> None:
+        """Tries once more what could not be stored, in case no other program follows. Never a
+        reason to end the work."""
+        if job_id not in self._to_settle:
+            return
+        try:
+            if not await self.ensure(job_id):  # as before a program: somebody may have gone back
+                await self.keep(job_id, epoch=epoch)
+                return
+        except SandboxUnavailable:
+            return  # after the next step it may be back
+        except (DobbyError, OSError) as error:
+            log.warning("Changes in the copies of %s could not be stored: %s", job_id, error)
+        # It would be refused after every step, and comparing can take minutes. The next program
+        # still has everything compared.
+        self._to_settle.discard(job_id)
+
+    async def _keep(self, job_id: str, changed: Collection[str] | None, epoch: int | None) -> None:
+        async with self._database.session() as session:
+            items = [item for item in await items_of(session, job_id) if _is_worked_on(item)]
+        if not items:
+            return
+        there = await self._there(job_id, [unpacked(item.name) for item in items])
+        refused: SandboxRefused | None = None
+        for item in items:
+            if unpacked(item.name) not in there:
+                continue  # a copy that is gone is made again as it was
+            if changed is not None and not _touches(changed, copy_path(item)):
+                continue
+            try:
                 await self._store(job_id, item, epoch)
+            except SandboxRefused as error:  # too large, for example: the others are still stored
+                refused = error
+        if refused:
+            raise refused
 
     async def keep_line_ends(self, job_id: str, item: Item, path: str) -> None:
         """Gives a changed copy at `path` the line ends of the original again."""

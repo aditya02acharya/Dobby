@@ -91,6 +91,7 @@ class Sceptic:
             model_ref=model_ref,
             system=prompt.text,
             messages=prompt.messages(),
+            prompts=(prompt,),
             purpose=SpendPurpose.REVIEW,
             job_id=job_id,
         )

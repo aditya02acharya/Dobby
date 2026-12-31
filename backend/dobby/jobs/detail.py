@@ -32,8 +32,10 @@ from dobby.contract import (
 )
 from dobby.core.clock import Clock
 from dobby.core.errors import NotFound
-from dobby.deliverables import Deliverables, Facts
-from dobby.evidence import Conflicts, Evidences
+from dobby.deliverables.facts import Facts
+from dobby.deliverables.service import Deliverables
+from dobby.evidence.claims import Evidences
+from dobby.evidence.conflicts import Conflicts
 from dobby.learning.using import used_in
 from dobby.organisation.access import (
     may_change,

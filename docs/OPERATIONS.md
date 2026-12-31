@@ -65,6 +65,9 @@ only jobs newer than the backup had are deleted from `blobs` within an hour of s
 are a day old, because nothing in the restored database refers to them. If you may still need them,
 copy the volume first.
 
+What was sent since the backup is not known any more. An email or an order that somebody approved
+after it can wait for approval once more, so see whether it went out before you say yes.
+
 The order of the two does not matter, and neither does it if Dobby was started in between: it does
 not delete files beside a database that is not theirs. Do not copy files into `blobs` while Dobby
 is running.
@@ -157,7 +160,9 @@ the row of the file says so; programs in the sandbox have all of it.
 
 The API may use 2 GB of memory and the worker 3 GB (`mem_limit` in `compose.yaml`). Files that are
 handed over are not held in it. What takes memory is reading them, in at most two processes at a
-time. A result that would take too much memory to open is refused when the agent hands it in: a zip
+time, and making downloads, in as many again. If memory runs out, one of these is ended and not the
+API. The sandbox may have 1536 processes (`pids_limit`): set that too if you use your own compose
+file. A result that would take too much memory to open is refused when the agent hands it in: a zip
 or Office file that unpacks to more than 512 MB, or to more than a hundred times its size, and a
 workbook of more than about 1.1 million filled cells. A longer table can be handed over as CSV.
 

@@ -91,6 +91,7 @@ class Answerer:
             messages=[{"role": "user", "content": _content(question)}],
             purpose=SpendPurpose.LEARNING,
             run_id=f"{self.run_id}:{side}",
+            prompts=(),
         )
 
 

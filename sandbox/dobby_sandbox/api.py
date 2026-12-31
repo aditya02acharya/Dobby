@@ -159,6 +159,7 @@ async def execute(job: Name, body: ExecRequest, request: Request, service: Share
         cancelled=outcome.stopped_by == "cancel",
         disk_full=disk_full,
         out_of_memory=outcome.out_of_memory,
+        too_many_processes=outcome.stopped_by == "processes",
         duration_ms=outcome.duration_ms,
         changed_files=changed,
         changes_left_out=left_out,

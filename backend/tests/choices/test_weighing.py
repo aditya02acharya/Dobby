@@ -212,3 +212,12 @@ def test_only_what_counts_as_much_is_said_to_weigh_less():
 )
 def test_values_read_as_a_person_writes_them(value, unit, words):
     assert shown(value, unit) == words
+
+
+def test_people_are_set_out_with_a_year_as_a_limit():
+    since = criterion("licence since", better="low", unit="")
+    since = since.model_copy(update={"limit": 2020, "limit_said": "since 2020 at the latest"})
+    given = matter([since], {"Brandt": (2019,), "Kranz": (2021,)})
+    given = given.model_copy(update={"of_people": True})
+    assert given.limits_in_words() == ["at most 2020"]
+    assert [given.in_words(each) for each in given.options] == [["2019"], ["2021"]]

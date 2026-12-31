@@ -219,12 +219,12 @@ async def _ask[T: BaseModel](
         model_ref=ctx.reviewer.model,
         system=prompt.text,
         messages=_with_pictures(prompt, pictures),
+        prompts=(prompt,),
         purpose=SpendPurpose.REVIEW,
         job_id=ctx.records.job.id,
     )
     asked = await ctx.bench.models.structured_answer(call, schema)
     answer, own = asked.value, _worked(ctx.records, asked.turn.model or ctx.reviewer.model)
-    await ctx.bench.prompts.record(ctx.records.job.id, prompt)
     missing = unfound(answer)
     if not missing:
         return _Said(answer, pointed=True, own=own)

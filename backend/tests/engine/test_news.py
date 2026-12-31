@@ -62,6 +62,17 @@ async def test_what_a_person_did_is_not_lost_behind_a_long_step(engine: Engine) 
     assert any("changed the limits" in str(each.raw) for each in messages)
 
 
+async def test_going_back_is_told_with_what_to_read_again(engine: Engine) -> None:
+    hold = await held(engine)
+    strand = await lead_strand(hold)
+    async with hold.write() as (session, job):
+        data = {"number": 1}
+        await hold.kit.events.append(session, job.id, "round.restored", data, engine.owner.name)
+    await news.pass_on(hold, strand.id)
+    told = await last_told(engine, hold.job_id)
+    assert "Read a deliverable again before you change it." in told
+
+
 async def test_wording_that_a_person_fixes_is_told_word_for_word(engine: Engine) -> None:
     """The next opening has it too, but that may be a hundred steps away."""
     hold = await held(engine)

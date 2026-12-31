@@ -1,9 +1,11 @@
 """Finding again what left the view, and deciding what stays in it."""
 
+import random
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from dobby.contract import Profile, SourceKind, StrandRole
 from dobby.sources.library import NewSource
@@ -101,6 +103,38 @@ async def test_more_than_ten_are_asked_for_with_a_start(use, has) -> None:
     assert "1 to 10 of 12" in first
     assert "use start 10" in first
     assert "11 to 12 of 12" in (await use("recall", words="harrow", start=10)).text
+
+
+async def _blocks_read(services, search: Callable[[], Awaitable[object]]) -> int:
+    """By the statement that looks for the words, as Postgres counts them."""
+    engine, seen = services.database.engine.sync_engine, []
+
+    def note(_connection, _cursor, statement, parameters, *_) -> None:
+        if "strpos" in statement:
+            seen.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", note)
+    await search()
+    event.remove(engine, "before_cursor_execute", note)
+    [(statement, parameters)] = seen
+    async with services.database.engine.connect() as connection:
+        explained = f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {statement}"
+        plan = (await connection.exec_driver_sql(explained, parameters)).scalar_one()[0]["Plan"]
+    return plan["Shared Hit Blocks"] + plan["Shared Read Blocks"]
+
+
+async def test_a_long_text_is_unpacked_once_however_many_words_are_asked(
+    services, use, has
+) -> None:
+    chance = random.Random(7)
+    for number in range(1, 21):
+        await has(number, chance.randbytes(20_000).hex())  # too long to stand in its row
+    one = await _blocks_read(services, lambda: use("recall", words="harrow"))
+    many = await _blocks_read(
+        services, lambda: use("recall", words="harrow lane depot grid operator buses tender")
+    )
+    assert one > 20 * 3, "the texts are long enough to count"
+    assert many < one * 1.5
 
 
 async def test_words_that_are_everywhere_find_nothing_and_it_says_so(use) -> None:

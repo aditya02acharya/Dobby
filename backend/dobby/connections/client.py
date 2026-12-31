@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from dobby import __version__
 from dobby.core.addresses import AddressRefused, NameNotFound, PrivateHosts
-from dobby.core.answers import ask_uncompressed, keep_below
+from dobby.core.answers import CompressedAnswer, ask_uncompressed, keep_below, sent_compressed
 from dobby.core.errors import DobbyError
 from dobby.sources.transport import GuardedTransport
 
@@ -173,7 +173,12 @@ class Session:
         if status in {401, 403}:
             return _sign_in_refused(self._server)
         if status is not None and _is_refusal(status):
-            return CallRefused(f"{name} refused the request: {error.message[:500]}")
+            why = sent_compressed(name) if self._watch.compressed else error.message[:500]
+            return CallRefused(f"{name} refused the request: {why}")
+        if self._watch.compressed:
+            return NoAnswer(
+                f"{sent_compressed(name)} The request itself may have been carried out."
+            )
         # The library uses the same codes for answers it cannot read, which say nothing.
         if error.code in _NOT_CARRIED_OUT and self._watch.in_protocol:
             return CallRefused(f"{name} refused the request: {error.message[:500]}")
@@ -200,13 +205,18 @@ class _Watch:
     def forget(self) -> None:
         self.status: int | None = None
         self.in_protocol = False  # it answered in the form that MCP asks for
+        self.compressed = False
 
     async def see(self, response: httpx2.Response) -> None:
         if response.request.method == "POST":  # and not the stream of news, which runs beside it
             media_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
             self.status = response.status_code
             self.in_protocol = response.status_code == 200 and media_type in _MEDIA_TYPES
-        keep_below(response, _LARGEST_ANSWER, refused=self.not_in_protocol)
+        try:
+            keep_below(response, _LARGEST_ANSWER, refused=self.not_in_protocol)
+        except CompressedAnswer:
+            self.compressed = self.compressed or response.request.method == "POST"
+            raise
 
     def not_in_protocol(self) -> None:
         self.in_protocol = False
@@ -232,6 +242,8 @@ def _not_connected(server: Server, watch: _Watch, error: Exception) -> Connectio
     address = shown_address(server.url)
     if watch.status is None:
         return Unreachable(f"Nothing answered at {address}. Check the address and that it runs.")
+    if watch.compressed and watch.status == 200:
+        return Unreachable(sent_compressed(server.name))
     return Unreachable(
         f"{address} answered with HTTP {watch.status}, but not as an MCP server does. "
         "Check the address, which often ends in /mcp."

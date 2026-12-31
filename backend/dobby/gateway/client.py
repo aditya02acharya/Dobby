@@ -13,6 +13,7 @@ from dobby.budget.ledger import LONGEST_CALL
 from dobby.budget.prices import read_price
 from dobby.contract import Limits
 from dobby.core.clock import Clock
+from dobby.prompts.registry import Prompts
 
 from . import admission, structured
 from .admission import Admission
@@ -72,6 +73,7 @@ class ModelClient:
         payments: Payments,
         journal: Journal,
         hiding: Hiding,
+        prompts: Prompts,
         clock: Clock,
     ) -> None:
         self._transport = transport
@@ -81,6 +83,7 @@ class ModelClient:
         self._payments = payments
         self._journal = journal
         self._hiding = hiding
+        self._prompts = prompts
         self._clock = clock
 
     async def complete(
@@ -162,6 +165,8 @@ class ModelClient:
         retry: bool = False,
     ) -> tuple[ModelTurn, Plan]:
         """Ask until there is an answer, changing the request where the gateway refuses it."""
+        if call.job_id is not None:
+            await self._prompts.record(call.job_id, *call.prompts)
         notes: list[str] = []
         failures, started_at = 0, self._clock.monotonic()
         guess: tuple[FeatureRejected, Plan] | None = None

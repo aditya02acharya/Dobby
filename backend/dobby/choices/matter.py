@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from dobby.contract import Importance
 
 YES_OR_NO = "yes or no"
+_YEARS = range(1900, 2101)
 
 
 class _Stored(BaseModel):
@@ -92,6 +93,24 @@ class Matter(_Stored):
     options: tuple[Option, ...] = Field(min_length=2)
     instead: Instead | None = None
 
+    def in_words(self, option: Option) -> list[str]:
+        """What it has in each criterion, and nothing where nobody knows it."""
+        return [
+            self._as_read(at, value.in_words(criterion.unit))
+            for at, (criterion, value) in enumerate(zip(self.criteria, option.values, strict=True))
+        ]
+
+    def limits_in_words(self) -> list[str]:
+        return [
+            self._as_read(at, criterion.limit_in_words)
+            for at, criterion in enumerate(self.criteria)
+        ]
+
+    def _as_read(self, at: int, words: str) -> str:
+        """ "2019", not "2,019"."""
+        years = are_years((each.values[at] for each in self.options), self.criteria[at].unit)
+        return words.replace(",", "") if years else words
+
     def with_importance(self, name: str, importance: Importance, **origin: Any) -> Matter:
         """The same choice, when one thing counts more or less."""
         criteria = tuple(
@@ -109,6 +128,12 @@ def named_in(text: str, options: Iterable[str]) -> list[str]:
     either = "|".join(re.escape(each) for each in sorted(names, key=len, reverse=True))
     found = re.findall(rf"(?<!\w)({either})(?:['’]?s)?(?!\w)", text.casefold())
     return list(dict.fromkeys(names[each] for each in found))
+
+
+def are_years(values: Iterable[Value], unit: str) -> bool:
+    """Of all options together, because one alone may be 2,000 of something."""
+    known = [end for value in values if value.is_known for end in value.ends]
+    return bool(known) and not unit and all(e.is_integer() and int(e) in _YEARS for e in known)
 
 
 def shown(value: float, unit: str) -> str:

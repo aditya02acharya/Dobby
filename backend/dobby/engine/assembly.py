@@ -22,7 +22,6 @@ from dobby.tools.repairing import Reproduce
 from dobby.tools.running import RunCode
 from dobby.tools.viewing import KeepInView
 from dobby.tools.weighing import WeighOptions
-from dobby.tools.workcopy import WorkCopies
 from dobby.tools.workspace import Workspace
 from dobby.tools.writing import EditDeliverable, WriteDeliverable, WriteInALook
 
@@ -54,6 +53,7 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
         rounds=services.rounds,
         kept=services.kept_in_jobs,
         sources=services.sources,
+        work_copies=services.work_copies,
         tools=built_in_tools(services),
     )
 
@@ -61,7 +61,7 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
 def built_in_tools(services: Services) -> tuple[Tool, ...]:
     """All of them except those about assistants, which belong to one job at a time."""
     database, events, clock = services.database, services.events, services.clock
-    copies = WorkCopies(database, services.blobs, services.sandbox)
+    copies = services.work_copies
     workspace = Workspace(
         database,
         services.blobs,

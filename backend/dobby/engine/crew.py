@@ -90,7 +90,7 @@ class Crew:
             self._leaving.add(task)
             task.add_done_callback(self._leaving.discard)
 
-    async def stop(self, strand_ids: Collection[str], why: str) -> None:
+    async def stop(self, strand_ids: Collection[str], why: str, *, by: str = "engine") -> None:
         """They hand over what they have, and are not at work any more."""
         await self._cancel([self._tasks[each] for each in strand_ids if each in self._tasks])
         async with self._hold.write() as (session, _):
@@ -99,7 +99,9 @@ class Crew:
                 row = await session.get_one(StrandRow, strand_id)
                 if row.status in AT_WORK:
                     events = self._hold.kit.events
-                    await end_assistant(session, events, row, StrandStatus.STOPPED, at=now, why=why)
+                    await end_assistant(
+                        session, events, row, StrandStatus.STOPPED, at=now, why=why, actor=by
+                    )
 
     async def rest(self) -> None:
         """Nobody starts anything new, and what is under way may end."""

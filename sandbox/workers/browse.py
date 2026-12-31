@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from offline import OfflineSite, chromium
+from offline import OfflineSite, chromium, new_page
 from operating import WATCH, Tried, operate
 from playwright.sync_api import Browser, ConsoleMessage, Frame, Locator, Page, expect
 from playwright.sync_api import Error as BrowserError
@@ -133,7 +133,7 @@ def _visit(
         context.add_init_script(WATCH)
     if request["view"] == "preview" and request["script"]:
         context.add_init_script(request["script"])
-    page = context.new_page()
+    page = new_page(context)
     # Without a listener a dialog is dismissed; a person who presses a button means yes.
     page.on("dialog", lambda dialog: dialog.accept())
     view = _View(page, site, request)
@@ -167,6 +167,7 @@ def _visit(
         "broken_images": state["broken"][:_MAX_MESSAGES],
         "controls": tried.controls,
         "controls_left": tried.left,
+        "controls_untried": tried.untried,
     }
     context.close()
     return result
@@ -178,6 +179,7 @@ def _try_controls(view: _View, keyboard: bool) -> Tried:
         also = operate(view, "keyboard")
         tried.controls += also.controls
         tried.left = list(dict.fromkeys(tried.left + also.left))
+        tried.untried = list(dict.fromkeys(tried.untried + also.untried))
     return tried
 
 
@@ -221,10 +223,52 @@ def _carry_out(
             result["ok"] = True
         except (AssertionError, BrowserError) as error:
             result["error"] = str(error).strip()[:1000]
+            result["timed_out"] = _ran_out_of_time(view, step, error)
             # A wrong expectation is a finding; a failed action leaves the page in a wrong state.
             if not step["do"].startswith("expect"):
                 broken_at = index
     return results
+
+
+def _ran_out_of_time(view: _View, step: dict[str, Any], error: Exception) -> bool:
+    """Whether the step only came to the end of its time, which says nothing about the page.
+
+    Playwright reports everything it waited for in vain as a time limit. What the page shows now,
+    if it answers at all, is a finding: the element is not there, or cannot be used.
+    """
+    try:
+        view.frame.locator(":root").evaluate("1", timeout=_SHORT_MS)
+    except BrowserError:
+        return True
+    if not isinstance(error, BrowserTimeout):
+        return False
+    if not step["target"]:
+        return True
+    found = view.frame.locator(step["target"])
+    try:
+        return found.count() > 0 and _could_be_done(found.first, step["do"], step["value"])
+    except BrowserTimeout:
+        return True
+
+
+_HAS_OPTION = "(e, wanted) => [...e.options].some(o => o.value === wanted || o.label === wanted)"
+
+
+def _could_be_done(element: Locator, do: str, value: str) -> bool:
+    """Whether the page would let a person do it now."""
+    match do:
+        case "click" | "check" | "hover":
+            try:
+                element.click(trial=True)
+            except BrowserTimeout:  # out of sight, switched off, or something lies over it
+                return False
+            return True
+        case "fill":
+            return element.is_visible() and element.is_editable(timeout=_SHORT_MS)
+        case "select":
+            usable = element.is_visible() and element.is_enabled(timeout=_SHORT_MS)
+            return usable and element.evaluate(_HAS_OPTION, value, timeout=_SHORT_MS)
+    return True
 
 
 def _step(view: _View, step: dict[str, Any], index: int, pictures: _Pictures) -> str:

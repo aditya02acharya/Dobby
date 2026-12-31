@@ -17,10 +17,13 @@ from dobby.contract import (
     CommandKind,
     CommandStatus,
     CommandTiming,
+    Digest,
     JobMode,
     JobStatus,
     Limits,
     MaterialUse,
+    Minor,
+    Outcome,
     Phase,
     RoundStatus,
     Standing,
@@ -34,14 +37,16 @@ from dobby.store.tables import (
     JobFileRow,
     JobRow,
     LockedPassageRow,
+    OutcomeRow,
     QuestionRow,
     RoundRow,
+    StrandStatus,
 )
 from tests.support.clock import FakeClock
 from tests.support.points import point
 from tests.support.rows import MOMENT
 
-from .reviewer import WORKER, reject
+from .reviewer import WORKER, approve, reject
 from .test_material import give
 from .world import World
 
@@ -92,6 +97,101 @@ async def stop(world: World, **more: Any) -> None:
 
 async def detail(world: World) -> Any:
     return await world.services.jobs.detail(world.job_id)
+
+
+# --- What no assistant reported on ----------------------------------------------------------
+
+_GAVE_UP = (StrandStatus.FAILED, "engine", "")
+_REPORTED = (StrandStatus.DONE, "engine", "There are four.")
+
+
+def missing(outcome: Outcome) -> list[str]:
+    return [each for each in outcome.disclosures if "before there was a report" in each]
+
+
+async def test_what_no_assistant_reported_on_is_said_until_somebody_covers_it(
+    world, reviewer, clock
+) -> None:
+    await world.job("Recommend a supplier.", ["Names one supplier"])
+    await world.deliver(LETTER, filename="letter.txt")
+    await world.assistant("the depots", _GAVE_UP)
+    said = missing(await world.decide())
+    assert said == [
+        "The work on “the depots” ended before there was a report, so that may be missing."
+    ]
+    clock.advance(60)
+    await revise(world, clock, "Shorter.")
+    await world.assistant("the prices", _REPORTED)
+    assert missing(await world.decide()) == said, "the letter still rests on it"
+    clock.advance(60)
+    await revise(world, clock, "And the depots?")
+    await world.assistant("The depots", _REPORTED)
+    assert missing(await world.decide()) == []
+
+
+@pytest.mark.parametrize(
+    ("titles", "last_reports", "told"),
+    [
+        (["the depots", "The depots (2)"], True, []),
+        (["route (7)", "route (8)"], True, ["route (7)"]),  # numbers of the lead's own
+        (["costs (2024)", "costs (2025)"], True, ["costs (2024)"]),
+        # The first dealt with what was known by then, and the second was asked for more.
+        (["the prices", "the prices (2)"], False, ["the prices (2)"]),
+        (["the prices", "The prices"], False, ["The prices"]),
+    ],
+)
+async def test_only_a_later_report_on_the_same_part_covers_it(
+    world, reviewer, clock, titles: list[str], last_reports: bool, told: list[str]
+) -> None:
+    await world.job("Recommend a supplier.", ["Names one supplier"])
+    await world.deliver(LETTER, filename="letter.txt")
+    first, second = (_GAVE_UP, _REPORTED) if last_reports else (_REPORTED, _GAVE_UP)
+    await world.assistant(titles[0], first)
+    clock.advance(60)
+    await world.assistant(titles[1], second)
+    said = missing(await world.decide())
+    assert said == [
+        f"The work on “{each}” ended before there was a report, so that may be missing."
+        for each in told
+    ]
+
+
+async def test_a_round_that_was_left_behind_misses_nothing(world, reviewer, clock) -> None:
+    await finished(world, clock)
+    await revise(world, clock, "In French.")
+    await world.assistant("the depots", _GAVE_UP)
+    assert missing(await world.decide())
+    clock.advance(60)
+    followed_up = await say(world, CommandKind.REVISE, from_round=1)
+    await followed(world, followed_up)
+    assert missing(await world.decide()) == []
+
+
+async def test_a_round_that_was_set_aside_misses_nothing(world, reviewer, clock) -> None:
+    await finished(world, clock)
+    await revise(world, clock, "In French.")
+    await world.assistant("the depots", _GAVE_UP)
+    await stop(world, keep="earlier")
+    assert missing((await detail(world)).outcome) == []
+    clock.advance(60)
+    await revise(world, clock, "In German.")
+    assert missing(await world.decide()) == []
+
+
+async def test_the_lead_can_cover_it_by_itself(world, reviewer, clock) -> None:
+    """The reviewer, who was told of the missing report, found the line open and then met."""
+    await world.job("List the depots.", ["Lists every depot"])
+    letter = await world.deliver(LETTER, filename="letter.txt")
+    await world.assistant("the depots", _GAVE_UP, lines=[1])
+    reviewer.clause = lambda *_: reject("There is no list.")
+    assert missing(await world.decide())
+    clock.advance(60)
+    await revise(world, clock, "The depots are missing.")
+    assert missing(await world.decide()), "it is still open"
+    reviewer.clause = approve
+    text = f"{LETTER}\nThe depots are in Leeds and in York.\n"
+    await world.services.deliverables.write(world.job_id, letter, text.encode())
+    assert missing(await world.decide()) == []
 
 
 # --- Opening -------------------------------------------------------------------------------
@@ -255,6 +355,19 @@ def _met(content: str) -> dict[str, Any]:
 # --- Stopping, and keeping the result before ---------------------------------------------------
 
 
+async def test_the_result_that_stands_again_asks_what_it_asked(world, clock) -> None:
+    await finished(world, clock)
+    made = Digest(came_of_it="The first is cheaper.", minor=[Minor(text="One page has no date.")])
+    async with world.services.database.session() as session:
+        first = (await session.scalars(select(OutcomeRow))).one()
+        assert Digest.model_validate(first.digest) == Digest(), "nothing makes one yet"
+        first.digest = made.model_dump(mode="json")
+    await revise(world, clock, "Shorter.")
+    await stop(world, keep="earlier")
+    after = await detail(world)
+    assert after.outcome.digest == after.rounds[0].outcome.digest == made
+
+
 async def test_the_result_before_a_stopped_round_stands_again(world, reviewer, clock) -> None:
     letter = await finished(world, clock)
     owner, services = world.owner, world.services
@@ -360,6 +473,29 @@ async def test_going_back_opens_a_round_that_starts_from_an_earlier_one(world, r
     clock.advance(60)
     await say(world, CommandKind.REVISE, from_round=2)
     assert await world.services.deliverables.text(world.job_id, letter) == FRENCH
+
+
+async def test_going_back_leaves_nothing_of_a_later_finding_on_a_check(world, reviewer, clock):
+    """Also when the round ended with a version that did not keep all of it."""
+    await finished(world, clock)
+    await revise(world, clock, "In French.")
+    later = {"spots": [{"words": "Son prix"}], "about": ["claim:2"], "own_fault": True}
+    async with world.services.database.session() as session:
+        first = await session.get_one(RoundRow, (world.job_id, 1))
+        first.checks = [
+            {name: value for name, value in check.items() if name not in later}
+            for check in first.checks
+        ]
+        checks = (await session.scalars(select(CheckRow))).all()
+    before = {check.id: check.summary for check in checks}
+    for id_ in before:
+        await world.change(CheckRow, id_, status=CheckStatus.FAILED, summary="No.", **later)
+    await stop(world, keep="earlier")
+    async with world.services.database.session() as session:
+        checks = (await session.scalars(select(CheckRow))).all()
+    assert {check.id: check.summary for check in checks} == before
+    assert {check.status for check in checks} == {CheckStatus.PASSED}
+    assert not any(check.spots or check.about or check.own_fault for check in checks)
 
 
 async def test_a_file_that_came_later_is_left_out_and_comes_back(world, reviewer, clock) -> None:

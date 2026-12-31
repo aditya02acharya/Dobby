@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 from dobby.core.errors import Invalid
 
-from .matter import YES_OR_NO, Criterion, Value
+from .matter import YES_OR_NO, Criterion, Value, are_years
 
 # English and German, by how they begin. What nobody says about a thing is refused in any choice.
 _OF_PEOPLE_ONLY = re.compile(
@@ -41,7 +41,6 @@ _PICKS_PEOPLE = re.compile(
     r")\w{0,4}(?=\s*(?:\?|$)|\s+(?:should|shall|do|to|is|would|will|soll|sollen|sollten)\b)",
     re.IGNORECASE,
 )
-_YEARS = range(1900, 2101)
 # A week of the year or a time of day, which are counted from no zero that means anything. "In week
 # 6 after the order" is a time to wait, "40 a week" a rate, and "11 kW" a power.
 _WEEKS, _HOURS = range(1, 54), range(25)
@@ -95,7 +94,7 @@ def refuse_without_zero(criterion: Criterion, given: Sequence[tuple[Value, str]]
     known = [end for value, _ in given if value.is_known for end in value.ends]
     if not known or criterion.unit == YES_OR_NO:
         return
-    if all(each.is_integer() and int(each) in _YEARS for each in known) and not criterion.unit:
+    if are_years((value for value, _ in given), criterion.unit):
         raise Invalid(
             f"“{criterion.name}” is given in calendar years, which cannot be compared as shares. "
             "Give the age or the time until then."

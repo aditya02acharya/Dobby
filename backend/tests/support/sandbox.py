@@ -1,10 +1,8 @@
 """The real sandbox image, restricted as in production, for a test run.
 
-Two differences. In production its network leads nowhere at all. Here the tests are outside of
-Docker and have to reach it, so its port is published on this machine. That programs in it cannot
-use a network is tested with the service itself, in `sandbox/tests`. And the kernel counts the
-processes of a user over all containers, so the limit that the service sets for its programs would
-be shared by every sandbox on this machine. Here only the limit of the container holds.
+One difference: in production its network leads nowhere at all. Here the tests are outside of Docker
+and have to reach it, so its port is published on this machine. That programs in it cannot use a
+network is tested with the service itself, in `sandbox/tests`.
 """
 
 import os
@@ -23,7 +21,7 @@ IMAGE = os.environ.get("TEST_SANDBOX_IMAGE") or "dobby-sandbox:latest"
 _RESTRICTIONS = [
     "--init", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m,mode=1777",
     "--user", "10001:10001", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
-    "--pids-limit", "512", "--env", "DOBBY_SANDBOX_MAX_PROCESSES=4096",
+    "--pids-limit", "1536",
     "--memory", "3g", "--cpus", "2",
 ]  # fmt: skip
 

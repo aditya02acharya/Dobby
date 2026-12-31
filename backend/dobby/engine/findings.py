@@ -80,7 +80,11 @@ async def note_findings(
     try:
         question = await agent.question(hold, asked, SpendPurpose.SUMMARY)
         answer = await hold.kit.models.complete(
-            replace(question, max_output=min(most, agent.window.output))
+            replace(
+                question,
+                max_output=min(most, agent.window.output),
+                prompts=(*question.prompts, prompt),
+            )
         )
     except DobbyError as error:
         log.warning("No findings of %s: %s", agent.strand.id, error.message)

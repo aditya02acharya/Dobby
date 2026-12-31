@@ -22,6 +22,7 @@ _RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
 _TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
 _SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 WORKBOOK, WORKBOOK_RELS = "xl/workbook.xml", "xl/_rels/workbook.xml.rels"
+_WITH_R = {"r": REL}  # as Excel writes it, and some readers look for no other
 _PAGES = ("odd", "even", "first")
 _LONGEST_LINK = 2_000  # Excel calls a file with a longer one damaged
 SOURCES_SHEET = "Sources"
@@ -121,7 +122,7 @@ def _add_sheet(
         name = f"{name} (Dobby)"[:31] if "Dobby" not in name else f"{len(taken)} {name}"[:31]
     path = _free_path(files)
     relation = _relate(files, path)
-    sheet = etree.Element(f"{{{MAIN}}}sheet")
+    sheet = etree.Element(f"{{{MAIN}}}sheet", nsmap=_WITH_R)
     sheet.set("name", name)
     sheet.set("sheetId", str(1 + max(int(each.get("sheetId")) for each in sheets)))
     sheet.set(f"{{{REL}}}id", relation)
@@ -236,7 +237,7 @@ def _write_links(files: Package, path: str, root: Any, links: Sequence[tuple[str
             Target=url,
             TargetMode="External",
         )
-        link = etree.SubElement(holder, f"{{{MAIN}}}hyperlink", ref=place)
+        link = etree.SubElement(holder, f"{{{MAIN}}}hyperlink", ref=place, nsmap=_WITH_R)
         link.set(f"{{{REL}}}id", f"rId{number}")
     folder, _, name = path.rpartition("/")
     files[f"{folder}/_rels/{name}.rels"] = write_xml(relations)

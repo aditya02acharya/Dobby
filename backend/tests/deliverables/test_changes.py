@@ -10,7 +10,9 @@ from sqlalchemy import delete
 from dobby.contract import DeliverableKind, FileOrigin
 from dobby.core.canonical import sha256
 from dobby.core.errors import DobbyError, NotFound
-from dobby.deliverables import Changes, Deliverables, NotReady
+from dobby.deliverables.changes import Changes
+from dobby.deliverables.pages import NotReady
+from dobby.deliverables.service import Deliverables
 from dobby.services import Services
 from dobby.store.tables import JobFileRow
 from tests.support import documents

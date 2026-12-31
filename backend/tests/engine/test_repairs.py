@@ -23,10 +23,11 @@ from dobby.contract import (
     MaterialUse,
     Outcome,
 )
-from dobby.store.tables import ReproductionRow
+from dobby.sandbox.errors import SandboxUnavailable
+from dobby.store.tables import JobFileRow, ReproductionRow
 from tests.support.faults import django_project, line_of_the_fault, long_program, repaired, trace
 
-from .harness import Engine
+from .harness import MODEL, Engine
 from .script import Script, submits, use
 from .test_whole_jobs import substantial
 
@@ -318,3 +319,32 @@ async def test_a_page_of_an_earlier_job_comes_back_as_one_changed_page(engine: E
         ("fares.html", 1, 1)
     ]
     assert outcome.status == JobStatus.COMPLETE, await about(engine, job_id, outcome)
+
+
+async def test_a_change_is_stored_before_the_round_closes(
+    engine: Engine, script: Script, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sandbox goes away right after the only program that changed the copy, and is back when
+    the step ends. It forgets the workspace after some days, and the next round comes later."""
+    run, refused = engine.services.sandbox.exec, list[str]()
+
+    async def away_once(space, argv, **options):
+        if "cp -a" in " ".join(argv) and not refused:
+            refused.append(space)
+            raise SandboxUnavailable("The sandbox is away.")
+        return await run(space, argv, **options)
+
+    def work(request):
+        if not request.results("run_code"):
+            return use(request, "run_code", language="bash", code="echo 'print(2)' > work/a.py")
+        return submits(request)
+
+    monkeypatch.setattr(engine.services.sandbox, "exec", away_once)
+    script.work = work
+    file = await handed(engine, "a.py", "print(1)\n", CHANGE)
+    job_id = await add_job(engine, "Change it.", file, model=f"{engine.gateway_id}/{MODEL}")
+    engine.start()
+    await engine.until_done(job_id)
+    assert refused == [job_id]
+    [row] = await engine.rows(JobFileRow, job_id)
+    assert row.work_patch_sha256

@@ -14,6 +14,7 @@ from typing import Any, Protocol, override
 import httpx2
 
 from dobby.core.addresses import AddressRefused, NameNotFound
+from dobby.core.answers import CompressedAnswer, sent_compressed
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError
 from dobby.gateway.errors import KeyRejected, ModelUnavailable
@@ -216,6 +217,9 @@ class Tokens:
             raise SignInFailed(
                 f"{issuer.name} was not asked for a token: {error}", passing=False
             ) from error
+        except CompressedAnswer as error:
+            passing = error.status in _PASSING or error.status >= 500
+            raise SignInFailed(sent_compressed(issuer.name), passing=passing) from error
         except (httpx2.TransportError, NameNotFound, OSError) as error:
             raise SignInFailed(
                 f"{issuer.name} cannot be reached for a new token ({type(error).__name__}).",

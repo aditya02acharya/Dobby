@@ -7,8 +7,8 @@ from pathlib import PurePosixPath
 from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, DeliverableVersion
-from dobby.deliverables import Deliverables
 from dobby.deliverables.formats import WEB_PAGES, ending
+from dobby.deliverables.service import Deliverables
 from dobby.deliverables.versions import AGENT
 
 from .base import ToolResult

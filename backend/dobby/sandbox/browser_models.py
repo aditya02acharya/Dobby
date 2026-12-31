@@ -44,6 +44,7 @@ class StepResult(Answer):
     do: str
     ok: bool
     text: str = ""
+    timed_out: bool = False  # it came to the end of its time, which says nothing about the page
     error: str = ""
 
 
@@ -89,6 +90,7 @@ class Visit(Answer):
     broken_images: list[str] = []
     controls: list[ControlTried] = []  # with `BrowseRequest.operate`
     controls_left: list[str] = []  # names of those that never could be used
+    controls_untried: list[str] = []  # there was no time for them, in one way at least
 
 
 class BrowseResult(Answer):

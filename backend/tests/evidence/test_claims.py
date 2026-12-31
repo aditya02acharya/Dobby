@@ -6,7 +6,7 @@ import pytest
 
 from dobby.contract import ClaimKind, ConflictPosition, Located, Support
 from dobby.core.errors import DobbyError, Invalid, NotFound
-from dobby.evidence import QuoteIn
+from dobby.evidence.claims import QuoteIn
 from dobby.evidence.records import ClaimRecord, as_contract
 from dobby.store.tables import ClaimRow, EvidenceRow
 from tests.support.buses import AUDIT, Desk

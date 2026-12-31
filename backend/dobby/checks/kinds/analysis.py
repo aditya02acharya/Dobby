@@ -219,6 +219,7 @@ class TotalsRecomputed(Checker):
             model_ref=ctx.reviewer.model,
             system=prompt.text,
             messages=prompt.messages(),
+            prompts=(prompt,),
             purpose=SpendPurpose.REVIEW,
             job_id=ctx.records.job.id,
         )

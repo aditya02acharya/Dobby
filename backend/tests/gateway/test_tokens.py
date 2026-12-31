@@ -29,6 +29,7 @@ from mock_gateway.providers.tokens import (
 from sqlalchemy import text
 
 from dobby.contract import Gateway, GatewaySignInWrite, GatewayWrite, SignInMethod
+from dobby.core.answers import limited
 from dobby.core.errors import DobbyError, Invalid
 from dobby.gateway.errors import KeyRejected, ModelNotAllowed, ModelUnavailable
 from dobby.gateway.sign_in.jwt import encoded
@@ -185,6 +186,20 @@ async def test_a_login_service_that_cannot_be_reached_is_an_outage_too(
     services.tokens.http = httpx2.AsyncClient(transport=httpx2.MockTransport(broken))
     with pytest.raises(ModelUnavailable, match="cannot be reached for a new token"):
         await ask(services, make_call, ref)
+
+
+async def test_a_login_service_that_compresses_its_answers_is_told_from_an_outage(
+    services: Services, ref: str, make_call: MakeCall, clock: FakeClock
+) -> None:
+    clock.advance(4_000)
+    for status, error in ((200, KeyRejected), (429, ModelUnavailable)):
+        packed = httpx2.Response(status, headers={"content-encoding": "gzip"})
+        services.tokens.http = httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda _, packed=packed: packed),
+            event_hooks=limited(lambda _: 1_000),
+        )
+        with pytest.raises(error, match="turn compression off"):
+            await ask(services, make_call, ref)
 
 
 async def test_after_a_restart_another_process_fetches_its_own(

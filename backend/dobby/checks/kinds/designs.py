@@ -171,13 +171,13 @@ class InteractionsWork(WebChecker):
         proof = text_proof("Steps", _by_size(result, lambda each: _told(each, steps)))
         broken = _by_size(
             result,
-            lambda each: _told(each, steps) if _failed(each) and _is_expected(each) else "",
+            lambda each: _told(each, steps) if _is_finding(each) else "",
         )
         proven = [each for each in done if each.ok and each.do.startswith("expect")]
         used = any(each.ok and each.do in _ACTS for each in done)
         if broken:
             outcome = failed(broken[0], proof)
-        elif _targets_not_found(result) or not proven or not used:
+        elif any(map(_failed, done)) or not proven or not used:
             outcome = could_not_run(
                 "Not every planned step could be carried out, so using it was not shown to work.",
                 proof,
@@ -203,6 +203,7 @@ class InteractionsWork(WebChecker):
             model_ref=ctx.reviewer.model,
             system=prompt.text,
             messages=prompt.messages(),
+            prompts=(prompt,),
             purpose=SpendPurpose.REVIEW,
             job_id=ctx.records.job.id,
         )
@@ -218,6 +219,11 @@ def _targets_not_found(result: BrowseResult | None) -> list[str]:
         return f"step {each.index}, {each.do}: {each.error}" if is_lost else ""
 
     return _by_size(result, told)
+
+
+def _is_finding(step: StepResult) -> bool:
+    """An expectation that did not come true. One that ran out of time says nothing."""
+    return _failed(step) and _is_expected(step) and not step.timed_out
 
 
 def _is_expected(step: StepResult) -> bool:

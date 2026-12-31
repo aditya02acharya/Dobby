@@ -7,8 +7,8 @@ from pydantic import Field
 from sqlalchemy import select
 
 from dobby.contract import Deliverable, StrandRole, Verb
-from dobby.deliverables import Deliverables
 from dobby.deliverables.formats import media_type
+from dobby.deliverables.service import Deliverables
 from dobby.store.session import Database
 from dobby.store.tables import StrandRow, ToolCallRow
 

@@ -76,6 +76,18 @@ async def test_an_answer_arrives_in_pieces_and_is_paid_for(
     assert [event.type for event in events] == ["spend", "model.called"]
 
 
+async def test_a_job_keeps_a_record_of_what_its_calls_were_made_from(
+    services: Services, make_call: MakeCall, job: JobRow
+) -> None:
+    """Whichever way it is asked, and whoever asks: nobody else has to think of it."""
+    cite, look = (services.prompts.render(f"tool.{name}") for name in ("cite", "look_at"))
+    await services.model_client.complete(make_call("mock/plain", prompts=(cite,)))
+    await services.model_client.complete(make_call("mock/plain", prompts=(look,), job_id=None))
+    async with services.database.session() as session:
+        stored = await session.get_one(JobRow, job.id)
+    assert stored.prompt_versions == {cite.name: cite.version}
+
+
 @pytest.mark.parametrize(
     "model", ["mock/plain", "mock/faulty-index", "mock/missing-index", "mock/repeated-ids"]
 )

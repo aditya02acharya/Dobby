@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import Field
 
 from dobby.deliverables.preview import AS_SHOWN
-from dobby.sandbox.browser_models import BrowseRequest, BrowseResult, Step, Visit
+from dobby.sandbox.browser_models import BrowseRequest, BrowseResult, Step, StepResult, Visit
 from dobby.sandbox.errors import SandboxFileMissing
 from dobby.store.blobs import Blobs
 
@@ -103,8 +103,7 @@ def _visits(result: BrowseResult) -> str:
         title = in_one_line(visit.title)
         lines = [f"{view.name} ({view.width}x{view.height}), title “{title}”"]
         lines += [
-            f"- step {step.index} {step.do}: {'ok' if step.ok else 'FAILED'} "
-            f"{step.error or step.text}".rstrip()
+            f"- step {step.index} {step.do}: {_ending(step)} {step.error or step.text}".rstrip()
             for step in visit.steps
         ]
         lines += [f"- {problem}" for problem in _problems(visit)[:_MOST_FINDINGS]] or [
@@ -112,11 +111,20 @@ def _visits(result: BrowseResult) -> str:
         ]
         if visit.controls:
             lines.append(f"- {len({c.selector for c in visit.controls})} controls tried")
+        if visit.controls_untried:
+            names = ", ".join(repr(in_one_line(name)) for name in visit.controls_untried)
+            lines.append(f"- there was no time to try these in every way: {names}")
         parts.append("\n".join(lines))
     if result.visits:
         text = middle_out(result.visits[0].text)
         parts.append(f"Text on the page:\n{outside('the page', text)}")
     return "\n\n".join(parts)
+
+
+def _ending(step: StepResult) -> str:
+    if step.timed_out:
+        return "ran out of time, so nobody knows"
+    return "ok" if step.ok else "FAILED"
 
 
 def _problems(visit: Visit) -> list[str]:

@@ -13,15 +13,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .confinement import Program, launch_spec
-from .errors import Conflict, CouldNotProcess, NotFound
+from .errors import Conflict, CouldNotProcess, NotFound, NotStarted
 from .launcher import Spec
 from .output import Captured, capture
-from .processes import children, kill_descendants
+from .processes import children, kill_descendants, threads_below
 from .settings import Settings
 from .tree import has_room, new_name, remove, reopen
 
 _SHARED_FOLDERS = (Path("/dev/shm"), Path("/tmp"))
-_LOOK_EVERY_S = 0.25  # at the volume, which a program can fill quickly
+_LOOK_EVERY_S = 0.25  # at what a program can use up quickly: the volume, and processes
 _MEMORY_EVENTS = (
     Path("/sys/fs/cgroup/memory.events"),
     Path("/sys/fs/cgroup/memory/memory.oom_control"),
@@ -33,7 +33,7 @@ class Outcome:
     exit_code: int | None
     stdout: Captured
     stderr: Captured
-    stopped_by: str  # "" | "timeout" | "cancel" | "disk"
+    stopped_by: str  # "" | "timeout" | "cancel" | "disk" | "processes"
     out_of_memory: bool
     duration_ms: int
     processes_left: int
@@ -146,7 +146,7 @@ class Runner:
                     await _end(process)
                 ending = _read_report(report)
                 if ending.exit_code is None:
-                    # The launcher itself was killed; what it was holding is ours now.
+                    # The launcher itself ended; what it was holding is ours now.
                     ending.exit_code, ending.left = -9, await self._kill_strays(process.pid)
                 await asyncio.gather(feeding, stdout, stderr)
             finally:
@@ -156,6 +156,9 @@ class Runner:
             await asyncio.to_thread(self._clean_up, scratch)
         if ending.error:
             raise CouldNotProcess(ending.error)
+        if process.returncode and process.returncode > 0 and not stopped_by:
+            # It was not killed, so it failed by itself, which would look like the program failing.
+            raise NotStarted("The program did not start. The sandbox has too much to do at once.")
         run.processes_left = ending.left
         failed_alone = ending.exit_code != 0 and not stopped_by
         return Outcome(
@@ -215,6 +218,10 @@ class Runner:
                     settings.workspaces, settings.min_free_bytes, settings.min_free_files
                 ):
                     return "disk"
+                # Counted here, because the kernel's limit for a user (RLIMIT_NPROC) counts what
+                # that user runs in every container of the machine.
+                if threads_below(process.pid) > settings.max_processes:
+                    return "processes"
         finally:
             ended.cancel()
             stopped.cancel()
@@ -254,7 +261,10 @@ async def _feed(stream: asyncio.StreamWriter, data: bytes) -> None:
 async def _end(process: asyncio.subprocess.Process) -> None:
     """Kill what the launcher started, then let it collect the remains and report."""
     for _ in range(50):
-        await asyncio.to_thread(kill_descendants, process.pid)
+        try:
+            await asyncio.to_thread(kill_descendants, process.pid)
+        except RuntimeError:  # what has to end has left no room for another thread
+            kill_descendants(process.pid)
         with contextlib.suppress(TimeoutError):
             # The program may only just be starting, so look again until the launcher is done.
             await asyncio.wait_for(process.wait(), 0.1)

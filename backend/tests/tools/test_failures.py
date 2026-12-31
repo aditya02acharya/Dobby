@@ -103,3 +103,9 @@ def test_a_run_without_an_end_is_a_failure():
     failure = failure_of(run("", None, timed_out=True), ONE, [])
     assert failure is not None
     assert not failure.why_not
+
+
+def test_a_run_with_too_many_processes_shows_no_fault():
+    failure = failure_of(run("", -9, too_many_processes=True), ONE, [])
+    assert failure is not None
+    assert "too many processes" in failure.why_not

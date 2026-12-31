@@ -157,6 +157,8 @@ async def _run(ctx: CheckContext, project: Project) -> TestRun:
 def _why(run: ExecResult) -> str:
     if run.timed_out:
         return "they took longer than five minutes"
+    if run.too_many_processes:
+        return "they had too many processes at once for the sandbox"
     last = [line for line in (run.stdout + run.stderr).strip().splitlines() if line.strip()]
     return (last or ["no output"])[-1].strip()[:300]
 

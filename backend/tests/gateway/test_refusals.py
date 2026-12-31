@@ -63,6 +63,23 @@ async def test_the_wait_that_a_gateway_asks_for(
     assert seconds <= clock.monotonic() - started <= seconds + 1
 
 
+async def test_an_answer_that_came_compressed_is_not_asked_for_again(
+    gateway: ScriptedGateway, clock: FakeClock
+) -> None:
+    """The next one would be compressed too, and the model has worked for this one already."""
+    packed = {"content-encoding": "gzip"}
+    with pytest.raises(ModelError, match=r"^The gateway compresses .* turn compression off"):
+        await ask(gateway, httpx2.Response(200, headers=packed))
+    assert len(gateway.requests) == 1
+    started = clock.monotonic()
+    busy = httpx2.Response(429, headers=packed | {"retry-after": "40"})
+    answer = await ask(gateway, busy, stream(*FINE))
+    assert answer.text, "a refusal that passes is waited out, however its words arrive"
+    assert clock.monotonic() - started >= 40
+    with pytest.raises(ModelError, match=r"HTTP 400\. .* turn compression off"):
+        await ask(gateway, httpx2.Response(400, headers=packed))
+
+
 async def test_a_wait_without_end_is_shortened_to_a_day(gateway: ScriptedGateway) -> None:
     busy = httpx2.Response(429, headers={"retry-after": "1e300"}, json={"error": {"message": "No"}})
     with pytest.raises(ModelUnavailable) as error:

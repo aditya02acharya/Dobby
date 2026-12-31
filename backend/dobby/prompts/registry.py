@@ -78,9 +78,12 @@ class Prompts:
     async def record(self, job_id: str, *used: RenderedPrompt) -> None:
         """Note on the job which versions it used. Writes only when something is new."""
         versions = {prompt.name: prompt.version for prompt in used}
+        known = select(JobRow.prompt_versions).where(JobRow.id == job_id)
         async with self._database.session() as session:
+            if versions.items() <= (await session.scalar(known) or {}).items():
+                return  # without waiting for whoever is writing to the job
             job = await session.get(JobRow, job_id, with_for_update=True)
-            if job is not None and not versions.items() <= job.prompt_versions.items():
+            if job is not None:
                 job.prompt_versions = job.prompt_versions | versions
 
     async def versions(self) -> list[PromptVersion]:

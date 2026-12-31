@@ -16,6 +16,7 @@ from dobby.sandbox.errors import (
     SandboxUnavailable,
 )
 from tests.support import documents
+from tests.support.sandbox import running_sandbox
 
 JOB = "job_client"
 
@@ -159,3 +160,21 @@ async def test_status_for_the_system_page(sandbox, sandbox_server):
     with pytest.raises(SandboxUnavailable):
         await stranger.exec(JOB, ["true"])
     await stranger.close()
+
+
+async def test_two_sandboxes_on_one_machine_do_not_share_their_processes(
+    sandbox: Sandbox,
+) -> None:
+    """Both are the same user for the kernel, which counts what a user runs over all containers."""
+    many = "for n in $(seq 350); do sleep 8 & done; wait && echo fine"
+    with running_sandbox() as (url, token):
+        other = Sandbox(url, lambda: token)
+        runs = [each.exec(JOB, shell=many) for each in (sandbox, other)]
+        assert [done.stdout for done in await asyncio.gather(*runs)] == ["fine\n"] * 2
+        await other.close()
+
+
+async def test_a_program_that_takes_too_many_processes_is_ended(sandbox: Sandbox) -> None:
+    done = await sandbox.exec(JOB, shell="for n in $(seq 1000); do sleep 60 & done; wait")
+    assert done.too_many_processes
+    assert not done.ok

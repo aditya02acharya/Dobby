@@ -91,7 +91,8 @@ What holds it:
 - It has no key, no credential and no access to the database or to files of other services. The
   one secret it has is the token the worker uses to call it.
 - No root, no capabilities, read-only file system, and limits on memory, processors and the number
-  of processes.
+  of processes. A run with more than 400 processes and threads is ended, so that it takes none from
+  the others.
 - Each run is confined by Landlock to the folder of its own job. When the sandbox starts, it tries
   to get out in several ways and reports what it finds; Setup, Health shows the result.
 

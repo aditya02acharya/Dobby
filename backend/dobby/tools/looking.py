@@ -11,9 +11,9 @@ from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, SpendPurpose
 from dobby.core.office import DECKS
-from dobby.deliverables import Deliverables
 from dobby.deliverables.formats import MARKDOWN, OFFICE, WEB_PAGES, ending
 from dobby.deliverables.preview import AS_SHOWN
+from dobby.deliverables.service import Deliverables
 from dobby.gateway.client import ModelClient
 from dobby.gateway.errors import ImagesUnsupported
 from dobby.gateway.registry import ModelRegistry
@@ -186,7 +186,7 @@ class LookAt(BuiltIn):
                 await self._workspace.sandbox.put(space, "page.html", data)
                 return await self._opened(space, "page.html", words, page, as_shown=True)
             finally:
-                await self._workspace.sandbox.clear(space)
+                await self._workspace.sandbox.discard(space)
         total = await self._deliverables.render(given.id, number)
         if page > total > 0:
             raise ToolFailed(f"{words} has {total} pages.")
@@ -234,12 +234,12 @@ class LookAt(BuiltIn):
         prompt = self._prompts.render(
             "look", model=ctx.eyes, what=picture.words, question=question.strip()
         )
-        await self._prompts.record(ctx.job_id, prompt)
         encoded = base64.b64encode(await self._blobs.get(picture.sha256)).decode()
         shown = {"url": f"data:{picture.media_type};base64,{encoded}"}
         call = ModelCall(
             model_ref=ctx.eyes,
             system=prompt.text,
+            prompts=(prompt,),
             messages=[
                 {
                     "role": "user",

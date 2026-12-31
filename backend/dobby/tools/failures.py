@@ -68,6 +68,8 @@ def failure_of(result: ExecResult, target: Target, reported: Sequence[Trace]) ->
     """None when the run ended well. Where several things failed, the one that was reported."""
     if result.ok:
         return None
+    if result.too_many_processes:
+        return Failure(why_not="the sandbox ended it for having too many processes at once")
     printed = f"{result.stdout}\n{result.stderr}"
     traces = traces_in(printed)
     found = [

@@ -12,7 +12,7 @@ from dobby.contract import DeliverableKind, MaterialUse
 from dobby.core.errors import Invalid
 from dobby.core.ids import new_id
 from dobby.engine.assembly import built_in_tools
-from dobby.sandbox.errors import SandboxUnavailable
+from dobby.sandbox.errors import SandboxTooLarge, SandboxUnavailable
 from dobby.services import Services, build_services
 from dobby.store.tables import JobFileRow, JobRow, MaterialPartRow, ReproductionRow
 from dobby.tools.base import ToolFailed
@@ -248,9 +248,122 @@ async def test_a_copy_that_was_only_half_restored_is_made_again(
     assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
 
 
+@pytest.fixture
+def cannot_compare(services: Services, monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    """The sandbox runs programs and goes away when somebody looks what they changed."""
+    run = services.sandbox.exec
+
+    async def away(space, argv, **options):
+        if "cp -a" in " ".join(argv):
+            raise SandboxUnavailable("The sandbox is away.")
+        return await run(space, argv, **options)
+
+    monkeypatch.setattr(services.sandbox, "exec", away)
+    return monkeypatch
+
+
+CHANGES = "echo 'print(2)' > work/rates.py"
+
+
+async def test_a_change_that_could_not_be_stored_is_stored_with_the_next_run(
+    services, job, give, use, cannot_compare
+) -> None:
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code=CHANGES)
+    cannot_compare.undo()
+    await use("run_code", language="bash", code="echo nothing in work is touched")
+    await services.sandbox.clear(job.id)
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_a_change_that_could_not_be_stored_is_tried_again_at_the_end(
+    services, job, give, use, cannot_compare
+) -> None:
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code=CHANGES)
+    await services.work_copies.settle(job.id, epoch=job.epoch)  # still away, and nobody minds
+    cannot_compare.undo()
+    await services.work_copies.settle(job.id, epoch=job.epoch)
+    await services.sandbox.clear(job.id)
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_a_worker_that_begins_anew_stores_what_was_changed_before(
+    services, job, give, use
+) -> None:
+    """The one before it was killed between a program and the storing of what that changed."""
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code="ls work")
+    await services.sandbox.exec(job.id, shell=CHANGES)
+    copies = WorkCopies(services.database, services.blobs, services.sandbox)
+    await copies.keep(job.id, [], epoch=job.epoch)
+    await services.sandbox.clear(job.id)
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_a_change_that_is_refused_holds_up_neither_the_others_nor_the_work(
+    services, job, give, use, monkeypatch
+) -> None:
+    """Too large to be stored, say. It would be refused after every step."""
+    await give("A", "large.py", "print(1)\n")
+    await give("B", "rates.py", "print(1)\n")
+    run, compared = services.sandbox.exec, list[str]()
+
+    async def too_large(space, argv, **options):
+        if "cp -a" in " ".join(argv):
+            compared.append(argv[-1])
+            if "large.py" in argv[-1]:
+                raise SandboxTooLarge("Too large.")
+        return await run(space, argv, **options)
+
+    monkeypatch.setattr(services.sandbox, "exec", too_large)
+    both = "echo 'print(2)' | tee work/large.py > work/rates.py"
+    await use("run_code", language="bash", code=both)
+    await services.work_copies.settle(job.id, epoch=job.epoch)
+    before = len(compared)
+    await services.work_copies.settle(job.id, epoch=job.epoch)
+    assert len(compared) == before
+    await services.sandbox.clear(job.id)
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+async def test_a_change_of_a_round_that_was_left_behind_is_not_stored(
+    services, job, give, use, cannot_compare
+) -> None:
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code=CHANGES)
+    async with services.database.session() as session:
+        await services.events.append(session, job.id, "round.restored", {"number": 1}, "Ann")
+    cannot_compare.undo()
+    await services.work_copies.settle(job.id, epoch=job.epoch)
+    assert "print(1)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
+@pytest.mark.parametrize("ending", [SandboxUnavailable("Away."), asyncio.CancelledError()])
+async def test_what_a_program_changed_before_it_was_broken_off_is_kept(
+    services, job, give, use, monkeypatch, ending
+) -> None:
+    await give("A", "rates.py", "print(1)\n")
+    await use("run_code", language="bash", code="ls work")
+    run = services.sandbox.exec
+
+    async def broken_off(space, argv, **options):
+        result = await run(space, argv, **options)
+        if options.get("stdin") == CHANGES:
+            raise ending
+        return result
+
+    monkeypatch.setattr(services.sandbox, "exec", broken_off)
+    with pytest.raises((ToolFailed, asyncio.CancelledError)):
+        await use("run_code", language="bash", code=CHANGES)
+    await services.work_copies.settle(job.id, epoch=job.epoch)
+    await services.sandbox.clear(job.id)
+    assert "print(2)" in (await use("run_code", language="bash", code="cat work/rates.py")).text
+
+
 async def test_two_agents_that_begin_at_once_do_not_undo_each_other(services, job, give) -> None:
     await give("A", "rates.py", "print(1)\n")
-    copies = WorkCopies(services.database, services.blobs, services.sandbox)
+    copies = services.work_copies
     put, first = services.sandbox.put, asyncio.Event()
 
     async def slow(space, path, data):

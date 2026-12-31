@@ -13,7 +13,7 @@ from urllib.parse import quote
 from markdown_it import MarkdownIt
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
-from offline import OfflineSite, chromium
+from offline import OfflineSite, chromium, new_page
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 from playwright.sync_api import TimeoutError as BrowserTimeout
 from pypdf import PdfReader
@@ -119,7 +119,7 @@ def _from_svg(source: Path, root: Path, out: Path) -> list[str]:
     with chromium() as browser:
         context = browser.new_context(viewport={"width": 1280, "height": 800})
         site.attach(context)
-        view = context.new_page()
+        view = new_page(context)
         view.goto(site.url("drawing.html"), wait_until="load")
         width, height = view.evaluate(_SVG_SIZE)
         if not width or not height or not view.evaluate("document.images[0].naturalWidth"):
@@ -165,7 +165,7 @@ def _print(site: OfflineSite, source: Path, out: Path) -> list[str]:
     with chromium() as browser:
         context = browser.new_context(viewport={"width": 1280, "height": 800})
         site.attach(context)
-        page = context.new_page()
+        page = new_page(context)
         try:
             page.goto(site.url(source.relative_to(site.root).as_posix()), timeout=_LOAD_MS)
             page.wait_for_load_state("networkidle", timeout=5000)

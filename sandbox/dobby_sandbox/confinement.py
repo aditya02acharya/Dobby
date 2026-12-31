@@ -83,7 +83,6 @@ def launch_spec(program: Program, settings: Settings, scratch: Path) -> Spec:
             "RLIMIT_CORE": 0,
             "RLIMIT_FSIZE": settings.max_job_bytes if program.may_write else 0,
             "RLIMIT_NOFILE": 4096,
-            "RLIMIT_NPROC": settings.max_processes,
         },
         rules=Rules(
             read=[*_SYSTEM, *map(str, program.read)],

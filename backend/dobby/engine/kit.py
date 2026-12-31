@@ -15,8 +15,8 @@ from dobby.connections.service import Connections
 from dobby.contract import ModelInfo, Phase
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError, LimitReached, NotFound, Unavailable
-from dobby.deliverables import Deliverables
 from dobby.deliverables.looks.service import Looks
+from dobby.deliverables.service import Deliverables
 from dobby.gateway.client import ModelClient
 from dobby.gateway.errors import InvalidAnswer, ModelError, ModelNotAllowed
 from dobby.gateway.registry import ModelRegistry
@@ -30,6 +30,7 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import JobRow, StrandRow
 from dobby.tools.base import Tool
+from dobby.tools.workcopy import WorkCopies
 
 from .lease import Lease, Leases
 
@@ -92,6 +93,7 @@ class Kit:
     rounds: Rounds
     kept: KeptInJobs
     sources: Sources
+    work_copies: WorkCopies
     tools: tuple[Tool, ...]  # every built-in tool; who may use which is decided for each step
 
 

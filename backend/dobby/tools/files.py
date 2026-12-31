@@ -9,7 +9,7 @@ from pydantic import Field
 
 from dobby.contract import Coverage, Deliverable, MaterialUse, UseOrigin
 from dobby.core.errors import NotFound
-from dobby.deliverables import Deliverables
+from dobby.deliverables.service import Deliverables
 from dobby.sandbox.errors import SandboxFileMissing, SandboxUnavailable
 from dobby.sources.coverage import readings
 from dobby.sources.languages import format_of

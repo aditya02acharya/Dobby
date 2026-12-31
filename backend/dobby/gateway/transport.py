@@ -14,11 +14,12 @@ from openai._streaming import ServerSentEvent
 
 from dobby import __version__
 from dobby.core.addresses import AddressRefused, NameNotFound
-from dobby.core.answers import limited
+from dobby.core.answers import CompressedAnswer, limited
 
 from .addresses import query_of, without_query
 from .failures import (
     RequestFailed,
+    compressed,
     from_body,
     from_response,
     from_sdk,
@@ -169,6 +170,8 @@ class Transport:
             response = await self._http.request(
                 method, url, headers=headers, json=question, timeout=seconds, auth=auth
             )
+        except CompressedAnswer as error:
+            raise compressed(error) from error
         except httpx2.TransportError as error:
             raise RequestFailed(f"{type(error).__name__}: {error}", unreachable=True) from error
         except (AddressRefused, NameNotFound) as error:

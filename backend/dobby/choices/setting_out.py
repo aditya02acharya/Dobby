@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Choice, ClaimKind, Effect
 from dobby.core.clock import Clock
 from dobby.core.errors import Invalid, NotFound
-from dobby.evidence import Evidences
+from dobby.evidence.claims import Evidences
 from dobby.jobs.asking import LATER, Point, asked
 from dobby.store.events import EventLog
 from dobby.store.session import Database
@@ -179,8 +179,8 @@ def _table_in_words(matter: Matter) -> str:
     return "\n".join(
         f"{option.name}: "
         + "; ".join(
-            f"{criterion.name} {value.in_words(criterion.unit) or 'not known'}"
-            for criterion, value in zip(matter.criteria, option.values, strict=True)
+            f"{criterion.name} {words or 'not known'}"
+            for criterion, words in zip(matter.criteria, matter.in_words(option), strict=True)
         )
         for option in matter.options
     )

@@ -62,6 +62,7 @@ class OpenPage(Protocol):
 class Tried:
     controls: list[dict[str, Any]] = field(default_factory=list)
     left: list[str] = field(default_factory=list)  # names of those that never could be used
+    untried: list[str] = field(default_factory=list)  # and of those whose turn never came
     stuck: bool = False  # one of them stopped the page for good
 
 
@@ -86,8 +87,11 @@ class _Trying:
             settled = all(each["changed"] or each["error"] for each in self._done.values())
             if self._late or self._stuck or (settled and not self._waiting):
                 break
-        left = [name for _, name in self._waiting]
-        return Tried(list(self._done.values()), list(dict.fromkeys(left))[:20], self._stuck)
+        names = list(dict.fromkeys(name for _, name in self._waiting))[:20]
+        done = list(self._done.values())
+        if self._late or self._stuck:  # nobody knows whether they could have been used
+            return Tried(done, untried=names, stuck=self._stuck)
+        return Tried(done, left=names)
 
     @property
     def _late(self) -> bool:

@@ -23,7 +23,9 @@ class Settings:
     max_job_bytes: int = 2048 * MB
     min_free_bytes: int = 512 * MB  # runs are stopped before the volume fills up
     min_free_files: int = 100_000  # as above: a volume can hold only so many, even empty ones
-    max_processes: int = 400  # keep below the container's pids_limit
+    # Of one run, threads included. The container's `pids_limit` has to hold that many for each of
+    # `concurrency` runs, and some for the service.
+    max_processes: int = 400
     workspace_ttl_s: float = 72 * 3600
     result_ttl_s: float = 6 * 3600
 

@@ -14,9 +14,10 @@ import httpx2
 import openai
 
 from dobby.core.addresses import AddressRefused, NameNotFound
+from dobby.core.answers import CompressedAnswer, sent_compressed
 from dobby.core.errors import DobbyError
 
-from .errors import GatewayAddressRefused
+from .errors import GatewayAddressRefused, ModelError
 
 _PASSING_STATUS = {408, 425, 429}
 _PASSING = re.compile(
@@ -113,6 +114,33 @@ class NotSent(RequestFailed):
         return GatewayAddressRefused(self.message)
 
 
+class Compressed(RequestFailed):
+    """An answer that nobody unpacks. The next one would be no different, and may cost as much."""
+
+    def __init__(self) -> None:
+        super().__init__(sent_compressed("The gateway"))
+
+    @property
+    @override
+    def is_passing(self) -> bool:
+        return False
+
+    @override
+    def as_error(self) -> DobbyError:
+        return ModelError(self.message)
+
+
+def compressed(error: CompressedAnswer) -> RequestFailed:
+    """Of a refusal, the status says whether to come back, and nobody can read why."""
+    if error.status < 400:
+        return Compressed()
+    return RequestFailed(
+        f"HTTP {error.status}. {sent_compressed('The gateway')}",
+        status=error.status,
+        retry_after=_retry_after(error.headers),
+    )
+
+
 def not_contacted(error: AddressRefused | NameNotFound) -> RequestFailed:
     if isinstance(error, AddressRefused):
         return NotSent(str(error))
@@ -126,6 +154,8 @@ def from_sdk(error: openai.APIError, *, started: bool) -> RequestFailed:
         return from_response(error.response, error.body)
     if isinstance(error, openai.APIConnectionError):
         cause = error.__cause__
+        if isinstance(cause, CompressedAnswer):
+            return compressed(cause)
         reached = not isinstance(
             cause, (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
         )

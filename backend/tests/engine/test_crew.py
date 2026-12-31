@@ -472,7 +472,9 @@ async def test_the_lead_stops_one(engine: Engine, script: Script, world: Assista
     job_id = await engine.add_job()
     await until_asked(engine, script, 3)
     await engine.tell(job_id, CommandKind.STEER, NEWS)
-    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    outcome = await engine.until_done(job_id)
+    assert outcome.status == JobStatus.COMPLETE
+    assert not [each for each in outcome.disclosures if "before there was a report" in each]
     last = script.work_requests[-1]
     unnamed, unclear, stopped = [each.text for each in last.results("direct_assistants")]
     assert "Name the assistants to stop" in unnamed

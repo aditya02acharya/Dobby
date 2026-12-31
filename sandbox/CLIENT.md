@@ -55,6 +55,7 @@ class ExecResult:
     truncated: bool
     timed_out: bool; cancelled: bool; disk_full: bool  # also: it failed in a workspace that is full
     out_of_memory: bool         # this run failed while memory ran out in the sandbox
+    too_many_processes: bool    # it was ended for having over 400 processes and threads at once
     duration_ms: int
     changed_files: list[ChangedFile]   # path, change: created | modified | deleted, size
     changes_left_out: int       # over 20,000 changes; files deep down in folders go first
@@ -164,13 +165,14 @@ class Visit:
     screenshots: list[ResultFile]             # <viewport>-loaded, -step-<n>, -after-steps .png
     console: list[ConsoleMessage]             # level: error | warning | exception, text, location
     failed_requests: list[FailedRequest]      # url, kind, reason: offline | missing
-    steps: list[StepResult]                   # index, do, ok, text, error
+    steps: list[StepResult]                   # index, do, ok, text, error, timed_out
     accessibility: list[AccessibilityFinding] # axe-core: rule, impact, help, count, examples
     accessibility_error: str                  # not empty: the check did not run
     overflows_sideways: bool
     broken_images: list[str]
     controls: list[ControlTried]              # name, selector, by: mouse | keyboard, error, changed
     controls_left: list[str]                  # names of those that could never be used
+    controls_untried: list[str]               # there was no time for them, in one way at least
 ```
 
 | `do` | `target` | `value` |
@@ -202,8 +204,11 @@ by the library. What it writes is known by its hash (`sandbox/shelf/libraries.js
 `backend/dobby/deliverables/libraries.py`).
 
 A failed `expect_*` is a finding and the steps go on. A failed action stops the rest, which are
-marked "Not tried". `reason: "offline"` is not a defect by itself: the page needs the internet, and
-the sandbox could not check that part.
+marked "Not tried". `timed_out` marks a step that came to the end of its time while the page did not
+answer, or although a person could do it now: that says nothing about the page. An element that is
+not there, out of sight, covered or switched off is a finding, also when the step waited for it.
+`reason: "offline"` is not a defect by itself: the page needs the internet, and the sandbox could
+not check that part.
 
 ## Errors
 

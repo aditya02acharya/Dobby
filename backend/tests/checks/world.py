@@ -28,6 +28,7 @@ from dobby.contract import (
     Verb,
 )
 from dobby.core.canonical import canonical_json, sha256
+from dobby.engine.handover import end_assistant
 from dobby.evidence.claims import QuoteIn
 from dobby.services import Services
 from dobby.store.tables import (
@@ -41,6 +42,7 @@ from dobby.store.tables import (
     MessageRow,
     SourceRow,
     StrandRow,
+    StrandStatus,
     ToolCallRow,
     ToolCallState,
 )
@@ -224,6 +226,30 @@ class World:
             finished_at=finished_at,
         )
         await self.add(call)
+
+    async def assistant(
+        self, title: str, *ends: tuple[StrandStatus, str, str], lines: Sequence[int] = ()
+    ) -> None:
+        """One of this round. How it ended each time, by whom, and what it reported."""
+        now = self.services.clock.now()
+        async with self.services.database.session() as session:
+            job = await session.get_one(JobRow, self.job_id)
+            strand = StrandRow(
+                job_id=self.job_id,
+                role=StrandRole.ASSISTANT,
+                title=title,
+                model="m",
+                round=job.round,
+                lines=list(lines),
+                created_at=now,
+            )
+            session.add(strand)
+            await session.flush()
+            for status, actor, report in ends:
+                await end_assistant(
+                    session, self.services.events, strand, status, at=now, report=report,
+                    actor=actor,
+                )  # fmt: skip
 
     async def change(self, table: type[Any], row_id: Any, **values: Any) -> None:
         async with self.services.database.session() as session:

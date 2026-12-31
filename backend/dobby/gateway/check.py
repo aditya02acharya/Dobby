@@ -110,6 +110,7 @@ async def _try_model(
         model_ref=ref,
         messages=[{"role": "user", "content": "Count from one to five in words."}],
         purpose=SpendPurpose.PROBE,
+        prompts=(),
         max_output=1_024,
     )
     turn = await services.model_client.complete(call, heard)

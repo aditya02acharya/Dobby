@@ -80,7 +80,7 @@ class Team:
     async def stop(self, names: list[str]) -> CrewNews:
         async with self._hold.write() as (session, job):
             strands = _named(await engaged_in_round(session, job.id, job.round), names)
-        await self._crew.stop([each.id for each in strands], _STOPPED)
+        await self._crew.stop([each.id for each in strands], _STOPPED, by="agent")
         await self._crew.start()
         return await self._news()
 

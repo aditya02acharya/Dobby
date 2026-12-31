@@ -242,6 +242,7 @@ async def test_totals_are_worked_out_again(
     await lab.fact("Total sales", stated, [report])
     check = (await lab.run())["totals_recomputed"]
     assert check.status == status, check.summary
+    assert "recompute" in (await lab.row()).prompt_versions
     prompt = next(each for each in reviewer.shown if "Figures to work out" in each)
     assert f"Total sales were {stated}" not in prompt
     assert "Total sales" in prompt
@@ -341,6 +342,7 @@ async def test_the_page_that_opens_is_read_first_and_a_cut_is_told(
     check = (await lab.run())["interactions_work"]
     assert check.status == FAILED
     assert check.proofs[0].content.count("expect_text") <= 1  # and not once for every size
+    assert "interactions" in (await lab.row()).prompt_versions
     asked = next(each for each in reviewer.shown if "the page that opens" in each)
     assert "/* index.html, the page that opens */" in asked
     assert asked.index("/* index.html") < asked.index("/* about.js")

@@ -212,8 +212,8 @@ class _News:
             return (
                 f"{event.actor} went back to what round {event.data['number']} ended with. The "
                 "brief, the material, the fixed wording and the files are as they were then, and "
-                "what was said or taken back since no longer counts. Read a file again before you "
-                "change it."
+                "what was said or taken back since no longer counts. Read a deliverable again "
+                "before you change it."
             )
         left = [f"- {each.text}" for each in await used_in(self._session, self._job.id)]
         rest = ["Only this still counts of it:", *left] if left else ["Nothing of it counts now."]

@@ -7,6 +7,7 @@ import ctypes
 import os
 import signal
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 _PR_SET_DUMPABLE = 4
@@ -25,19 +26,20 @@ def hide_from_peers() -> None:
 
 
 def children(pid: int) -> set[int]:
-    return set(_family()[0].get(pid, ()))
+    return set(_table().children.get(pid, ()))
 
 
 def descendants(root: int) -> set[int]:
     """Live processes below `root`. Zombies are left out: they can no longer do anything."""
-    family, zombies = _family()
-    found: set[int] = set()
-    queue = [root]
-    while queue:
-        new = set(family.get(queue.pop(), ())) - found
-        found |= new
-        queue.extend(new)
-    return found - zombies
+    table = _table()
+    return table.below(root) - table.zombies
+
+
+def threads_below(root: int) -> int:
+    """How much of the container's `pids_limit` the processes below `root` take. That counts every
+    thread, and also a zombie."""
+    table = _table()
+    return sum(table.threads[pid] for pid in table.below(root))
 
 
 def kill_descendants(root: int, patience_s: float = 5.0) -> int:
@@ -64,10 +66,26 @@ def _signal_all(pids: set[int], number: signal.Signals) -> None:
             continue
 
 
-def _family() -> tuple[dict[int, list[int]], set[int]]:
-    """Every process by parent, and the ones that have ended but were not collected yet."""
-    family: dict[int, list[int]] = {}
-    zombies: set[int] = set()
+@dataclass
+class _Table:
+    """Every process there is."""
+
+    children: dict[int, list[int]] = field(default_factory=dict)
+    threads: dict[int, int] = field(default_factory=dict)
+    zombies: set[int] = field(default_factory=set)  # ended, and not collected yet
+
+    def below(self, root: int) -> set[int]:
+        found: set[int] = set()
+        queue = [root]
+        while queue:
+            new = set(self.children.get(queue.pop(), ())) - found
+            found |= new
+            queue.extend(new)
+        return found
+
+
+def _table() -> _Table:
+    table = _Table()
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
@@ -76,9 +94,10 @@ def _family() -> tuple[dict[int, list[int]], set[int]]:
         except OSError:
             continue
         # The command name is in parentheses and may itself contain spaces and parentheses.
-        state, parent = stat[stat.rindex(")") + 2 :].split()[:2]
-        pid = int(entry.name)
-        family.setdefault(int(parent), []).append(pid)
+        fields = stat[stat.rindex(")") + 2 :].split()
+        state, parent, pid = fields[0], int(fields[1]), int(entry.name)
+        table.children.setdefault(parent, []).append(pid)
+        table.threads[pid] = max(1, int(fields[17]))
         if state in "ZX":
-            zombies.add(pid)
-    return family, zombies
+            table.zombies.add(pid)
+    return table

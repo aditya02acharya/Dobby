@@ -1,18 +1,15 @@
 """Files that are not what they seem, or larger than anybody expected."""
 
 import asyncio
-import gc
 import io
 import os
 import time
 import zipfile
-from collections.abc import Callable
 from pathlib import Path
 
 import docx
 import openpyxl
 import pytest
-from docx.parts.document import DocumentPart
 from openpyxl.worksheet.formula import ArrayFormula
 
 from dobby.contract import DeliverableKind
@@ -20,12 +17,14 @@ from dobby.core.config import Settings
 from dobby.core.crypto import KeyRing
 from dobby.core.errors import Forbidden, Invalid
 from dobby.core.ids import new_id
-from dobby.deliverables import Originals, Sites
 from dobby.deliverables.exports import Original, export
 from dobby.deliverables.exports.label import Label
+from dobby.deliverables.exports.making import Making
 from dobby.deliverables.exports.packages import TooMuchInside, read_package
 from dobby.deliverables.intake import Intake
+from dobby.deliverables.originals import Originals
 from dobby.deliverables.passages import changes, compare, merge
+from dobby.deliverables.sites import Sites
 from dobby.deliverables.words import previews, words_of
 from dobby.sandbox.client import Sandbox
 from dobby.services import Services
@@ -145,58 +144,73 @@ async def test_large_sites_do_not_pile_up_in_memory(
     assert held == [0]  # the large one had gone before the next was read
 
 
-async def test_only_one_large_file_is_open_at_a_time(
-    desk: Desk, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    deliverables, sites = desk.services.deliverables, desk.services.sites
-    website = await deliverables.create(desk.job.id, DeliverableKind.DESIGN, "Buses", "a.zip")
-    await deliverables.write(desk.job.id, website.id, zipped({"index.html": "<p>Buses</p>"}))
-    report = await deliverables.create(desk.job.id, DeliverableKind.DOCUMENT, "Buses", "a.md")
-    await deliverables.write(desk.job.id, report.id, b"# Buses")
-    now, most = 0, 0
-
-    def slowly[**P, T](open_it: Callable[P, T]) -> Callable[P, T]:
-        def run(*args: P.args, **kwargs: P.kwargs) -> T:
-            nonlocal now, most
-            now += 1
-            most = max(most, now)
-            time.sleep(0.1)
-            try:
-                return open_it(*args, **kwargs)
-            finally:
-                now -= 1
-
-        return run
-
-    monkeypatch.setattr("dobby.deliverables.originals.export", slowly(export))
-    monkeypatch.setattr("dobby.deliverables.sites.read_package", slowly(read_package))
-    await asyncio.gather(
-        sites.open(website.id, 1),
-        deliverables.export(report.id, 1, "docx"),
-        deliverables.export(report.id, 1, "html"),
-        deliverables.finished(report.id, 1, "docx"),
-    )
-    assert most == 1
+_LABEL = Label("Partial", "Partly done.", [])
 
 
-async def test_an_office_file_leaves_the_memory_before_the_next_is_opened(
-    services: Services,
-) -> None:
+def _original(name: str, data: bytes) -> Original:
+    return Original(DeliverableKind.DOCUMENT, "Buses", name, data, "", MOMENT, label=_LABEL)
+
+
+def _word_file(paragraphs: int) -> bytes:
     written = io.BytesIO()
     docx.Document().save(written)
-    label = Label("Partial", "Partly done.", [])
-    original = Original(
-        DeliverableKind.DOCUMENT, "Buses", "a.docx", written.getvalue(), "", MOMENT, label=label
+    files = read_package(written.getvalue())
+    files["word/document.xml"] = files["word/document.xml"].replace(
+        b"<w:body>",
+        b"<w:body>"
+        + b"".join(
+            b"<w:p><w:r><w:t>%s</w:t></w:r></w:p>" % os.urandom(8).hex().encode()
+            for _ in range(paragraphs)
+        ),
     )
+    return zipped(files)
+
+
+async def test_a_huge_file_holds_up_nobody(services: Services) -> None:
+    """It took all of the API with it for as long as it needed."""
     originals = Originals(services.database, services.blobs, services.looks)
-    gc.collect()
-    gc.disable()  # it might otherwise do so on its own
-    try:
-        assert (await originals.export(original, "docx")).data
-        left = [each for each in gc.get_objects() if isinstance(each, DocumentPart)]
-    finally:
-        gc.enable()
-    assert not left
+    huge = asyncio.create_task(originals.export(_original("a.docx", _word_file(400_000)), "docx"))
+    await asyncio.sleep(0.5)
+    page = await originals.export(_original("a.html", b"<p>Buses</p>"), "html")
+    assert b"Partly done." in page.data
+    assert not huge.done()
+    assert len((await huge).data) > 100_000
+
+
+async def test_a_file_that_takes_too_much_is_said_to(services: Services) -> None:
+    huge = _original("a.docx", _word_file(400_000))
+    with pytest.raises(Invalid, match=r"^a\.docx could not be made, because it takes more"):
+        await Making(seconds=2).make(huge, "docx")
+
+
+async def test_a_huge_file_that_is_wanted_again_and_again_holds_up_nobody() -> None:
+    """Somebody in a hurry taps three times, and somebody else wants one page."""
+    making, huge = Making(), _original("a.docx", _word_file(400_000))
+    taps = [asyncio.create_task(making.make(huge, "docx")) for _ in range(3)]
+    await asyncio.sleep(0.5)
+    page = await making.make(_original("a.html", b"<p>Buses</p>"), "html")
+    assert b"Partly done." in page.data
+    assert not any(each.done() for each in taps)
+    for each in taps:
+        each.cancel()
+    await asyncio.gather(*taps, return_exceptions=True)
+
+
+async def test_a_file_that_our_libraries_stumble_over_is_said_to_be_damaged(
+    services: Services,
+) -> None:
+    originals = Originals(services.database, services.blobs, services.looks)
+    unlisted = _original("a.docx", _office(b"<p/>"))
+    with pytest.raises(Invalid, match="something in it is damaged"):
+        await originals.export(unlisted, "docx")
+    with pytest.raises(Invalid, match=r"^The PDF could not be made: something in it is damaged"):
+        await originals.labelled(b"%PDF-1.7 and nothing else", _LABEL)
+
+
+async def test_why_a_file_was_not_handed_out_is_told_as_it_was_found(services: Services) -> None:
+    originals = Originals(services.database, services.blobs, services.looks)
+    with pytest.raises(Invalid, match="Split it, leave something out"):
+        await originals.export(_original("a.docx", _office(b"<p/>" * 13_000_000)), "docx")
 
 
 async def test_a_cell_at_the_far_end_does_not_fill_the_memory() -> None:

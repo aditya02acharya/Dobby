@@ -43,7 +43,20 @@ def test_a_browser_that_crashes_as_it_starts_is_started_once_more(workers: Any) 
         assert started is browser
 
 
-@pytest.mark.parametrize("error", [_CRASHED, RuntimeError("can't start new thread")])
+def test_a_page_that_crashes_before_it_shows_anything_is_no_fault_of_the_file(workers: Any) -> None:
+    offline, report, _ = workers
+    context = MagicMock()
+    context.new_page.side_effect = BrowserError("BrowserContext.new_page: Target crashed")
+    with pytest.raises(report.NotStarted):
+        offline.new_page(context)
+
+
+_NO_ROOM = "Error: Cannot launch Node.js executable: [Errno 11] Resource temporarily unavailable"
+
+
+@pytest.mark.parametrize(
+    "error", [_CRASHED, RuntimeError("can't start new thread"), RuntimeError(_NO_ROOM)]
+)
 def test_a_browser_that_does_not_start_is_no_fault_of_the_page(
     workers: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error: Exception
 ) -> None:

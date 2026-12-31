@@ -197,7 +197,16 @@ def test_a_control_that_never_lets_go_is_named(job: Job, act: str) -> None:
     assert [(each["name"], each["error"]) for each in visit["controls"]] == [
         ("Run", "The page stopped answering.")
     ]
-    assert visit["controls_left"] == ["Other"]
+    assert visit["controls_left"] == [] and visit["controls_untried"] == ["Other"]
+
+
+def test_a_control_whose_turn_never_came_is_not_called_unusable(job: Job) -> None:
+    slow = "const end = Date.now() + 9000; while (Date.now() < end); this.textContent += '!'"
+    page = "<!doctype html><title>x</title>" + "".join(
+        f'<button onclick="{slow}">Slow {n}</button>' for n in range(5)
+    )
+    visit = _browse(job, page, operate=True)[0]
+    assert visit["controls_left"] == [] and "Slow 4" in visit["controls_untried"], visit
 
 
 def test_a_control_that_another_one_takes_away_is_tried_first_next_time(job: Job) -> None:
@@ -259,3 +268,46 @@ def test_many_pages_at_once_find_room_for_their_browsers(job: Job) -> None:
             pool.map(lambda _: job.post("browse", path="page.html", operate=True), range(5))
         )
     assert [each["visits"][0]["title"] for each in done] == ["x"] * 5
+
+
+BUSY = """<!doctype html><title>x</title><button id=b onclick="busy()">Go</button>
+<button id=off disabled>Off</button><input id=i><input id=fixed readonly>
+<button id=unseen style="visibility:hidden">Unseen</button><select id=s><option>one</select>
+<div style="position:relative"><button id=under>Under</button>
+<div style="position:absolute;inset:0;background:#fff">over it</div></div><script>
+function busy() { setTimeout(() => {
+  const end = Date.now() + 14000; while (Date.now() < end);
+  b.insertAdjacentHTML('afterend', '<input id=late>'); }, 500); }
+</script>"""
+
+
+@pytest.mark.parametrize("late", ["fill", "expect_visible", "expect_text"])
+def test_a_step_that_ran_out_of_time_is_no_finding_about_the_page(job: Job, late: str) -> None:
+    steps = [
+        {"do": "click", "target": "#b"},
+        {"do": late, "target": "#late", "value": "x"},
+        {"do": "reload"},
+        {"do": "expect_visible", "target": "#b"},
+    ]
+    done = _browse(job, BUSY, steps=steps)[0]["steps"]
+    assert [each["timed_out"] for each in done] == [False, True, False, False], done
+    assert [each["ok"] for each in done] == [True, False, True, True], done
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"do": "click", "target": "#off"},
+        {"do": "click", "target": "#off", "hidden": True},
+        {"do": "click", "target": "#unseen"},
+        {"do": "click", "target": "#under"},
+        {"do": "fill", "target": "#fixed", "value": "x", "hidden": True},
+        {"do": "select", "target": "#s", "value": "two"},
+        {"do": "fill", "target": "#not-there", "value": "x", "hidden": True},
+        {"do": "expect_visible", "target": "#not-there"},
+        {"do": "expect_value", "target": "#i", "value": "value=5"},
+    ],
+)
+def test_what_is_seen_in_the_end_is_a_finding(job: Job, step: dict) -> None:
+    [done] = _browse(job, BUSY, steps=[step])[0]["steps"]
+    assert not done["ok"] and not done["timed_out"], done

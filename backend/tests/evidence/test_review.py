@@ -3,9 +3,10 @@
 from mock_gateway.errors import GatewayError
 
 from dobby.contract import Claim, ClaimKind, Support
-from dobby.evidence import QuoteIn
+from dobby.evidence.claims import QuoteIn
 from dobby.evidence.review import _note
 from dobby.prompts.schemas import SupportJudgement
+from dobby.store.tables import JobRow
 from tests.support.buses import Desk
 
 from .conftest import ScriptedReviewer
@@ -108,6 +109,9 @@ async def test_a_prominent_claim_is_challenged_with_the_other_sources(
     assert result.conflicts == 1  # the invented quotation is in no source and challenges nothing
     assert any("120 electric buses" in each.value for each in conflict.positions)
     assert await _verdict(desk) is Support.SUPPORTED  # another source's word is not a verdict
+    async with desk.services.database.session() as session:
+        job = await session.get_one(JobRow, desk.job.id)
+    assert {"support_review", "sceptic"} <= job.prompt_versions.keys()
 
 
 async def test_the_cited_source_speaking_against_the_claim_changes_the_verdict(

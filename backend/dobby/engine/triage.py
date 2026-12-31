@@ -156,11 +156,11 @@ async def _ask(hold: Hold, job: JobRow, request: str, kept: Sequence[Choice]) ->
 
     await hold.model(job.model)  # one that is gone or switched off is a matter for a person
     prompt = kit.prompts.render("triage", model=job.model, **values)
-    await kit.prompts.record(job.id, prompt)
     call = ModelCall(
         model_ref=job.model,
         system=prompt.text,
         messages=prompt.messages(),
+        prompts=(prompt,),
         purpose=SpendPurpose.TRIAGE,
         job_id=job.id,
     )

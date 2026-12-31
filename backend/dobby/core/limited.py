@@ -1,8 +1,8 @@
 """Runs one of our modules in a child process with hard limits on time and memory.
 
-For parsers of files that people hand over: Python cannot stop a thread, and memory that a parser
-takes is taken from the whole service. The child has an empty environment, above all without our
-keys and passwords, and cannot write files. Its side is `limited_child`.
+For parsers of files that people hand over or that programs made: Python cannot stop a thread, and
+memory that a parser takes is taken from the whole service. The child has an empty environment,
+above all without our keys and passwords, and cannot write files. Its side is `limited_child`.
 """
 
 import asyncio
@@ -14,15 +14,20 @@ import tempfile
 log = logging.getLogger(__name__)
 
 _MEGABYTE = 1024 * 1024
-_LONGEST_ANSWER = 64 * _MEGABYTE
 
 
 class LimitedProcess:
     def __init__(
-        self, *, seconds: int = 60, memory_bytes: int = 1536 * _MEGABYTE, at_once: int = 2
+        self,
+        *,
+        seconds: int = 60,
+        memory_bytes: int = 1536 * _MEGABYTE,
+        at_once: int = 2,
+        longest_answer: int = 64 * _MEGABYTE,
     ) -> None:
         self._seconds = seconds
         self._memory_bytes = memory_bytes
+        self._longest_answer = longest_answer
         self._turns = asyncio.Semaphore(at_once)
 
     async def run(self, module: str, request: bytes) -> bytes | None:
@@ -54,5 +59,5 @@ class LimitedProcess:
                 await process.wait()
         if complaints:
             log.info("%s: %s", module, complaints[-500:].decode("utf-8", "replace"))
-        too_long = len(answer) > _LONGEST_ANSWER
+        too_long = len(answer) > self._longest_answer
         return None if process.returncode != 0 or too_long else answer

@@ -1,5 +1,6 @@
 """What happened in a job so far, counted from its records for a decision about it."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import CheckStatus, JobStatus, RoundStatus, SpendPurpose, StrandRole
 from dobby.store.tables import (
+    CheckRow,
     EventRow,
     JobRow,
     MaterialPartRow,
@@ -120,25 +122,79 @@ class Unreported:
 
 
 async def unreported(session: AsyncSession, job: JobRow) -> Sequence[Unreported]:
-    """In this round. One that had reported and was set to work again is not among them. One that
-    used all of its steps is, although it ended like those that reported."""
+    """In every round that the result comes from, until somebody has covered the part.
+
+    One that had reported and was set to work again is not among them, and neither is one that the
+    lead stopped because it had enough. One that used all of its steps is, although it ended like
+    those that reported.
+    """
+    rounds = await _rounds_of_the_result(session, job)
     ends = await session.execute(
-        select(StrandRow.id, StrandRow.title, EventRow.actor, EventRow.data["reported"].astext)
+        select(StrandRow, EventRow.actor, EventRow.data["reported"].astext)
         .join(EventRow, EventRow.data["strand_id"].astext == StrandRow.id)
         .where(
             StrandRow.job_id == job.id,
-            StrandRow.round == job.round,
+            StrandRow.round.in_(rounds),
             EventRow.job_id == job.id,
             EventRow.type == "strand.finished",
         )
         .order_by(StrandRow.created_at, StrandRow.id, EventRow.seq)
     )
-    found, reported = dict[str, Unreported](), set[str]()
-    for strand_id, title, actor, has_reported in ends:
-        found[strand_id] = Unreported(title, "" if actor == "engine" else actor)
+    last, reported = dict[str, tuple[StrandRow, str]](), set[str]()
+    for strand, actor, has_reported in ends:
+        last[strand.id] = strand, actor
         if has_reported != "false":
-            reported.add(strand_id)
-    return [each for strand_id, each in found.items() if strand_id not in reported]
+            reported.add(strand.id)
+    everybody = [strand for strand, _ in last.values()]
+    parts = {each.id: _part(each, everybody) for each in everybody}
+    return [
+        Unreported(strand.title, "" if actor == "engine" else actor)
+        for strand, actor in last.values()
+        if strand.id not in reported
+        and actor != "agent"
+        and not any(
+            each.id in reported
+            and parts[each.id] == parts[strand.id]
+            and each.created_at > strand.created_at  # what came before is about something else
+            for each in everybody
+        )
+        and not await _since_met(session, job, strand)
+    ]
+
+
+def _part(strand: StrandRow, everybody: Sequence[StrandRow]) -> str:
+    """What it was for. The second one of the same name in a round gets a number behind it. Without
+    a first one, the number is the lead's own: "Route (8)" says nothing about "Route (7)"."""
+    title = strand.title.casefold()
+    name = re.sub(r" \(\d+\)$", "", title)
+    same_round = {each.title.casefold() for each in everybody if each.round == strand.round}
+    return name if name in same_round else title
+
+
+async def _rounds_of_the_result(session: AsyncSession, job: JobRow) -> list[int]:
+    """Without those that were set aside, or left behind by going back to an earlier one."""
+    numbers, number = list[int](), job.round
+    while number:
+        row = await session.get(RoundRow, (job.id, number))
+        if row is None or row.status != RoundStatus.SET_ASIDE:
+            numbers.append(number)
+        back_to = await went_back_to(session, row) if row else None
+        number = back_to.number if back_to else number - 1
+    return numbers
+
+
+async def _since_met(session: AsyncSession, job: JobRow, strand: StrandRow) -> bool:
+    """Whether lines it was given were not met when its round ended, and all of them are now.
+    Whoever judged that knew of the missing report, so the lead has made up for it by itself."""
+    ended = await session.get(RoundRow, (job.id, strand.round)) if strand.lines else None
+    if ended is None or strand.round == job.round:
+        return False
+    lines = {each["id"] for each in ended.clauses if each["number"] in strand.lines}
+    before = {each["status"] for each in ended.checks if each["clause_id"] in lines}
+    now = await session.scalars(
+        select(CheckRow.status).where(CheckRow.job_id == job.id, CheckRow.clause_id.in_(lines))
+    )
+    return CheckStatus.FAILED in before and set(now) == {CheckStatus.PASSED}
 
 
 async def last_said(session: AsyncSession, job: JobRow, name: str) -> str:

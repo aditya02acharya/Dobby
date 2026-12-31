@@ -76,6 +76,7 @@ class StepResult(Model):
     do: str
     ok: bool
     text: str = ""  # what read_text or expect_text found
+    timed_out: bool = False  # it came to the end of its time, which says nothing about the page
     error: str = ""
 
 
@@ -122,7 +123,10 @@ class Visit(Model):
     overflows_sideways: bool
     broken_images: list[str]
     controls: list[ControlTried] = Field(default=[])  # with `operate`
-    controls_left: list[str] = Field(default=[])  # never usable, or there was no time for them
+    controls_left: list[str] = Field(default=[])  # names of those that never could be used
+    controls_untried: list[str] = Field(
+        default=[]
+    )  # there was no time for them, in one way at least
 
 
 class BrowseResult(Model):

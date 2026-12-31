@@ -9,10 +9,10 @@ from pydantic import Field
 
 from dobby.contract import Deliverable, DeliverableKind, MaterialUse, Verb
 from dobby.core.office import DECKS
-from dobby.deliverables import Deliverables
 from dobby.deliverables.formats import WEB_PAGES, ending
 from dobby.deliverables.looks.service import Looks
 from dobby.deliverables.passages import changed_paragraphs, missing
+from dobby.deliverables.service import Deliverables
 from dobby.sources.material_rows import Item
 from dobby.store.session import Database
 

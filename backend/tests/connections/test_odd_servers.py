@@ -84,7 +84,7 @@ async def test_a_small_answer_that_unpacks_to_a_huge_one_is_not_taken(site):
         return Response(packed, media_type="application/json", headers={"content-encoding": "gzip"})
 
     server = OldServer(bomb)
-    with pytest.raises(NoAnswer):
+    with pytest.raises(NoAnswer, match=r"^Old compresses .* turn compression off .* carried out"):
         await pay(site, server)
     assert {each.headers["accept-encoding"] for each in site.requests} == {"identity"}
     site.pages["/mcp"] = Response(
@@ -92,9 +92,18 @@ async def test_a_small_answer_that_unpacks_to_a_huge_one_is_not_taken(site):
         media_type="application/json",
         headers={"content-encoding": "gzip"},
     )
-    with pytest.raises(Unreachable):
+    with pytest.raises(Unreachable, match=r"^Old compresses .* turn compression off"):
         async with McpClient().session(Server("Old", f"{site.url}/mcp", None)) as session:
             await session.tools()
+
+
+async def test_a_refusal_that_came_compressed_says_so(site):
+    async def refuses(_: Request) -> Response:
+        packed = gzip.compress(b'{"error": "No such account"}')
+        return Response(packed, status_code=422, headers={"content-encoding": "gzip"})
+
+    with pytest.raises(CallRefused, match=r"^Old refused the request: .* turn compression off"):
+        await pay(site, OldServer(refuses))
 
 
 async def test_a_server_that_dies_during_the_call():

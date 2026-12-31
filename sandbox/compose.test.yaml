@@ -17,7 +17,7 @@ services:
     user: "10001:10001"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    pids_limit: 512
+    pids_limit: 1536 # more than its MAX_PROCESSES for each of three runs
     mem_limit: 3g
     cpus: 2
   tests:

@@ -78,6 +78,11 @@ class ControlsRespond(PageChecker):
         result = await visit(ctx)
         tried = [each for seen in result.visits for each in seen.controls] if result else []
         left = {name for seen in result.visits for name in seen.controls_left} if result else set()
+        untried = (
+            {name for seen in result.visits for name in seen.controls_untried} if result else ()
+        )
+        if untried and not tried:
+            return could_not_run("The browser ran out of time before it had used any control.")
         if not tried and not left:
             return passed("There is nothing on it to operate.")
         by_control: dict[tuple[str, str], list[ControlTried]] = {}
@@ -104,7 +109,7 @@ class ControlsRespond(PageChecker):
                 text_proof("What each one did", lines),
             ),
             shows=f"{count(worked, 'control')} answered to the mouse, to touch and to the keyboard."
-            if worked and not by_mouse
+            if worked and not by_mouse and not untried
             else "",
             not_tried=[
                 sentence
@@ -112,6 +117,7 @@ class ControlsRespond(PageChecker):
                     (idle, "Pressing {} had no effect that a browser can tell."),
                     (by_mouse, "{} answered to the mouse, and nothing changed with the keyboard."),
                     (never, "{} could not be used in any state that was tried."),
+                    (sorted(untried), "There was no time to try {} in every way."),
                 )
                 if names
                 for sentence in [sentence.format(listed(map(quoted, dict.fromkeys(names)), most=3))]

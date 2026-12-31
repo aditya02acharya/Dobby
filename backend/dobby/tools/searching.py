@@ -18,7 +18,6 @@ from sqlalchemy import (
     func,
     literal,
     null,
-    or_,
     select,
     union_all,
 )
@@ -87,13 +86,16 @@ async def search(
 ) -> Hits:
     gone = await withdrawn(session, ctx.job_id)
     every = union_all(*_texts(ctx, gone)).subquery()
-    lowered = func.lower(every.c.text)
-    has = [(func.strpos(lowered, word) > 0).label(f"w{at}") for at, word in enumerate(words)]
-    of_all = select(func.count()).select_from(every)
-    total = await session.scalar(of_all) or 0
-    rows = (
-        await session.execute(select(every.c.kind, every.c.id, every.c.at, *has).where(or_(*has)))
-    ).all()
+    # Unpacking the texts and lowering them takes nearly all of the time. The offset, of nothing,
+    # keeps Postgres from putting that expression into the search for each of the words.
+    lowered = (
+        select(every.c.kind, every.c.id, every.c.at, func.lower(every.c.text).label("text"))
+        .offset(0)
+        .subquery()
+    )
+    has = [(func.strpos(lowered.c.text, word) > 0).label(f"w{n}") for n, word in enumerate(words)]
+    texts = (await session.execute(select(lowered.c.kind, lowered.c.id, lowered.c.at, *has))).all()
+    total, rows = len(texts), [row for row in texts if any(row[3:])]
     weight = [
         math.log(1 + total / count) if (count := sum(row[3 + at] for row in rows)) else 0
         for at in range(len(words))

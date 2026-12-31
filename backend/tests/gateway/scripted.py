@@ -37,6 +37,7 @@ class ScriptedGateway:
             "model_ref": self.model_ref,
             "messages": [{"role": "user", "content": text}],
             "purpose": SpendPurpose.WORK,
+            "prompts": (),
             "job_id": self.job_id,
         }
         return ModelCall(**values | changes)
@@ -83,6 +84,7 @@ async def scripted_gateway(
         Payments(services.budget, services.clock),
         Journal(services.database, services.events),
         Hiding(services.database, services.blobs),
+        services.prompts,
         services.clock,
     )
     return (gateway := ScriptedGateway(client, transport, gateways, ref, job_id))

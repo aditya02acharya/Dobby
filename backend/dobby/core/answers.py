@@ -10,6 +10,23 @@ from typing import Any, override
 import httpx2
 
 
+class CompressedAnswer(httpx2.RemoteProtocolError):
+    """Its status and headers can be read all the same."""
+
+    def __init__(self, response: httpx2.Response) -> None:
+        super().__init__("The answer is compressed, which was not asked for.")
+        self.status, self.headers = response.status_code, response.headers
+
+
+def sent_compressed(who: str) -> str:
+    """What that means, for whoever runs `who` or can ask them."""
+    return (
+        f"{who} compresses its answers although Dobby asks for them uncompressed, so they cannot "
+        "be read. Whoever runs it has to turn compression off for this address, there or in a "
+        "proxy in front of it."
+    )
+
+
 async def ask_uncompressed(request: httpx2.Request) -> None:
     """A hook for requests."""
     request.headers["Accept-Encoding"] = "identity"
@@ -22,7 +39,7 @@ def keep_below(
     of it first, for clients whose library hides that error."""
     if response.headers.get("Content-Encoding", "").strip().lower() not in ("", "identity"):
         refused()
-        raise httpx2.RemoteProtocolError("The answer is compressed, which was not asked for.")
+        raise CompressedAnswer(response)
     response.stream = _Counted(response.stream, most, refused)
 
 

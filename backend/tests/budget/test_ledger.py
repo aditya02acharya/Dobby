@@ -34,7 +34,7 @@ async def add_job(services: Services, **limits: Any) -> str:
 
 
 def call(job_id: str | None, purpose: SpendPurpose = SpendPurpose.WORK) -> ModelCall:
-    return ModelCall(model_ref="g/m", messages=[], purpose=purpose, job_id=job_id)
+    return ModelCall(model_ref="g/m", messages=[], purpose=purpose, prompts=(), job_id=job_id)
 
 
 def dollars(amount: float) -> Estimate:

@@ -103,11 +103,11 @@ async def _ask(hold: Hold, job: JobRow, item: Item, part: _Part) -> FoundRules:
         file=item.name,
         content=part.text,
     )
-    await hold.kit.prompts.record(job.id, prompt)
     call = ModelCall(
         model_ref=job.model,
         system=prompt.text,
         messages=prompt.messages(),
+        prompts=(prompt,),
         purpose=SpendPurpose.TRIAGE,
         job_id=job.id,
     )

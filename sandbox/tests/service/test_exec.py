@@ -159,10 +159,40 @@ def test_waiting_run_can_be_cancelled(job: Job, other_job: Job) -> None:
 
 def test_fork_bomb_is_contained(job: Job) -> None:
     for _ in range(3):  # what one bomb leaves behind would starve the next
-        done = job.shell("bomb() { bomb | bomb & }; bomb; sleep 987", timeout_s=2)
-        assert done["timed_out"] and done["processes_left"] == 0
-    count = "for n in $(seq 300); do sleep 1 & done; wait && echo fine"
-    assert job.shell(count)["stdout"] == "fine\n"
+        done = job.shell("bomb() { bomb | bomb & }; bomb; sleep 987", timeout_s=60)
+        assert done["too_many_processes"] and done["processes_left"] == 0, done
+    assert job.shell(MANY)["stdout"] == "fine\n"
+
+
+MANY = "for n in $(seq 380); do sleep 3 & done; wait && echo fine"
+
+
+def test_every_run_may_have_as_many_processes_as_its_neighbours(job: Job, other_job: Job) -> None:
+    with ThreadPoolExecutor() as pool:
+        runs = [pool.submit(each.shell, MANY) for each in (job, other_job, other_job)]
+        assert [run.result()["stdout"] for run in runs] == ["fine\n"] * 3
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "for n in $(seq 1000); do sleep 60 & done; wait",
+        """python -c '
+import threading, time
+for _ in range(450): threading.Thread(target=time.sleep, args=(60,)).start()'""",
+    ],
+)
+def test_who_takes_too_many_is_ended_and_the_others_go_on(
+    job: Job, other_job: Job, script: str
+) -> None:
+    with ThreadPoolExecutor() as pool:
+        steady = pool.submit(other_job.shell, "for n in $(seq 40); do sleep 0.1; done; echo fine")
+        time.sleep(0.5)
+        started = time.monotonic()
+        done = job.shell(script)
+        assert done["too_many_processes"] and done["processes_left"] == 0, done
+        assert time.monotonic() - started < 20
+        assert steady.result()["stdout"] == "fine\n"
 
 
 def test_running_out_of_memory_is_reported(job: Job) -> None:

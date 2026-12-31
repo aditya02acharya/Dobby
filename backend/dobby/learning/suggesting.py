@@ -229,6 +229,7 @@ class Suggesting:
             model_ref=job.model,  # the one that was allowed to see this material
             system=prompt.text,
             messages=prompt.messages(),
+            prompts=(prompt,),
             purpose=SpendPurpose.LEARNING,
             max_output=2_000,
         )

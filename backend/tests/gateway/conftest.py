@@ -50,6 +50,7 @@ def make_call(gateway_id: str, job: JobRow) -> MakeCall:
             "model_ref": f"{gateway_id}/{model}",
             "messages": [{"role": "user", "content": text}],
             "purpose": SpendPurpose.WORK,
+            "prompts": (),
             "job_id": job.id,
         }
         return ModelCall(**values | changes)

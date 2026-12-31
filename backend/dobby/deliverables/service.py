@@ -27,7 +27,6 @@ from dobby.store.tables import DeliverableRow, DeliverableVersionRow
 
 from .content_block import content_of
 from .exports.exporter import export_name
-from .exports.stamped import stamped
 from .formats import MARKDOWN, WORKBOOKS, ending, formats_of, media_type, safe_filename
 from .intake import Draft, Intake
 from .locks import released_locks, settled
@@ -379,7 +378,7 @@ class Deliverables:
         pdf = Pdf(original.data, 0) if own else await self._pages.pdf(loaded)
         data = pdf.data
         if original.label:
-            data = await asyncio.to_thread(stamped, data, original.label)
+            data = await self._originals.labelled(data, original.label)
         name = export_name(original.filename, "pdf", original.label)
         return ExportedFile(name, media_type(name), await self._blobs.put(data), pdf.notes)
 

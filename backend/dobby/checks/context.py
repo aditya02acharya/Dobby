@@ -11,9 +11,11 @@ from zipfile import BadZipFile
 from dobby.contract import Check, Claim
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError
-from dobby.deliverables import Changes, Deliverables
+from dobby.deliverables.changes import Changes
 from dobby.deliverables.looks.service import Looks
-from dobby.evidence import Conflicts, Evidences
+from dobby.deliverables.service import Deliverables
+from dobby.evidence.claims import Evidences
+from dobby.evidence.conflicts import Conflicts
 from dobby.evidence.marks import markers
 from dobby.evidence.review import ReviewResult
 from dobby.gateway.client import ModelClient

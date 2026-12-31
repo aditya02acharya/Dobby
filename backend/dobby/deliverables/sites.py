@@ -95,7 +95,7 @@ class Sites:
             raise NotFound(f"{original.filename} is not a website.")
         data = (await self._originals.printable(original)).file.data
         if suffix == ".zip":
-            files = await self._originals.one_at_a_time(read_package, data)
+            files = await asyncio.to_thread(read_package, data)
         else:
             files = {"index.html": data}
         start = start_page(list(files))
