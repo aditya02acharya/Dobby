@@ -12,9 +12,10 @@ from pptx.dml.color import RGBColor
 from pptx.util import Inches
 
 from dobby.checks.context import CheckContext
-from dobby.checks.kinds.looks import LookFollowed, NothingLeftOver, _left
+from dobby.checks.kinds.left_over import NothingLeftOver, _left
+from dobby.checks.kinds.looks import LookFollowed
 from dobby.checks.kinds.slides import SlidesLegible
-from dobby.checks.kinds.support import FactsAreCited
+from dobby.checks.kinds.uncited import FactsAreCited
 from dobby.contract import CheckStatus, DeliverableKind, MaterialUse, UseOrigin
 from dobby.deliverables.exports.packages import read_package, write_package
 from dobby.deliverables.looks.child import words_in

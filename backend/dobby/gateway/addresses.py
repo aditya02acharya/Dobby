@@ -7,8 +7,8 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
+from dobby.core.addresses import hands_out_credentials
 from dobby.core.errors import Invalid
-from dobby.sources.addresses import hands_out_credentials
 
 DOCKER_HOST = "host.docker.internal"
 

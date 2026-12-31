@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, tzinfo
 
 from dobby.contract import ClaimKind, Located, SourceKind, Support
+from dobby.core.characters import cut
 from dobby.evidence.records import ClaimRecord
 from dobby.store.tables import EvidenceRow, SourceRow
 
@@ -37,7 +38,6 @@ class Note:
     number: int
     claim_number: int
     parts: list[NotePart]
-    source_numbers: list[int]  # of the job's sources
     label: str = ""  # for the short line under a slide or chart: "Title, publisher, 2026"
     url: str = ""
 
@@ -78,7 +78,7 @@ class SourceNotes:
     def _note(self, number: int, claim_number: int) -> Note:
         claim = self.claims.get(claim_number)
         if claim is None:
-            return Note(number, claim_number, [NotePart("No source was recorded for this.")], [])
+            return Note(number, claim_number, [NotePart("No source was recorded for this.")])
         parts = [NotePart(lead)] if (lead := self._lead(claim)) else []
         passages = [*_located(claim), *(e for c in self._inputs(claim) for e in _located(c))]
         shown: list[SourceRow] = []
@@ -102,7 +102,6 @@ class SourceNotes:
             number,
             claim_number,
             [replace(part, text=readable(part.text)) for part in parts],
-            list(dict.fromkeys(source.number for source in shown)),
             label=readable(self._label(claim, shown)),
             url=next((url for source in shown if (url := safe_url(source.url or ""))), ""),
         )
@@ -208,14 +207,11 @@ def _short(source: SourceRow) -> str:
 
 def _address(url: str) -> str:
     plain = url.removeprefix("https://").removeprefix("http://").rstrip("/")
-    return plain if len(plain) <= _LONGEST_ADDRESS else f"{plain[:_LONGEST_ADDRESS]}…"
+    return cut(plain, _LONGEST_ADDRESS)
 
 
 def _quote(text: str) -> str:
-    text = " ".join(text.split())
-    if len(text) <= _LONGEST_QUOTE:
-        return text
-    return f"{text[:_LONGEST_QUOTE].rsplit(' ', 1)[0]} …"
+    return cut(" ".join(text.split()), _LONGEST_QUOTE)
 
 
 def day(moment: datetime) -> str:

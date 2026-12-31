@@ -38,6 +38,7 @@ from dobby.store.tables import (
     ToolCallRow,
 )
 
+from .handover import engaged_in_round
 from .routing import came_back
 from .stall import SAYS_ONLY_DONE
 from .trail import Call
@@ -152,15 +153,6 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
         .order_by(RoundRow.number)
         .options(*map(defer, heavy))
     )
-    assistants = await session.scalars(
-        select(StrandRow)
-        .where(
-            StrandRow.job_id == job.id,
-            StrandRow.role == StrandRole.ASSISTANT,
-            StrandRow.round == job.round,
-        )
-        .order_by(StrandRow.created_at, StrandRow.id)
-    )
     notes = await session.scalars(
         select(NoteRow)
         .where(NoteRow.strand_id == strand.id)
@@ -187,7 +179,7 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
         ],
         rounds=rounds.all(),
         outcomes={each.round: each for each in await rows(OutcomeRow, OutcomeRow.round)},
-        assistants=assistants.all(),
+        assistants=await engaged_in_round(session, job.id, job.round),
         notes=[note for note in notes if gone.keys().isdisjoint(note.refs)],
         calls=calls,
         earlier_calls=await _before(session, strand.id, calls),

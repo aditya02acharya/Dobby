@@ -100,6 +100,3 @@ export const effectWords: Record<MaterialUse, string> = {
   follow: "The result is checked against its rules.",
   background: "Dobby reads it. Nothing in the result may rest on it.",
 };
-
-/** Whether something may be quoted when nobody says otherwise. */
-export const isQuoted = (use: MaterialUse): boolean => use !== "look" && use !== "background";

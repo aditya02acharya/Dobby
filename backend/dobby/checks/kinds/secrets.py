@@ -13,7 +13,7 @@ from dobby.checks.words import count, listed
 from dobby.contract import ActionStatus, DeliverableKind
 from dobby.core.errors import Invalid
 from dobby.core.secrets import find_secrets
-from dobby.gateway.hiding import HiddenValue, SecretReader, secrets_of_job
+from dobby.gateway.handed_secrets import HiddenValue, SecretReader, secrets_of_job
 from dobby.sources.projects import read_members
 from dobby.store.tables import DeliverableRow
 

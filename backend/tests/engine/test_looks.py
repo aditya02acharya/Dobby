@@ -7,7 +7,8 @@ import pytest
 
 from dobby.checks.kinds.across import MaterialCovered
 from dobby.checks.kinds.citations import CitationsLocated
-from dobby.checks.kinds.looks import LookFollowed, NothingLeftOver
+from dobby.checks.kinds.left_over import NothingLeftOver
+from dobby.checks.kinds.looks import LookFollowed
 from dobby.contract import JobStatus, MaterialUse
 from dobby.services import Services
 from dobby.store.tables import DeliverableRow

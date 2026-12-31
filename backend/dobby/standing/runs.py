@@ -40,9 +40,9 @@ from dobby.core.errors import Conflict, Forbidden
 from dobby.core.ids import new_id
 from dobby.jobs.commands import Commands
 from dobby.jobs.creation import JobCreation
-from dobby.jobs.state import NEXT_RUN
 from dobby.sources.files import Files
 from dobby.store.events import EventLog
+from dobby.store.job_state import NEXT_RUN
 from dobby.store.session import Database
 from dobby.store.tables import (
     CommandRow,

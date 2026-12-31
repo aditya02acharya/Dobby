@@ -18,7 +18,7 @@ from .nature import WITHOUT_WORDS, kinds_of
 from .opening import suffix
 from .records import JobRecords
 from .vouching import without_vouching
-from .words import count
+from .words import count, unreported
 
 _FOCUS = {
     DeliverableKind.ANSWER: "whether every part of the question is answered and gaps are named",
@@ -115,7 +115,8 @@ async def measured_facts(ctx: CheckContext, deliverables: Sequence[DeliverableRo
     ]
     lengths = [await _length(ctx, each) for each in deliverables if _is_prose(ctx, each)]
     changed = [await _changed_lines(ctx, each) for each in deliverables if each.base_file_id]
-    return without_vouching("\n".join([*lines, *lengths, *_ledger(ctx.records), *changed]))
+    never = [f"- {each}" for each in unreported(ctx.records)]
+    return without_vouching("\n".join([*lines, *lengths, *_ledger(ctx.records), *never, *changed]))
 
 
 async def _changed_lines(ctx: CheckContext, deliverable: DeliverableRow) -> str:

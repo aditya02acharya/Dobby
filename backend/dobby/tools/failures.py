@@ -9,7 +9,7 @@ from dobby.sandbox.models import ExecResult
 from dobby.sources.extraction.needed import package_of
 from dobby.sources.traces import Frame, Trace, path_of, traces_in
 
-_NO_MODULE = re.compile(
+NO_MODULE = re.compile(
     r"No module named '([\w.-]+)'|Cannot find (?:module|package) '([^'./][^']*)'"
 )
 _NO_COMMAND = re.compile(r"(?:^|: )(?:line \d+: )?([\w.+-]+): command not found", re.MULTILINE)
@@ -155,7 +155,7 @@ def _missing(
 ) -> Failure | None:
     """A package or program that is not here, which says nothing about the fault."""
     needs = ""
-    if match := _NO_MODULE.search(printed):
+    if match := NO_MODULE.search(printed):
         name = (match[1] or match[2]).split(".")[0]
         needs = package_of(name)
         own = {path.split("/")[0].removesuffix(".py") for path in target.every_path}

@@ -1,6 +1,9 @@
 import asyncio
+import re
+from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 
 from dobby.core.errors import Conflict
 from dobby.store.tables import PersonRow
@@ -94,6 +97,17 @@ async def test_guessing_is_slowed_down(client, owner, clock):
     assert locked.status_code == 429
     assert locked.json()["error"]["detail"] == {"retry_after_seconds": 30}
     clock.advance(31)
+    assert (await sign_in(client, "Ann", "correct horse")).status_code == 200
+
+
+async def test_the_way_out_of_a_lock_that_the_manual_gives(client, owner, services):
+    page = (Path(__file__).parents[3] / "docs" / "OPERATIONS.md").read_text(encoding="utf-8")
+    [statement] = re.findall(r'-c "(UPDATE people SET failed_sign_ins[^"]+)"', page)
+    for _ in range(6):
+        await sign_in(client, "Ann", "wrong passcode")
+    assert (await sign_in(client, "Ann", "correct horse")).status_code == 429
+    async with services.database.session() as session:
+        await session.execute(text(statement))
     assert (await sign_in(client, "Ann", "correct horse")).status_code == 200
 
 

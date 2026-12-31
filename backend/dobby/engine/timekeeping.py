@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import EffectiveLimits, JobStatus
-from dobby.jobs.state import move, worked_in_round
+from dobby.store.job_state import move, worked_in_round
 from dobby.store.tables import DecisionRow, JobRow
 
 from .agents import set_aside

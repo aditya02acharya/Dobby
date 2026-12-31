@@ -12,6 +12,7 @@ from psycopg import sql
 from sqlalchemy.engine import make_url
 
 IMAGE = "postgres:19-alpine"
+LONGEST_RUN = "14400"  # seconds; then a container ends, also when its test run was killed
 _FAST = ["-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
 
 
@@ -27,8 +28,9 @@ def server() -> Generator[str]:
     password = secrets.token_hex(8)
     container = _docker(
         "run", "--detach", "--rm", "--label", "dobby-test", "--publish", "127.0.0.1::5432",
-        "--env", f"POSTGRES_PASSWORD={password}", "--tmpfs", "/var/lib/postgresql", IMAGE,
-        *_FAST,
+        "--env", f"POSTGRES_PASSWORD={password}", "--tmpfs", "/var/lib/postgresql",
+        "--entrypoint", "timeout", IMAGE,
+        LONGEST_RUN, "docker-entrypoint.sh", "postgres", *_FAST,
     )  # fmt: skip
     try:
         address = _docker("port", container, "5432/tcp").splitlines()[0]

@@ -11,8 +11,8 @@ from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Watch, failed, passed
 from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import MaterialUse, SourceKind, SourceMode
+from dobby.core.domains import refusal
 from dobby.organisation.access import Authority
-from dobby.sources.domains import refusal
 from dobby.sources.languages import language_of
 from dobby.sources.material_rows import Item
 from dobby.store.tables import FactRow, SourceRow

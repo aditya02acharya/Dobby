@@ -15,8 +15,8 @@ from dobby.contract import (
     SourceKind,
     StrandRole,
 )
+from dobby.core.addresses import PrivateHosts
 from dobby.core.errors import Conflict, DobbyError, Invalid
-from dobby.sources.addresses import PrivateHosts
 from dobby.sources.extraction.extractor import Extractor
 from dobby.sources.fetch import Fetcher
 from dobby.sources.library import NewSource, Sources

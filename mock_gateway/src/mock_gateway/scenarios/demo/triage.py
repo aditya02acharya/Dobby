@@ -49,7 +49,7 @@ _RECEIVER = {
     "assumption": story.RECEIVER_ASSUMED,
     "why": "The email is prepared for that address and for nobody else.",
     "changes": "recipient",
-    "options": ["The committee clerk", story.NO_RECEIVER],
+    "options": [story.NO_RECEIVER],
 }
 
 

@@ -77,11 +77,6 @@ def copy_path(item: Item) -> str:
     return f"{WORK}/{unpacked(item.name)}"
 
 
-def folder_of(item: Item) -> str:
-    """Where commands that belong to it are run: in the project, or beside the file."""
-    return copy_path(item) if item.is_archive else WORK
-
-
 async def put_item(sandbox: Sandbox, blobs: Blobs, space: str, path: str, item: Item) -> None:
     """A file as it was given, a project without what a program makes again."""
     await put_content(sandbox, blobs, space, path, item.file.sha256, is_project=item.is_archive)

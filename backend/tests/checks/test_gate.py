@@ -16,8 +16,10 @@ from dobby.contract import (
     JobMode,
     JobStatus,
     Phase,
+    StrandRole,
 )
 from dobby.core.errors import Conflict
+from dobby.engine.handover import end_assistant
 from dobby.store.tables import (
     ActionRow,
     CheckRow,
@@ -27,6 +29,8 @@ from dobby.store.tables import (
     JobRow,
     OutcomeRow,
     QuestionRow,
+    StrandRow,
+    StrandStatus,
 )
 from tests.support.clock import FakeClock
 from tests.support.points import point
@@ -409,3 +413,51 @@ async def test_a_refused_action_is_told_although_every_check_passed(world: World
     await world.change(ActionRow, row.id, decided_by="your limits")
     preview = await world.gate.preview(world.job_id)
     assert any(each.startswith("The limits of this job refused: ") for each in preview.disclosures)
+
+
+async def test_what_no_assistant_reported_on_is_told_to_the_person_and_the_reviewer(
+    world: World, reviewer: ScriptedReviewer
+) -> None:
+    await world.job(clauses=["Compares the parts"])
+    await world.deliver("The parts of the fleet are compared here.\n")
+    # What it was asked for, how it ended the first time, and how the second time.
+    for title, *ends in (
+        ("the fleet", (StrandStatus.DONE, "engine", "There are 52 buses.")),
+        ("the costs", (StrandStatus.STOPPED, "Ann", "")),
+        ("the depots", (StrandStatus.FAILED, "engine", "")),
+        ("the tyres", (StrandStatus.DONE, "engine", "")),  # it had used all of its steps
+        (
+            "the drivers",
+            (StrandStatus.DONE, "engine", "There are 90 drivers."),
+            (StrandStatus.STOPPED, "Ann", ""),
+        ),
+    ):
+        strand = StrandRow(
+            job_id=world.job_id,
+            role=StrandRole.ASSISTANT,
+            title=title,
+            model="m",
+            created_at=MOMENT,
+        )
+        await world.add(strand)
+        async with world.services.database.session() as session:
+            row = await session.get_one(StrandRow, strand.id)
+            for status, actor, report in ends:
+                await end_assistant(
+                    session,
+                    world.services.events,
+                    row,
+                    status,
+                    at=MOMENT,
+                    report=report,
+                    actor=actor,
+                )
+    outcome = await world.decide()
+    told = [each for each in outcome.disclosures if "before there was a report" in each]
+    assert told == [
+        "Ann stopped the work on “the costs” before there was a report, so that may be missing.",
+        "The work on “the depots” and “the tyres” ended before there was a report, so that may be "
+        "missing.",
+    ]
+    [asked] = [each for each in reviewer.shown if "Requirement: Compares the parts" in each]
+    assert all(each in asked for each in told)

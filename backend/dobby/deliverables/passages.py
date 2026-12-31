@@ -8,6 +8,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from dobby.contract import DiffPart
+from dobby.core.characters import cut
 from dobby.evidence.locate import places
 from dobby.evidence.marks import without_markers
 
@@ -143,8 +144,7 @@ def changed_paragraphs(before: str, after: str) -> tuple[int, int, list[str]]:
 
 
 def _beginning(paragraph: str) -> str:
-    plain = without_markers(paragraph).strip("#>*- ")
-    return plain if len(plain) <= _BEGINNING else f"{plain[: _BEGINNING - 1].rstrip()}…"
+    return cut(without_markers(paragraph).strip("#>*- "), _BEGINNING)
 
 
 def missing(text: str, stored: str) -> list[str]:

@@ -1,12 +1,18 @@
 """Files that are not what they seem, or larger than anybody expected."""
 
+import asyncio
+import gc
 import io
+import os
 import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
+import docx
 import openpyxl
 import pytest
+from docx.parts.document import DocumentPart
 from openpyxl.worksheet.formula import ArrayFormula
 
 from dobby.contract import DeliverableKind
@@ -15,13 +21,19 @@ from dobby.core.crypto import KeyRing
 from dobby.core.errors import Forbidden, Invalid
 from dobby.core.ids import new_id
 from dobby.deliverables import Originals, Sites
+from dobby.deliverables.exports import Original, export
+from dobby.deliverables.exports.label import Label
+from dobby.deliverables.exports.packages import TooMuchInside, read_package
 from dobby.deliverables.intake import Intake
 from dobby.deliverables.passages import changes, compare, merge
 from dobby.deliverables.words import previews, words_of
 from dobby.sandbox.client import Sandbox
+from dobby.services import Services
 from dobby.sources.extraction.extractor import Extractor
 from tests.support.buses import Desk
 from tests.support.clock import FakeClock
+from tests.support.documents import zipped
+from tests.support.rows import MOMENT
 
 
 def _zip(path: str) -> bytes:
@@ -41,6 +53,150 @@ async def test_a_file_must_be_what_its_name_says(desk: Desk, filename: str, data
 
     with pytest.raises(Invalid, match="Make it again"):
         await deliverables.write(desk.job.id, row.id, data)
+
+
+def _office(body: bytes) -> bytes:
+    written = io.BytesIO()
+    with zipfile.ZipFile(written, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", b"<document>" + body + b"</document>")
+    return written.getvalue()
+
+
+_NOISE = os.urandom(2_000_000)  # so that it does not unpack to a hundred times its size
+
+
+@pytest.mark.parametrize(
+    ("filename", "data"),
+    [
+        ("a.zip", zipped({"index.html": "<p>Buses</p>", "zeros.bin": bytes(50_000_000)})),
+        ("a.docx", _office(b"<p/>" * 13_000_000)),
+        ("a.docx", _office(b"<p/>" * 13_000_000 + b"<!--" + _NOISE.hex().encode() + b"-->")),
+        ("a.docx", _office(b"<p a='' b=''/>" * 4_000_000 + _NOISE.hex().encode())),
+    ],
+    ids=["site", "packed", "elements", "attributes"],
+)
+async def test_a_small_file_that_would_fill_the_memory_is_refused(
+    desk: Desk, filename: str, data: bytes
+) -> None:
+    """The API reads it whole for whoever opens or downloads it."""
+    deliverables = desk.services.deliverables
+    row = await deliverables.create(desk.job.id, DeliverableKind.DOCUMENT, "Buses", filename)
+    assert len(data) < 3_000_000
+    with pytest.raises(TooMuchInside, match="Split it, leave something out"):
+        await deliverables.write(desk.job.id, row.id, data)
+
+
+@pytest.mark.parametrize("label", [None, Label("Partial", "Partly done.", [])])
+def test_nor_is_one_opened_that_was_stored_before(label: Label | None) -> None:
+    data = _office(b"<p/>" * 13_000_000)
+    original = Original(DeliverableKind.DOCUMENT, "Buses", "a.docx", data, "", MOMENT, label=label)
+    with pytest.raises(TooMuchInside):
+        export(original, "docx")
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"word/document.xml": b"<a/>", "word/main.bin": b"\xef\xbb\xbf <a>" + b"<p/>" * 13_000_000},
+        {"word/document.xml": b"<!DOCTYPE a><a>" + b"&x;" * 13_000_000 + b"</a>"},
+        {"word/document.xml": b'<?xml version="1.0" encoding="UTF-7"?>+ADw-a/+AD4-'},
+    ],
+    ids=["name", "entities", "encoding"],
+)
+def test_nor_one_that_hides_its_size(files: dict[str, bytes]) -> None:
+    """Our libraries read each of them. The noise keeps it below a hundred times its size."""
+    noise = {"word/media/a.png": b"\x89PNG" + _NOISE}
+    with pytest.raises(Invalid):
+        read_package(zipped({"[Content_Types].xml": b"<Types/>"} | files | noise))
+
+
+def test_a_list_of_a_hundred_thousand_rows_is_still_taken() -> None:
+    cells = "".join(f'<c r="A{n}" s="1"><v>{n * 7}</v></c>' for n in range(1_000_000))
+    sheet = {"xl/worksheets/sheet1.xml": cells.encode()}
+    assert read_package(zipped({"[Content_Types].xml": b"<Types/>"} | sheet))
+
+
+async def test_large_sites_do_not_pile_up_in_memory(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deliverables, sites = desk.services.deliverables, desk.services.sites
+    monkeypatch.setattr("dobby.deliverables.sites._KEPT_BYTES", 5_000)
+    ids = []
+    for size in (10, 20, 9_000):
+        row = await deliverables.create(desk.job.id, DeliverableKind.DESIGN, "Buses", "a.zip")
+        page = zipped({"index.html": "<p>Buses</p>", "x.txt": "x" * size})
+        await deliverables.write(desk.job.id, row.id, page)
+        ids.append(row.id)
+    first = await sites.open(ids[0], 1)
+    second = await sites.open(ids[1], 1)
+    assert await sites.open(ids[0], 1) is first
+    large = await sites.open(ids[2], 1)
+    assert await sites.open(ids[2], 1) is large  # alone, however large it is
+
+    held = []
+
+    def reading(data: bytes) -> dict[str, bytes]:
+        held.append(sites._size)
+        return read_package(data)
+
+    monkeypatch.setattr("dobby.deliverables.sites.read_package", reading)
+    assert await sites.open(ids[1], 1) is not second
+    assert held == [0]  # the large one had gone before the next was read
+
+
+async def test_only_one_large_file_is_open_at_a_time(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deliverables, sites = desk.services.deliverables, desk.services.sites
+    website = await deliverables.create(desk.job.id, DeliverableKind.DESIGN, "Buses", "a.zip")
+    await deliverables.write(desk.job.id, website.id, zipped({"index.html": "<p>Buses</p>"}))
+    report = await deliverables.create(desk.job.id, DeliverableKind.DOCUMENT, "Buses", "a.md")
+    await deliverables.write(desk.job.id, report.id, b"# Buses")
+    now, most = 0, 0
+
+    def slowly[**P, T](open_it: Callable[P, T]) -> Callable[P, T]:
+        def run(*args: P.args, **kwargs: P.kwargs) -> T:
+            nonlocal now, most
+            now += 1
+            most = max(most, now)
+            time.sleep(0.1)
+            try:
+                return open_it(*args, **kwargs)
+            finally:
+                now -= 1
+
+        return run
+
+    monkeypatch.setattr("dobby.deliverables.originals.export", slowly(export))
+    monkeypatch.setattr("dobby.deliverables.sites.read_package", slowly(read_package))
+    await asyncio.gather(
+        sites.open(website.id, 1),
+        deliverables.export(report.id, 1, "docx"),
+        deliverables.export(report.id, 1, "html"),
+        deliverables.finished(report.id, 1, "docx"),
+    )
+    assert most == 1
+
+
+async def test_an_office_file_leaves_the_memory_before_the_next_is_opened(
+    services: Services,
+) -> None:
+    written = io.BytesIO()
+    docx.Document().save(written)
+    label = Label("Partial", "Partly done.", [])
+    original = Original(
+        DeliverableKind.DOCUMENT, "Buses", "a.docx", written.getvalue(), "", MOMENT, label=label
+    )
+    originals = Originals(services.database, services.blobs, services.looks)
+    gc.collect()
+    gc.disable()  # it might otherwise do so on its own
+    try:
+        assert (await originals.export(original, "docx")).data
+        left = [each for each in gc.get_objects() if isinstance(each, DocumentPart)]
+    finally:
+        gc.enable()
+    assert not left
 
 
 async def test_a_cell_at_the_far_end_does_not_fill_the_memory() -> None:

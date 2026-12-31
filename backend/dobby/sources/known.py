@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import SourceKind
+from dobby.core.addresses import AddressRefused, read_target
 from dobby.core.canonical import sha256
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
@@ -34,7 +35,6 @@ from dobby.store.tables import (
     SourceRow,
 )
 
-from .addresses import AddressRefused, read_target
 from .said import said_by_people
 
 _ADDRESS = re.compile(r"https?://[^\s<>\"'`\\^{}|\[\]]+", re.IGNORECASE)

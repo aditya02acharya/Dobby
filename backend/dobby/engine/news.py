@@ -82,11 +82,6 @@ async def _since(hold: Hold, seq: int) -> list[TraceEvent]:
     return events
 
 
-async def is_brief_newer(session: AsyncSession, strand: StrandRow) -> bool:
-    """Whether the brief has changed since this agent was told about it."""
-    return await latest_brief(session, strand.job_id) > strand.told_brief
-
-
 async def latest_brief(session: AsyncSession, job_id: str) -> int:
     version = await session.scalar(
         select(func.max(BriefRow.version)).where(BriefRow.job_id == job_id)

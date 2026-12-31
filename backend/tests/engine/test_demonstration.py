@@ -1,9 +1,7 @@
 """The demonstration models play a whole job through the real engine, sandbox and checks."""
 
-import time
 from collections.abc import Generator
 
-import httpx2
 import pytest
 from mock_gateway.settings import Settings as MockSettings
 from mock_gateway.testing import running_gateway
@@ -21,14 +19,12 @@ from dobby.contract import (
     Support,
 )
 from dobby.jobs.agreement import read_brief
-from dobby.services import Services
 from dobby.store.tables import ActionRow, OutcomeRow, QuestionRow, SourceRow, ToolCallRow
-from tests.support import sandbox
 from tests.support.smtp import MailServer
 
 from .harness import Engine
 
-pytestmark = pytest.mark.skipif(not sandbox.available(), reason="needs the sandbox image")
+pytestmark = pytest.mark.real_sandbox
 
 REQUEST = (
     "How many electric buses does Velmora really run, and what will the programme cost? Write a "
@@ -36,35 +32,11 @@ REQUEST = (
 )
 
 
-@pytest.fixture(scope="module")
-def running() -> Generator[tuple[str, str]]:
-    with sandbox.running_sandbox() as (url, token):
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            try:
-                if httpx2.get(f"{url}/health", timeout=2).status_code == 200:
-                    break
-            except httpx2.HTTPError:
-                pass
-            time.sleep(0.2)
-        yield url, token
-
-
-@pytest.fixture
-def sandbox_address(running: tuple[str, str]) -> tuple[str, str]:
-    return running
-
-
 @pytest.fixture
 def gateway_url() -> Generator[str]:
     """The mock gateway as it ships, with nothing added by a test."""
     with running_gateway(MockSettings()) as url:
         yield url
-
-
-@pytest.fixture
-def product(services: Services) -> Services:
-    return services  # every check there is
 
 
 @pytest.fixture
@@ -113,6 +85,7 @@ async def test_the_demonstration_plays_a_whole_job(demo: Engine, mail: MailServe
     outcome = await engine.until_done(job_id)
     assert outcome.status == JobStatus.COMPLETE, f"{outcome}\n{await about(engine, job_id)}"
     assert not outcome.gaps
+    assert not [each for each in outcome.disclosures if "TODO" in each], "it was filled in"
     checks = await engine.services.checks.list(job_id)
     assert not [each.name for each in checks if each.status != CheckStatus.PASSED], await about(
         engine, job_id

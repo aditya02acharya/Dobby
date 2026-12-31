@@ -1,5 +1,7 @@
 import json
 import logging
+import re
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,8 @@ from dobby.core.logs import JsonFormatter, Redactor
         "GET https://example.org/?api_key=HIDDEN&q=x",
         "Incorrect API key provided: sk-or-v1-HIDDEN",
         "could not connect to postgresql://dobby:HIDDEN@db/dobby",
+        "/api/hooks/HIDDEN-0123_x",
+        "/api/jobs/job_1/deliverables/dlv_1/versions/1/site/~1798-HIDDEN/index.html",
         "a learned value: xyz-HIDDEN-xyz",
     ],
 )
@@ -21,6 +25,16 @@ def test_credentials_are_removed(text: str):
     redactor = Redactor()
     redactor.learn("xyz-HIDDEN-xyz")
     assert "HIDDEN" not in redactor.clean(text)
+
+
+def test_the_web_server_leaves_out_the_same_parts_of_an_address():
+    """It logs whole addresses whenever the api is away."""
+    configured = (Path(__file__).parents[3] / "frontend" / "Caddyfile").read_text()
+    found = re.search(r'request>uri regexp "(.+)" "\$\{1\}(.+)"', configured)
+    assert found
+    for address in ("/api/hooks/A-1_x", "/api/jobs/j/versions/1/site/~17-B_2/index.html"):
+        cleaned = re.sub(found[1], rf"\g<1>{found[2]}", address)
+        assert cleaned == Redactor().clean(address) != address
 
 
 def test_a_secret_inside_another_does_not_leave_the_rest_behind():

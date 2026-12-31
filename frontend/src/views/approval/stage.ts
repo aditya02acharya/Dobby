@@ -140,7 +140,7 @@ export function stageOf(action: Action, around: Around): Stage {
 
 const record = (action: Action) => (action.receipt ? [`For the record: ${action.receipt}`] : []);
 
-function capital(words: string): string {
+export function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

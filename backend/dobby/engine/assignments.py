@@ -15,9 +15,9 @@ from dobby.store.tables import ClaimRow, ClauseRow, FactRow
 from dobby.tools.base import in_one_line, outside
 from dobby.tools.files import file_line
 from dobby.tools.finishing import Assignment
+from dobby.tools.references import CLAIM
 
 _SOURCE = re.compile(r"\s*\[?(?:source\s+)?(\d{1,6})\]?\s*(?::\s*(.+?)\s*)?", re.IGNORECASE)
-_CLAIM = re.compile(r"\s*\[?\^?c(\d{1,6})\]?\s*", re.IGNORECASE)
 _MOST = 4_000  # tokens for all passages
 _SHARE = 0.08  # of the window at most
 
@@ -111,7 +111,7 @@ def _sources(assignment: Assignment, known: Known, passages: Sequence[Slice], to
 
 
 def _fact(text: str, known: Known) -> str | None:
-    if found := _CLAIM.fullmatch(text):
+    if found := CLAIM.fullmatch(text):
         number = int(found[1])
         claim = next((each for each in known.claims if each.number == number), None)
         return f"{claim.text} [^c{number}]" if claim else None

@@ -182,11 +182,20 @@ def test_the_sentences_give_the_values_that_decide():
     weighed = Weighed(SUPPLIERS)
     assert result(weighed, Swaying(weighed)) == "Brandt comes first."
     assert because(weighed) == (
-        "It is ahead of Kranz on delivery time (8 weeks against 14 weeks). Here that weighs more "
-        "than price (44,000 € against 48,000 €), where Kranz is ahead."
+        "It is ahead of Kranz on delivery time (8 weeks against 14 weeks). Price counts more, but "
+        "Kranz is ahead there by less (44,000 € against 48,000 €)."
     )
     assert would_change(weighed, Swaying(weighed)) == (
         "If the price of Kranz fell below about 37,700 €, Brandt would no longer come first."
+    )
+
+
+def test_only_what_counts_as_much_is_said_to_weigh_less():
+    given = matter([PRICE, WAIT], {"Brandt": (48_000, 8), "Kranz": (44_000, 14)})
+    weighed = Weighed(given.with_importance("delivery time", PRICE.importance))
+    assert because(weighed) == (
+        "It is ahead of Kranz on delivery time (8 weeks against 14 weeks). Here that weighs more "
+        "than price (44,000 € against 48,000 €), where Kranz is ahead."
     )
 
 

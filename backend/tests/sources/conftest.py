@@ -2,7 +2,7 @@ from collections.abc import AsyncGenerator, Generator
 
 import pytest
 
-from dobby.sources.addresses import PrivateHosts
+from dobby.core.addresses import PrivateHosts
 from dobby.sources.fetch import Fetcher
 from dobby.sources.transport import GuardedTransport
 from tests.support.clock import FakeClock

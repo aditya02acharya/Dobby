@@ -37,7 +37,7 @@ from dobby.store.tables import ClauseRow, CommandRow, DecisionRow, JobRow
 from dobby.tools.pointed import pointed_at
 
 from . import wording
-from .first_brief import is_polite
+from .first_brief import is_polite, said_in
 from .kit import Hold
 from .lease import LeaseLost
 
@@ -260,7 +260,7 @@ async def _store(
             text = " ".join(command.text.split())[:_LONGEST_LINE]
             lines.add(text, text)
     for words in list(dict.fromkeys(found.limits))[:_MOST_LINES]:
-        if _stands_in(words, command.text):
+        if said_in(words, command.text):
             text = f"“{words}” was not set as a limit. Change it under Limits."
             why = "What a job may use is changed there, and never read out of an instruction."
             session.add(DecisionRow(job_id=job.id, text=text, rationale=why, by="engine", at=now))
@@ -340,10 +340,6 @@ async def _promise(
     named = list(dict.fromkeys((each.kind, each.title) for each in wanted))[:_MOST_FILES]
     for kind, title in named or [(DeliverableKind.DOCUMENT, job.title)]:
         await hold.kit.deliverables.add(session, job.id, kind, title)
-
-
-def _stands_in(words: str, said: str) -> bool:
-    return bool(_plain(words)) and _plain(words) in _plain(said)
 
 
 def _plain(text: str) -> str:

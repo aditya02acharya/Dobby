@@ -17,9 +17,9 @@ from dobby.contract import (
     Trigger,
     TriggerKind,
 )
-from dobby.jobs.state import move
 from dobby.services import Services
 from dobby.sources.fetched import Fetched, FetchOutcome
+from dobby.store.job_state import move
 from dobby.store.tables import FactRow, JobRow, OutcomeRow, QuestionRow, TriggerDeliveryRow
 from tests.support.company import model, owner, people
 from tests.support.points import point

@@ -16,6 +16,7 @@ from itertools import groupby
 from rapidfuzz import fuzz, process
 
 from dobby.contract import JobStatus
+from dobby.core.characters import cut
 from dobby.evidence.figures import Figure, dates, figures
 from dobby.evidence.guards import quote_warnings
 from dobby.evidence.marks import without_markers
@@ -96,8 +97,8 @@ class _Passage:
 def _passages(before: Result, after: Result) -> Iterator[str]:
     old = [passage for text in before.texts for passage in _split(text, before.day)]
     new = [passage for text in after.texts for passage in _split(text, after.day)]
-    yield from (f"New: “{_short(passage.shown)}”" for passage in _missing(new, old))
-    yield from (f"Gone: “{_short(passage.shown)}”" for passage in _missing(old, new))
+    yield from (f"New: “{cut(passage.shown, _LONGEST)}”" for passage in _missing(new, old))
+    yield from (f"Gone: “{cut(passage.shown, _LONGEST)}”" for passage in _missing(old, new))
 
 
 def _missing(passages: Sequence[_Passage], others: Sequence[_Passage]) -> Iterator[_Passage]:
@@ -152,7 +153,3 @@ def _undated(text: str, day: date) -> str:
 def _is_around(reading: tuple[int, int, int], day: date) -> bool:
     near = (day + timedelta(days=offset) for offset in (-1, 0, 1))  # wherever the writer was
     return any(reading == (other.year, other.month, other.day) for other in near)
-
-
-def _short(passage: str) -> str:
-    return passage if len(passage) <= _LONGEST else passage[: _LONGEST - 1].rstrip() + "…"

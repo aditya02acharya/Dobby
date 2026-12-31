@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Action, ActionStatus, JobStatus
 from dobby.core.errors import NotFound
-from dobby.jobs.state import move
 from dobby.store.events import EventLog
+from dobby.store.job_state import move
 from dobby.store.tables import ActionRow, JobRow
 
 from .exposure import exposure_of

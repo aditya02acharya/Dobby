@@ -17,7 +17,7 @@ from dobby.contract import (
     Phase,
 )
 from dobby.jobs.rounds import RoundTerms
-from dobby.jobs.state import is_final, move
+from dobby.store.job_state import is_final, move
 from dobby.store.tables import CommandRow, JobRow, StrandStatus
 
 from . import news

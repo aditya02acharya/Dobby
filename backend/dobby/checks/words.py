@@ -5,6 +5,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from dobby.contract import Check, CheckStatus, Gap, JobStatus
+from dobby.core.characters import cut
 from dobby.store.tables import ActionRow, CheckRow, DeliverableRow
 
 from .plan import PlannedCheck
@@ -160,6 +161,18 @@ def effect(action: ActionRow) -> str:
     return f"{quoted(title)} to {action.destination}"
 
 
+def unreported(records: JobRecords) -> list[str]:
+    """What an assistant was asked to look into and never reported on, by who ended it."""
+    by = dict[str, list[str]]()
+    for each in records.unreported:
+        by.setdefault(each.stopped_by, []).append(quoted(each.title))
+    return [
+        f"{f'{person} stopped the work' if person else 'The work'} on {listed(titles)} "
+        f"{'' if person else 'ended '}before there was a report, so that may be missing."
+        for person, titles in by.items()
+    ]
+
+
 def count(number: int, noun: str, plural: str = "") -> str:
     return f"{number} {noun if number == 1 else plural or noun + 's'}"
 
@@ -182,7 +195,7 @@ def listed(items: Iterable[str], *, most: int = 5) -> str:
 def quoted(text: str, *, most: int = 160) -> str:
     """In quotation marks, with single ones for a quotation inside it."""
     text = re.sub(r'"([^"]*)"', r"‘\1’", " ".join(text.split())).translate(_INNER_QUOTES)
-    return f"“{text if len(text) <= most else text[: most - 1].rstrip() + '…'}”"
+    return f"“{cut(text, most)}”"
 
 
 def ended(sentence: str) -> str:

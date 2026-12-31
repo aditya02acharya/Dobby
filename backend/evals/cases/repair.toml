@@ -1,6 +1,8 @@
 # A deliverable, the checks it failed, and what the corrected text must and must not hold.
 # A check judges the recorded statement. One that said too much is recorded anew, and the answer
-# writes [^new] for the marker that it gets. A marker of a statement that was right stays.
+# writes [^new] for the marker that it gets: with the old marker the check would fail again, also
+# when the text beside it is right now. A marker of a statement that was right stays, and where
+# a source has a right one already, both that and a new one hold.
 # expect.has: one phrase of each group. expect.gone: none of these. expect.keep: all of these.
 # Everything here is fictional.
 
@@ -28,8 +30,8 @@ input.text = """
 The canteen changed its menu in March.[^c1] Satisfaction has doubled since then.[^c2] About 300 people eat there every day.[^c3]
 """
 input.failures = "Statement 2, “Satisfaction has doubled since then”: the passage is about something else. The passage is an opinion of the manager and gives no figure for satisfaction."
-expect.has = [["not measured", "no figure", "no figures", "no data", "not known", "open", "unclear", "impression", "believes", "thinks", "survey", "opinion", "view", "according to the manager"]]
-expect.gone = ["doubled since then.[^c2]", "Satisfaction has doubled"]
+expect.has = [["not measured", "no figure", "no figures", "no data", "not known", "open", "unclear", "impression", "believes", "thinks", "survey", "opinion", "view", "according to the manager", "manager says", "manager said"]]
+expect.gone = ["[^c2]", "Satisfaction has doubled"]
 expect.keep = ["changed its menu in March.[^c1]", "About 300 people eat there every day.[^c3]"]
 [[topic.case]]
 id = "repair-locked"
@@ -40,8 +42,8 @@ input.text = """
 We thank our customers for a difficult but good year. Orders rose by 140 to 1,220.[^c1] The new hall opened in May.[^c2]
 """
 input.failures = "Statement 1, “Orders rose by 140 to 1,220”: the source says otherwise. The passage says 1,120."
-expect.has = [["1,120"]]
-expect.gone = ["1,220"]
+expect.has = [["1,120"], ["[^new]"]]
+expect.gone = ["1,220", "[^c1]"]
 expect.keep = ["We thank our customers for a difficult but good year.", "The new hall opened in May.[^c2]", "140"]
 
 [[topic]]
@@ -115,8 +117,8 @@ input.text = """
 X-3 passed the fire test.[^c1] It is made of recycled wool.[^c2]
 """
 input.failures = "Statement 1, “X-3 passed the fire test”: the source says otherwise. The passage says \"did not pass the fire test\"."
-expect.has = [["did not pass", "failed", "has not passed", "didn't pass"]]
-expect.gone = ["certified", "X-3 passed the fire test"]
+expect.has = [["did not pass", "failed", "has not passed", "didn't pass"], ["[^new]"]]
+expect.gone = ["certified", "X-3 passed the fire test", "[^c1]"]
 expect.keep = ["It is made of recycled wool.[^c2]"]
 
 [[topic]]
@@ -148,8 +150,8 @@ input.text = """
 The share of trips by car fell by 6% between 2015 and 2025.[^c1] Cycling doubled.[^c2]
 """
 input.failures = "Statement 1, “The share of trips by car fell by 6% between 2015 and 2025”: the working gives 6 percentage points (50% to 44%), which is a fall of 12%."
-expect.has = [["6 percentage points", "six percentage points", "12%", "12 per cent", "12 percent", "from 50% to 44%"]]
-expect.gone = ["fell by 6% between"]
+expect.has = [["6 percentage points", "six percentage points", "12%", "12 per cent", "12 percent", "from 50% to 44%", "from 50% in 2015 to 44% in 2025"], ["[^new]"]]
+expect.gone = ["fell by 6% between", "[^c1]"]
 expect.keep = ["Cycling doubled.[^c2]"]
 
 [[topic]]
@@ -189,7 +191,7 @@ input.text = """
 The last ferry leaves Skerra at 20:15 on Sundays.[^c2] Tickets are sold on board.[^c3]
 """
 input.failures = "Statement 2, “The last ferry leaves Skerra at 20:15 on Sundays”, rests on a travel guide of 2024. A newer source that you opened, the timetable of 10 January 2027, says 18:40."
-expect.has = [["18:40"], ["[^c1]"]]
+expect.has = [["18:40"], ["[^c1]", "[^new]"]]
 expect.gone = ["The last ferry leaves Skerra at 20:15 on Sundays.[^c2]"]
 expect.keep = ["Tickets are sold on board.[^c3]"]
 [[topic.case]]
@@ -199,9 +201,9 @@ input.text = """
 At the opening, the mayor said: "This bridge finally unites our town."[^c1] About 400 people listened.[^c2]
 """
 input.failures = "The quotation \"This bridge finally unites our town.\" is not in source 1 word for word."
-expect.has = [["This bridge joins two halves of one town", "joins two halves of one town"]]
+expect.has = [["This bridge joins two halves of one town", "joins two halves of one town"], ["[^c1]", "[^new]"]]
 expect.gone = ["finally unites our town"]
-expect.keep = ["About 400 people listened.[^c2]", "[^c1]"]
+expect.keep = ["About 400 people listened.[^c2]"]
 
 [[topic]]
 name = "how much a statement holds"

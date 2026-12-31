@@ -16,6 +16,7 @@ from dobby.contract import (
     Support,
     Verb,
 )
+from dobby.core.characters import cut
 from dobby.jobs.guesses import told
 from dobby.store.tables import (
     ActionRow,
@@ -28,7 +29,7 @@ from dobby.store.tables import (
 from .grouping import together
 from .plan import PlannedCheck
 from .records import JobRecords
-from .words import count, effect, ended, listed, quoted
+from .words import count, effect, ended, listed, quoted, unreported
 
 _SEARCH, _OPEN = "search_web", "open_page"
 _LOOKING = (_SEARCH, _OPEN)
@@ -94,6 +95,7 @@ def disclosures(
         *_costs(records),
         *_left_out(records, seen.left_out),
         *_not_looked_at(seen),
+        *unreported(records),
     ]
 
 
@@ -253,8 +255,7 @@ def _not_looked_at(seen: Looked) -> list[str]:
 def handed_in_with(report: str) -> str:
     """In the agent's own words. Nothing here has checked them, so they never stand in a sentence
     of this module."""
-    words = " ".join(report.split())
-    return words if len(words) <= _LONGEST_REPORT else f"{words[: _LONGEST_REPORT - 1].rstrip()}…"
+    return cut(" ".join(report.split()), _LONGEST_REPORT)
 
 
 def _some(items: tuple[str, ...]) -> str:

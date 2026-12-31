@@ -3,10 +3,19 @@
 import pytest
 from sqlalchemy import select
 
-from dobby.contract import JobStatus
-from dobby.store.tables import EventRow
-from tests.support.company import add_job, model, owner, people, read_job
+from dobby.contract import FileOrigin, JobStatus
+from dobby.store.tables import EventRow, JobGrantRow
+from tests.support.company import (
+    add_job,
+    become,
+    model,
+    need_sign_in,
+    owner,
+    people,
+    read_job,
+)
 from tests.support.points import point
+from tests.support.rows import job_file
 
 __all__ = ["model", "owner", "people"]
 
@@ -34,6 +43,60 @@ async def test_two_files_of_one_name_are_two_items(client, model, upload):
     assert third["letter"] == "C"
     job = (await client.get(f"/jobs/{job['id']}")).json()
     assert [each["letter"] for each in job["materials"]] == ["B", "C"]
+
+
+async def test_what_was_taken_out_is_closed_to_those_the_job_is_shared_with(
+    services, client, people, model
+) -> None:
+    ann, vic = people["Ann"], people["Vic"]
+    job = await add_job(services, ann)
+    file = await services.files.intake("letter.txt", b"The test was positive.", ann.id)
+    async with services.database.session() as session:
+        session.add_all([job_file(job.id, file.id), JobGrantRow(job_id=job.id, person_id=vic.id)])
+    limits = await services.policy.effective(job.id)
+    opened = await services.sources.add_file(job.id, file.id, limits=limits)
+    await need_sign_in(services, people["Olga"])
+    path = f"/jobs/{job.id}"
+
+    async def seen_by(name: str) -> tuple[int, int]:
+        await become(services, client, people[name])
+        text = await client.get(f"{path}/sources/{opened.source.id}")
+        return text.status_code, len((await client.get(path)).json()["sources"])
+
+    assert await seen_by("Vic") == (200, 1)
+    await become(services, client, ann)
+    assert (await client.patch(f"{path}/materials/A", json={"removed": True})).is_success
+    assert await seen_by("Vic") == (404, 0)
+    for name in ("Ann", "Olga"):  # who handed it over, and an owner
+        assert await seen_by(name) == (200, 1)
+
+
+async def test_a_result_from_a_job_that_one_may_not_see_does_not_name_it(
+    services, client, people, model
+) -> None:
+    ann, vic = people["Ann"], people["Vic"]
+    first, second = await add_job(services, ann), await add_job(services, ann)
+    origin = FileOrigin(
+        how="result", job_id=first.id, job_title="Takeover", deliverable_id="dlv_1", version=2
+    )
+    file = await services.files.intake("summary.txt", b"Seven buses.", ann.id, origin=origin)
+    async with services.database.session() as session:
+        session.add_all(
+            [job_file(second.id, file.id), JobGrantRow(job_id=second.id, person_id=vic.id)]
+        )
+    await need_sign_in(services, people["Olga"])
+
+    async def told(name: str) -> list[dict]:
+        await become(services, client, people[name])
+        job = (await client.get(f"/jobs/{second.id}")).json()
+        alone = (await client.get(f"/files/{file.id}")).json()
+        return [each["origin"] for each in (*job["materials"], *job["files"], alone)]
+
+    whole = origin.model_dump(mode="json")
+    assert await told("Ann") == [whole] * 3
+    assert (
+        await told("Vic") == [whole | {"job_id": None, "job_title": "", "deliverable_id": None}] * 3
+    )
 
 
 async def test_the_letters_of_the_start_sheet_are_those_of_the_job(client, model, upload):

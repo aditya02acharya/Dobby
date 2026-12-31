@@ -20,7 +20,7 @@ from dobby.main import create_app
 from dobby.services import Services, build_services
 from dobby.store.migrate import upgrade
 from dobby.store.session import Database
-from tests.support import postgres
+from tests.support import postgres, sandbox
 from tests.support.clock import FakeClock
 
 
@@ -45,6 +45,15 @@ def template(postgres_url: str) -> Generator[str]:
     asyncio.run(migrate())
     yield name
     postgres.drop_database(postgres_url, name)
+
+
+@pytest.fixture(scope="session")
+def sandbox_server() -> Generator[tuple[str, str]]:
+    """URL and token of the real sandbox. Its jobs do not see each other, so tests share it."""
+    if not sandbox.available():
+        pytest.skip("needs the sandbox image")
+    with sandbox.running_sandbox() as address:
+        yield address
 
 
 @pytest.fixture

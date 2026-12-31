@@ -17,7 +17,7 @@ from sqlalchemy.orm import aliased
 
 from dobby.contract import CommandKind, CommandStatus, JobStatus
 from dobby.core.clock import Clock
-from dobby.jobs.state import run_clock
+from dobby.store.job_state import run_clock
 from dobby.store.session import Database
 from dobby.store.tables import CommandRow, EventRow, JobRow
 

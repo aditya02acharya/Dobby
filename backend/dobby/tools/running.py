@@ -10,7 +10,14 @@ from dobby.deliverables import Deliverables
 from dobby.sandbox.errors import SandboxRefused, SandboxUnavailable
 from dobby.sandbox.models import ExecResult
 
-from .base import ToolContext, ToolFailed, ToolResult, middle_out, outside
+from .base import (
+    ToolContext,
+    ToolFailed,
+    ToolResult,
+    middle_out,
+    outside,
+    path_in_one_line,
+)
 from .builtin import Arguments, BuiltIn
 from .delivering import named
 from .workcopy import WORK, WorkCopies
@@ -65,10 +72,11 @@ class RunCode(BuiltIn):
             ) from error
         if ctx.to_change:
             await self._keep(ctx, result)
+        changed = result.changed_files[:_MOST_FILES]
         data = {
             "exit_code": result.exit_code,
             "seconds": round(result.duration_ms / 1000, 1),
-            "files": [f"{file.change} {file.path}" for file in result.changed_files[:_MOST_FILES]],
+            "files": [f"{each.change} {path_in_one_line(each.path)}" for each in changed],
         }
         report = _report(result, args.timeout_seconds)
         if missing:
@@ -94,7 +102,7 @@ class RunCode(BuiltIn):
         """Files this run wrote that are deliverables, which only `register_file` makes current."""
         known = await self._deliverables.of_job(job_id)
         paths = [
-            file.path
+            path_in_one_line(file.path)
             for file in result.changed_files
             if file.change != "deleted"
             and not file.path.startswith(f"{DELIVERABLES}/")
@@ -109,7 +117,10 @@ def _report(result: ExecResult, limit: int) -> str:
         if output.strip():
             lines.append(f"{name}:\n{outside('the program', middle_out(output))}")
     if result.changed_files:
-        files = [f"- {file.change}: {file.path}" for file in result.changed_files[:_MOST_FILES]]
+        files = [
+            f"- {file.change}: {path_in_one_line(file.path)}"
+            for file in result.changed_files[:_MOST_FILES]
+        ]
         if (more := len(result.changed_files) - _MOST_FILES) > 0:
             files.append(f"- and {more:,} more")
         lines.append("\n".join(["Files:", *files]))

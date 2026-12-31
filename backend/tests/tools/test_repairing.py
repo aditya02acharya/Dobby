@@ -1,11 +1,9 @@
 """Seeing a fault, repairing a copy, and handing it over, in a real sandbox."""
 
 import asyncio
-import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import replace
 
-import httpx2
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -19,7 +17,7 @@ from dobby.services import Services, build_services
 from dobby.store.tables import JobFileRow, JobRow, MaterialPartRow, ReproductionRow
 from dobby.tools.base import ToolFailed
 from dobby.tools.workcopy import WorkCopies
-from tests.support import documents, sandbox
+from tests.support import documents
 from tests.support.faults import (
     COMMAND,
     TEST,
@@ -35,21 +33,6 @@ from tests.support.rows import job_file
 type Give = Callable[..., Awaitable[str]]
 
 PROGRAM = long_program(200)
-
-
-@pytest.fixture(scope="module")
-def sandbox_server() -> Generator[tuple[str, str]]:
-    if not sandbox.available():
-        pytest.skip("The sandbox image is not built.")
-    with sandbox.running_sandbox() as (url, token):
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            try:
-                if httpx2.get(f"{url}/health", timeout=2).is_success:
-                    break
-            except httpx2.HTTPError:
-                time.sleep(0.2)
-        yield url, token
 
 
 @pytest.fixture

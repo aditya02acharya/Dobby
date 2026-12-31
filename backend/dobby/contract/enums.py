@@ -96,7 +96,6 @@ class EndedBy(StrEnum):
     SILENT = "silent"  # the agent said nothing more
     STUCK = "stuck"  # the same steps again, after a warning and a fresh start
     FINISH = "finish"  # a person took what there was
-    LIMIT = "limit"  # money or working time
     DEADLINE = "deadline"
     NEXT_RUN = "next_run"  # of standing work: the next occasion had come
     CANCELLED = "cancelled"

@@ -1,7 +1,7 @@
 """The client against the real image."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator
 
 import pytest
 
@@ -16,26 +16,15 @@ from dobby.sandbox.errors import (
     SandboxUnavailable,
 )
 from tests.support import documents
-from tests.support.sandbox import available, running_sandbox
-
-pytestmark = pytest.mark.skipif(not available(), reason="needs Docker and the sandbox image")
 
 JOB = "job_client"
 
 
-@pytest.fixture(scope="module")
-def address() -> Generator[tuple[str, str]]:
-    with running_sandbox() as address:
-        yield address
-
-
 @pytest.fixture
-async def sandbox(address: tuple[str, str]) -> AsyncGenerator[Sandbox]:
-    url, token = address
+async def sandbox(sandbox_server: tuple[str, str]) -> AsyncGenerator[Sandbox]:
+    url, token = sandbox_server
     client = Sandbox(url, lambda: token)
-    async with asyncio.timeout(60):
-        while not (await client.status()).ok:
-            await asyncio.sleep(0.2)
+    await client.status()
     yield client
     await client.clear(JOB)
     await client.close()
@@ -159,13 +148,13 @@ async def test_a_page_is_used_like_a_person_would(sandbox):
     assert [step.ok for step in visit.steps] == [True, True], visit.steps
 
 
-async def test_status_for_the_system_page(sandbox, address):
+async def test_status_for_the_system_page(sandbox, sandbox_server):
     async with asyncio.timeout(60):
         while (status := await sandbox.status()).isolation == "unknown":
             await asyncio.sleep(0.5)
     assert status.ok
     assert status.isolation in {"container", "container+landlock"}
-    stranger = Sandbox(address[0], lambda: "wrong")
+    stranger = Sandbox(sandbox_server[0], lambda: "wrong")
     assert "token" in (await stranger.status()).detail
     with pytest.raises(SandboxUnavailable):
         await stranger.exec(JOB, ["true"])

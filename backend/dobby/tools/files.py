@@ -19,7 +19,7 @@ from dobby.sources.projects import Project
 from dobby.sources.quotable import why_not_read
 from dobby.store.session import Database
 
-from .base import ToolContext, ToolFailed, ToolResult, in_one_line, outside
+from .base import ToolContext, ToolFailed, ToolResult, in_one_line, outside, path_in_one_line
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
 from .delivering import find_deliverable
 from .looking import can_be_seen
@@ -67,7 +67,10 @@ class ListFiles(BuiltIn):
             listed = await self._workspace.sandbox.list(job_id)
         except SandboxUnavailable as error:
             return [f"- could not look: {error.message}"]
-        shown = [f"- {file.path} ({file.size:,} bytes)" for file in listed.files[:_MOST_FILES]]
+        shown = [
+            f"- {path_in_one_line(file.path)} ({file.size:,} bytes)"
+            for file in listed.files[:_MOST_FILES]
+        ]
         if len(listed.files) > _MOST_FILES or listed.truncated:
             shown.append("- and more; use run_code to look further")
         return shown or ["- empty"]
@@ -279,7 +282,7 @@ def _member(project: Project, wanted: str) -> str | None:
         return close[0]
     name = PurePosixPath(wanted).name
     same = close or [path for path in paths if PurePosixPath(path).name == name]
-    hint = f" Do you mean {', '.join(same[:5])}?" if same else ""
+    hint = f" Do you mean {', '.join(map(path_in_one_line, same[:5]))}?" if same else ""
     raise ToolFailed(f"There is no {in_one_line(wanted)} in this project.{hint}")
 
 

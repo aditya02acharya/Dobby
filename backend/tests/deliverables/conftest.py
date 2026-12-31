@@ -1,9 +1,7 @@
 """A job with two sources and claims about them."""
 
-import time
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator
 
-import httpx2
 import pytest
 
 from dobby.contract import ClaimKind
@@ -12,7 +10,6 @@ from dobby.evidence import QuoteIn
 from dobby.sandbox.client import Sandbox
 from dobby.services import Services
 from dobby.sources.extraction.extractor import Extractor
-from tests.support import sandbox
 from tests.support.buses import Desk, open_desk
 
 DELIVERED = QuoteIn(source=1, quote="taken delivery of 120 electric buses")
@@ -27,22 +24,6 @@ async def desk(services: Services) -> Desk:
     await evidences.claim(desk.job.id, "120 were delivered.", ClaimKind.FINDING, [DELIVERED])
     await evidences.claim(desk.job.id, "104 are in service.", ClaimKind.FINDING, [IN_SERVICE])
     return desk
-
-
-@pytest.fixture(scope="session")
-def sandbox_server() -> Generator[tuple[str, str]]:
-    if not sandbox.available():
-        pytest.skip("The sandbox image is not built.")
-    with sandbox.running_sandbox() as (url, token):
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            try:
-                if httpx2.get(f"{url}/health", timeout=2).is_success:
-                    break
-            except httpx2.HTTPError:
-                pass
-            time.sleep(0.2)
-        yield url, token
 
 
 @pytest.fixture

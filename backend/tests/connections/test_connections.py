@@ -10,8 +10,8 @@ from dobby.connections.client import McpClient
 from dobby.connections.problems import ToolNotUsable
 from dobby.connections.servers import Servers
 from dobby.contract import ConnectionToolEdit, ConnectionWrite, Verb
+from dobby.core.addresses import PrivateHosts
 from dobby.core.errors import Conflict, Invalid, NotFound
-from dobby.sources.addresses import PrivateHosts
 from dobby.sources.transport import GuardedTransport
 from dobby.store.tables import ConnectionRow, EventRow
 from tests.support.old_mcp import PAY, OldServer, paid, serve

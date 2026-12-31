@@ -13,7 +13,8 @@ from openai import AsyncOpenAI, AsyncStream
 from openai._streaming import ServerSentEvent
 
 from dobby import __version__
-from dobby.sources.addresses import AddressRefused, NameNotFound
+from dobby.core.addresses import AddressRefused, NameNotFound
+from dobby.core.answers import limited
 
 from .addresses import query_of, without_query
 from .failures import (
@@ -31,6 +32,8 @@ from .sign_in.base import SignIn
 # Between two signs of life. Some providers are silent while a model thinks.
 _TIMEOUT = openai.Timeout(connect=15.0, read=300.0, write=60.0, pool=60.0)
 _LOOKUP_SECONDS = 20.0
+_LARGEST_ANSWER = 20 * 1024 * 1024  # bytes: lists of models, and answers in one piece
+_LARGEST_STREAM = 100 * 1024 * 1024  # a stream sends hundreds of bytes for each token
 
 _STREAM = re.compile(r"\s*(data|event|id|retry)?:")
 _DATA = re.compile(r"^data:(.*)$", re.MULTILINE)
@@ -115,7 +118,11 @@ class Transport:
         leads to at the time: see `sources.setup.build_connection_transport`."""
         # Redirects are not followed: a key goes to the host it was entered for and no other.
         self._http = httpx2.AsyncClient(
-            transport=carrier, timeout=_TIMEOUT, follow_redirects=False, trust_env=False
+            transport=carrier,
+            timeout=_TIMEOUT,
+            follow_redirects=False,
+            trust_env=False,
+            event_hooks=limited(_most_of),
         )
 
     @asynccontextmanager
@@ -209,6 +216,14 @@ class Transport:
 _USER_AGENT = f"Dobby/{__version__}"
 
 
+def _most_of(response: httpx2.Response) -> int:
+    return _LARGEST_STREAM if _is_stream(response) else _LARGEST_ANSWER
+
+
+def _is_stream(response: httpx2.Response) -> bool:
+    return "text/event-stream" in response.headers.get("content-type", "")
+
+
 async def _signed_in[T](connection: Connection, ask: Callable[[httpx2.Auth], Awaitable[T]]) -> T:
     """Ask, and once more with a new token when the gateway did not know the first."""
     auth = await connection.sign_in.ready()
@@ -224,7 +239,7 @@ async def _signed_in[T](connection: Connection, ask: Callable[[httpx2.Auth], Awa
 async def _chunks(stream: _Stream, ending: Ending) -> AsyncIterator[dict[str, Any]]:
     response = stream.response
     started = False
-    if "text/event-stream" not in response.headers.get("content-type", ""):
+    if not _is_stream(response):
         for chunk in await _read_whole(response, ending):
             yield chunk
         return

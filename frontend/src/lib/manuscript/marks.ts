@@ -8,7 +8,7 @@ export const CLAIM_WORDS = "claim-words";
 export const CLAIM_MARKER = "claim-marker";
 export const PERSON_WORDS = "person-words";
 
-const MARKER = /\[\^c(\d+)\]/g;
+export const MARKER = /\[\^c(\d+)\]/g;
 /** A marker cut off while the text is still being written. */
 const UNFINISHED_MARKER = /\[(?:\^(?:c\d*)?)?$/;
 

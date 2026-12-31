@@ -14,7 +14,7 @@ from dobby.budget.prices import Prices
 from dobby.contract import CommandKind, CommandStatus, EndedBy, JobMode, Limits, Phase, StrandRole
 from dobby.core.tokens import text_tokens
 from dobby.gateway.tokens import most_tokens
-from dobby.jobs.state import NEXT_RUN
+from dobby.store.job_state import NEXT_RUN
 from dobby.store.tables import (
     ClauseRow,
     CommandRow,

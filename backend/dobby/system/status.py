@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby import __version__
 from dobby.contract import SystemPart, SystemStatus
 from dobby.core.clock import Clock
-from dobby.core.config import Settings
 from dobby.store.pairing import Pairing
 from dobby.store.session import Database
 from dobby.store.tables import GatewayRow, WorkerRow
@@ -24,12 +23,12 @@ _NOT_SEEN = "Not known while no worker reports."
 
 class SystemReader:
     def __init__(
-        self, database: Database, clock: Clock, settings: Settings, pairing: Pairing
+        self, database: Database, clock: Clock, pairing: Pairing, *, can_send_email: bool
     ) -> None:
         self._database = database
         self._pairing = pairing
         self._clock = clock
-        self._settings = settings
+        self._can_send_email = can_send_email
 
     async def read(self) -> SystemStatus:
         """Never raises: when something is broken, this page is where people look."""
@@ -56,7 +55,7 @@ class SystemReader:
             isolation=isolation,
             isolation_problem=problem,
             search=report.search if report else [],
-            email_ready=bool(self._settings.smtp_host and self._settings.smtp_from),
+            email_ready=self._can_send_email,
         )
 
     async def _worker(self, session: AsyncSession) -> tuple[SystemPart, WorkerReport | None]:

@@ -1,22 +1,18 @@
 """Jobs that make files, with the real sandbox and every check there is."""
 
 import time
-from collections.abc import Generator
 
-import httpx2
 import pytest
 from starlette.responses import Response
 
 from dobby.contract import CheckStatus, CommandKind, DeliverableKind, JobStatus, Support
-from dobby.services import Services
-from tests.support import sandbox
 from tests.support.web import Site
 
 from .harness import Engine
 from .script import Script, submits, use, writes
 from .test_whole_jobs import researches, substantial
 
-pytestmark = pytest.mark.skipif(not sandbox.available(), reason="needs the sandbox image")
+pytestmark = pytest.mark.real_sandbox
 
 WORKBOOK = """
 from openpyxl import Workbook
@@ -31,30 +27,6 @@ sheet.column_dimensions["C"].width = 20
 book.save("bus_costs.xlsx")
 print("rows", sheet.max_row)
 """
-
-
-@pytest.fixture(scope="module")
-def running() -> Generator[tuple[str, str]]:
-    with sandbox.running_sandbox() as (url, token):
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            try:
-                if httpx2.get(f"{url}/health", timeout=2).status_code == 200:
-                    break
-            except httpx2.HTTPError:
-                pass
-            time.sleep(0.2)
-        yield url, token
-
-
-@pytest.fixture
-def sandbox_address(running: tuple[str, str]) -> tuple[str, str]:
-    return running
-
-
-@pytest.fixture
-def product(services: Services) -> Services:
-    return services
 
 
 async def test_a_spreadsheet(engine: Engine, script: Script) -> None:

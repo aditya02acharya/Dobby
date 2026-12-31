@@ -6,21 +6,21 @@ import io
 import pytest
 from PIL import Image
 
+from dobby.checks.kinds.controls import ControlsRespond, RunsAlone
 from dobby.checks.kinds.designs import InteractionsWork
-from dobby.checks.kinds.interactive import AnswersHold, ControlsRespond, RunsAlone
+from dobby.checks.kinds.interactive import AnswersHold
 from dobby.contract import CheckStatus, JobStatus
 from dobby.services import Services
 from dobby.store.tables import ToolCallRow
-from tests.support import documents, sandbox
+from tests.support import documents
 
 from . import harness
 from .harness import Engine
 from .script import Script, submits, use, writes
 from .test_material import add_job, handed
-from .test_real_files import product, running, sandbox_address  # noqa: F401 (fixtures)
 from .test_whole_jobs import substantial
 
-pytestmark = pytest.mark.skipif(not sandbox.available(), reason="needs the sandbox image")
+pytestmark = pytest.mark.real_sandbox
 
 
 @pytest.fixture

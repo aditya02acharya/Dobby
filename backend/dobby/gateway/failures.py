@@ -13,8 +13,8 @@ from typing import override
 import httpx2
 import openai
 
+from dobby.core.addresses import AddressRefused, NameNotFound
 from dobby.core.errors import DobbyError
-from dobby.sources.addresses import AddressRefused, NameNotFound
 
 from .errors import GatewayAddressRefused
 

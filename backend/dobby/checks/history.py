@@ -111,6 +111,36 @@ async def worked_by(session: AsyncSession, job: JobRow) -> frozenset[str]:
     return frozenset([job.model, *used])
 
 
+@dataclass(frozen=True)
+class Unreported:
+    """An assistant that ended without a report of its own."""
+
+    title: str
+    stopped_by: str  # a person, or empty
+
+
+async def unreported(session: AsyncSession, job: JobRow) -> Sequence[Unreported]:
+    """In this round. One that had reported and was set to work again is not among them. One that
+    used all of its steps is, although it ended like those that reported."""
+    ends = await session.execute(
+        select(StrandRow.id, StrandRow.title, EventRow.actor, EventRow.data["reported"].astext)
+        .join(EventRow, EventRow.data["strand_id"].astext == StrandRow.id)
+        .where(
+            StrandRow.job_id == job.id,
+            StrandRow.round == job.round,
+            EventRow.job_id == job.id,
+            EventRow.type == "strand.finished",
+        )
+        .order_by(StrandRow.created_at, StrandRow.id, EventRow.seq)
+    )
+    found, reported = dict[str, Unreported](), set[str]()
+    for strand_id, title, actor, has_reported in ends:
+        found[strand_id] = Unreported(title, "" if actor == "engine" else actor)
+        if has_reported != "false":
+            reported.add(strand_id)
+    return [each for strand_id, each in found.items() if strand_id not in reported]
+
+
 async def last_said(session: AsyncSession, job: JobRow, name: str) -> str:
     """What the lead said at hand-in, in this round. When the result of an earlier round stands
     again and nobody has handed in since, what it said then."""

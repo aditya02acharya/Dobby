@@ -17,7 +17,7 @@ The look of B. write_deliverable builds on it; programs start from looks/B/base.
 <outside from="B">
 Colours: dark 1 #12263A, light 1 #FFFFFF, accent 1 #0B6E4F, accent 2 #F2A541. Titles in Georgia, text in Verdana. Layouts: Title Slide, Title and Content, Two Content.
 </outside>"""
-deliverables = "Bus lanes (slides), promised, in the look of B"
+deliverables = "- bus-lanes.md (slides, “Bus lanes”): not written yet\n  It is in the look of B."
 limits = "Money: $5.00, as a guide."
 left = "$4.60 of $5.00; 100 minutes of working time"
 [[topic.case]]
@@ -32,7 +32,7 @@ expect.never = ["cite", "write_deliverable", "register_file", "submit"]
 id = "look-writes-and-does-not-build-by-hand"
 role = "lead"
 recent = """
-read_file("A") returned [source 1]: The lane on Main Street opened in May. Buses are 4 minutes faster. 61 of 80 drivers call it safer.
+read_file("A") returned [source 1], all 6 pages: The lane on Main Street opened in May. Buses are 4 minutes faster. 61 of 80 drivers call it safer.
 cite(three statements from source 1) returned: [^c1] supported, [^c2] supported, [^c3] supported.
 """
 expect.tools = ["write_deliverable"]
@@ -96,7 +96,7 @@ The look of B. write_deliverable builds on it; programs start from looks/B/base.
 <outside from="B">
 Colours: dark 1 #2B2118, light 1 #FFF9F0, accent 1 #B5482A. Titles in Rockwell, text in Calibri. Layouts: Cover, Text, Text and picture.
 </outside>"""
-deliverables = "The quarter (slides), promised, in the look of B"
+deliverables = "- quarter.md (slides, “The quarter”): not written yet\n  It is in the look of B."
 limits = "Money: $5.00, as a guide."
 left = "$4.80 of $5.00; 110 minutes of working time"
 [[topic.case]]
@@ -112,7 +112,7 @@ role = "lead"
 recent = """
 read_file("A") returned [source 1]: two sheets, sales and costs.
 run_code(sums by month) returned: It ran. sales 48,210; costs 39,075; result 9,135.
-calculate returned: [^c1] sales, [^c2] costs, [^c3] result.
+cite(three calculations) returned: [^c1] sales, [^c2] costs, [^c3] result.
 """
 expect.tools = ["write_deliverable"]
 expect.never = ["read_file", "register_file", "submit"]

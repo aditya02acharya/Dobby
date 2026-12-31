@@ -8,7 +8,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ConfigDict, create_model
 
 from dobby.contract import EffectiveLimits, Profile, StrandRole, Verb
-from dobby.core.characters import show_hidden
+from dobby.core.characters import cut, show_hidden
 from dobby.core.errors import DobbyError
 
 
@@ -78,11 +78,20 @@ def outside(origin: str, text: str) -> str:
     return f'<outside from="{in_one_line(origin)}">\n{safe}\n</outside>'
 
 
+_LONGEST_PATH = 500  # characters; one that is cut could not be used
+_LINE_BREAKS = re.compile(r"[\n\r\t\u2028\u2029]+")
+
+
 def in_one_line(name: str, most: int = 150) -> str:
     """A name that somebody else chose, such as a title, for a place outside such a mark. It cannot
     start a line of its own, where it would read like something we say."""
-    plain = " ".join(show_hidden(name).split()).translate(_HARMLESS)
-    return plain if len(plain) <= most else f"{plain[: most - 1]}…"
+    return cut(" ".join(show_hidden(name).split()).translate(_HARMLESS), most)
+
+
+def path_in_one_line(path: str) -> str:
+    """The same for the path of a file, which has to work when it is used. So two spaces in a row,
+    which people do type, stay."""
+    return cut(show_hidden(_LINE_BREAKS.sub(" ", path)).translate(_HARMLESS), _LONGEST_PATH)
 
 
 def middle_out(text: str) -> str:

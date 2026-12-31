@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CodeChanges, Member, ProjectText } from "./contract";
+import { base } from "./deliverables";
 import { ApiError, api, apiPath } from "./http";
 import { keys } from "./keys";
 
 // What a repaired program or project is made of, and what was changed in it.
-
-const base = (job: string, deliverable: string, version: number) => ["jobs", job, "deliverables", deliverable, "versions", version] as const;
 
 const ASK_AGAIN = 2_000;
 const MOST_TRIES = 60;

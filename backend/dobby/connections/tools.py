@@ -2,12 +2,11 @@
 
 import re
 from collections.abc import Collection, Sequence
-from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from dobby.contract import Action, ActionStatus, Permission, Verb
-from dobby.sources.domains import refusal
+from dobby.contract import Permission, Verb
+from dobby.core.domains import refusal
 from dobby.sources.library import Sources
 from dobby.tools.base import (
     RemoteArguments,
@@ -17,6 +16,7 @@ from dobby.tools.base import (
     outside,
     remote_schema,
 )
+from dobby.tools.proposing import Proposer, propose
 
 from .problems import CallRefused, NoAnswer
 from .results import as_source, result_text
@@ -24,25 +24,6 @@ from .servers import AcceptedTool, Servers
 
 _LONGEST_NAME = 64
 _FIRST_READ = 12_000  # characters
-
-
-class Proposer(Protocol):
-    """`actions.Actions`, as far as a tool needs it."""
-
-    async def propose(
-        self,
-        job_id: str,
-        tool: str,
-        request: dict[str, Any],
-        *,
-        strand_id: str | None = None,
-        action_id: str | None = None,
-        epoch: int | None = None,
-    ) -> Action: ...
-
-    async def run(self, action_id: str) -> Action: ...
-
-    def reply(self, action: Action) -> str: ...
 
 
 class _RemoteTool:
@@ -147,22 +128,7 @@ async def _propose(
         "tool": tool.definition.name,
         "arguments": args.values(),
     }
-    action = await actions.propose(
-        ctx.job_id,
-        "mcp",
-        request,
-        strand_id=ctx.strand_id,
-        action_id=ctx.record_id("act") if ctx.call_id else None,
-        epoch=ctx.epoch,
-    )
-    if action.status == ActionStatus.APPROVED:
-        action = await actions.run(action.id)
-    return ToolResult(
-        actions.reply(action),
-        {"action_id": action.id, "status": action.status},
-        failed=action.status == ActionStatus.FAILED,
-        action_id=action.id,
-    )
+    return await propose(actions, ctx, "mcp", request)
 
 
 def remote_tools(

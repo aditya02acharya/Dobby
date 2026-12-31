@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import CheckStatus, CommandKind
+from dobby.core.characters import cut
 from dobby.deliverables.passages import compare
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
@@ -170,5 +171,4 @@ def _changes(before: str, after: str) -> list[str]:
 
 
 def _short(text: str) -> str:
-    plain = " ".join(text.split())
-    return plain if len(plain) <= _LONGEST_PART else plain[:_LONGEST_PART].rstrip() + " …"
+    return cut(" ".join(text.split()), _LONGEST_PART)

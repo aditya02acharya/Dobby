@@ -12,13 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import EffectiveLimits, MaterialUse, Source, SourceKind, SourceMode
 from dobby.core.canonical import sha256
 from dobby.core.clock import Clock
+from dobby.core.domains import refusal
 from dobby.core.errors import Conflict, Invalid, LimitReached, NotFound
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import FileRow, JobFileRow, JobRow, SourceRow, StrandRow
 
-from .domains import refusal
 from .extraction.document import Extracted
 from .extraction.extractor import Extractor
 from .extraction.kinds import Given

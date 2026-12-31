@@ -9,7 +9,7 @@ from dobby.contract import SpendPurpose, StrandRole
 from dobby.core.tokens import message_tokens
 from dobby.gateway.errors import ContextOverflow, ImagesUnsupported
 from dobby.gateway.types import ModelTurn
-from dobby.jobs.state import worked_in_round
+from dobby.store.job_state import worked_in_round
 from dobby.store.tables import MessageKind, RoundRow, ToolCallRow
 from dobby.store.tables.base import storable_json
 from dobby.tools.base import in_one_line

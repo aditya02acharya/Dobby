@@ -77,6 +77,16 @@ def test_a_notice_comes_to_those_who_get_it(case: Case):
     assert shipped()[notice].system in suite_for(notice).ask(shipped()[notice], case).user
 
 
+def test_an_assistant_is_not_shown_the_files_that_the_lead_promised():
+    for role, is_shown in (("lead", True), ("assistant", False)):
+        cases = [each for each in every("notices") if each.text("role") == role]
+        named = [each for each in cases if each.text("deliverables")]
+        assert named
+        for each in named:
+            asked = suite_for(role).ask(shipped()[role], each).user
+            assert ("\nDeliverables:\n" in asked) == is_shown
+
+
 @of("look")
 def test_what_a_picture_shows_is_not_told_in_words(case: Case):
     question = suite_for("look").ask(shipped()["look"], case)

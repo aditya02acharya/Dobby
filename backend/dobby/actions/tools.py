@@ -1,11 +1,12 @@
 """The two tools with which an agent asks for an effect outside its workspace."""
 
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from pydantic import Field
 
-from dobby.contract import ActionStatus, Permission, StrandRole, Verb
+from dobby.contract import Permission, StrandRole, Verb
 from dobby.tools.base import ToolContext, ToolResult
+from dobby.tools.proposing import propose
 
 from .email import EmailExecutor, EmailRequest
 from .ledger import Actions
@@ -85,25 +86,7 @@ async def _propose(
     tool: str,
     args: ProposeEmailArguments | ProposeRequestArguments,
 ) -> ToolResult:
-    request: dict[str, Any] = args.model_dump(
-        exclude={"reason", "terms", "replaces_id"}, exclude_unset=True
-    )
-    action = await actions.propose(
-        ctx.job_id,
-        tool,
-        request,
-        reason=args.reason,
-        terms=args.terms,
-        strand_id=ctx.strand_id,
-        replaces_id=args.replaces_id,
-        action_id=ctx.record_id("act") if ctx.call_id else None,
-        epoch=ctx.epoch,
-    )
-    if action.status == ActionStatus.APPROVED:
-        action = await actions.run(action.id)
-    return ToolResult(
-        actions.reply(action),
-        {"action_id": action.id, "status": action.status},
-        failed=action.status == ActionStatus.FAILED,
-        action_id=action.id,
-    )
+    own = {"reason", "terms", "replaces_id"}
+    request = args.model_dump(exclude=own, exclude_unset=True)
+    said = args.model_dump(include=own)
+    return await propose(actions, ctx, tool, request, **said)

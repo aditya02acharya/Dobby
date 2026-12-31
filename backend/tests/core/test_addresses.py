@@ -2,7 +2,7 @@ from ipaddress import ip_address
 
 import pytest
 
-from dobby.sources.addresses import (
+from dobby.core.addresses import (
     AddressRefused,
     BadAddress,
     PrivateHosts,
@@ -12,7 +12,7 @@ from dobby.sources.addresses import (
     is_public,
     read_target,
 )
-from dobby.sources.domains import belongs_to, refusal
+from dobby.core.domains import belongs_to, refusal
 from tests.support.limits import limits
 
 

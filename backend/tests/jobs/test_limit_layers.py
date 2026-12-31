@@ -18,7 +18,7 @@ from dobby.contract import (
     SourceMode,
     Verb,
 )
-from dobby.sources.domains import belongs_to
+from dobby.core.domains import belongs_to
 from tests.support.rows import MOMENT, job_row
 
 _SITES = ["example.com", "docs.example.com", "other.example", "news.example"]

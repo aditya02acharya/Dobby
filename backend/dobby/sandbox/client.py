@@ -109,6 +109,14 @@ class Sandbox:
         except SandboxFileMissing:
             pass
 
+    async def discard(self, space: str) -> None:
+        """Clear a workspace that nobody needs any more. What was done in it stands when that
+        fails, because the sandbox removes unused workspaces by itself."""
+        try:
+            await self.clear(space)
+        except SandboxUnavailable, SandboxRefused:
+            pass
+
     # --- Running programs -----------------------------------------------------
 
     async def exec(

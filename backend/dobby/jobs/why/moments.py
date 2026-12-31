@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from dobby.checks.words import count, ended, quoted
 from dobby.contract import CostBasis, Why, WhyRest
-from dobby.jobs.state import NEXT_RUN
+from dobby.store.job_state import NEXT_RUN
 from dobby.store.tables import (
     CommandRow,
     ConflictRow,

@@ -9,7 +9,7 @@ from starlette.requests import ClientDisconnect
 
 from dobby.contract import Contract, FileInfo, FileOrigin, JobStatus, Peek, Role
 from dobby.core.errors import Forbidden, Invalid
-from dobby.organisation.access import require_file, require_job
+from dobby.organisation.access import require_file, require_job, without_hidden_jobs
 
 from .dependencies import CurrentPerson, Member, ServicesDep
 
@@ -83,7 +83,9 @@ async def take_result(wanted: ResultWanted, services: ServicesDep, person: Membe
 @router.get("/{file_id}")
 async def read_info(file_id: str, services: ServicesDep, person: CurrentPerson) -> FileInfo:
     async with services.database.session() as session:
-        return FileInfo.model_validate(await require_file(session, person, file_id))
+        file = FileInfo.model_validate(await require_file(session, person, file_id))
+        [shown] = await without_hidden_jobs(session, person, [file])
+        return shown
 
 
 @router.get("/{file_id}/peek")

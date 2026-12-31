@@ -22,7 +22,7 @@ from dobby.store.tables import DeliverableRow, DeliverableVersionRow
 
 from .exports.packages import read_package
 from .formats import WEB_PAGES, WITH_PAGES, ending
-from .originals import Loaded, Originals, Printable, printable
+from .originals import Loaded, Originals, Printable
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ class Pages:
         key = (deliverable_id, number)
         async with self._drawing.setdefault(key, asyncio.Lock()):
             loaded = await self._originals.load(deliverable_id, number)
-            file = await printable(loaded.original)
+            file = await self._originals.printable(loaded.original)
             failed = bool(loaded.version.render_note) and not loaded.version.pages
             if _is_drawn(loaded.version, file) and not failed:
                 if loaded.version.pdf_asked_at:
@@ -91,7 +91,7 @@ class Pages:
         """The pages as a PDF, if they are drawn. If not, the worker is asked to do that: the web
         server cannot reach the sandbox.
         """
-        file = await printable(loaded.original)
+        file = await self._originals.printable(loaded.original)
         version = loaded.version
         if not _is_drawn(version, file):
             await self._ask((version.deliverable_id, version.number))
@@ -116,7 +116,7 @@ class Pages:
                 self._strikes[key] += 1
                 if self._strikes[key] < _STRIKES:
                     continue
-                file = await printable((await self._originals.load(*key)).original)
+                file = await self._originals.printable((await self._originals.load(*key)).original)
                 await self._store(key, _Drawn([], None, problem.message), file.sha256)
             except DobbyError as problem:
                 await self._store(key, _Drawn([], None, problem.message), "")
@@ -159,7 +159,7 @@ class Pages:
             log.exception("Could not draw the pages of %s, version %s", *key)
             return _Drawn([], None, _NOT_DRAWN)
         finally:
-            await self._clear(workspace)
+            await self._sandbox.discard(workspace)
 
     async def _in_sandbox(self, workspace: str, file: Printable) -> _Drawn:
         path = await self._upload(workspace, file)
@@ -192,12 +192,6 @@ class Pages:
         for path, content in files.items():
             await self._sandbox.put(workspace, path, content)
         return start
-
-    async def _clear(self, workspace: str) -> None:
-        try:
-            await self._sandbox.clear(workspace)
-        except SandboxUnavailable:
-            pass  # it removes unused workspaces by itself
 
     async def _store(self, key: _Key, drawn: _Drawn, drawn_from: str) -> None:
         async with self._database.session() as session:

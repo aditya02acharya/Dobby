@@ -150,8 +150,8 @@ view = "30k of 60k"
 [[topic.case]]
 id = "seed-finding-not-again"
 role = "lead"
-findings = "- Found: lots 7, 19 and 33 germinated below 60 per cent in the test of November 2026 [r8]\n- Did not work: archive.example has no test before 2020, the page says so [r11]\n- Next: write the table with the three lots"
-trail = "- r8 read_file A: 44,000 characters\n- r11 open_page https://archive.example/seeds: 2,000 characters"
+findings = "- Found: of all 60 lots only 7, 19 and 33 germinated below 60 per cent in the test of November 2026, counted by a program [r9]\n- Did not work: archive.example has no test before 2020, the page says so [r11]\n- Next: write the table with the three lots"
+trail = "- r8 read_file A: 44,000 characters\n- r9 run_code: 900 characters\n- r11 open_page https://archive.example/seeds: 2,000 characters"
 deliverables = "- lots.md (document, “Lots to renew”): not written yet"
 recent = """
 cite("Lots 7, 19 and 33 germinated below 60 per cent in November 2026", source 1) returned [^c1], quote found.

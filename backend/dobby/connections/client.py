@@ -1,10 +1,10 @@
 """Talking to MCP servers over streamable HTTP. One connection for each request, nothing kept."""
 
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, override
+from typing import Any
 
 import httpx2
 from mcp import Client, MCPError
@@ -23,8 +23,9 @@ from mcp.types import Tool as ListedTool
 from pydantic import ValidationError
 
 from dobby import __version__
+from dobby.core.addresses import AddressRefused, NameNotFound, PrivateHosts
+from dobby.core.answers import ask_uncompressed, keep_below
 from dobby.core.errors import DobbyError
-from dobby.sources.addresses import AddressRefused, NameNotFound, PrivateHosts
 from dobby.sources.transport import GuardedTransport
 
 from .problems import CallRefused, ConnectionProblem, NoAnswer, SignInRefused, Unreachable
@@ -84,7 +85,7 @@ class McpClient:
             headers=headers,
             trust_env=False,  # a proxy comes from the settings, with the transport
             timeout=httpx2.Timeout(self._call_seconds, connect=_CONNECT_SECONDS),
-            event_hooks={"request": [_hurry_goodbye], "response": [watch.see]},
+            event_hooks={"request": [ask_uncompressed, _hurry_goodbye], "response": [watch.see]},
         )
         try:
             async with http:
@@ -205,29 +206,10 @@ class _Watch:
             media_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
             self.status = response.status_code
             self.in_protocol = response.status_code == 200 and media_type in _MEDIA_TYPES
-        response.stream = _Limited(response.stream, self)
+        keep_below(response, _LARGEST_ANSWER, refused=self.not_in_protocol)
 
-
-class _Limited(httpx2.AsyncByteStream):
-    """Stops reading an answer that would fill the memory."""
-
-    def __init__(self, stream: Any, watch: _Watch) -> None:
-        self._stream = stream
-        self._watch = watch
-
-    @override
-    async def __aiter__(self) -> AsyncIterator[bytes]:
-        size = 0
-        async for chunk in self._stream:
-            size += len(chunk)
-            if size > _LARGEST_ANSWER:
-                self._watch.in_protocol = False
-                raise httpx2.RemoteProtocolError("The answer is too large.")
-            yield chunk
-
-    @override
-    async def aclose(self) -> None:
-        await self._stream.aclose()
+    def not_in_protocol(self) -> None:
+        self.in_protocol = False
 
 
 def _first(group: BaseExceptionGroup[Any]) -> Exception:

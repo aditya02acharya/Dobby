@@ -1,6 +1,7 @@
 """What an answer over HTTP says, or does not say, about whether a call was carried out."""
 
 import asyncio
+import gzip
 import socket
 from collections.abc import AsyncIterator
 
@@ -10,7 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from dobby.connections.client import McpClient, Server
-from dobby.connections.problems import CallRefused, NoAnswer
+from dobby.connections.problems import CallRefused, NoAnswer, Unreachable
 from dobby.connections.results import result_text
 from tests.support.old_mcp import Broken, OldServer, paid, serve
 from tests.support.web import Site, running_site
@@ -75,6 +76,25 @@ async def test_an_answer_that_is_none_leaves_the_call_open(site, strange):
     with pytest.raises(NoAnswer):
         await pay(site, server)
     assert server.calls == 1
+
+
+async def test_a_small_answer_that_unpacks_to_a_huge_one_is_not_taken(site):
+    async def bomb(_: Request) -> Response:
+        packed = gzip.compress(b" " * 50_000_000)
+        return Response(packed, media_type="application/json", headers={"content-encoding": "gzip"})
+
+    server = OldServer(bomb)
+    with pytest.raises(NoAnswer):
+        await pay(site, server)
+    assert {each.headers["accept-encoding"] for each in site.requests} == {"identity"}
+    site.pages["/mcp"] = Response(
+        gzip.compress(b" " * 50_000_000),
+        media_type="application/json",
+        headers={"content-encoding": "gzip"},
+    )
+    with pytest.raises(Unreachable):
+        async with McpClient().session(Server("Old", f"{site.url}/mcp", None)) as session:
+            await session.tools()
 
 
 async def test_a_server_that_dies_during_the_call():

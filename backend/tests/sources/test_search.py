@@ -6,8 +6,8 @@ import httpx2
 import pytest
 from mock_gateway.testing import running_gateway
 
+from dobby.core.addresses import Address, NameNotFound, PrivateHosts
 from dobby.core.errors import Invalid, LimitReached
-from dobby.sources.addresses import Address, NameNotFound, PrivateHosts
 from dobby.sources.fetched import FetchOutcome
 from dobby.sources.search.keyed import Brave, Exa, Tavily
 from dobby.sources.search.provider import CouldNotSearch, Found, Wanted

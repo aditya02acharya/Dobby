@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import SpendPurpose
 from dobby.core.errors import DobbyError
 from dobby.gateway.types import Finish, ModelTurn
-from dobby.jobs.state import worked_in_round
+from dobby.store.job_state import worked_in_round
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import EventRow, StrandRow, StrandStatus, ToolCallRow, ToolCallState
 from dobby.tools.finishing import Submit

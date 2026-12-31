@@ -18,7 +18,7 @@ from typing import override
 
 import httpx2
 
-from .addresses import (
+from dobby.core.addresses import (
     Address,
     NameNotFound,
     PrivateHosts,

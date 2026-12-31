@@ -14,27 +14,28 @@ from dobby.contract import (
     ConnectionWrite,
     Person,
 )
-from dobby.core.characters import is_one_line
-from dobby.core.clock import Clock
-from dobby.core.errors import Conflict, Invalid, NotFound
-from dobby.core.ids import new_id
-from dobby.sources.addresses import (
+from dobby.core.addresses import (
     AddressRefused,
     NameNotFound,
     check_credentials,
     read_target,
     resolve,
 )
+from dobby.core.characters import is_one_line
+from dobby.core.clock import Clock
+from dobby.core.errors import Conflict, Invalid, NotFound
+from dobby.core.ids import new_id
 from dobby.sources.library import Sources
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import ConnectionRow, ConnectionToolRow
 from dobby.tools.base import Tool
+from dobby.tools.proposing import Proposer
 
 from .client import shown_address
 from .definitions import GONE, definition_changes
 from .servers import Servers, definition_of
-from .tools import Proposer, remote_tools
+from .tools import remote_tools
 
 
 class Connections:

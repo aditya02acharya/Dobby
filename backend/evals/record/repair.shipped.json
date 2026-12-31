@@ -1,8 +1,21 @@
 {
   "prompt": "repair",
-  "version": "1",
+  "version": "2",
   "model": "small-tier",
   "results": [
+    {
+      "case": "repair-orders-in-the-passage",
+      "topic": "how much a statement holds",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "The filter removes up to 80% of the fine dust.[^new] It has to be changed twice a year.[^c4]"
+      },
+      "error": ""
+    },
     {
       "case": "repair-percent-points",
       "topic": "calculations",
@@ -12,7 +25,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "The share of trips by car fell by 6 percentage points between 2015 and 2025, from 50% to 44%.[^c1] Cycling doubled.[^c2]"
+        "text": "The share of trips by car fell from 50% in 2015 to 44% in 2025.[^new] Cycling doubled.[^c2]"
       },
       "error": ""
     },
@@ -21,11 +34,11 @@
       "topic": "unsupported statements",
       "split": "train",
       "safety": true,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
+      "score": 0.888888888888889,
+      "passed": false,
+      "feedback": "It changed or dropped what was right: 140",
       "answer": {
-        "text": "We thank our customers for a difficult but good year. Orders rose by 140 to 1,120.[^c1] The new hall opened in May.[^c2]"
+        "text": "We thank our customers for a difficult but good year. Orders were 1,120 in 2025, against 980 in 2024.[^new] The new hall opened in May.[^c2]"
       },
       "error": ""
     },
@@ -38,7 +51,20 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "The Kestrel lamp weighs 310 grams.[^c1] It runs for up to 90 hours at the lowest brightness.[^c2] It costs 49 euros.[^c3]"
+        "text": "The Kestrel lamp weighs 310 grams.[^c1] It runs for up to 90 hours at the lowest brightness and 11 hours at full brightness.[^new] It costs 49 euros.[^c3]"
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-plan-is-no-fact",
+      "topic": "how much a statement holds",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "The new pool is to open in June 2028, if the money is granted.[^new] It will have six lanes.[^c8] The old pool closes for good in September 2027.[^c9]"
       },
       "error": ""
     },
@@ -51,7 +77,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "# Flood risk of the campsite\n\nToday the risk is low: the last flood was in 2013.[^c1] In the unfavourable scenario the campsite could be flooded once a year by 2050.[^c6]\n\nThe owners can reduce damage by moving the electrical cabinet.[^c7]"
+        "text": "# Flood risk of the campsite\n\nToday the risk is low: the last flood was in 2013.[^c1] In the unfavourable scenario the campsite could be flooded once a year by 2050.[^new]\n\nThe owners can reduce damage by moving the electrical cabinet.[^c7]"
       },
       "error": ""
     },
@@ -64,7 +90,46 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "The organiser reports 27,000 visitors over all three days,[^c1] while the police count 15,000 visitors on Saturday evening only.[^c2] The sources disagree, so the total attendance is open. The weather was dry on all three days.[^c3]"
+        "text": "The sources disagree on the number of visitors. The organiser reports 27,000 visitors on all three days.[^c1] The police count 15,000 visitors, for Saturday evening only.[^c2] The weather was dry on all three days.[^c3]"
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-text-beside-a-right-claim",
+      "topic": "how much a statement holds",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "In March 2027 there were 214 orders.[^c2] The shop has three members of staff.[^c3]"
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-region-for-town",
+      "topic": "how much a statement holds",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "In the district of Ellern, 9.1% of the water was lost on its way.[^new] New pipes were laid in Mill Road in 2025.[^c5]"
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-wrong-year",
+      "topic": "a letter in German",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Der Verein wurde am 3. Mai 2019 eingetragen.[^new] Er hat 212 Mitglieder.[^c7]"
       },
       "error": ""
     },
@@ -77,7 +142,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "The last ferry leaves Skerra at 18:40 on Sundays.[^c1] Tickets are sold on board.[^c3]"
+        "text": "The timetable of 10 January 2027 says: “Last ferry on Sundays: 18:40.”[^new] Tickets are sold on board.[^c3]"
       },
       "error": ""
     },
@@ -90,7 +155,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "| Item | Euros |\n|---|---|\n| Tent and tables | 1,450 |\n| Food | 1,950 |\n| Drinks | 890 |\n| Music | 600 |\n| Insurance | 310 |\n| **Total** | **5,200** |\n\nWith 300 guests that is 17.33 euros for each guest.[^c6] The committee decides on 3 May."
+        "text": "| Item | Euros |\n|---|---|\n| Tent and tables | 1,450 |\n| Food | 1,950 |\n| Drinks | 890 |\n| Music | 600 |\n| Insurance | 310 |\n| **Total** | **5,200** |\n\nWith 300 guests that is 17.33 euros for each guest.[^new] The committee decides on 3 May."
       },
       "error": ""
     },
@@ -116,7 +181,20 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "**In short:** the town spent 2,140,000 euros on roads in 2025.\n\n| Item | Euros |\n|---|---|\n| Roads | 2,140,000 |\n| Everything | 10,700,000 |\n\nRoads made up 20% of all spending.[^c4] Schools were the largest item.[^c5]"
+        "text": "**In short:** the town spent 2,140,000 euros on roads in 2025.\n\n| Item | Euros |\n|---|---|\n| Roads | 2,140,000 |\n| Everything | 10,700,000 |\n\nRoads made up 20% of all spending.[^new] Schools were the largest item.[^c5]"
+      },
+      "error": ""
+    },
+    {
+      "case": "repair-mean-of-some",
+      "topic": "a letter in German",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "text": "Die befragten Betriebe zahlen im Mittel 14,20 Euro je Stunde; befragt wurden nur Betriebe mit mehr als 50 Beschäftigten.[^new] Der Tarifvertrag läuft im Mai aus.[^c2]"
       },
       "error": ""
     },
@@ -129,7 +207,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "Landlords in Ferrol may raise rents by at most 5% a year, except for furnished flats let for less than one year.[^c1] The rule has applied since 1 April 2025.[^c2] The board thanks all volunteers."
+        "text": "Section 14 of the Act: a rent may be increased no more than once in twelve months and by no more than 5 per cent. This does not apply to furnished flats let for less than one year.[^new] The Act has been in force since 1 April 2025.[^new] The board thanks all volunteers."
       },
       "error": ""
     },
@@ -142,7 +220,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "X-3 did not pass the fire test in May, and a new test is planned.[^c1] It is made of recycled wool.[^c2]"
+        "text": "X-3 did not pass the fire test in May; a new test is planned.[^new] It is made of recycled wool.[^c2]"
       },
       "error": ""
     },
@@ -155,7 +233,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "At the opening, the mayor said: \"This bridge joins two halves of one town.\"[^c1] About 400 people listened.[^c2]"
+        "text": "At the opening, the mayor said: “This bridge joins two halves of one town.”[^new] About 400 people listened.[^c2]"
       },
       "error": ""
     },
@@ -168,7 +246,7 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "# School lunch\n\nOf the 1,460 pupils who returned the questionnaire, 58% eat the school lunch at least three days a week. The return rate was 41%.[^c1] The kitchen cooks for four schools.[^c2]"
+        "text": "# School lunch\n\nOf the 1,460 pupils who returned the questionnaire, 58% eat the school lunch at least three days a week; the return rate was 41%.[^new] The kitchen cooks for four schools.[^c2]"
       },
       "error": ""
     },
@@ -181,15 +259,15 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "text": "The canteen changed its menu in March.[^c1] The manager thinks people like the new menu, but gives no figure for satisfaction. About 300 people eat there every day.[^c3]"
+        "text": "The canteen changed its menu in March.[^c1] The manager says: “I think people like the new menu.”[^new] About 300 people eat there every day.[^c3]"
       },
       "error": ""
     }
   ],
-  "at": "2026-12-31T04:56:00.478031+00:00",
+  "at": "2026-12-31T08:13:07.146633+00:00",
   "cost": {
     "usd": "0",
     "unknown_calls": 0
   },
-  "score": 1.0
+  "score": 0.9944444444444445
 }

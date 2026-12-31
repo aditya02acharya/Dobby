@@ -8,6 +8,7 @@ import styles from "./Approval.module.css";
 import type { Content } from "./content";
 import type { Effect } from "./effect";
 import { readRemarks } from "./effect";
+import { capital } from "./stage";
 
 export interface TermsProps {
   action: Action;
@@ -38,10 +39,6 @@ export function Terms({ action, content, effect, open, now }: TermsProps) {
       )}
     </dl>
   );
-}
-
-function capital(words: string): string {
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {

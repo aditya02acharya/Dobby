@@ -19,7 +19,6 @@ from dobby.evidence.review import ReviewResult
 from dobby.gateway.client import ModelClient
 from dobby.prompts.registry import Prompts
 from dobby.sandbox.client import Sandbox
-from dobby.sandbox.errors import SandboxRefused, SandboxUnavailable
 from dobby.sources.fetch import Fetcher
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
@@ -237,10 +236,7 @@ class CheckContext:
         try:
             yield Workspace(self.bench.sandbox, name)
         finally:
-            try:
-                await self.bench.sandbox.clear(name)
-            except SandboxUnavailable, SandboxRefused:
-                pass  # what the check found stands; the sandbox removes unused workspaces by itself
+            await self.bench.sandbox.discard(name)
 
 
 @dataclass(frozen=True)

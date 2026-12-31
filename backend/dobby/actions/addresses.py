@@ -8,9 +8,9 @@ from urllib.parse import urlsplit
 import idna
 from rapidfuzz.distance import DamerauLevenshtein
 
+from dobby.core.addresses import BadAddress, read_target
+from dobby.core.domains import belongs_to, plain_domain
 from dobby.core.errors import Invalid
-from dobby.sources.addresses import BadAddress, read_target
-from dobby.sources.domains import belongs_to, plain_domain
 
 _JAPANESE = frozenset({"Chinese", "Hiragana", "Katakana"})  # are written together
 

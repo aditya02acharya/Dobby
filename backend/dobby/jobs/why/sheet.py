@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.checks.records import JobRecords
 from dobby.checks.words import quoted
 from dobby.contract import Check, Effect, Guess, SpendPurpose, WhyRest
-from dobby.jobs.state import NEXT_RUN
+from dobby.store.job_state import NEXT_RUN
 from dobby.store.tables import EventRow, StrandRow
 
 IF_WRONG = {

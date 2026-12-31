@@ -4,6 +4,13 @@
 	persist_config off
 	# Nothing is stored, but Caddy tidies its storage at the start. /tmp can always be written.
 	storage file_system /tmp/caddy
+	# These two parts of an address let whoever has them in: a webhook's token and a preview's. The
+	# api leaves them out of its log as well.
+	log {
+		format filter {
+			request>uri regexp "(/api/hooks/|/site/~)[^/?]+" "${1}[removed]"
+		}
+	}
 }
 
 :8080 {

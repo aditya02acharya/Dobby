@@ -179,7 +179,7 @@ class Changes:
             top = "" if by_words else await self.top(original, version.sha256)
             found = await difference(self._sandbox, workspace, top)
         finally:
-            await self._clear(workspace)
+            await self._sandbox.discard(workspace)
         files, shortened = await asyncio.to_thread(
             changed_files, found.files, found.drawn, *([LONGEST_PARAGRAPH] if by_words else [])
         )
@@ -206,12 +206,6 @@ class Changes:
         for side, words in ((BEFORE, before), (AFTER, after)):
             text = f"{words.rstrip()}\n".encode()
             await self._sandbox.put(workspace, f"{side}/{original.name}", text)
-
-    async def _clear(self, workspace: str) -> None:
-        try:
-            await self._sandbox.clear(workspace)
-        except SandboxUnavailable:
-            pass  # it removes unused workspaces by itself
 
     async def _waiting(self) -> list[_Key]:
         async with self._database.session() as session:

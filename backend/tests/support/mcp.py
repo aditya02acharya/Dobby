@@ -1,24 +1,23 @@
 """An MCP server under a test's control, on a real socket."""
 
-import socket
-import threading
-import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-import uvicorn
 from mcp.server.mcpserver import MCPServer
+from mock_gateway.testing import running
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from .web import port_of
 
 
 @dataclass
 class McpSite:
     """Its tools may be added, changed and removed while it runs."""
 
-    port: int
+    port: int = 0  # known once it runs
     server: MCPServer = field(default_factory=lambda: MCPServer("Tracker"))
     token: str = ""  # when set, requests without it are refused
     broken: int = 0  # when set, every request is answered with this status
@@ -48,18 +47,7 @@ class McpSite:
 
 @contextmanager
 def running_mcp_server() -> Generator[McpSite]:
-    with socket.create_server(("127.0.0.1", 0)) as listener:
-        site = McpSite(listener.getsockname()[1])
-        app = site.guard(site.server.streamable_http_app())
-        server = uvicorn.Server(
-            uvicorn.Config(app, log_config=None, lifespan="on", timeout_graceful_shutdown=1)
-        )
-        thread = threading.Thread(target=server.run, args=([listener],), daemon=True)
-        thread.start()
-        while not server.started:
-            time.sleep(0.01)
-        try:
-            yield site
-        finally:
-            server.should_exit = True
-            thread.join(timeout=5)
+    site = McpSite()
+    with running(site.guard(site.server.streamable_http_app()), lifespan="on") as url:
+        site.port = port_of(url)
+        yield site

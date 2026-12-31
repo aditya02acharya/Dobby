@@ -19,10 +19,9 @@ from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.organisation.access import Authority, require_job
 from dobby.store.events import EventLog
+from dobby.store.job_state import is_final
 from dobby.store.session import Database
 from dobby.store.tables import ChoiceRow, QuestionRow
-
-from .state import is_final
 
 
 class ChoiceChanges:

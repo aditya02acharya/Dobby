@@ -11,6 +11,7 @@ from pptx.oxml.ns import qn
 from pptx.text.text import _Paragraph
 from pptx.util import Inches, Pt
 
+from dobby.core.characters import cut
 from dobby.deliverables.looks.layouts import SlideKind
 
 from .deck_plan import (
@@ -168,7 +169,7 @@ class _Writer:
             lead = paragraph.add_run()
             lead.text = f"{'    ' if position else ''}{', '.join(numbers)}  "
             shown = paragraph.add_run()
-            shown.text = label if len(label) <= each else f"{label[: each - 1]}…"
+            shown.text = cut(label, each)
             if url and where.links:
                 shown.hyperlink.address = url
             for run in (lead, shown):

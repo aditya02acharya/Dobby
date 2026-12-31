@@ -3,7 +3,7 @@ import type { Deliverable, DeliverableContent, FileInfo, PassageLock, VersionCre
 import { ApiError, api, apiPath, fetchFile } from "./http";
 import { keys } from "./keys";
 
-const base = (job: string, deliverable: string, version: number) =>
+export const base = (job: string, deliverable: string, version: number) =>
   ["jobs", job, "deliverables", deliverable, "versions", version] as const;
 
 /**

@@ -20,6 +20,8 @@ _SHAPES = (
     re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"),  # a JSON web token
     re.compile(r"\bya29\.[\w.-]{8,}"),  # an access token of Google
     re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)"),  # user:password in a URL
+    # Our own addresses that let whoever has them in. The web server leaves out the same two.
+    re.compile(r"(?<=/api/hooks/)[\w-]+|(?<=/site/~)[\w-]+"),
 )
 _STANDARD = frozenset(vars(logging.makeLogRecord({}))) | {
     "message",

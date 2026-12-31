@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from dobby.contract import SearchProvider
 from dobby.sandbox.client import SandboxStatus
+from dobby.services import build_services
 from dobby.store.tables import GatewayRow, WorkerRow
 from dobby.system.heartbeat import Heartbeat
 from tests.support.rows import MOMENT
@@ -165,3 +166,12 @@ async def test_reading_it_over_http(client):
     assert {part["name"] for part in answer.json()["parts"]} == {
         "Database", "Worker", "Gateways", "Sandbox",
     }  # fmt: skip
+
+
+async def test_the_demonstration_can_send_email(settings, clock):
+    demo = {"gateway_preset": "demo", "demo_gateway_url": "http://mock-gateway:9000/v1"}
+    services = build_services(settings.model_copy(update=demo), clock)
+    try:
+        assert (await services.system.read()).email_ready
+    finally:
+        await services.close()

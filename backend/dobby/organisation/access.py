@@ -1,11 +1,12 @@
 """Who may see, steer and approve a job, and who may open a file."""
 
+from collections.abc import Sequence
 from enum import StrEnum
 
 from sqlalchemy import ColumnElement, exists, false, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Person, Role
+from dobby.contract import FileInfo, Person, Role
 from dobby.core.errors import Forbidden, NotFound
 from dobby.store.tables import FileRow, JobFileRow, JobGrantRow, JobRow, PersonRow
 
@@ -103,14 +104,46 @@ async def names_of_changers(session: AsyncSession, job: JobRow) -> list[str]:
 async def require_file(session: AsyncSession, person: Person, file_id: str) -> FileRow:
     """A file the person uploaded, or that belongs to a job they may see. One that was taken out of
     a job, perhaps because it should never have been there, no longer belongs to it."""
+    if not await _may_open(session, person, file_id):
+        raise NotFound("There is no such file, or you may not open it.")
+    return await session.get_one(FileRow, file_id)
+
+
+async def taken_out(session: AsyncSession, person: Person, job_id: str) -> set[str]:
+    """Files that were taken out of this job, and that this person may not open any more."""
+    rows = await session.scalars(
+        select(JobFileRow.file_id).where(
+            JobFileRow.job_id == job_id, JobFileRow.removed_at.is_not(None)
+        )
+    )
+    return {each for each in rows if not await _may_open(session, person, each)}
+
+
+async def without_hidden_jobs[F: FileInfo](
+    session: AsyncSession, person: Person, files: Sequence[F]
+) -> list[F]:
+    """A file made from a result names the job it comes from, for those who may see that job."""
+    wanted = {file.origin.job_id for file in files if file.origin.job_id}
+    if not wanted:
+        return list(files)
+    query = select(JobRow.id).where(JobRow.id.in_(wanted), visible_to(person))
+    seen = {None, *await session.scalars(query)}
+    hidden = {"job_id": None, "job_title": "", "deliverable_id": None}
+    return [
+        file
+        if file.origin.job_id in seen
+        else file.model_copy(update={"origin": file.origin.model_copy(update=hidden)})
+        for file in files
+    ]
+
+
+async def _may_open(session: AsyncSession, person: Person, file_id: str) -> bool:
     file = await session.get(FileRow, file_id)
-    if file is not None and (
+    return file is not None and (
         person.role == Role.OWNER
         or file.uploaded_by_id == person.id
         or await _in_visible_job(session, person, file_id)
-    ):
-        return file
-    raise NotFound("There is no such file, or you may not open it.")
+    )
 
 
 async def _in_visible_job(session: AsyncSession, person: Person, file_id: str) -> bool:

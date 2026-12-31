@@ -56,8 +56,10 @@ def site() -> Generator[Site]:
 
 
 @pytest.fixture
-def sandbox_address() -> tuple[str, str]:
-    """URL and token. Nothing answers here; `test_real_files` has a real one."""
+def sandbox_address(request: pytest.FixtureRequest) -> tuple[str, str]:
+    """URL and token. Nothing answers here, unless the test is marked `real_sandbox`."""
+    if request.node.get_closest_marker("real_sandbox"):
+        return request.getfixturevalue("sandbox_server")
     return "http://127.0.0.1:9", "none"
 
 
@@ -86,7 +88,10 @@ def settings(
 
 
 @pytest.fixture
-def product(services: Services) -> Services:
+def product(request: pytest.FixtureRequest, services: Services) -> Services:
+    """With every check there is for tests that have a real sandbox."""
+    if request.node.get_closest_marker("real_sandbox"):
+        return services
     return with_few_checks(services)
 
 

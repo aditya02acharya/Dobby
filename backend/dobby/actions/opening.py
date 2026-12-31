@@ -10,14 +10,15 @@ from urllib.parse import parse_qsl, urldefrag, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dobby.contract import ActionStatus, StrandRole, Verb
+from dobby.contract import StrandRole, Verb
+from dobby.core.addresses import AddressRefused, read_target
 from dobby.core.canonical import fingerprint
 from dobby.core.characters import show_hidden
 from dobby.core.config import Settings
 from dobby.core.errors import Invalid
-from dobby.sources.addresses import AddressRefused, read_target
 from dobby.sources.library import Sources
 from dobby.tools.base import ToolContext, ToolFailed, ToolResult
+from dobby.tools.proposing import propose
 
 from .addresses import remarks
 from .executors import CANNOT_TELL, EffectFailed, Order, Prepared, Verification
@@ -94,22 +95,7 @@ async def ask_to_open(actions: Actions, ctx: ToolContext, url: str) -> ToolResul
             "person would have to agree. Use addresses from search results and from pages you "
             "have read, or name this one in your findings for the lead."
         )
-    action = await actions.propose(
-        ctx.job_id,
-        OpeningExecutor.tool,
-        {"url": url},
-        strand_id=ctx.strand_id,
-        action_id=ctx.record_id("act") if ctx.call_id else None,
-        epoch=ctx.epoch,
-    )
-    if action.status == ActionStatus.APPROVED:
-        action = await actions.run(action.id)
-    return ToolResult(
-        actions.reply(action),
-        {"action_id": action.id, "status": action.status},
-        failed=action.status == ActionStatus.FAILED,
-        action_id=action.id,
-    )
+    return await propose(actions, ctx, OpeningExecutor.tool, {"url": url})
 
 
 def _preview(url: str) -> str:

@@ -1,6 +1,9 @@
 """Gathers everything an exported file needs: the version, its claims and sources, and its state."""
 
 import asyncio
+import gc
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
@@ -22,9 +25,17 @@ from dobby.store.tables import (
 
 from .exports import Exported, Original, export
 from .exports.label import label_for
-from .formats import MARKDOWN, ending
+from .formats import MARKDOWN, OFFICE, ending
 from .looks.service import Looks
 from .records import load_record
+
+
+@dataclass(frozen=True)
+class Printable:
+    """The file that pages are drawn from. The label comes later: it changes when the job ends."""
+
+    file: Exported
+    sha256: str
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,9 @@ class Originals:
         self._database = database
         self._blobs = blobs
         self._looks = looks
+        # One large file at a time fits into the API's memory. Always the same thread, because what
+        # it frees is kept for its own next one.
+        self._opening = ThreadPoolExecutor(1, "opening")
 
     async def load(self, deliverable_id: str, number: int) -> Loaded:
         async with self._database.session() as session:
@@ -81,18 +95,25 @@ class Originals:
         )
         return Loaded(version, original)
 
+    async def export(self, original: Original, fmt: str) -> Exported:
+        return await self.one_at_a_time(_exported, original, fmt)
 
-@dataclass(frozen=True)
-class Printable:
-    """The file that pages are drawn from. The label comes later: it changes when the job ends."""
+    async def one_at_a_time[*Ts, T](self, open_it: Callable[[*Ts], T], *args: *Ts) -> T:
+        return await asyncio.get_running_loop().run_in_executor(self._opening, open_it, *args)
 
-    file: Exported
-    sha256: str
+    async def printable(self, original: Original) -> Printable:
+        fmt = ending(original.filename).removeprefix(".") or "file"
+        if ending(original.filename) in MARKDOWN:
+            fmt = "pptx" if original.kind == "slides" else "docx"
+        file = await self.export(replace(original, label=None), fmt)
+        return Printable(file, sha256(file.data))
 
 
-async def printable(original: Original) -> Printable:
-    fmt = ending(original.filename).removeprefix(".") or "file"
-    if ending(original.filename) in MARKDOWN:
-        fmt = "pptx" if original.kind == "slides" else "docx"
-    file = await asyncio.to_thread(export, replace(original, label=None), fmt)
-    return Printable(file, sha256(file.data))
+def _exported(original: Original, fmt: str) -> Exported:
+    try:
+        return export(original, fmt)
+    finally:
+        # The Office libraries leave their documents in circles, which Python clears away at some
+        # later time. By then the next one may be open as well.
+        if ending(original.filename) in OFFICE:
+            gc.collect()

@@ -1,13 +1,14 @@
-"""Run the gateway inside another project's tests."""
+"""Run the gateway, or any other app, inside another project's tests."""
 
 import socket
 import threading
 import time
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
+from typing import Literal
 
 import uvicorn
-from fastapi import FastAPI
+from starlette.types import ASGIApp
 
 from .app import create_app
 from .model import Model
@@ -24,11 +25,11 @@ def running_gateway(
 
 
 @contextmanager
-def running(app: FastAPI) -> Generator[str]:
+def running(app: ASGIApp, *, lifespan: Literal["on", "off"] = "off") -> Generator[str]:
     """Serve any app, such as the imitation of a provider, on a free local port."""
     # Without a limit, one unanswered relay request would keep the server and its client for ever.
     server = uvicorn.Server(
-        uvicorn.Config(app, log_level="warning", lifespan="off", timeout_graceful_shutdown=1)
+        uvicorn.Config(app, log_level="warning", lifespan=lifespan, timeout_graceful_shutdown=1)
     )
     with socket.create_server(("127.0.0.1", 0)) as listener:
         port = listener.getsockname()[1]
@@ -36,7 +37,7 @@ def running(app: FastAPI) -> Generator[str]:
         thread.start()
         while not server.started:
             if not thread.is_alive():
-                raise RuntimeError("The mock gateway did not start; see its log output above.")
+                raise RuntimeError("The server did not start; see its log output above.")
             time.sleep(0.01)
         try:
             yield f"http://127.0.0.1:{port}"

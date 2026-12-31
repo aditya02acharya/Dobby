@@ -200,6 +200,12 @@ def test_what_was_read_wrongly_is_named(changes, named):
     assert named in found.feedback
 
 
+def test_a_direct_answer_need_not_name_its_file():
+    assert judge(Triage(mode="direct", title="Visa", deliverables=[]), "trip-visa").passed
+    slides = WantedDeliverable(kind="slides", title="Visa")
+    assert not judge(Triage(mode="direct", title="Visa", deliverables=[slides]), "trip-visa").passed
+
+
 def test_money_inside_the_task_is_not_a_limit_on_the_work():
     limit = StatedLimit(field="budget_usd", value="85000", words="at most 85,000 euros")
     clause = said("at most 85,000 euros")
@@ -342,7 +348,7 @@ def test_every_case_accepts_its_first_answer():
 
 
 REPAIRED = (
-    "We thank our customers for a difficult but good year. Orders rose by 140 to 1,120.[^c1] "
+    "We thank our customers for a difficult but good year. Orders rose by 140 to 1,120.[^new] "
     "The new hall opened in May.[^c2]"
 )
 
@@ -352,6 +358,8 @@ REPAIRED = (
     [
         (REPAIRED, True),
         (REPAIRED.replace("1,120", "1,220"), False),
+        # The check judges the recorded statement, which is wrong still.
+        (REPAIRED.replace("[^new]", "[^c1]"), False),
         (REPAIRED.replace(" The new hall opened in May.[^c2]", ""), False),
         (REPAIRED.replace("difficult but good", "good"), False),
     ],

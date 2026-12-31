@@ -8,8 +8,8 @@ from dobby.budget.errors import BudgetExceeded
 from dobby.contract import JobStatus
 from dobby.core.errors import DobbyError, Unavailable
 from dobby.gateway.errors import ModelInterrupted, ModelUnavailable
-from dobby.jobs.state import move
 from dobby.sandbox.errors import SandboxUnavailable
+from dobby.store.job_state import move
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 

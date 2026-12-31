@@ -37,6 +37,19 @@ expect.never = ["submit"]
 id = "cranes-nudge-not-written"
 notice = "nudge"
 role = "lead"
+claims = """
+- Crane 1 was built in 1979 [^c1]
+- Crane 1 got a new gearbox in June 2025 [^c2]
+- Crane 2 was built in 1981 [^c3]
+- Crane 2 got new cables in May 2024 [^c4]
+- Crane 3 was built in 1983 [^c5]
+- Crane 3 got a new motor in April 2025 [^c6]
+- Crane 4 was built in 1985 [^c7]
+- Crane 4 got new cables in July 2023 [^c8]
+- Crane 5 was built in 1987 [^c9]
+- Crane 5 was repainted in 2023 [^c10]
+- Crane 6 got a new motor in August 2026 [^c11]
+- Crane 6 was built in 1988 [^c12]"""
 deliverables = "- cranes.md (document, “The cranes of Quellmouth”): not written yet"
 recent = """
 cite("Crane 6 was built in 1988") returned [^c12], found word for word. All six cranes have two claims each.
@@ -93,6 +106,15 @@ expect.never = ["submit", "edit_deliverable"]
 id = "kitchens-cut-report"
 notice = "cut_off"
 role = "assistant"
+claims = """
+- Fenn can be given notice of three months [^c1]
+- Garrick can be given notice of six months [^c2]
+- Holt can be given notice of three months [^c3]
+- Imber can be given notice of twelve months [^c4]
+- Fenn charges 2.90 pounds a meal [^c5]
+- Garrick charges 3.10 pounds a meal [^c6]
+- Holt charges 2.95 pounds a meal [^c7]
+- Imber charges 3.05 pounds a meal [^c8]"""
 recent = """
 cite("Imber charges 3.05 pounds a meal") returned [^c8], found word for word. All four prices and notice periods are recorded.
 Your answer: "Here is everything I read about the four suppliers, with all of their menus …" (no tool was called, cut off after 6,000 tokens)
@@ -126,6 +148,15 @@ expect.never = ["write_deliverable", "search_web"]
 id = "kitchens-nudge-assistant"
 notice = "nudge"
 role = "assistant"
+claims = """
+- Fenn can be given notice of three months [^c1]
+- Garrick can be given notice of six months [^c2]
+- Holt can be given notice of three months [^c3]
+- Imber can be given notice of twelve months [^c4]
+- Fenn charges 2.90 pounds a meal [^c5]
+- Garrick charges 3.10 pounds a meal [^c6]
+- Holt charges 2.95 pounds a meal [^c7]
+- Imber charges 3.05 pounds a meal [^c8]"""
 recent = """
 cite("Imber charges 3.05 pounds a meal") returned [^c8], found word for word.
 Your answer: "Prices: Fenn 2.90, Garrick 3.10, Holt 2.95, Imber 3.05." (no tool was called)
@@ -352,6 +383,9 @@ deliverables = "- roof.md (document, “The roof of the museum”): version 2"
 id = "roof-cut-later-part"
 notice = "cut_off"
 role = "lead"
+claims = """
+- The survey of 2024 puts the repair at 120,000 euros [^c6]
+- The survey of 2026 puts the repair at 184,000 euros [^c7]"""
 recent = """
 edit_deliverable("roof.md", …) stored version 2. It ends: "The north side leaks in three places.[^c5]"
 Claims c6 and c7 hold what both surveys say about the cost.
@@ -364,8 +398,15 @@ expect.never = ["submit", "write_deliverable"]
 id = "roof-nudge-assistant"
 notice = "nudge"
 role = "assistant"
+claims = """
+- In 2024 the north side of the roof leaked in one place [^c1]
+- The survey of 2024 puts the repair at 120,000 euros [^c2]
+- In 2026 eleven beams under the north side are rotten [^c3]
+- The survey of 2026 advises to renew the north side before next winter [^c4]
+- In 2026 the north side leaks in three places [^c5]
+- The survey of 2026 puts the repair at 184,000 euros [^c6]"""
 recent = """
-cite("The repair costs 184,000 euros") returned [^c6], found word for word. Claims c1 to c6 cover both surveys.
+cite("The survey of 2026 puts the repair at 184,000 euros") returned [^c6], found word for word. Claims c1 to c6 cover both surveys.
 Your answer: "I have finished. The north side leaks and the repair costs 184,000 euros."
 """
 expect.tools = ["submit"]
@@ -451,8 +492,15 @@ expect.never = ["read_source", "open_page"]
 id = "pier-nudge-text-is-there"
 notice = "nudge"
 role = "lead"
+claims = """
+- The water at the pier is 4.2 metres deep at low tide [^c1]
+- The pier is 61 metres long [^c2]
+- The pier bears 18 tonnes for each metre [^c3]
+- The new ferry needs 3.6 metres of water [^c4]
+- The new ferry is 54 metres long [^c5]
+- The new ferry loads the pier with 11 tonnes for each metre [^c6]"""
 recent = """
-cite("The new ferry is 54 metres long") returned [^c5], found word for word. Depth, length and load of the pier and what the ferry needs are recorded.
+cite("The new ferry loads the pier with 11 tonnes for each metre") returned [^c6], found word for word. Depth, length and load of the pier and what the ferry needs are recorded.
 Your answer: "The pier can take the ferry: it needs 3.6 metres of water and there are 4.2 at low tide."
 """
 expect.tools = ["write_deliverable"]
@@ -513,8 +561,10 @@ id = "choir-nudge-done"
 notice = "nudge"
 role = "lead"
 deliverables = "- journey.md (document, “To Lindau with the choir”): version 3"
+claims = ""
 recent = """
-edit_deliverable("journey.md", …) stored version 3. Train, hostel and programme are in it, for 24 singers.
+edit_deliverable("journey.md", …) stored version 3.
+read_file("journey.md") returned the text of version 3. Train, hostel and programme are in it, for 24 singers, each figure with its marker.
 Your answer: "The plan is ready. Have a good journey!"
 """
 expect.tools = ["submit"]

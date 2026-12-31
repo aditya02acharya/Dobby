@@ -526,6 +526,55 @@ async def test_what_a_repair_cut_is_told_in_the_words_a_reader_saw(world: World)
     )
 
 
+async def test_a_placeholder_that_was_filled_in_is_no_loss(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    note = "TODO: say where the extra cost comes from.\n\n[Insert the name of the supplier]\n"
+    await world.deliver(f"One of them costs 140 euros.\n\n{note}")
+    await world.run()
+    await world.deliver("One of them costs 140 euros.\n\nThe cost comes from the depot.\n")
+    check = (await world.run())["cut_in_repair"]
+    assert (check.status, check.proofs) == (PASSED, [])
+    assert not any("TODO" in each for each in (await world.gate.preview(world.job_id)).disclosures)
+
+
+PLACEHOLDERS = (
+    "**TODO** say where the extra cost comes from",
+    "- [ ] FIXME: compare the two offers here, please.",
+    "<!-- TODO: say where the extra cost comes from -->",
+    "Supplier: [insert the name of the supplier here]",
+    "{{name of the supplier of the hall}}",
+    "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt.",
+    "The hall belongs to [insert name] since May of last year.",  # filled in
+)
+STATEMENTS = (
+    "The rent is TBD, and the deposit of 500 euros is due in May.",
+    "[TODO: check it] The deposit of the hall is due in May.",
+    "The hall was let to [insert name] until March of this year.",
+    "TODO: check it. The deposit of the hall is due in May.",
+)
+
+
+async def test_only_what_said_something_is_told_as_a_loss(world: World) -> None:
+    await world.job(clauses=["Gives the price"])
+    kept = "One of them costs 140 euros."
+    await world.deliver("\n\n".join([kept, *PLACEHOLDERS, *STATEMENTS]))
+    await world.run()
+    await world.deliver(f"{kept}\n\nThe hall belongs to Kranz since May of last year.\n")
+    [proof] = (await world.run())["cut_in_repair"].proofs
+    assert len(proof.content.splitlines()) == len(STATEMENTS), proof.content
+
+
+async def test_a_statement_after_a_note_or_in_a_form_is_still_told(world: World) -> None:
+    await world.job("Write a form for the lease.", clauses=["Gives the price"])
+    said = (
+        "TODO: check this. The rent of the hall is due in May.\n\n[Insert the name of the tenant]\n"
+    )
+    await world.deliver(said)
+    await world.run()
+    await world.deliver("One of them costs 140 euros.\n")
+    assert "2 passages were" in (await world.run())["cut_in_repair"].summary
+
+
 async def test_a_row_that_a_repair_cut_is_told_without_the_marks_of_a_table(world: World) -> None:
     await world.job(clauses=["Gives the grant"])
     table = "| | First | Second |\n|---|---|---|\n| Grant | none | 8,380 euros |\n"

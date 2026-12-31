@@ -25,6 +25,7 @@ from .assignments import Known, letters, source_named, unknown, written
 from .assistant import MORE_STEPS, last_step
 from .calls import abandon
 from .crew import Crew
+from .handover import engaged_in_round
 from .kit import Hold
 from .routing import AT_WORK, tell_newcomer
 from .words import send_word
@@ -56,7 +57,7 @@ class Team:
         """One that has ended is set to work again, with its conversation as it was."""
         told, again = [], []
         async with self._hold.write() as (session, job):
-            for strand in _named(await self._all(session, job), names):
+            for strand in _named(await engaged_in_round(session, job.id, job.round), names):
                 if await _was_told_in(session, strand, ctx.call_id):
                     continue  # the call is run again after a crash
                 if strand.status not in AT_WORK:
@@ -78,7 +79,7 @@ class Team:
 
     async def stop(self, names: list[str]) -> CrewNews:
         async with self._hold.write() as (session, job):
-            strands = _named(await self._all(session, job), names)
+            strands = _named(await engaged_in_round(session, job.id, job.round), names)
         await self._crew.stop([each.id for each in strands], _STOPPED)
         await self._crew.start()
         return await self._news()
@@ -87,18 +88,6 @@ class Team:
         window = await self._hold.window()
         async with self._hold.write() as (session, job):
             return await self._crew.news(session, job, window)
-
-    async def _all(self, session: AsyncSession, job: JobRow) -> Sequence[StrandRow]:
-        rows = await session.scalars(
-            select(StrandRow)
-            .where(
-                StrandRow.job_id == job.id,
-                StrandRow.role == StrandRole.ASSISTANT,
-                StrandRow.round == job.round,
-            )
-            .order_by(StrandRow.created_at, StrandRow.id)
-        )
-        return rows.all()
 
     async def _set_to_work(self, session: AsyncSession, job: JobRow, strand: StrandRow) -> None:
         now = self._hold.kit.clock.now()
@@ -124,7 +113,9 @@ class Team:
         passages = [await self._passages(ctx.job_id, each) for each in wanted]
         window = await self._hold.window()
         async with self._hold.write() as (session, job):
-            titles = _free_titles(wanted, [each.title for each in await self._all(session, job)])
+            titles = _free_titles(
+                wanted, [each.title for each in await engaged_in_round(session, job.id, job.round)]
+            )
             for index, each in enumerate(wanted):
                 strand = StrandRow(
                     id=_id(ctx, index),

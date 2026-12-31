@@ -221,6 +221,7 @@ def test_a_request_is_read_as_a_question_or_as_a_job(client: Client) -> None:
     assert all(clause["words"] in JOB for clause in job["clauses"])
     receiver, *others = job["open_points"]
     assert receiver["changes"] == "recipient" and receiver["assumption"]
+    assert receiver["options"] == [story.NO_RECEIVER], "the assumption is an answer already"
     assert [each["changes"] for each in others] == ["little"] * 3
 
 

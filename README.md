@@ -33,7 +33,7 @@ More: [how it is built](docs/ARCHITECTURE.md), [running it](docs/OPERATIONS.md),
 |---|---|
 | Docker | Docker Desktop 4.60 or later is recommended. Docker Engine 28, with the Compose that comes with it, is the least that can work: the sandbox's network uses a setting that came with Engine 28. Version 4.60 is the first reported to let the sandbox keep jobs apart with Landlock; see [isolation](#the-health-page-says-that-isolation-is-reduced). |
 | Memory | Give Docker at least 6 GB. Dobby idles at about 0.7 GB. The sandbox, which runs code and opens office files, may take up to 3 GB (`DOBBY_SANDBOX_MEMORY`). |
-| Disk | About 5 GB for the images, of which the sandbox is 3.5 GB (it holds LibreOffice and Chromium). Allow 10 GB, because building them needs room too. |
+| Disk | About 5 GB for the images, of which the sandbox is 3.2 GB (it holds LibreOffice and Chromium). Allow 10 GB, because building them needs room too. |
 | A gateway | A key for a service such as OpenRouter, or a model server on your own machine. Without either, see [Trying it without a key](#trying-it-without-a-key). |
 
 The first start builds three images and downloads two. This needs the internet and takes a while,
@@ -117,10 +117,10 @@ docker compose up -d
 Open <http://localhost:8080> and give it a job: "How many electric buses are in passenger service
 in Velmora? Write a short note with sources."
 
-After a minute or two it stops and asks you to approve an email to a clerk, who does not exist
-either. Read it and approve it: the mail server is part of the demonstration and delivers to nobody.
-The job then ends as "Complete: every check passed", with a briefing and a workbook. While the
-demonstration is on, every page says so.
+It asks who should receive the briefing: agree to the clerk, who does not exist either. After a
+minute or two it stops and asks you to approve the email. Read it and approve it: the mail server is
+part of the demonstration and delivers to nobody. The job then ends as "Complete", with a briefing
+and a workbook. While the demonstration is on, every page says so.
 
 Things to know:
 

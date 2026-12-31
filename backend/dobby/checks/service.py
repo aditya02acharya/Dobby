@@ -6,10 +6,10 @@ from collections.abc import Collection, Sequence
 
 from dobby.contract import FINAL_STATUSES, Check, CheckStatus, JobStatus, Person, Phase
 from dobby.core.errors import Conflict, DobbyError, Invalid, NotFound, Unavailable
-from dobby.jobs.state import move
 from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
 from dobby.store.events import EventLog
+from dobby.store.job_state import move
 from dobby.store.session import Database
 from dobby.store.tables import CheckRow, JobRow
 

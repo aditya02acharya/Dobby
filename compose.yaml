@@ -88,6 +88,9 @@ services:
     <<: *backend
     command: ["python", "-m", "dobby.worker"]
     networks: [data, egress, sandbox]
+    # What is too much ends the worker, which starts again and goes on with its jobs. Without this
+    # it would take the memory of the whole computer.
+    mem_limit: 3g
     environment:
       <<: *backend-environment
       DOBBY_SANDBOX_URL: http://sandbox:8070

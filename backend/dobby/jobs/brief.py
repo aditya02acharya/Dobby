@@ -25,13 +25,13 @@ from dobby.organisation.access import Authority, require_job
 from dobby.sources.materials import Materials
 from dobby.standing.answers import keep
 from dobby.store.events import EventLog
+from dobby.store.job_state import is_final, move
 from dobby.store.session import Database
 from dobby.store.tables import ClauseRow, DecisionRow, JobRow, QuestionRow
 
 from .accepted import accept_no_longer
 from .agreement import add_version, points_about, points_stand_again, read_brief
 from .choices import take_answer
-from .state import is_final, move
 
 
 class Briefs:

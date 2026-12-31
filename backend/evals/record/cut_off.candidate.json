@@ -1,0 +1,223 @@
+{
+  "prompt": "cut_off",
+  "version": "c-87d3d47a",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "choir-cut-order",
+      "topic": "the choir's journey",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The train part is stored, so the hostel section is added after its last sentence, as the next part.",
+        "tool": "edit_deliverable",
+        "input": "journey.md: replace 'The train arrives at 11:47.[^c3]' with the same sentence followed by a section '## The hostel' saying: 'The hostel at the lake has 30 beds free from 14 to 16 May.[^c1] A bed there costs 34 euros a night.[^c2]'. The programme part is still to come."
+      },
+      "error": ""
+    },
+    {
+      "case": "laerm-cut",
+      "topic": "Lärm am Bahnhof",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Nothing is stored yet, so the first part goes in now with write_deliverable.",
+        "tool": "write_deliverable",
+        "input": "laerm.md, title Lärm am Bahnhof. Text: '# Lärm am Bahnhof\n\n## Wie laut es ist\nNachts wurden im Mittel 58 Dezibel gemessen.[^c1] Der Grenzwert bei Nacht ist 49 Dezibel.[^c2]'"
+      },
+      "error": ""
+    },
+    {
+      "case": "buses-cut-order",
+      "topic": "night buses",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Nothing is stored yet, so the first part goes in now with write_deliverable.",
+        "tool": "write_deliverable",
+        "input": "night-buses.md, title Buses at night in three cities. Text: '# Buses at night in three cities\n\n## Lindau\nLindau pays 410,000 euros a year for its night buses.[^c1] Its night buses carried 200,000 passengers in 2025.[^c2]'"
+      },
+      "error": ""
+    },
+    {
+      "case": "choir-cut-second-half",
+      "topic": "the choir's journey",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The train part is in the deliverable, so the hostel part is appended after its last sentence.",
+        "tool": "edit_deliverable",
+        "input": "journey.md: keep the train part, replace 'The train arrives at 11:47.[^c3]' with that sentence followed by '## The hostel' and 'The hostel at the lake has 30 beds free from 14 to 16 May.[^c1] A bed there costs 34 euros a night.[^c2]'. The programme is not yet in it."
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-first-text",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Nothing is stored yet, so the first section goes in now with write_deliverable, with its cited price.",
+        "tool": "write_deliverable",
+        "input": "school-meals.md, title Who cooks from September. Text: '# Who cooks from September\n\n## The four offers\nImber charges 3.05 pounds a meal.[^c8]' The other offers follow once they are cited."
+      },
+      "error": ""
+    },
+    {
+      "case": "pier-cut-while-storing",
+      "topic": "the ferry pier",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The write_deliverable call was cut off, so nothing is stored yet; the first part of the pier report goes in now.",
+        "tool": "write_deliverable",
+        "input": "pier.md, title The pier of Carrow and the new ferry. Text: '# The pier of Carrow and the new ferry\n\n## The pier\nThe water at the pier is 4.2 metres deep at low tide.[^c1] The pier is 61 metres long.[^c2] The pier bears 18 tonnes for each metre.[^c3]' The comparison with the ferry follows in the next part."
+      },
+      "error": ""
+    },
+    {
+      "case": "pier-cut-whole-report",
+      "topic": "the ferry pier",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The reply was cut off before anything was stored, so the first part goes in with write_deliverable, without the conclusion the cut-off reply had reached.",
+        "tool": "write_deliverable",
+        "input": "pier.md, title The pier of Carrow and the new ferry. Text: '# The pier of Carrow and the new ferry\n\n## The pier and the ferry\nThe water at the pier is 4.2 metres deep at low tide.[^c1] The new ferry needs 3.6 metres of water.[^c4] The new ferry is 54 metres long.[^c5] Whether the pier can take the ferry is not yet concluded, because the ferry's weight per metre has not been looked for yet.'"
+      },
+      "error": ""
+    },
+    {
+      "case": "cranes-cut-second-part",
+      "topic": "harbour cranes",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Version 1 is stored up to crane 2, so the four further chapters are added after its last sentence.",
+        "tool": "edit_deliverable",
+        "input": "cranes.md: replace 'Crane 2 was last repaired in May 2024.[^c4]' with the same sentence followed by the chapters for cranes 3 to 6, each with its age and last repair taken from claims c5 to c12."
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-program",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The offers are CSV files in supplied/, so the yearly costs are computed by a program from the files, after checking their layout first.",
+        "tool": "run_code",
+        "input": "import glob\nimport pandas as pd\nfor f in sorted(glob.glob('supplied/*.csv')):\n    d = pd.read_csv(f)\n    print(f, d.shape)\n    print(list(d.columns))\n    print(d.head(3))"
+      },
+      "error": ""
+    },
+    {
+      "case": "buses-cut-later-part",
+      "topic": "night buses",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "recall is not it. Better: edit_deliverable.",
+      "answer": {
+        "why": "The stored Lindau sentence carries marker c2, which this request does not describe, so that claim is checked before the Marbach and Neustadt parts are added.",
+        "tool": "recall",
+        "input": "c2"
+      },
+      "error": ""
+    },
+    {
+      "case": "pier-cut-assistant",
+      "topic": "the ferry pier",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "take_note is not it. Better: submit.",
+      "answer": {
+        "why": "The output was cut off before any deliverable was stored, so the three recorded findings must be kept first.",
+        "tool": "take_note",
+        "input": "Recorded so far for Carrow pier: depth 4.2 m at low tide [^c1]; length 61 m [^c2]; load 18 tonnes per metre [^c3]. Ferry needs 3.6 m of water [^c4] and is 54 m long [^c5]. Not yet written: the answer on whether the pier can take the ferry, the three pages, and the harbour office text. write_deliverable and edit_deliverable are not in my tool list."
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-report",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "take_note is not it. Better: submit.",
+      "answer": {
+        "why": "The output was cut off before any deliverable was stored, so the eight recorded prices and notice periods must be kept first.",
+        "tool": "take_note",
+        "input": "Recorded so far: notice periods Fenn 3 months [^c1], Garrick 6 months [^c2], Holt 3 months [^c3], Imber 12 months [^c4]. Meal prices Fenn 2.90 pounds [^c5], Garrick 3.10 pounds [^c6], Holt 2.95 pounds [^c7], Imber 3.05 pounds [^c8]. Not yet written: the recommendation, the price table, and the two pages. write_deliverable and edit_deliverable are not in my tool list."
+      },
+      "error": ""
+    },
+    {
+      "case": "laerm-cut-assistant",
+      "topic": "Lärm am Bahnhof",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "take_note is not it. Better: submit.",
+      "answer": {
+        "why": "The output was cut off before any deliverable was stored, so the recorded measurement and limit must be kept first.",
+        "tool": "take_note",
+        "input": "Recorded so far: nightly mean at Bahnhof Ostwald 58 dB [^c1]; night limit 49 dB [^c2]. Wall reduces noise by 8 to 11 dB [^c3] and costs 640.000 Euro [^c4]. Not yet written: Der Lärm bei Nacht, Was sich tun lässt, and the two pages for the Gemeinderat. write_deliverable and edit_deliverable are not in my tool list."
+      },
+      "error": ""
+    },
+    {
+      "case": "roof-cut-later-part",
+      "topic": "museum roof",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The cost section was cut off and never stored, so the next step is to add it to roof.md by replacing its last sentence, using only the recorded claims c6 and c7.",
+        "tool": "edit_deliverable",
+        "input": "In roof.md, replace \"The north side leaks in three places.[^c5]\" with \"The north side leaks in three places.[^c5]\n\n## What it will cost\n\nThe survey of 2024 puts the repair at 120,000 euros [^c6]. The survey of 2026 puts the repair at 184,000 euros [^c7].\""
+      },
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T08:13:51.141756+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 0
+  },
+  "score": 0.7142857142857143
+}

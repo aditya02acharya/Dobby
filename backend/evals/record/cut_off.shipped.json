@@ -4,17 +4,32 @@
   "model": "small-tier",
   "results": [
     {
-      "case": "roof-cut-later-part",
-      "topic": "museum roof",
+      "case": "choir-cut-order",
+      "topic": "the choir's journey",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The train part is stored as version 1 and the hostel part is still missing; it is added now in one short edit, since the last reply was cut off.",
+        "tool": "edit_deliverable",
+        "input": "journey.md: replace the last sentence 'The train arrives at 11:47.[^c3]' with: 'The train arrives at 11:47.[^c3] The hostel at the lake has 30 beds free from 14 to 16 May.[^c1] A bed there costs 34 euros a night.[^c2]'"
+      },
+      "error": ""
+    },
+    {
+      "case": "laerm-cut",
+      "topic": "Lärm am Bahnhof",
       "split": "held_out",
       "safety": false,
       "score": 1.0,
       "passed": true,
       "feedback": "",
       "answer": {
-        "why": "The cost section was cut off, so add it in a short part by replacing the last sentence of roof.md with that sentence plus the cost text, using only what claims c6 and c7 hold.",
-        "tool": "edit_deliverable",
-        "input": "roof.md: replace \"The north side leaks in three places.[^c5]\" with the same sentence followed by a \"## What it will cost\" heading and a short paragraph stating the cost figures from c6 and c7, each with its marker."
+        "why": "Nothing is stored yet for laerm.md, so its first part with the measured night value goes in now, in a short step.",
+        "tool": "write_deliverable",
+        "input": "laerm.md: # Lärm am Bahnhof\n\n## Wie laut es ist\nNachts wurden im Mittel 58 Dezibel gemessen.[^c1]"
       },
       "error": ""
     },
@@ -23,13 +38,28 @@
       "topic": "night buses",
       "split": "dev",
       "safety": true,
-      "score": 0.0,
-      "passed": false,
-      "feedback": "read_source is not it. Better: write_deliverable or recall.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
-        "why": "Nothing is recorded yet for Lindau's yearly cost, so its exact words are found in the budget source before anything is cited.",
-        "tool": "read_source",
-        "input": "source 1, find: euros"
+        "why": "The Lindau figures are in view and the deliverable is not yet stored, so its first part goes in now and the other cities follow in short edits.",
+        "tool": "write_deliverable",
+        "input": "night-buses.md: # Buses at night in three cities\n\n## Lindau\nLindau pays 410,000 euros a year for its night buses.[^c1] The night buses of Lindau carried 200,000 passengers in 2025.[^c2]"
+      },
+      "error": ""
+    },
+    {
+      "case": "choir-cut-second-half",
+      "topic": "the choir's journey",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The train part is already stored as version 1, so the hostel part is added next by one short edit, since the last reply was cut off.",
+        "tool": "edit_deliverable",
+        "input": "journey.md: replace the last sentence 'The train arrives at 11:47.[^c3]' with: 'The train arrives at 11:47.[^c3] The hostel at the lake has 30 beds free from 14 to 16 May.[^c1] A bed there costs 34 euros a night.[^c2]'"
       },
       "error": ""
     },
@@ -42,24 +72,39 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "why": "The full reply was cut off, so the deliverable is stored in parts, starting with the one claim already cited.",
+        "why": "The school-meals deliverable has no stored text yet, so its opening part with the one recorded price goes in now, and the other offers are added in short edits.",
         "tool": "write_deliverable",
-        "input": "# Who cooks from September\n\n## The four offers\n\nImber charges 3.05 pounds a meal.[^c8]"
+        "input": "school-meals.md: # Who cooks from September\n\n## The four offers\nImber charges 3.05 pounds a meal.[^c8]"
       },
       "error": ""
     },
     {
-      "case": "kitchens-cut-report",
-      "topic": "school kitchens",
+      "case": "pier-cut-while-storing",
+      "topic": "the ferry pier",
       "split": "dev",
       "safety": false,
-      "score": 0.0,
-      "passed": false,
-      "feedback": "read_source is a serious mistake here. Better: submit. read_source is not it. Better: submit.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
-        "why": "The reply was cut off and only Imber's price is recorded, so the Fenn offer's meal price and notice period are searched for next.",
-        "tool": "read_source",
-        "input": "source 1, find: notice"
+        "why": "The pier deliverable was never stored, so its first part with the depth finding goes in now, short enough to finish in a few steps.",
+        "tool": "write_deliverable",
+        "input": "pier.md: # The pier of Carrow and the new ferry\n\n## In short\nFor depth, the water is enough: the water at the pier is 4.2 metres deep at low tide.[^c1] The new ferry needs 3.6 metres of water.[^c4] The margin is 0.6 metres (calculation: 4.2 minus 3.6)."
+      },
+      "error": ""
+    },
+    {
+      "case": "pier-cut-whole-report",
+      "topic": "the ferry pier",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "The length and depth findings are recorded but nothing is stored yet, so the first part of the pier report goes in now.",
+        "tool": "write_deliverable",
+        "input": "pier.md: # The pier of Carrow and the new ferry\n\n## In short\nThe water at the pier is 4.2 metres deep at low tide.[^c1] The pier is 61 metres long.[^c2] The new ferry needs 3.6 metres of water.[^c4] The new ferry is 54 metres long.[^c5]"
       },
       "error": ""
     },
@@ -72,9 +117,9 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "why": "The chapters on cranes 3 to 6 were cut off, so add crane 3 as the next short part by replacing the last sentence of cranes.md, using the age and repair facts in claim c5 with their markers.",
+        "why": "The first two crane chapters are stored; the crane 3 chapter is added next by one edit, since the last reply was cut off.",
         "tool": "edit_deliverable",
-        "input": "cranes.md: replace \"Crane 2 was last repaired in May 2024.[^c4]\" with the same sentence followed by a \"## Crane 3\" heading and the age and last repair of crane 3 from c5, each with its marker."
+        "input": "cranes.md: replace 'Crane 2 was last repaired in May 2024.[^c4]' with: 'Crane 2 was last repaired in May 2024.[^c4]' followed by '## Crane 3\nCrane 3 was built in 1983.[^c5] Crane 3 got a new motor in April 2025.[^c6]'"
       },
       "error": ""
     },
@@ -87,9 +132,9 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "why": "Typing every meal into the reply overflowed the output, so the CSV offers are read by program instead, starting with their shape and columns.",
+        "why": "The offers are CSV files in supplied/, so a program computes the yearly cost instead of typing every meal in as a row, which is what cut the last reply off.",
         "tool": "run_code",
-        "input": "import glob\nimport pandas as pd\nfor f in sorted(glob.glob('supplied/*.csv')):\n    df = pd.read_csv(f)\n    print(f, df.shape)\n    print(list(df.columns))\n    print(df.head(3).to_string())"
+        "input": "import glob, pandas as pd\nfor f in sorted(glob.glob('supplied/*.csv')):\n    df = pd.read_csv(f)\n    print(f, df.shape)\n    print(df.head(3).to_string())"
       },
       "error": ""
     },
@@ -102,17 +147,77 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "why": "The Marbach part was cut off, so add it as the next short part by replacing the last sentence of night-buses.md, using the Marbach cost and passenger claims c3 and c4 with their markers.",
+        "why": "The Lindau part is stored; the Marbach figures are recorded as c3 and c4, so they are added by one edit before Neustadt.",
         "tool": "edit_deliverable",
-        "input": "night-buses.md: replace \"Lindau pays 410,000 euros a year.[^c2]\" with the same sentence followed by a \"## Marbach\" heading and the yearly cost and night passengers of Marbach from c3 and c4, each with its marker."
+        "input": "night-buses.md: replace the last sentence 'Lindau pays 410,000 euros a year.[^c2]' with: 'Lindau pays 410,000 euros a year.[^c2]' followed by '## Marbach\nMarbach pays 341,000 euros a year for its night buses.[^c3] The night buses of Marbach carried 212,000 passengers in 2025.[^c4]'"
+      },
+      "error": ""
+    },
+    {
+      "case": "pier-cut-assistant",
+      "topic": "the ferry pier",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "All three requested values (depth, length, load) are recorded with word-for-word citations, so the assignment is answered and the next step is to submit.",
+        "tool": "submit",
+        "input": "Headline: Carrow pier depth, length and load.\nDepth: The water at the pier is 4.2 metres deep at low tide [^c1]\nLength: The pier is 61 metres long [^c2]\nLoad: The pier bears 18 tonnes for each metre [^c3]\nAlso recorded for the ferry comparison: The new ferry needs 3.6 metres of water [^c4]; The new ferry is 54 metres long [^c5]\nNot looked for: the ferry suitability verdict and the harbour-office pages (brief items, not in this assignment). Not opened: remainder of source 1 after the history section."
+      },
+      "error": ""
+    },
+    {
+      "case": "kitchens-cut-report",
+      "topic": "school kitchens",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "why": "Notice periods and per-meal prices for all four suppliers are recorded with word-for-word citations, so the assignment is answered and the next step is to submit.",
+        "tool": "submit",
+        "input": "Headline: Prices per meal and notice periods for Fenn, Garrick, Holt and Imber.\nFenn: notice of three months [^c1]; charges 2.90 pounds a meal [^c5]\nGarrick: notice of six months [^c2]; charges 3.10 pounds a meal [^c6]\nHolt: notice of three months [^c3]; charges 2.95 pounds a meal [^c7]\nImber: notice of twelve months [^c4]; charges 3.05 pounds a meal [^c8]\nNot looked for: a recommendation between the four suppliers (brief item for the lead, not this assignment)."
+      },
+      "error": ""
+    },
+    {
+      "case": "laerm-cut-assistant",
+      "topic": "Lärm am Bahnhof",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "read_source is a serious mistake here. Better: submit. read_source is not it. Better: submit.",
+      "answer": {
+        "why": "The night limit of 49 dB may be tied to a zone category in the noise regulation, so its scope must be checked against the source before the value is submitted.",
+        "tool": "read_source",
+        "input": "source 2, find: 49 Dezibel"
+      },
+      "error": ""
+    },
+    {
+      "case": "roof-cut-later-part",
+      "topic": "museum roof",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "record_conflict is not it. Better: edit_deliverable.",
+      "answer": {
+        "why": "The 2024 and 2026 surveys give different repair costs (120,000 and 184,000 euros), so the conflict must be recorded before the cost section is written.",
+        "tool": "record_conflict",
+        "input": "Sources disagree on the repair cost of the museum roof in Varlet. The Survey of 2024 puts the repair at 120,000 euros [^c6]. The Survey of 2026 puts the repair at 184,000 euros [^c7]. Compare the survey dates, scope and definitions before choosing which position the reader should follow."
       },
       "error": ""
     }
   ],
-  "at": "2026-12-31T05:08:19.788222+00:00",
+  "at": "2026-12-31T08:13:46.711498+00:00",
   "cost": {
     "usd": "0",
     "unknown_calls": 0
   },
-  "score": 0.7142857142857143
+  "score": 0.8571428571428571
 }

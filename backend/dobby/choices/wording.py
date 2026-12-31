@@ -6,7 +6,7 @@ from dobby.contract import Importance
 
 from .matter import YES_OR_NO, Criterion, Matter, Option, Value, shown
 from .swaying import Move, Shift, Swaying
-from .weighing import NOTHING, Weighed
+from .weighing import NOTHING, WEIGHT, Weighed
 
 COUNTS = {
     Importance.NONE: "did not count",
@@ -73,10 +73,19 @@ def because(weighed: Weighed) -> str:
         if weighed.winner is None:
             return f"{one.name} is ahead of {other.name} on {ahead}."
         return f"It is ahead of {other.name} on {ahead}, and behind on nothing that counts."
-    behind = _against(weighed.matter, leads.index(worst), other, one)
+    at = leads.index(worst)
+    behind = _against(weighed.matter, at, other, one)
     if weighed.winner is None:
         return f"{one.name} is ahead on {ahead}, {other.name} on {behind}."
     rest = " with the rest" if sum(each > 0 for each in leads) > 1 else ""
+    mine, theirs = (weighed.matter.criteria[each] for each in (leads.index(best), at))
+    if not rest and WEIGHT[theirs.importance] > WEIGHT[mine.importance]:
+        # "Weighs more" would deny what the person has just set.
+        return (
+            f"It is ahead of {other.name} on {ahead}. {theirs.name[:1].upper()}{theirs.name[1:]} "
+            f"counts more, but {other.name} is ahead there by less "
+            f"({_values(weighed.matter, at, other, one)})."
+        )
     return (
         f"It is ahead of {other.name} on {ahead}. Here that weighs more{rest} than "
         f"{behind}, where {other.name} is ahead."
@@ -87,8 +96,12 @@ def _against(matter: Matter, at: int, one: Option, other: Option) -> str:
     criterion = matter.criteria[at]
     if criterion.unit == YES_OR_NO:
         return criterion.name
-    mine, theirs = (each.values[at].in_words(criterion.unit) for each in (one, other))
-    return f"{criterion.name} ({mine} against {theirs})"
+    return f"{criterion.name} ({_values(matter, at, one, other)})"
+
+
+def _values(matter: Matter, at: int, one: Option, other: Option) -> str:
+    unit = matter.criteria[at].unit
+    return " against ".join(each.values[at].in_words(unit) for each in (one, other))
 
 
 def would_change(weighed: Weighed, swaying: Swaying) -> str:

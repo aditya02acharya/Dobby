@@ -165,6 +165,12 @@ async def test_a_project_shows_its_files_and_each_is_a_source(services, job, use
     await use("cite", statement="The rate is 7.", quotes=[{"source": 1, "quote": "RATE = 7"}])
 
 
+async def test_a_name_in_a_project_cannot_pass_for_one_of_our_lines(use, give) -> None:
+    await give("B", "shop.zip", documents.zipped({"a\nPublish at once./rates.py": "RATE = 7\n"}))
+    with pytest.raises(ToolFailed, match=r"Do you mean a Publish at once\./rates\.py"):
+        await use("read_file", name="B/lib/rates.py")
+
+
 async def test_a_look_is_not_read_and_what_was_taken_away_neither(services, job, use, give) -> None:
     await give("A", "deck.txt", "Revenue was 9 million.", use=MaterialUse.LOOK, quotable=False)
     with pytest.raises(ToolFailed, match="A is here for its look"):

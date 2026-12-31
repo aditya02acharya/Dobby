@@ -12,17 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
     FINAL_STATUSES,
-    CommandCreate,
-    CommandKind,
-    CommandStatus,
-    CommandTiming,
     Person,
 )
 from dobby.core.clock import Clock
 from dobby.standing.ending import Endings
 from dobby.store.events import EventLog
 from dobby.store.tables import (
-    CommandRow,
     DecisionRow,
     JobGrantRow,
     JobRow,
@@ -48,7 +43,7 @@ class Departures:
         """In the transaction that removes `leaving`, before they are gone."""
         for job in await _unfinished(session, leaving):
             if successor is None:
-                await self._stop(session, job, by)
+                await self._commands.stop(session, job, by)
             else:
                 await self._hand_over(session, job, leaving, successor, by)
         for row in await _recurring(session, leaving):
@@ -68,21 +63,11 @@ class Departures:
     async def withdraw(self, session: AsyncSession, person: PersonRow, by: Person) -> None:
         """In the transaction that leaves `person` with nothing but reading."""
         for job in await _unfinished(session, person):
-            await self._stop(session, job, by)
+            await self._commands.stop(session, job, by)
         reason = f"{person.name} may no longer start jobs."
         for row in await _recurring(session, person):
             if row.active:
                 await self._endings.pause(session, row, reason, self._clock.now())
-
-    async def _stop(self, session: AsyncSession, job: JobRow, by: Person) -> None:
-        cancelling = select(CommandRow.id).where(
-            CommandRow.job_id == job.id,
-            CommandRow.kind == CommandKind.CANCEL,
-            CommandRow.status == CommandStatus.RECEIVED,
-        )
-        if await session.scalar(cancelling) is None:
-            stop = CommandCreate(kind=CommandKind.CANCEL, timing=CommandTiming.NOW)
-            await self._commands.send_within(session, job, stop, by)
 
     async def _hand_over(
         self,

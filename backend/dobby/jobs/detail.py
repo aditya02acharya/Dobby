@@ -35,9 +35,15 @@ from dobby.core.errors import NotFound
 from dobby.deliverables import Deliverables, Facts
 from dobby.evidence import Conflicts, Evidences
 from dobby.learning.using import used_in
-from dobby.organisation.access import may_change, names_of_changers
+from dobby.organisation.access import (
+    may_change,
+    names_of_changers,
+    taken_out,
+    without_hidden_jobs,
+)
 from dobby.organisation.preferences import Preferences
 from dobby.sources.materials import Materials
+from dobby.store.job_state import elapsed, is_final, worked_in_round
 from dobby.store.session import Database
 from dobby.store.tables import (
     ClaimRow,
@@ -60,7 +66,6 @@ from .cards import cards
 from .command_view import commands_of
 from .guesses import guesses_of
 from .history import RoundHistory
-from .state import elapsed, is_final, worked_in_round
 
 
 class OutcomePreview(Protocol):
@@ -151,6 +156,11 @@ class JobReader:
                 own["may_answer"] = await names_of_changers(session, job)
             viewers, approvers = await _grants(session, job_id)
         materials = await self._materials.of_job(job_id)
+        if reader is not None:
+            async with self._database.session() as session:
+                gone = await taken_out(session, reader, job_id)
+                materials = await without_hidden_jobs(session, reader, materials)
+            own["sources"] = [each for each in own["sources"] if each.file_id not in gone]
         return JobDetail(
             **dict(card),
             **own,

@@ -1,6 +1,7 @@
 import type { Check, Claim, Clause, Deliverable, DeliverableContent, JobDetail } from "@/api/contract";
 import type { TextRange } from "./findWords";
 import { searchable } from "./findWords";
+import { MARKER } from "./manuscript/marks";
 
 // Which part of a text answers which line of the brief. Nothing in the contract says so directly,
 // so it is read from the records of the checks: a reviewer has to quote the place that shows
@@ -17,7 +18,6 @@ export interface Answers {
   claims: ReadonlyMap<string, ReadonlySet<number>>;
 }
 
-const MARKER = /\[\^c(\d+)\]/g;
 
 export function answersIn(content: DeliverableContent | undefined, job: Pick<JobDetail, "brief" | "checks">): Answers {
   const text = content?.text ?? null;

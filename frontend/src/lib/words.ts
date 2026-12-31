@@ -1,7 +1,6 @@
 import type {
   Action,
   ActionStatus,
-  ClauseOrigin,
   CommandKind,
   DeliverableKind,
   JobCard,
@@ -15,15 +14,6 @@ import type {
 } from "@/api/contract";
 
 // How the contract's values read in the interface. Only words live here.
-
-/** Empty where a person's own words carry the line: that is the usual, and nothing is said about it. */
-export const originWords: Record<ClauseOrigin, string> = {
-  read: "",
-  written: "",
-  confirmed: "",
-  kept: "From a preference",
-  assumed: "Dobby assumed",
-};
 
 export const verbWords: Record<Verb, string> = {
   inspect: "read",

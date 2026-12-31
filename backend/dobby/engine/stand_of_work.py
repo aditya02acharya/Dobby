@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from dobby.contract import CheckStatus, Deliverable, Guess, StrandRole
+from dobby.core.characters import cut
 from dobby.core.tokens import shorten, text_tokens
 from dobby.jobs.instructions import lines_of
 from dobby.store.tables import (
@@ -105,8 +106,7 @@ def gaps(checks: Iterable[CheckRow], files: Mapping[str, str]) -> list[str]:
 
 
 def _finding(check: CheckRow) -> str:
-    said = " ".join(check.summary.split())
-    return said if len(said) <= _LONGEST_FINDING else f"{said[:_LONGEST_FINDING]}…"
+    return cut(" ".join(check.summary.split()), _LONGEST_FINDING)
 
 
 def accepted(checks: Iterable[CheckRow], files: Mapping[str, str]) -> list[str]:

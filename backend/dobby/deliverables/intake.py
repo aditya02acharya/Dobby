@@ -15,7 +15,7 @@ from dobby.sources.projects import LEFT_OUT
 
 from .exports.formula_results import with_results, without_results
 from .exports.markup import pictures, problems
-from .exports.packages import read_package
+from .exports.packages import TooMuchInside, read_package
 from .exports.pictures import measure
 from .formats import MARKDOWN, WORKBOOKS, ending
 
@@ -155,6 +155,8 @@ def _require_sound(filename: str, data: bytes) -> None:
     elif (folder := _FOLDERS.get(suffix)) is not None:
         try:
             sound = any(path.startswith(folder) for path in read_package(data))
+        except TooMuchInside:
+            raise
         except Invalid:
             sound = False
     else:

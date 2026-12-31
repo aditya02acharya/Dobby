@@ -24,8 +24,8 @@ from dobby.contract import (
     Verb,
 )
 from dobby.jobs.attention import needs_somebody
-from dobby.jobs.state import move
 from dobby.standing.ending import Endings
+from dobby.store.job_state import move
 from dobby.store.tables import (
     ActionRow,
     CheckRow,

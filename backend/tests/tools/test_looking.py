@@ -1,12 +1,10 @@
 """Looking at pages and pictures, and trying out pages, in the real sandbox."""
 
 import io
-import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
-import httpx2
 import pytest
 from mock_gateway.scenarios.lesson import page
 from PIL import Image
@@ -19,28 +17,13 @@ from dobby.services import Services, build_services
 from dobby.store.tables import JobRow
 from dobby.tools.base import ToolFailed, ToolResult
 from dobby.tools.seeing import as_picture
-from tests.support import documents, sandbox
+from tests.support import documents
 from tests.support.rows import job_file
 
 type Give = Callable[..., Awaitable[str]]
 type Use = Callable[..., Awaitable[ToolResult]]
 
 DECK = "# Buses\n\n- 104 electric\n\n---\n\n# Depots\n\n- 16 at Harrow Lane\n"
-
-
-@pytest.fixture(scope="module")
-def sandbox_server() -> Generator[tuple[str, str]]:
-    if not sandbox.available():
-        pytest.skip("The sandbox image is not built.")
-    with sandbox.running_sandbox() as (url, token):
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            try:
-                if httpx2.get(f"{url}/health", timeout=2).is_success:
-                    break
-            except httpx2.HTTPError:
-                time.sleep(0.2)
-        yield url, token
 
 
 @pytest.fixture

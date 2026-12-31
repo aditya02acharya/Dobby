@@ -29,10 +29,10 @@ from dobby.evidence.figures import dates, figures, spelled_figures
 from dobby.jobs.guesses import open_guesses
 from dobby.jobs.restoring import restore
 from dobby.jobs.snapshots import close_round
-from dobby.jobs.state import move
 from dobby.organisation.preferences import Preferences
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
+from dobby.store.job_state import move
 from dobby.store.session import Database
 from dobby.store.tables import CommandRow, JobRow, OutcomeRow
 

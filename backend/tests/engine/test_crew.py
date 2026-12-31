@@ -384,6 +384,34 @@ async def test_one_is_stopped_from_the_page(
     [reports] = script.work_requests[-1].results("delegate")
     assert "Ann stopped it." in reports.text
     assert "Birch runs 52 electric buses in 2025. [^c" in reports.text, "what it had recorded"
+    told = (
+        "Ann stopped the work on “Birch buses” before there was a report, so that may be missing."
+    )
+    assert told in outcome.disclosures
+
+
+async def test_one_that_runs_out_of_steps_is_told(
+    engine: Engine, script: Script, world: Assistants, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It ends like one that has reported, and its part may be missing all the same."""
+    monkeypatch.setattr(assistants, "MOST_STEPS", 5)
+    script.assistant = lambda request: (
+        use(request, "take_note", text=f"Looked at list {len(request.results())}.")
+        if topic_of(request) == "Birch"
+        else world(request)
+    )
+    script.work = lambda request: (
+        write_up(request)
+        if request.results("delegate")
+        else use(request, "delegate", assignments=assignments())
+    )
+    engine.start()
+    job_id = await engine.add_job()
+    outcome = await engine.until_done(job_id)
+    assert (await strand(engine, job_id, "Birch")).status == StrandStatus.DONE
+    assert [each for each in outcome.disclosures if "before there was a report" in each] == [
+        "The work on “Birch buses” ended before there was a report, so that may be missing."
+    ]
 
 
 async def test_what_is_taken_back_is_taken_back_everywhere(

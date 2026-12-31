@@ -6,6 +6,7 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, Base64Bytes, BaseModel, ConfigDict
 
 from dobby.contract import Missing, Receipt
+from dobby.core.characters import cut
 from dobby.sources.outline import Section
 
 from .writer import tidy
@@ -15,8 +16,7 @@ _MOST_SECTIONS = 5000
 
 
 def _shortened(text: str) -> str:
-    line = tidy(text)
-    return line if len(line) <= _LONGEST_LINE else f"{line[: _LONGEST_LINE - 1]}…"
+    return cut(tidy(text), _LONGEST_LINE)
 
 
 type Line = Annotated[str, AfterValidator(_shortened)]

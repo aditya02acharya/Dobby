@@ -44,17 +44,34 @@ async def end_assistant(
     """In the caller's transaction, which holds the job's row. Without a report of its own, code
     writes one from what it recorded."""
     await hand_back(session, events, strand)
+    reported = bool(report.strip() or await _last_report(session, strand))
     if not report.strip():
         opening = f"This assistant stopped before it could report. {why}".strip()
         report = f"{opening}\n\n{await handover(session, strand)}"
     strand.status, strand.result, strand.activity = status, report, ""
     strand.finished_at = at
-    data = {"strand_id": strand.id, "title": strand.title, "status": status}
+    data = {"strand_id": strand.id, "title": strand.title, "status": status, "reported": reported}
     await events.append(session, strand.job_id, "strand.finished", data, actor)
+
+
+async def _last_report(session: AsyncSession, strand: StrandRow) -> str:
+    report = await session.scalar(
+        select(ToolCallRow.data["report"].astext)
+        .where(
+            ToolCallRow.strand_id == strand.id,
+            ToolCallRow.state == ToolCallState.DONE,
+            ToolCallRow.tool == Submit.name,
+        )
+        .order_by(ToolCallRow.number.desc())
+        .limit(1)
+    )
+    return (report or "").strip()
 
 
 async def handover(session: AsyncSession, strand: StrandRow) -> str:
     """What an assistant leaves behind, by code: its last report, or else what it recorded."""
+    if report := await _last_report(session, strand):
+        return report
     calls = list(
         await session.scalars(
             select(ToolCallRow)
@@ -62,9 +79,6 @@ async def handover(session: AsyncSession, strand: StrandRow) -> str:
             .order_by(ToolCallRow.number)
         )
     )
-    reports = [str(call.data.get("report") or "") for call in calls if call.tool == Submit.name]
-    if reports and reports[-1].strip():
-        return reports[-1]
     claims = await session.scalars(
         select(ClaimRow).where(ClaimRow.strand_id == strand.id).order_by(ClaimRow.number)
     )
@@ -112,19 +126,24 @@ async def _last_words(session: AsyncSession, strand: StrandRow) -> str:
     return next((text.strip() for text in texts if text.strip()), "")
 
 
-async def ended_in_round(session: AsyncSession, job_id: str, number: int) -> list[StrandRow]:
-    """The assistants of this round that have a report, in the order in which they were engaged."""
+async def engaged_in_round(session: AsyncSession, job_id: str, number: int) -> list[StrandRow]:
+    """Every assistant of this round, in the order in which they were engaged."""
     rows = await session.scalars(
         select(StrandRow)
         .where(
             StrandRow.job_id == job_id,
             StrandRow.role == StrandRole.ASSISTANT,
             StrandRow.round == number,
-            StrandRow.status.in_(_ENDED),
         )
         .order_by(StrandRow.created_at, StrandRow.id)
     )
     return list(rows)
+
+
+async def ended_in_round(session: AsyncSession, job_id: str, number: int) -> list[StrandRow]:
+    """Those that have a report."""
+    engaged = await engaged_in_round(session, job_id, number)
+    return [each for each in engaged if each.status in _ENDED]
 
 
 async def not_given(session: AsyncSession, job_id: str, number: int) -> list[StrandRow]:

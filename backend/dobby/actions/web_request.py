@@ -10,12 +10,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
 from dobby.contract import Verb
-from dobby.core.canonical import fingerprint
-from dobby.core.characters import show_hidden
-from dobby.core.config import Settings
-from dobby.core.crypto import SecretBox, SecretUnreadable
-from dobby.core.errors import Invalid
-from dobby.sources.addresses import (
+from dobby.core.addresses import (
     AddressRefused,
     NameNotFound,
     Target,
@@ -23,6 +18,11 @@ from dobby.sources.addresses import (
     check_port,
     read_target,
 )
+from dobby.core.canonical import fingerprint
+from dobby.core.characters import show_hidden
+from dobby.core.config import Settings
+from dobby.core.crypto import SecretBox, SecretUnreadable
+from dobby.core.errors import Invalid
 from dobby.sources.setup import build_transport
 
 from .addresses import remarks

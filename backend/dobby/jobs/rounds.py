@@ -27,6 +27,7 @@ from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
+from dobby.store.job_state import elapsed, is_final
 from dobby.store.session import Database
 from dobby.store.tables import CommandRow, JobRow, RoundRow
 from dobby.store.tables.jobs import RULES_VERSION
@@ -37,7 +38,6 @@ from .limits import require_allowed
 from .models import ModelChoices
 from .restoring import restore
 from .snapshots import keep_state, round_of
-from .state import elapsed, is_final
 from .terms import apply_limits, apply_models
 
 

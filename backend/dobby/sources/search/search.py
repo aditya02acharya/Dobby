@@ -5,8 +5,8 @@ from collections.abc import Iterable, Sequence
 
 from dobby.contract import EffectiveLimits, SearchProvider, SourceMode
 from dobby.core.clock import Clock
+from dobby.core.domains import refusal
 from dobby.core.errors import Invalid, LimitReached
-from dobby.sources.domains import refusal
 from dobby.sources.window import Window
 
 from .demonstration import Demonstration

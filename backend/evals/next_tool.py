@@ -115,6 +115,8 @@ def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[s
     agent = "lead.guided" if measured == "lead.guided" else case.text("role")
     tools = [name for name in offered(case) if name not in _LACKS.get(measured, ())]
     given = case.input | {"request": _request(case)}
+    if case.text("role") == "assistant":
+        given |= {"deliverables": ""}  # only the lead is shown the files that were promised
     opening, now = (
         render(
             prompts[name], {each: str(given.get(each, "")) for each in prompts[name].inputs}

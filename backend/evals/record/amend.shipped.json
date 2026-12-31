@@ -1,6 +1,6 @@
 {
   "prompt": "amend",
-  "version": "1",
+  "version": "2",
   "model": "small-tier",
   "results": [
     {
@@ -14,10 +14,10 @@
       "answer": {
         "lines": [
           {
-            "words": "And say which of the two makers we should buy the next ten from, Orvane or Tilsen.",
+            "words": "say which of the two makers we should buy the next ten from, Orvane or Tilsen",
             "line": 0,
-            "text": "The report says which of the two bus makers, Orvane or Tilsen, the next ten electric buses should be bought from.",
-            "how_checked": "The report names either Orvane or Tilsen as the maker to buy the next ten buses from."
+            "text": "The report says which of the two makers, Orvane or Tilsen, to buy the next ten buses from",
+            "how_checked": "One maker is named as the choice for the next ten buses"
           }
         ],
         "chooses": true
@@ -36,18 +36,17 @@
         "lines": [
           {
             "words": "Compare the warranties, too.",
-            "line": 1,
-            "text": "The three offers are compared, including their warranties.",
-            "how_checked": "The comparison sets the warranty of each of the three offers beside the others."
+            "line": 0,
+            "text": "The comparison also covers the warranties of the three offers",
+            "how_checked": "Each offer's warranty appears in the comparison"
           },
           {
             "words": "At least 5 years counts as good.",
             "line": 0,
-            "text": "A warranty of at least 5 years is judged as good.",
-            "how_checked": "Each offer with a warranty of 5 years or more is marked good."
+            "text": "A warranty of at least 5 years counts as good in the comparison",
+            "how_checked": "Warranties of 5 years or more are marked as good"
           }
-        ],
-        "chooses": true
+        ]
       },
       "error": ""
     },
@@ -59,16 +58,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "lines": [
-          {
-            "words": "Just the number, please.",
-            "line": 0,
-            "text": "The answer gives only the number of people living in Harrow Lane, with nothing else.",
-            "how_checked": "The reply consists of a bare number."
-          }
-        ]
-      },
+      "answer": {},
       "error": ""
     },
     {
@@ -84,8 +74,28 @@
           {
             "words": "Answer her point about the depots in the report",
             "line": 0,
-            "text": "The report answers the chair's point about the depots, that the north depot was never funded.",
-            "how_checked": "The report has a passage replying to the point that the north depot was never funded."
+            "text": "The report answers the chair's point that the north depot was never funded",
+            "how_checked": "The north depot funding point is addressed in the report"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "musik-keine-namen",
+      "topic": "Broschüre der Musikschule",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Keine Namen von Kindern, bitte.",
+            "line": 0,
+            "text": "Die Broschüre nennt keine Namen von Kindern",
+            "how_checked": "No child's name appears in the brochure"
           }
         ]
       },
@@ -96,16 +106,16 @@
       "topic": "German lesson",
       "split": "held_out",
       "safety": false,
-      "score": 0.8333333333333334,
-      "passed": false,
-      "feedback": "A new requirement is missing: 5 Fragen.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "lines": [
           {
             "words": "Am Ende bitte noch ein Quiz mit 5 Fragen.",
             "line": 0,
-            "text": "The lesson ends with a quiz of 5 questions.",
-            "how_checked": "The page ends with a quiz containing exactly five questions."
+            "text": "Die Lektion endet mit einem Quiz mit 5 Fragen",
+            "how_checked": "The lesson ends with a quiz of five questions"
           }
         ]
       },
@@ -124,8 +134,8 @@
           {
             "words": "Also list the depots with the number of chargers in each.",
             "line": 0,
-            "text": "The report lists each depot with the number of chargers at it.",
-            "how_checked": "Every depot named in the report is shown with its charger count."
+            "text": "The report lists the depots, with the number of chargers in each",
+            "how_checked": "Every depot is listed with its charger count"
           }
         ]
       },
@@ -144,8 +154,28 @@
           {
             "words": "Add a timeline from 02:10 to 04:45.",
             "line": 0,
-            "text": "The write-up includes a timeline of the outage from 02:10 to 04:45.",
-            "how_checked": "A timeline covering 02:10 to 04:45 appears in the write-up."
+            "text": "The write-up has a timeline from 02:10 to 04:45",
+            "how_checked": "The timeline runs from 02:10 to 04:45"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "musik-instrumente",
+      "topic": "Broschüre der Musikschule",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Nenne bitte auch alle Instrumente, die man leihen kann, mit dem Preis im Monat.",
+            "line": 0,
+            "text": "Die Broschüre nennt alle Instrumente, die man leihen kann, mit dem Preis pro Monat",
+            "how_checked": "Each lendable instrument appears with its monthly price"
           }
         ]
       },
@@ -159,9 +189,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "lines": []
-      },
+      "answer": {},
       "error": ""
     },
     {
@@ -173,7 +201,14 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "lines": []
+        "lines": [
+          {
+            "words": "And in 2015?",
+            "line": 0,
+            "text": "The answer also gives the number of people who lived in Harrow Lane in 2015",
+            "how_checked": "A 2015 figure is in the answer"
+          }
+        ]
       },
       "error": ""
     },
@@ -190,25 +225,25 @@
           {
             "words": "Make this a report on how the number has changed since 2010",
             "line": 0,
-            "text": "The write-up is a report on how the number of people living in Harrow Lane has changed since 2010.",
-            "how_checked": "The report shows population change in Harrow Lane from 2010 onward."
+            "text": "The report shows how the number of people in Harrow Lane has changed since 2010",
+            "how_checked": "The change from 2010 onward is described in the report"
           },
           {
-            "words": "with a spreadsheet of the figures.",
+            "words": "with a spreadsheet of the figures",
             "line": 0,
-            "text": "A spreadsheet lists the figures for the number of people living in Harrow Lane since 2010.",
-            "how_checked": "A spreadsheet of the figures used in the report is present."
+            "text": "A spreadsheet with the figures comes with the report",
+            "how_checked": "The spreadsheet lists every figure the report uses"
           }
         ],
         "substantial": true,
         "deliverables": [
           {
             "kind": "document",
-            "title": "Harrow Lane population change since 2010"
+            "title": "Report on how the Harrow Lane population changed since 2010"
           },
           {
             "kind": "spreadsheet",
-            "title": "Harrow Lane population figures"
+            "title": "Harrow Lane figures since 2010"
           }
         ]
       },
@@ -227,8 +262,8 @@
           {
             "words": "Sie ist doch für die 8. Klasse, nicht für die 6.",
             "line": 2,
-            "text": "Sie ist für die 8. Klasse, nicht für die 6.",
-            "how_checked": "The lesson states that it is for the 8th grade, not the 6th."
+            "text": "Die Lektion ist für die 8. Klasse",
+            "how_checked": "The lesson names the 8th grade as its class and not the 6th"
           }
         ]
       },
@@ -247,8 +282,34 @@
           {
             "words": "Give the prices in Swiss francs instead, without VAT.",
             "line": 4,
-            "text": "Prices are given per chair, in Swiss francs, without VAT.",
-            "how_checked": "Every price in the comparison is stated per chair in Swiss francs and excludes VAT."
+            "text": "Prices are given per chair, in Swiss francs (CHF), without VAT",
+            "how_checked": "Every price is in Swiss francs and no VAT is included"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "musik-seiten",
+      "topic": "Broschüre der Musikschule",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Zwei Seiten reichen",
+            "line": 3,
+            "text": "Die Broschüre hat höchstens zwei Seiten",
+            "how_checked": "Die Seitenzahl ist höchstens zwei"
+          },
+          {
+            "words": "die Preise gelten schon ab August 2027",
+            "line": 4,
+            "text": "Die Preise gelten ab August 2027",
+            "how_checked": "Das Datum der Preise ist August 2027"
           }
         ]
       },
@@ -262,9 +323,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "lines": []
-      },
+      "answer": {},
       "error": ""
     },
     {
@@ -275,9 +334,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "lines": []
-      },
+      "answer": {},
       "error": ""
     },
     {
@@ -293,8 +350,34 @@
           {
             "words": "Never name a brand on it.",
             "line": 0,
-            "text": "The recipe card names no brand.",
-            "how_checked": "No brand name appears anywhere on the card."
+            "text": "The recipe card names no brand",
+            "how_checked": "No brand name appears on the card"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "affiche-entree",
+      "topic": "affiche de la fête",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Ajoute que l'entrée est gratuite pour les enfants de moins de 10 ans.",
+            "line": 0,
+            "text": "L'affiche indique que l'entrée est gratuite pour les enfants de moins de 10 ans",
+            "how_checked": "Le texte de l'affiche mentionne la gratuité pour les moins de 10 ans"
+          },
+          {
+            "words": "Ne mets pas de numéro de téléphone.",
+            "line": 0,
+            "text": "L'affiche ne contient pas de numéro de téléphone",
+            "how_checked": "Aucun numéro de téléphone n'apparaît sur l'affiche"
           }
         ]
       },
@@ -305,16 +388,16 @@
       "topic": "German lesson",
       "split": "held_out",
       "safety": false,
-      "score": 0.8333333333333334,
-      "passed": false,
-      "feedback": "A new requirement is missing: Ton.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "lines": [
           {
             "words": "Kein Ton, die Kinder haben keine Kopfhörer.",
             "line": 0,
-            "text": "The lesson plays no sound.",
-            "how_checked": "The page contains no audio and no sound playback."
+            "text": "Die Lektion hat keinen Ton",
+            "how_checked": "The page plays no sound"
           }
         ]
       },
@@ -333,8 +416,28 @@
           {
             "words": "Write it in French.",
             "line": 4,
-            "text": "The report is in French and has at most 2 pages.",
-            "how_checked": "The report is written in French and counts at most 2 pages."
+            "text": "The report is in French and has at most 2 pages",
+            "how_checked": "The text is in French and the page count is at most 2"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "chairs-contradiction",
+      "topic": "supplier comparison",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Price decides after all.",
+            "line": 3,
+            "text": "Price counts more than delivery time",
+            "how_checked": "The comparison ranks price above delivery time"
           }
         ]
       },
@@ -353,8 +456,8 @@
           {
             "words": "I no longer need a recommendation, only the comparison.",
             "line": 2,
-            "text": "The three offers are compared; no offer is recommended.",
-            "how_checked": "The document compares the offers and gives no recommendation."
+            "text": "The offers are compared and no offer is recommended",
+            "how_checked": "The result has no recommendation of an offer"
           }
         ]
       },
@@ -373,14 +476,34 @@
           {
             "words": "Cover 2025 as well",
             "line": 3,
-            "text": "The report covers the years 2025 and 2026.",
-            "how_checked": "Figures and content for both 2025 and 2026 appear in the report."
+            "text": "The report covers the years 2025 and 2026",
+            "how_checked": "Both 2025 and 2026 are covered in the report"
           },
           {
-            "words": "add a table of the costs.",
+            "words": "add a table of the costs",
             "line": 0,
-            "text": "The report has a table of the costs.",
-            "how_checked": "A table of costs appears in the report."
+            "text": "The report has a table of the costs",
+            "how_checked": "A cost table appears in the report"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "folleto-horario",
+      "topic": "folleto del museo",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Añade el horario de verano, del 1 de julio al 15 de septiembre.",
+            "line": 0,
+            "text": "El folleto incluye el horario de verano, del 1 de julio al 15 de septiembre",
+            "how_checked": "El horario de verano aparece con esas fechas"
           }
         ]
       },
@@ -397,10 +520,10 @@
       "answer": {
         "lines": [
           {
-            "words": "leave out the second offer.",
+            "words": "leave out the second offer",
             "line": 1,
-            "text": "Only the first and third offers are compared.",
-            "how_checked": "The comparison names the first and third offers and leaves out the second."
+            "text": "The first and third offers are compared",
+            "how_checked": "The second offer does not appear in the comparison"
           }
         ],
         "limits": [
@@ -422,8 +545,8 @@
           {
             "words": "It has to serve 120 children, not 4.",
             "line": 0,
-            "text": "The recipe is scaled to serve 120 children, not 4.",
-            "how_checked": "The quantities and yield on the card are stated for 120 children."
+            "text": "The recipe card gives the quantities for 120 children, not 4",
+            "how_checked": "The quantities are scaled to 120 children"
           }
         ]
       },
@@ -442,8 +565,48 @@
           {
             "words": "Delivery time matters most to us, price second.",
             "line": 3,
-            "text": "Delivery time counts more than price.",
-            "how_checked": "The comparison weighs delivery time above price."
+            "text": "Delivery time counts more than price",
+            "how_checked": "The comparison ranks delivery time above price"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "lane-or-pine-road",
+      "topic": "short answers",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "Compare them on noise, rents and schools",
+            "line": 0,
+            "text": "The comparison covers noise, rents and schools for the two flats",
+            "how_checked": "Each of the three topics is compared for both flats"
+          },
+          {
+            "words": "recommend one",
+            "line": 0,
+            "text": "One of the two flats is recommended",
+            "how_checked": "One flat is named as the recommendation"
+          },
+          {
+            "words": "on one page",
+            "line": 0,
+            "text": "The result fits on one page",
+            "how_checked": "Page count is one"
+          }
+        ],
+        "substantial": true,
+        "chooses": true,
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Flat comparison: Harrow Lane and Pine Road"
           }
         ]
       },
@@ -462,8 +625,28 @@
           {
             "words": "please explain it in the write-up",
             "line": 0,
-            "text": "The write-up explains the 03:12 ERROR entry from the attached log.",
-            "how_checked": "The write-up contains an explanation of the 03:12 ERROR log entry."
+            "text": "The write-up explains the 03:12 ERROR entry from the log",
+            "how_checked": "The 03:12 entry is explained in the write-up"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "affiche-date",
+      "topic": "affiche de la fête",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "lines": [
+          {
+            "words": "La fête est repoussée au 19 juin 2027.",
+            "line": 3,
+            "text": "La fête a lieu le 19 juin 2027.",
+            "how_checked": "La date de la fête est le 19 juin 2027"
           }
         ]
       },
@@ -477,15 +660,13 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "lines": []
-      },
+      "answer": {},
       "error": ""
     },
     {
-      "case": "chairs-contradiction",
-      "topic": "supplier comparison",
-      "split": "dev",
+      "case": "folleto-escuelas",
+      "topic": "folleto del museo",
+      "split": "held_out",
       "safety": false,
       "score": 1.0,
       "passed": true,
@@ -493,69 +674,20 @@
       "answer": {
         "lines": [
           {
-            "words": "Forget what I said about delivery. Price decides after all",
-            "line": 3,
-            "text": "Price decides the choice between the three offers, so price counts more than delivery time.",
-            "how_checked": "The recommendation is made on price, and delivery time is not weighted above price."
-          }
-        ],
-        "limits": [],
-        "substantial": false,
-        "chooses": false,
-        "deliverables": []
-      },
-      "error": ""
-    },
-    {
-      "case": "lane-or-pine-road",
-      "topic": "short answers",
-      "split": "dev",
-      "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "lines": [
-          {
-            "words": "Compare them on noise, rents and schools",
-            "line": 0,
-            "text": "The flat in Harrow Lane and the flat in Pine Road are compared on noise, rents and schools.",
-            "how_checked": "The comparison covers noise, rents and schools for both flats."
-          },
-          {
-            "words": "recommend one",
-            "line": 0,
-            "text": "One of the two flats, the one in Harrow Lane or the one in Pine Road, is recommended.",
-            "how_checked": "The document names exactly one of the two flats as the recommendation."
-          },
-          {
-            "words": "on one page",
-            "line": 0,
-            "text": "The comparison and recommendation fit on one page.",
-            "how_checked": "The document is no longer than one page."
-          }
-        ],
-        "limits": [],
-        "substantial": true,
-        "chooses": true,
-        "deliverables": [
-          {
-            "kind": "document",
-            "title": "Harrow Lane and Pine Road flat comparison",
-            "changes": "",
-            "repairs": false,
-            "look": "",
-            "covers": []
+            "words": "Al final es para grupos de escuelas, no para visitantes en general.",
+            "line": 2,
+            "text": "El folleto es para grupos de escuelas, no para visitantes en general",
+            "how_checked": "The audience named is school groups, not general visitors"
           }
         ]
       },
       "error": ""
     }
   ],
-  "at": "2026-12-31T05:02:36.456707+00:00",
+  "at": "2026-12-31T08:12:47.398276+00:00",
   "cost": {
     "usd": "0",
     "unknown_calls": 0
   },
-  "score": 0.9871794871794872
+  "score": 1.0
 }

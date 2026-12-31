@@ -2,6 +2,8 @@
 
 import re
 
+from dobby.core.characters import cut
+
 from .records import JobRecords
 from .words import ended
 
@@ -62,8 +64,7 @@ def plainly(words: str, *, comma: bool) -> str:
         said += [_translated(words[at : quoted.start()], comma=comma), quoted[0]]
         at = quoted.end()
     words = "".join([*said, _translated(words[at:], comma=comma)])
-    first = ended(_first_sentence(words)) if words else ""
-    return first if len(first) <= _LONGEST else f"{first[: _LONGEST - 1].rstrip()}…"
+    return cut(ended(_first_sentence(words)), _LONGEST) if words else ""
 
 
 def _translated(words: str, *, comma: bool) -> str:

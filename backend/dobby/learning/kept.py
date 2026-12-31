@@ -4,7 +4,6 @@ A sentence belongs to one person and serves that person's jobs only. To serve ev
 to have been tried on unfamiliar tasks, and an owner then decides with the result in sight.
 """
 
-import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -13,6 +12,7 @@ from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Kept, KeptVersion, KeptWrite, Person, Role, Trial
+from dobby.core.characters import without_hidden
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Forbidden, Invalid, NotFound
 from dobby.core.secrets import find_secrets
@@ -28,11 +28,6 @@ MOST = 20  # for one person, and as many for everybody: triage reads them all
 _FULL = (
     f"are {MOST} sentences already, and every job reads all of them. Forget one that is no longer "
     "needed."
-)
-# Marks that nobody sees, and in which words can be hidden from the owner who decides. The two that
-# join or part letters in Persian, Hindi and pictures are not among them.
-_HIDDEN = re.compile(
-    r"[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\U000e0000-\U000e007f]"
 )
 _LOCK = 4_120_713  # any number that nothing else in this database locks
 
@@ -322,7 +317,7 @@ def _of(person_id: str | None) -> ColumnElement[bool]:
 
 def plain_sentence(text: str) -> str:
     """On one line, and nothing in it that a person would not see."""
-    return " ".join(_HIDDEN.sub("", text).split())
+    return " ".join(without_hidden(text).split())
 
 
 def _plain_kinds(write: KeptWrite) -> list[str]:

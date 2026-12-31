@@ -10,7 +10,7 @@ from dobby.contract import (
     SpendPurpose,
     StrandRole,
 )
-from dobby.jobs.state import move
+from dobby.store.job_state import move
 from dobby.store.tables import CommandRow, JobRow, OutcomeRow, SpendEntryRow, StrandRow
 from tests.jobs.test_desk import busy_job, counted
 from tests.support.company import add_job

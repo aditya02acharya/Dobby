@@ -24,6 +24,7 @@ from dobby.choices.reading import ChoiceReader
 from dobby.connections.client import McpClient
 from dobby.connections.servers import Servers
 from dobby.connections.service import Connections
+from dobby.core.answers import limited
 from dobby.core.clock import Clock, SystemClock
 from dobby.core.config import Settings
 from dobby.core.crypto import KeyRing, SecretBox
@@ -102,6 +103,8 @@ from dobby.store.pairing import Pairing
 from dobby.store.session import Database
 from dobby.system.heartbeat import Heartbeat
 from dobby.system.status import SystemReader
+
+_LARGEST_TOKEN_ANSWER = 1024 * 1024  # bytes
 
 
 @dataclass(frozen=True)
@@ -211,7 +214,11 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     policy = Policy(database, preferences)
     budget = Budget(database, events, clock, preferences, policy)
     transport = Transport(build_connection_transport(settings))
-    tokens = Tokens(httpx2.AsyncClient(transport=build_connection_transport(settings)), clock)
+    asks_for_tokens = httpx2.AsyncClient(
+        transport=build_connection_transport(settings),
+        event_hooks=limited(lambda _: _LARGEST_TOKEN_ANSWER),
+    )
+    tokens = Tokens(asks_for_tokens, clock)
     credentials = Credentials(secrets, tokens, clock)
     models = ModelRegistry(database, events, clock)
     starter_models = StarterModels(database, preferences, models)
@@ -383,6 +390,6 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         ),
         scheduler=Scheduler(database, clock, runs, watch, run_reports, endings),
         hooks=Hooks(database, clock),
-        system=SystemReader(database, clock, settings, pairing),
+        system=SystemReader(database, clock, pairing, can_send_email=mailer.ready),
         heartbeat=Heartbeat(database, clock, sandbox, search),
     )

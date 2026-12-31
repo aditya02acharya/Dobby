@@ -45,7 +45,6 @@ def _at_least(role: Role) -> Callable[[Person], Awaitable[Person]]:
 # Each is the current person, once their role has been checked. Authority over one job is separate:
 # see `dobby.organisation.access`.
 Member = Annotated[Person, Depends(_at_least(Role.MEMBER))]
-Approver = Annotated[Person, Depends(_at_least(Role.APPROVER))]
 Owner = Annotated[Person, Depends(_at_least(Role.OWNER))]
 
 

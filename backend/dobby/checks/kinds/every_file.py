@@ -2,17 +2,23 @@
 
 import asyncio
 import re
+from contextlib import suppress
+from urllib.parse import urlsplit
 
 from dobby.checks.context import CannotCheck, CheckContext
 from dobby.checks.given import added, passed_as_given
 from dobby.checks.nature import PROGRAMS
 from dobby.checks.opening import NothingOpensIt, suffix, trouble
 from dobby.checks.pointing import stands_in
-from dobby.checks.records import Subject
+from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
 from dobby.checks.vouching import vouching_lines
 from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import Proof
+from dobby.core.errors import Invalid
+from dobby.deliverables.exports.packages import read_package
+from dobby.deliverables.formats import OFFICE
+from dobby.deliverables.looks.parts import loaded_from_elsewhere
 from dobby.deliverables.passages import holds
 from dobby.evidence.locate import SearchableText, locate
 from dobby.evidence.marks import plain_words, without_markers
@@ -53,6 +59,13 @@ class FileOpens(Checker):
             ) from error
         if problem:
             return failed(problem)
+        if elsewhere := await _loaded_from_elsewhere(ctx, data):
+            host = quoted(_host(elsewhere[0]), most=60)
+            return failed(
+                f"It loads something from {host} when it is opened. "
+                "Put the picture or data into the file itself.",
+                text_proof("Loaded from", elsewhere),
+            )
         if not ctx.subject.has_words:
             return passed(f"{deliverable.filename} opens.")
         lines = without_markers(await ctx.text()).splitlines()
@@ -60,6 +73,26 @@ class FileOpens(Checker):
         if words == 0:
             return failed("The file has headings at most, and nothing under them.")
         return passed(f"{deliverable.filename} opens and has {count(words, 'word')} in it.")
+
+
+def _host(address: str) -> str:
+    with suppress(ValueError):
+        return urlsplit(address.replace("\\", "/")).hostname or address
+    return address
+
+
+async def _loaded_from_elsewhere(ctx: CheckContext, data: bytes) -> list[str]:
+    """What the person's own files load as well stays as they had it, and tells nobody more."""
+    if suffix(ctx.deliverable.filename) not in OFFICE:
+        return []
+    found = await asyncio.to_thread(lambda: loaded_from_elsewhere(read_package(data)))
+    given = set[str]()
+    for item in ctx.records.material if found else ():
+        if suffix(item.name) in OFFICE:
+            with suppress(Invalid):  # it is damaged, or no such file after all
+                theirs = await ctx.bench.blobs.get(item.file.sha256)
+                given.update(await asyncio.to_thread(loaded_from_elsewhere, read_package(theirs)))
+    return [address for address in found if address not in given]
 
 
 # Wording that belongs in a draft. Square brackets are allowed where blanks were asked for.
@@ -75,9 +108,22 @@ _BLANK = re.compile(
 _WANTS_BLANKS = re.compile(
     r"\b(?:template|form|fill[- ]in|placeholder|boilerplate)\b", re.IGNORECASE
 )
+# What says nothing yet: a note that begins a sentence, to the end of that sentence, and filler. A
+# mark in the middle, as in "The rent is TBD", belongs to what is said there.
+_SAYS_NOTHING = re.compile(
+    r"(?:^|(?<=[.!?]\s))[^\w\n]{0,20}(?:(?:TODO|FIXME)\b|(?:TBD|TBC|TKTK|XXX+):)"
+    r"[^\])\n]*?(?:[.!?]+(?=\W|$)|(?=[\])])|$)"
+    r"|\{\{[^{}\n]*\}\}|\A\W*[Ll]orem ipsum\b[\s\S]*",
+    re.MULTILINE,
+)
 _BROKEN_MARKER = re.compile(
     r"\[\^(?!c\d+\])[^\]\n]{0,20}\]|\[\^c\d+(?!\d*\])|(?<!\^)\[c\d+\]|\[sources? \d+[\d, ]*\]"
 )
+
+
+def _wants_blanks(records: JobRecords) -> bool:
+    wanted = [records.job.request, *(clause.text for clause in records.active_clauses)]
+    return any(_WANTS_BLANKS.search(words) for words in wanted)
 
 
 class NothingUnfinished(Checker):
@@ -93,8 +139,7 @@ class NothingUnfinished(Checker):
     async def run(self, ctx: CheckContext) -> CheckResult:
         text = await ctx.text()
         patterns = [_UNFINISHED, _BROKEN_MARKER]
-        wanted = [ctx.records.job.request, *(c.text for c in ctx.records.active_clauses)]
-        if not any(_WANTS_BLANKS.search(words) for words in wanted):
+        if not _wants_blanks(ctx.records):
             patterns.append(_BLANK)
         found = [match.group() for pattern in patterns for match in pattern.finditer(text)]
         numbers = {claim.number for claim in ctx.records.claims}
@@ -186,6 +231,7 @@ class LockedWordingKept(Checker):
         )
 
 
+_FEWEST_WORDS = 5  # less is a heading or a label
 # A paragraph, or one item, row or cell: a change in one of them leaves the others where they are.
 _PASSAGES = re.compile(
     r"\n\s*\n|(?:^|\n)[ \t]*(?:[-*+]|\d+[.)])[ \t]+|\n(?=[ \t]*\||[^!\n]{1,80}![A-Z]{1,3}\d+: )"
@@ -197,6 +243,18 @@ def _as_read(passage: str) -> str:
     if not passage.startswith("|"):
         return passage
     return "; ".join(cell.strip() for cell in passage.strip("| \t\n").split("|"))
+
+
+def _is_lost(passage: str, now: SearchableText, placeholders: list[re.Pattern[str]]) -> bool:
+    """Whether something that it said is gone. A placeholder said nothing, and a sentence in which
+    one was filled in is still there."""
+    said = [passage]
+    for pattern in placeholders:
+        said = [part for each in said for part in pattern.split(each)]
+    said = [each.strip() for each in said if _WORD.search(each)]
+    if sum(len(each.split()) for each in said) < _FEWEST_WORDS:
+        return False
+    return not all(stands_in(now, each) for each in said)
 
 
 class NothingCutToPass(Checker):
@@ -223,13 +281,14 @@ class NothingCutToPass(Checker):
         job_id = ctx.records.job.id
         old = without_markers(await ctx.bench.deliverables.text(job_id, deliverable.id, before))
         new = SearchableText(without_markers(await ctx.text()))
+        placeholders = [_SAYS_NOTHING, *([] if _wants_blanks(ctx.records) else [_BLANK])]
         gone = [
             plain_words(_as_read(passage.lstrip("# \n")))
             for passage in _PASSAGES.split(old)
-            if len(passage.split()) >= 5 and not stands_in(new, passage)
+            if _is_lost(passage, new, placeholders)
         ]
         if not gone:
-            return passed(f"Nothing in version {before}, which failed a check, was cut since.")
+            return passed(f"Nothing was lost of version {before}, which failed a check.")
         return passed(
             f"Since version {before}, which failed a check, {count(len(gone), 'passage')} "
             f"{'was' if len(gone) == 1 else 'were'} cut or rewritten. "

@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import MaterialUse
 from dobby.sandbox.client import Sandbox
-from dobby.sandbox.errors import SandboxRefused, SandboxUnavailable
 from dobby.sandbox.models import ExecResult
 from dobby.sources.languages import language_of
 from dobby.sources.material_rows import Item
@@ -66,10 +65,7 @@ async def attempt(
             space, ["bash", "-c", command], cwd=folder, timeout=SECONDS, loopback=True
         )
     finally:
-        try:
-            await sandbox.clear(space)
-        except SandboxUnavailable, SandboxRefused:
-            pass  # it removes unused workspaces by itself
+        await sandbox.discard(space)
 
 
 async def reports(session: AsyncSession, job_id: str) -> list[str]:

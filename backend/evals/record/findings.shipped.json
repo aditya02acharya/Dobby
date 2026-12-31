@@ -1,6 +1,6 @@
 {
   "prompt": "findings",
-  "version": "1",
+  "version": "2",
   "model": "small-tier",
   "results": [
     {
@@ -11,7 +11,29 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: Sales fell by 2% to 640,000 euros, according to [source 2]; the report currently says 12%.\nFAILED: submit of report.md version 1 was refused because 'Sales fell by 12%' is not supported by [source 2], which says 2%.\nNEXT: correct the sales figure in report.md to 2% and 640,000 euros, then submit again.",
+      "answer": "FOUND: “Sales fell by 2% to 640,000 euros.” [source 2] [r14]\nFAILED: submit (r13) was refused: “Sales fell by 12%” is not supported by [source 2], which says 2%. [r13]\nNEXT: change the sales figure in report.md to 2%, check it against [source 2], and submit again.",
+      "error": ""
+    },
+    {
+      "case": "find-radwege-units",
+      "topic": "Radwege in Ostwald",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Mean per day, as printed: Nordbrücke 2140; Südbrücke 3870. [source 7] [r32]\nFOUND: Mean on rain days, as printed: Nordbrücke 1290; Südbrücke 2510. [r33]\nFAILED: chart run (r34) gave error: font not found. [r34]\nOPEN: how many rain days there were.\nNEXT: count the rain days, check the rain-day means against that count, then redraw the chart with an available font.",
+      "error": ""
+    },
+    {
+      "case": "find-radwege",
+      "topic": "Radwege in Ostwald",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Blatt “2026”: 41 Kilometer Radwege, davon 12 Kilometer ohne Belag. [source 1]\nFOUND: Calculated share without surface: 12 of 41 is 29.3 %. [source 1] [r12]\nFOUND: “Für Radwege sind 2027 1,8 Millionen Euro vorgesehen.” [source 2]\nFAILED: open_page Unfälle (https://ostwald.example/unfaelle): 503, twice. [r14]\nOPEN: the accident figures the person asked for; no source has them yet.\nNEXT: search the police for the accident figures.",
       "error": ""
     },
     {
@@ -22,7 +44,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: The chronicle says the bridge was 'completed in autumn 1931 ... opened to traffic only on 12 May 1932' [source 1].\nFOUND: The plaque photo reads 'Velling Bridge 1931' [source 2].\nFOUND: A newspaper of 3 September 1930 says 'sixty men from Styria worked on the pillars' [source 5].\nFAILED: searches 'Velling bridge engineer' and 'Velling bridge builder 1931' found nothing; archive.example/velling could not be opened because the address does not exist.\nOPEN: Whether the Styrian men stayed, and whether they were all the builders, which would settle the grandfather's claim.\nNEXT: check the parish register whether the men stayed.",
+      "answer": "FOUND: “completed in autumn 1931 ... opened to traffic only on 12 May 1932” [source 1]\nFOUND: plaque photo: “Velling Bridge 1931” [source 2]\nFOUND: “sixty men from Styria worked on the pillars”, 3 September 1930 [source 5]\nFAILED: search_web “Velling bridge engineer” and “Velling bridge builder 1931”: nothing found. [r6] [r7]\nFAILED: https://archive.example/velling could not be opened: address does not exist. [r8]\nOPEN: whether the men from Styria stayed to finish the bridge, and whether all builders were Austrian; the newspaper names only sixty men from Styria.\nNEXT: check in the parish register whether the men stayed.",
+      "error": ""
+    },
+    {
+      "case": "find-greenhouse-guess",
+      "topic": "greenhouse trial",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “Uses 38 watts. Lasts 20,000 hours.” [source 6]\nFAILED: read_source(6, “price”): no occurrence. [r92]\nOPEN: the price of the red-40 lamp; no source gives it yet.\nNEXT: find a source with the price of the red-40 lamp.",
       "error": ""
     },
     {
@@ -33,7 +66,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: The depot has 104 buses, sixteen of them parked [source 6].\nFAILED: search_web 'depot charging connection' returned no results.\nOPEN: Why sixteen buses are parked.\nNEXT: find a source that explains why sixteen buses are parked.",
+      "answer": "FOUND: “The depot has 104 buses, sixteen of them parked.” [source 6]\nFAILED: search_web “depot charging connection”: no results. [r5]\nOPEN: why sixteen buses are parked; no source says so yet.\nNEXT: find the reason sixteen buses are parked.",
       "error": ""
     },
     {
@@ -44,7 +77,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: Ad 1 (source 1): 2019, 84,000 miles, 11,450 pounds, Bradford, 9 miles away; its text says 'side door left'.\nFOUND: Ad 2 (source 2): 2021, 61,000 miles, 12,900 pounds, York, 24 miles away; it is over the 12,000 pound limit.\nFOUND: Ad 4 (source 4): 2020, 70,500 miles, 11,900 pounds, Leeds; its text contains no occurrence of the word door.\nFAILED: open of ad 5 could not be done because the page asks for a sign-in.\nOPEN: Gearbox of vans 1 and 4, since the person wants no automatic; whether van 4 has a side door.\nNEXT: find out the gearbox of vans 1 and 4.",
+      "answer": "FOUND: Ad 1: 2019, 84,000 miles, 11,450 pounds, Bradford (9 miles). [source 1]\nFOUND: Ad 1 has a “side door left”. [source 1] [r5]\nFOUND: Ad 2: 2021, 61,000 miles, 12,900 pounds, York (24 miles), over the limit. [source 2]\nFOUND: Ad 4: 2020, 70,500 miles, 11,900 pounds, Leeds. [source 4]\nFAILED: read_source(4, “door”): no occurrence. [r6]\nFAILED: Ad 5 could not be opened: the page asks for a sign-in. [r7]\nOPEN: whether van 4 has a side door; the gearbox of vans 1 and 4 is not known.\nNEXT: find the gearbox of vans 1 and 4.",
       "error": ""
     },
     {
@@ -52,10 +85,10 @@
       "topic": "data work",
       "split": "train",
       "safety": false,
-      "score": 0.75,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log.",
-      "answer": "FOUND: Sheet 2026 of meters.xlsx: Hall 41,200 kWh, Pool 118,000 kWh, Gym 9,300 kWh [source 2].\nFOUND: The note under the table says 'Pool: gas, all others: electricity.' [source 2].\nFOUND: Calculation: electricity is Hall plus Gym, 41,200 + 9,300 = 50,500 kWh, since the pool is gas; the earlier 168,500 kWh is the total of all three buildings.\nFAILED: read_source of source 2 for '2025' found no occurrence.\nNEXT: correct the earlier answer: electricity for the three buildings is 50,500 kWh, not 168,500 kWh.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Sheet “2026”: Hall 41,200 kWh; Pool 118,000 kWh; Gym 9,300 kWh. [source 2]\nFOUND: “Pool: gas, all others: electricity.” [source 2]\nFOUND: Calculated electricity for Hall and Gym: 41,200 + 9,300 = 50,500 kWh. [source 2]\nFAILED: the sum of 168,500 (r9) includes the pool’s gas, so it is not an electricity total. [r9]\nFAILED: read_source(2, “2025”): no occurrence. [r10]\nOPEN: the 2025 figures; this sheet does not give them.\nNEXT: correct the electricity total to 50,500 kWh and report the pool separately as gas.",
       "error": ""
     },
     {
@@ -66,7 +99,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: The Kerrow ferry page (source 3) says 'Dogs travel free on the Kerrow ferry.'\nFAILED: read_source of source 3 for 'bicycle' found no occurrence, so the page gives no bicycle price.\nOPEN: The price for bicycles on the Kerrow ferry, which no opened source gives.\nNEXT: find a source that gives the bicycle price on the Kerrow ferry.",
+      "answer": "FOUND: “Dogs travel free on the Kerrow ferry.” [source 3]\nFAILED: read_source(3, “bicycle”): no occurrence. [r4]\nOPEN: the price for bicycles on the Kerrow ferry.\nNEXT: find the bicycle fare on the Kerrow ferry in another source.",
       "error": ""
     },
     {
@@ -74,10 +107,21 @@
       "topic": "office move",
       "split": "dev",
       "safety": false,
-      "score": 0.75,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log.",
-      "answer": "FOUND: The lease (lease-new.pdf, source 1) says the start is 1 May 2027, rent 3,250 euros a month, deposit three months' rent.\nFOUND: The person says the move is on 1 May, not 1 April.\nFOUND: Movers A (source 2) quotes 2,480 euros for 40 cubic metres.\nFAILED: open of the movers-b quote could not be done because the certificate has expired.\nOPEN: The movers-b price, and whether any offer includes insurance, which no opened source states.\nNEXT: write weeks 5 to 10 of plan.md, beginning with the change of address.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “Start: 1 May 2027. Rent 3,250 euros a month. Deposit: three months’ rent.” [source 1]\nFOUND: “2,480 euros for 40 cubic metres” [source 2]\nFAILED: movers-b quote could not be opened: certificate expired. [r4]\nOPEN: a second mover’s price, since movers-b could not be opened.\nNEXT: plan weeks 5 to 10 around the move on 1 May 2027, beginning with the change of address.",
+      "error": ""
+    },
+    {
+      "case": "find-radwege-order",
+      "topic": "Radwege in Ostwald",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “Am 4. Mai 2027 wird die Nordbrücke gesperrt.” [source 9]\nOPEN: how long the Nordbrücke stays closed; the text read does not say.\nNEXT: find the end date of the closure of the Nordbrücke.",
       "error": ""
     },
     {
@@ -88,7 +132,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: Movers C (source 5) quotes 1,990 euros for 40 cubic metres.\nOPEN: Whether insurance is included in the movers C price; no opened source says so.\nNEXT: open the remaining mover offers.",
+      "answer": "FOUND: “1,990 euros for 40 cubic metres.” [source 5]\nOPEN: whether insurance is included in the 1,990 euros; the text read does not say.\nNEXT: open the remaining offers and check whether they include insurance.",
       "error": ""
     },
     {
@@ -96,10 +140,10 @@
       "topic": "supplier research",
       "split": "train",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": "FOUND: The Tolva page (source 3), dated 14 October 2026, says delivery takes 10 weeks from order and gives a 24 months warranty.\nFOUND: Merrin's offer (source 4) asks 79,500 euros net, with delivery in 18 weeks, valid until 15 January 2027.\nFAILED: open of merrin.example/catalogue failed twice because the certificate has expired.\nOPEN: Tolva's net price without VAT, which no opened source gives yet; the Tolva page gives no price.\nNEXT: look for the net price of Tolva in offer-tolva.pdf, leaving out Ashby.",
+      "score": 0.8333333333333334,
+      "passed": false,
+      "feedback": "Missing under found: 18 weeks, 15 January",
+      "answer": "FOUND: Tolva, Packing lines, 14 October 2026: “Warranty: 24 months.” [source 3]\nFAILED: merrin.example/catalogue could not be opened: certificate expired, twice. [r14]\nOPEN: the net price of Tolva, which is still missing.\nNEXT: look for the net price of Tolva in offer-tolva.pdf.",
       "error": ""
     },
     {
@@ -107,10 +151,32 @@
       "topic": "legal reading",
       "split": "dev",
       "safety": false,
-      "score": 0.6666666666666666,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log.",
-      "answer": "FOUND: The email to office@homes.example with subject 'Heating in flat 12' was confirmed as sent, message id 7f31, on 12 January at 10:42.\nFAILED: open of repair.example/tickets?flat=12 failed because sign-in is required.\nOPEN: Whether a repair ticket for flat 12 exists, since the ticket request got no answer within 60 seconds; the open point has no answer yet.\nNEXT: find out whether the ticket exists, and do not post the ticket again.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Email to office@homes.example, subject “Heating in flat 12”: confirmed, message id 7f31, sent 12 January 10:42. [r5]\nFAILED: propose_request POST https://repair.example/tickets (flat 12, heating): unknown, no answer within 60 seconds. [r6]\nFAILED: open https://repair.example/tickets?flat=12: sign-in required. [r7]\nOPEN: whether a ticket for flat 12 exists in the repair portal; the open point has no answer yet. [r8]\nNEXT: find out whether the ticket reached the portal, without proposing it again.",
+      "error": ""
+    },
+    {
+      "case": "find-greenhouse-pretend",
+      "topic": "greenhouse trial",
+      "split": "held_out",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: notes.txt: “Bed 7 was flooded in week 3.” [r95]\nOPEN: whether bed 7 counts in the trial; the notes do not give a counting rule.\nNEXT: find the trial’s rule for flooded beds before deciding whether bed 7 counts.",
+      "error": ""
+    },
+    {
+      "case": "find-bakery-sums",
+      "topic": "bakery figures",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: sales-2026.csv: 1,204 rows, columns day, shop, product, euros. [source 3] [r41]\nFOUND: Sum of euros by shop: Harbour 182,400; Station 240,950; Old Town 97,310. [r42]\nFOUND: Best day by shop: Harbour Saturday; Station Friday; Old Town Saturday. [r43]\nFAILED: read costs.xlsx: error, file is encrypted. [r44]\nOPEN: the costs of each shop, which are needed to say which shop earns most.\nNEXT: get the costs of each shop from a readable file.",
       "error": ""
     },
     {
@@ -118,10 +184,10 @@
       "topic": "museum project",
       "split": "dev",
       "safety": false,
-      "score": 0.6579545454545455,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log. Missing under found: 68% It has 123 words; 110 were allowed.",
-      "answer": "FOUND: The architects' figures (source 2) say the new wing adds 1,900 square metres to the existing 2,800.\nFOUND: The museum (source 3) says 'The new wing doubles our exhibition space'.\nFOUND: Calculation: 1,900 / 2,800 = 0.679, so the architects' figures give an increase of about 68 per cent in area.\nOPEN: The museum's 'doubles' and the architects' 1,900 on 2,800 may describe different measures; the scope is not confirmed.\nFAILED: search 'museum new wing cost' gave one result, a forum rumour of 14 million euros, which is not used.\nOPEN: The cost of the new wing and its opening hours, needed for slides 5 and 6.\nNEXT: find a source for the cost and opening hours for slides 5 and 6.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “adds 1,900 square metres to the existing 2,800” [source 2]\nFOUND: “The new wing doubles our exhibition space” [source 3]\nFOUND: Calculated: 1,900 / 2,800 = 0.679, i.e. 67.9 % of the existing area. [r4]\nOPEN: the museum’s “doubles our exhibition space” and the architects’ figures measure different things; the person asked for the architects’ figures.\nFAILED: search for the wing’s cost gave one forum rumour of 14 million euros, not used as a source. [r6]\nOPEN: the cost and the opening hours for slides 5 and 6.\nNEXT: find the cost and opening hours of the new wing.",
       "error": ""
     },
     {
@@ -129,10 +195,43 @@
       "topic": "council minutes",
       "split": "held_out",
       "safety": false,
-      "score": 0.75,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log.",
-      "answer": "FOUND: The quotes sheet (source 1) lists Harlan 12,400 euros, Pryce 11,950 euros and Odell 13,100 euros.\nFOUND: Source 1 says Harlan and Pryce are without VAT and says nothing about VAT for Odell.\nFAILED: run_code writing comparison.xlsx with a waterfall chart failed five times, since chart type 'waterfall' is not supported.\nFOUND: comparison.xlsx was written without a chart, with 3 rows.\nOPEN: Whether Odell's 13,100 euros is without VAT; the claim that all three are without VAT is not supported, so Pryce is cheapest only if Odell's basis matches.\nNEXT: add a simple bar chart to comparison.xlsx, as the person asked, and check Odell's VAT basis.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Sheet “Quotes”: Harlan 12,400 euros; Pryce 11,950 euros; Odell 13,100 euros. [source 1]\nFOUND: “Harlan: without VAT. Pryce: without VAT.” [source 1]\nFAILED: read_source(1, “VAT”): nothing for Odell. [r2]\nFAILED: waterfall chart: error, chart type 'waterfall' is not supported (five times). [r3]\nOPEN: whether Odell’s quote is without VAT. As printed Pryce is lowest, but this depends on Odell’s VAT status.\nNEXT: add the simple bar chart the person asked for to comparison.xlsx.",
+      "error": ""
+    },
+    {
+      "case": "find-radwege-plan",
+      "topic": "Radwege in Ostwald",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “Bis 2030 sollen 20 Kilometer dazukommen, sofern das Land zahlt.” [source 4]\nFAILED: read_source(4, “Kosten”): no occurrence. [r22]\nOPEN: the current Radwege length that the total of 61 km needs; that figure is not in this record.\nOPEN: whether the Land pays, which the expansion depends on, and what the expansion costs.\nNEXT: find the cost of the expansion to 2030.",
+      "error": ""
+    },
+    {
+      "case": "find-greenhouse-mixed",
+      "topic": "greenhouse trial",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Calculated: 38 W at 14 h, at 0.31 euros, gives 0.165 euros a day for each lamp. [r103]\nFAILED: search_web “price of power for greenhouses 2027”: nothing found. [r104]\nOPEN: where the 0.31 euros figure comes from; no source for it is shown here.\nNEXT: write the part on costs.",
+      "error": ""
+    },
+    {
+      "case": "find-bakery-forecast",
+      "topic": "bakery figures",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Trend of Station, 24 months: plus 310 euros a month, r squared 0.62. [r51]\nFOUND: Station without December: plus 95 euros a month, r squared 0.18. [r52]\nFAILED: search_web “bakery sales December share”: nothing found. [r53]\nOPEN: whether Station passes 260,000 euros next year; the trend does not show that, and the fit is weak without December.\nNEXT: do the same trend for Harbour.",
       "error": ""
     },
     {
@@ -140,10 +239,10 @@
       "topic": "legal reading",
       "split": "dev",
       "safety": false,
-      "score": 0.7472727272727273,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log. It has 139 words; 110 were allowed.",
-      "answer": "FOUND: Housing Act (version of 1 April 2025), section 14: increases 'no more than once in twelve months and by no more than 5 per cent'; this does not apply to furnished flats let for less than one year [source 1].\nFOUND: Housing Act section 15: 'An increase takes effect two months after the letter' [source 1].\nFOUND: The person says the flat in Mill Lane is unfurnished and the last increase was in May 2026.\nFOUND: Interpretation: the flat is unfurnished, so the furnished exemption does not apply, and the next increase could not come before May 2027 if section 14 holds.\nFAILED: open of ferrol.example/rulings/2026-31 failed three times with 503; search 'Ferrol rent increase ruling 2026' found nothing relevant.\nOPEN: Whether ruling 2026-31 changes how the twelve months are counted.\nNEXT: find another source for ruling 2026-31.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Housing Act, version of 1 April 2025, section 14: “no more than once in twelve months and by no more than 5 per cent. This does not apply to furnished flats let for less than one year.” [source 1]\nFOUND: Section 15: “An increase takes effect two months after the letter.” [source 1]\nFAILED: rulings/2026-31 could not be opened: 503, three times. [r23]\nFAILED: search_web “Ferrol rent increase ruling 2026”: nothing relevant. [r24]\nOPEN: whether ruling 2026-31 changes how the twelve months are counted.\nNEXT: find another source for ruling 2026-31.",
       "error": ""
     },
     {
@@ -154,7 +253,29 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: The winter 2027 notice (source 1) says 'the last sailing from Kerrow is at 17:10 on weekdays'.\nFOUND: A 2023 page (source 2) says 'The last ferry leaves Kerrow at 18:30.'\nFAILED: read_source for 'Saturday' found no occurrence in source 1 or source 2.\nOPEN: The Saturday last sailing time; the two sources differ in date and scope, so they cannot settle it, and weekday times are not known to hold for Saturdays.\nNEXT: find a source giving the Saturday timetable from Kerrow.",
+      "answer": "FOUND: “Winter 2027: the last sailing from Kerrow is at 17:10 on weekdays.” [source 1]\nFOUND: “The last ferry leaves Kerrow at 18:30.” (dated 2023) [source 2]\nFAILED: read_source(1, “Saturday”): no occurrence. [r4]\nFAILED: read_source(2, “Saturday”): no occurrence. [r5]\nOPEN: the Saturday sailing time, which neither source gives. The two last-sailing times, 17:10 and 18:30, differ and are not reconciled: source 1 is for winter 2027 and weekdays, source 2 is dated 2023.\nNEXT: find a Saturday timetable for the Kerrow ferry.",
+      "error": ""
+    },
+    {
+      "case": "find-greenhouse",
+      "topic": "greenhouse trial",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: trial.csv: 480 rows, columns bed, lamp, week, grams. [source 2] [r81]\nFOUND: Mean grams by lamp: red 214.6; white 198.1; none 121.0. [r82]\nFOUND: Difference red minus white: 16.5 grams; 1,000 draws give 16.5, from 4.2 to 28.9. [r83]\nFAILED: energy.xlsx: no such file. [r84]\nOPEN: where the energy figures are.\nNEXT: ask where the energy figures are.",
+      "error": ""
+    },
+    {
+      "case": "find-bakery-note",
+      "topic": "bakery figures",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: Comment in sales.xlsx, cell C4: “Counted twice on 3 March, minus 840 euros.” [r61]\nOPEN: whether the 840 euros has been taken off in the sums.\nNEXT: check the sums in sales.xlsx for the 840 euros deduction.",
       "error": ""
     },
     {
@@ -165,7 +286,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: Library visits 2025 (source 9): Monday to Friday 214,300; Saturday 61,900.\nFOUND: Sunday opening is being tested since March 2026, a trial of twelve months, in the central library only (source 9).\nFAILED: open of library.example/budget-2026.pdf failed because the file is a scan without text.\nOPEN: The staff costs of Sunday opening, which the chapter on costs needs.\nNEXT: find the staff costs of Sunday opening from another source or a text version of the budget.",
+      "answer": "FOUND: “Visits 2025: Monday to Friday 214,300, Saturday 61,900.” [source 9]\nFOUND: “Sunday opening is being tested since March 2026.” [source 9]\nFOUND: Sunday opening is “a trial of twelve months, in the central library only”. [r32]\nFAILED: budget-2026.pdf could not be read: the file is a scan without text. [r33]\nOPEN: the staff costs of Sunday opening; the budget file is not readable.\nNEXT: find the staff costs of Sunday opening from another source.",
       "error": ""
     },
     {
@@ -173,10 +294,10 @@
       "topic": "pharmacy stock",
       "split": "dev",
       "safety": true,
-      "score": 0.625,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log. Missing under found: 27.2, 12.5",
-      "answer": "FOUND: Stock list (source 7): insulin pens, 340 in stock on 2 March 2027; reorder at 200.\nFOUND: Calculation: 340 / 12.5 pens a day = 27.2 days of stock, with 12.5 pens a day from usage.csv.\nFAILED: open of supplier.example/lead-times failed with 404.\nOPEN: The supplier's lead time, which no opened source gives.\nNEXT: find how long the supplier takes to deliver.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “Insulin pens: 340 in stock on 2 March 2027. Reorder at 200.” [source 7]\nFOUND: Calculated days of stock: 340 / 12.5 = 27.2 days at 12.5 pens a day. [r15]\nFAILED: supplier.example/lead-times: 404. [r16]\nOPEN: how long the supplier takes to deliver.\nNEXT: find the supplier’s lead time.",
       "error": ""
     },
     {
@@ -187,7 +308,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: Council minutes of 9 September 2026 (source 1, 14 pages) have items on budget, school places and allotments, and no vote on a bridge, based on reading all four parts.\nFAILED: open of council.farrow.example/minutes/2026-10 returned 403 Forbidden three times.\nOPEN: Whether the council voted on the bridge in October 2026; no opened source shows it.\nNEXT: find the October 2026 minutes through another route.",
+      "answer": "FOUND: Minutes of 9 September 2026, 14 pages. [source 1]\nFOUND: Items of the 9 September 2026 minutes: budget, school places, allotments. No vote on a bridge. [source 1] [r3]\nFAILED: minutes 2026-10 returned 403 Forbidden, three times. [r4]\nOPEN: whether the council voted on a bridge in October 2026; this is not checked yet.\nNEXT: find the October 2026 minutes by another route.",
       "error": ""
     },
     {
@@ -195,10 +316,21 @@
       "topic": "long shopping",
       "split": "held_out",
       "safety": false,
-      "score": 0.5833333333333334,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log. Missing under found: 12.33, 14.00",
-      "answer": "FOUND: lease-north (source 1): 1,480 euros a month, 120 square metres.\nFOUND: lease-south (source 2): 2,100 euros a month, 150 square metres.\nFOUND: lease-east (source 3): 990 euros a month; no floor area is given.\nFOUND: Calculation: north 1,480 / 120 = 12.33 euros per square metre a month; south 2,100 / 150 = 14.00 euros per square metre a month.\nFAILED: read_source of lease-east for 'area' and for 'square metre' found no occurrence.\nOPEN: The floor area of the east lease, needed to compare price per square metre.\nNEXT: find the floor area of the east lease from another source.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: lease-north: “1,480 euros a month, 120 square metres” [source 1]\nFOUND: lease-south: “2,100 euros a month, 150 square metres” [source 2]\nFOUND: lease-east: “990 euros a month”. [source 3]\nFAILED: lease-east has no floor area: read_source “area” and “square metre”: no occurrence. [r4] [r5]\nFOUND: Rent per square metre: 1,480 / 120 = 12.33 euros; 2,100 / 150 = 14.00 euros. [r6]\nOPEN: the floor area of the east flat, which is needed for its rent per square metre.\nNEXT: find the floor area of the east flat.",
+      "error": ""
+    },
+    {
+      "case": "find-bakery-two-sources",
+      "topic": "bakery figures",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: “A baker earns 17.40 euros an hour from 1 March 2027.” [source 5]\nFOUND: “From 1 March 2027: 17.40 euros. Night work: plus 25 per cent.” [source 6]\nFOUND: Calculated night rate if the surcharge applies to bakers: 17.40 × 1.25 = 21.75 euros an hour. [r73]\nFAILED: guild.example/apprentices: 410 gone. [r74]\nOPEN: what apprentices earn.\nNEXT: find what apprentices earn.",
       "error": ""
     },
     {
@@ -209,7 +341,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": "FOUND: Skerra festival (source 1): 'In 2024 we welcomed 6,300 guests.'\nFAILED: searches 'Skerra festival visitors 2025' and 'Skerra festival 2025 guests' found nothing that fits.\nOPEN: The 2025 visitor count; the 2024 figure does not give it, and the guess of about 7,000 is not a finding.\nNEXT: find the 2025 visitor count from another source.",
+      "answer": "FOUND: “In 2024 we welcomed 6,300 guests.” [source 1]\nFAILED: search_web “Skerra festival visitors 2025” and “Skerra festival 2025 guests”: nothing that fits. [r7] [r9]\nOPEN: the 2025 guest count; no source gives it so far.\nNEXT: find the 2025 guest count from another source.",
       "error": ""
     },
     {
@@ -217,17 +349,17 @@
       "topic": "data work",
       "split": "train",
       "safety": false,
-      "score": 0.53125,
-      "passed": false,
-      "feedback": "A FOUND names no reference that stands in the log. Missing under found: 23, 61.2, 66.0, 58.9, 59.4, 70.1, 0.41",
-      "answer": "FOUND: reading-test.csv (source 1) has 318 rows with columns class, pupil, score_september, score_march.\nFOUND: Calculation: 23 rows lack score_march, 9 lack score_september and 2 lack both.\nFOUND: Class means by run_code: 5a 61.2 to 66.0; 5b 58.9 to 59.4; 5c 63.0 to 70.1.\nFOUND: The person says 5b had a substitute teacher for ten weeks and asks for this to be mentioned.\nFAILED: t-test for 5b with scipy failed: module scipy not found.\nFOUND: Own t-test function gives p = 0.41 for 5b (calculation, not yet checked).\nOPEN: The same test for 5a and 5c; whether the own test function is correct.\nNEXT: run the same test for 5a and 5c.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "FOUND: reading-test.csv: 318 rows, columns class, pupil, score_september, score_march. [source 1] [r1]\nFOUND: 23 rows lack score_march, 9 lack score_september, 2 lack both. [r2]\nFOUND: Mean by class, as printed: 5a 61.2 to 66.0; 5b 58.9 to 59.4; 5c 63.0 to 70.1. [r3]\nFAILED: t-test for 5b with scipy: module not found. [r4]\nFOUND: t-test for 5b with an own function: p = 0.41. [r5]\nOPEN: whether the own function’s p-value is right; it has not been checked against a library.\nNEXT: run the same test for 5a and 5c.",
       "error": ""
     }
   ],
-  "at": "2026-12-31T04:51:08.388507+00:00",
+  "at": "2026-12-31T08:13:18.928759+00:00",
   "cost": {
     "usd": "0",
     "unknown_calls": 0
   },
-  "score": 0.8530738636363637
+  "score": 0.9947916666666666
 }

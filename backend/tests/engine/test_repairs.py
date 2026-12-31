@@ -4,9 +4,7 @@ real sandbox. The work is done by `mock/code`, which goes the way that every rep
 import io
 import re
 import subprocess
-import time
 import zipfile
-from collections.abc import Generator
 from pathlib import Path
 
 import docx
@@ -25,40 +23,15 @@ from dobby.contract import (
     MaterialUse,
     Outcome,
 )
-from dobby.services import Services
 from dobby.store.tables import ReproductionRow
-from tests.support import sandbox
 from tests.support.faults import django_project, line_of_the_fault, long_program, repaired, trace
 
 from .harness import Engine
 from .script import Script, submits, use
 from .test_whole_jobs import substantial
 
-pytestmark = pytest.mark.skipif(not sandbox.available(), reason="needs the sandbox image")
+pytestmark = pytest.mark.real_sandbox
 CHANGE = MaterialUse.CHANGE
-
-
-@pytest.fixture(scope="module")
-def running() -> Generator[tuple[str, str]]:
-    with sandbox.running_sandbox() as (url, token):
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            try:
-                if httpx2.get(f"{url}/health", timeout=2).is_success:
-                    break
-            except httpx2.HTTPError:
-                time.sleep(0.2)
-        yield url, token
-
-
-@pytest.fixture
-def sandbox_address(running: tuple[str, str]) -> tuple[str, str]:
-    return running
-
-
-@pytest.fixture
-def product(services: Services) -> Services:
-    return services
 
 
 async def handed(
@@ -183,10 +156,10 @@ async def test_a_project_that_cannot_run_here_ends_with_its_cause(engine: Engine
 
 
 async def test_a_workspace_that_is_deleted_in_the_middle_costs_nothing(
-    engine: Engine, script: Script, running: tuple[str, str]
+    engine: Engine, script: Script, sandbox_server: tuple[str, str]
 ) -> None:
     program = long_program(40)
-    url, token = running
+    url, token = sandbox_server
     ids: list[str] = []
 
     def work(request):

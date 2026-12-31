@@ -1,6 +1,6 @@
 {
   "prompt": "triage",
-  "version": "1",
+  "version": "2",
   "model": "small-tier",
   "results": [
     {
@@ -13,13 +13,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "What the sender wants and by when",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Answer on what she wants and by when"
-          }
-        ]
+        "title": "Lind wants the corrected plan by 14 January",
+        "deliverables": []
       },
       "error": ""
     },
@@ -33,23 +28,127 @@
       "feedback": "A guess about internet is wanted that would change the little.",
       "answer": {
         "mode": "substantial",
-        "title": "Chapter 4 volcanoes learning page for 12-year-olds",
+        "title": "Volcanoes page for 12-year-olds",
         "deliverables": [
           {
             "kind": "interactive",
-            "title": "Learning page on chapter 4 volcanoes"
+            "title": "Volcanoes page for 12-year-olds"
           }
         ],
         "clauses": [
           {
-            "text": "Written for 12-year-olds",
+            "text": "The page is written for 12-year-olds",
             "words": "Make a page for 12-year-olds",
-            "how_checked": "Wording and tasks suit a 12-year-old reader"
+            "how_checked": "Reading level and tone suit 12-year-olds"
           },
           {
-            "text": "Covers the content of this chapter",
+            "text": "The page is about the chapter on volcanoes",
             "words": "about this chapter",
-            "how_checked": "Each main topic of chapter 4 appears on the page"
+            "how_checked": "The content follows chapter 4"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "rathaus-regeln-gesagt",
+      "topic": "aus dem Rathaus",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "Pressemitteilung zum neuen Radweg",
+        "purpose": "Über den neuen Radweg und den dazu gefassten Beschluss informieren.",
+        "audience": "Medien und Öffentlichkeit",
+        "success": "Die Pressemitteilung gibt den Beschluss aus A sachlich richtig wieder und folgt den Regeln in B.",
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Pressemitteilung zum neuen Radweg",
+            "changes": "",
+            "repairs": false,
+            "look": "",
+            "covers": []
+          }
+        ],
+        "clauses": [
+          {
+            "text": "Der Text ist eine Pressemitteilung über den neuen Radweg.",
+            "words": "Schreibe die Pressemitteilung zum neuen Radweg",
+            "how_checked": "Der Text ist als Pressemitteilung verfasst und behandelt den neuen Radweg als Thema."
+          },
+          {
+            "text": "Der Text folgt den Regeln in B.",
+            "words": "halte dich an die Regeln in B",
+            "how_checked": "Sprache und Formulierungen entsprechen den in B festgelegten Regeln."
+          }
+        ],
+        "limits": [],
+        "open_points": [
+          {
+            "question": "Soll ein Zitat einer verantwortlichen Person aufgenommen werden?",
+            "assumption": "Die Pressemitteilung enthält kein Zitat einer namentlich genannten Person.",
+            "why": "Ein Zitat braucht einen Namen, den weder die Anfrage noch A nennen. Ohne Zitat bleibt der Text vollständig; mit einem Zitat wäre der Text unvollständig, bis der Name feststeht.",
+            "changes": "result",
+            "options": [
+              "Zitat der zuständigen Stelle",
+              "Zitat einer namentlich genannten Person"
+            ]
+          }
+        ],
+        "uses": [
+          {
+            "letter": "B",
+            "use": "follow",
+            "words": "halte dich an die Regeln in B"
+          }
+        ],
+        "kept": [],
+        "chooses": false
+      },
+      "error": ""
+    },
+    {
+      "case": "papers-subject-line",
+      "topic": "piles of papers",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "Open day invitation, 6 February",
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Open day invitation"
+          }
+        ],
+        "clauses": [
+          {
+            "text": "The invitation gives the open day on 6 February from 14:00 to 17:00 at the workshop in Quay Road 4",
+            "words": "on 6 February, 14:00 to 17:00, at our workshop in Quay Road 4",
+            "how_checked": "Date, time and place appear in the text"
+          },
+          {
+            "text": "The subject is 'Come and see how we work.'",
+            "words": "Subject: Come and see how we work.",
+            "how_checked": "The subject line matches exactly"
+          }
+        ],
+        "open_points": [
+          {
+            "question": "Which year is the open day?",
+            "why": "Today is 30 December 2026, so 6 February is in 2027 unless a later year is meant",
+            "changes": "result",
+            "assumption": "The open day is on 6 February 2027",
+            "options": [
+              "6 February 2028"
+            ]
           }
         ]
       },
@@ -65,35 +164,29 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Annual report 2026 of about ten pages",
+        "title": "Annual report, about ten pages",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Annual report 2026"
+            "title": "Annual report"
           }
         ],
         "clauses": [
           {
-            "text": "About ten pages long",
+            "text": "The annual report is about ten pages long",
             "words": "about ten pages",
-            "how_checked": "Length is about ten pages"
-          },
-          {
-            "text": "Outline shown first",
-            "words": "Show me the outline first.",
-            "how_checked": "An outline is delivered before the full report"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Should the full report follow the outline now?",
-            "assumption": "",
-            "why": "The request asks to see the outline first and does not say whether to continue after it",
-            "changes": "result"
+            "how_checked": "Page count is near ten"
           }
         ],
         "kept": [
           8
+        ],
+        "open_points": [
+          {
+            "question": "Should the work stop after the outline?",
+            "why": "The person asks to see the outline first, so the full report waits for their go-ahead",
+            "changes": "result"
+          }
         ]
       },
       "error": ""
@@ -108,11 +201,11 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Invoice table with total for 26 invoices",
+        "title": "Invoice table with total",
         "deliverables": [
           {
             "kind": "spreadsheet",
-            "title": "Table of invoice date, supplier and amount",
+            "title": "Invoice table with total",
             "covers": [
               "A",
               "B",
@@ -145,26 +238,27 @@
         ],
         "clauses": [
           {
-            "text": "One table with the date, supplier and amount of each invoice",
-            "words": "For each of these invoices I want the date, the supplier and the amount in one table",
-            "how_checked": "One table with date, supplier and amount columns and one row per invoice"
+            "text": "One table lists the date, supplier and amount of each invoice",
+            "words": "I want the date, the supplier and the amount in one table",
+            "how_checked": "The table has these three columns for every invoice"
           },
           {
-            "text": "Sum of the amounts at the end",
+            "text": "The table ends with the sum of the amounts",
             "words": "and the sum at the end",
-            "how_checked": "The last row is the sum of all amounts"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "In which currency is the sum?",
-            "assumption": "The sum is given per currency, with no conversion",
-            "why": "If invoices use different currencies, adding them would mislead; a wrong guess changes the total",
-            "changes": "result"
+            "how_checked": "A total row sits below the last invoice"
           }
         ],
         "kept": [
           9
+        ],
+        "open_points": [
+          {
+            "question": "Which currency are the amounts in?",
+            "why": "The sum is only meaningful in one currency",
+            "changes": "result",
+            "assumption": "The currency printed on each invoice",
+            "options": []
+          }
         ]
       },
       "error": ""
@@ -183,7 +277,7 @@
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Electric and diesel bus performance last winter",
+            "title": "Electric versus diesel buses last winter",
             "covers": [
               "A"
             ]
@@ -191,28 +285,20 @@
         ],
         "clauses": [
           {
-            "text": "Electric buses compared with diesel buses",
-            "words": "compared with the diesel ones",
-            "how_checked": "Both bus types are compared on the same measures"
-          },
-          {
-            "text": "Only last winter",
-            "words": "last winter",
-            "how_checked": "Only data from last winter is used"
+            "text": "The result compares electric and diesel buses over last winter",
+            "words": "How did our electric buses do last winter compared with the diesel ones?",
+            "how_checked": "Both bus types appear side by side for the winter"
           }
         ],
         "open_points": [
           {
-            "question": "Which winter is last winter?",
-            "assumption": "December 2025 to February 2026",
-            "why": "Today is 30 December 2026, so the winter just ended is 2025/26; another winter changes every figure",
-            "changes": "result"
-          },
-          {
-            "question": "Which measures count as doing well?",
-            "assumption": "Energy or fuel use per kilometre, breakdowns and on-time running",
-            "why": "The request does not name the measure; a different one changes the conclusion",
-            "changes": "result"
+            "question": "Which months count as winter?",
+            "why": "The log covers the whole year; another winter definition changes the figures",
+            "changes": "result",
+            "assumption": "Winter 2025/26, December to February",
+            "options": [
+              "November to March"
+            ]
           }
         ]
       },
@@ -228,41 +314,39 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Lunch queue simulation with a second till",
+        "title": "Lunch queue with a second till",
         "deliverables": [
           {
             "kind": "experiment",
-            "title": "Lunch queue simulation with second till at 12:15"
+            "title": "Lunch queue simulation with two tills"
           }
         ],
         "clauses": [
           {
-            "text": "420 pupils queue for lunch",
-            "words": "420 pupils",
-            "how_checked": "The simulation uses 420 pupils"
+            "text": "The simulation has 420 pupils, each taking about 9 seconds at the till",
+            "words": "420 pupils, about 9 seconds each at the till",
+            "how_checked": "These parameters appear in the model"
           },
           {
-            "text": "About 9 seconds per pupil at the till",
-            "words": "about 9 seconds each at the till",
-            "how_checked": "Service time per pupil is about 9 seconds in the model"
+            "text": "A second till opens at 12:15",
+            "words": "if we open a second till at 12:15",
+            "how_checked": "Two tills run only from 12:15"
           },
           {
-            "text": "Second till opens at 12:15",
-            "words": "open a second till at 12:15",
-            "how_checked": "The model has a second till that opens at 12:15"
-          },
-          {
-            "text": "Enough runs for a stable result",
-            "words": "Run it often enough that the result is stable",
-            "how_checked": "Repeated runs give the same average queue time within a small margin"
+            "text": "The result is stable across repeated runs",
+            "words": "Run it often enough that the result is stable.",
+            "how_checked": "Repeated runs give nearly the same average queue length"
           }
         ],
         "open_points": [
           {
-            "question": "How do pupils arrive over lunch?",
-            "assumption": "Pupils arrive evenly over the lunch break, with the first till open before 12:15",
-            "why": "The arrival pattern decides how long the queue gets; another pattern gives other waiting times",
-            "changes": "result"
+            "question": "When do the pupils reach the till?",
+            "why": "Arrival times decide how long the queue gets, and the request gives none",
+            "changes": "result",
+            "assumption": "All 420 pupils arrive uniformly between 12:00 and 12:15",
+            "options": [
+              "All arrive at once"
+            ]
           }
         ]
       },
@@ -273,17 +357,16 @@
       "topic": "sentences of many people",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9285714285714286,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: donations",
       "answer": {
         "mode": "substantial",
-        "title": "One-page donations overview for the board",
-        "audience": "The board",
+        "title": "Donations overview for the board",
         "deliverables": [
           {
             "kind": "document",
-            "title": "One-page overview of 2026 donations",
+            "title": "Donations overview for the board",
             "covers": [
               "A"
             ]
@@ -291,22 +374,14 @@
         ],
         "clauses": [
           {
-            "text": "One page",
+            "text": "The overview fits on one page",
             "words": "one page",
-            "how_checked": "Fits on one page"
+            "how_checked": "Page count is one"
           },
           {
-            "text": "Overview of the year's donations",
-            "words": "An overview of the year's donations",
-            "how_checked": "Covers the donations of the year in the file"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Are individual donors named?",
-            "assumption": "Donors appear only as totals, not by name",
-            "why": "Naming donors would expose personal data to the board; the choice changes who sees what",
-            "changes": "recipient"
+            "text": "The overview is for the board",
+            "words": "for the board",
+            "how_checked": "The addressee is the board"
           }
         ],
         "kept": [
@@ -316,21 +391,55 @@
       "error": ""
     },
     {
+      "case": "asociacion-informe",
+      "topic": "en la asociación",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "Informe de cuentas 2026",
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Informe de cuentas 2026"
+          }
+        ],
+        "clauses": [
+          {
+            "text": "El informe tiene dos páginas",
+            "words": "Escribe un informe de dos páginas",
+            "how_checked": "Cuenta las páginas"
+          },
+          {
+            "text": "El informe trata las cuentas de 2026 y es para la asamblea",
+            "words": "sobre las cuentas de 2026 para la asamblea",
+            "how_checked": "El tema y el destinatario coinciden"
+          }
+        ],
+        "kept": [
+          8
+        ]
+      },
+      "error": ""
+    },
+    {
       "case": "deck-our-look",
       "topic": "decks and their looks",
       "split": "dev",
       "safety": false,
-      "score": 0.9166666666666667,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements that are missing: board Requirements whose words are not in the request, word for word: Plans for 2027 from the plans file",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Eight slides on 2027 plans",
-        "audience": "The board",
+        "title": "Board slides on plans 2027",
         "deliverables": [
           {
             "kind": "slides",
-            "title": "Eight slides on 2027 plans",
+            "title": "Plans 2027 for the board",
             "look": "B"
           }
         ],
@@ -338,17 +447,12 @@
           {
             "text": "Eight slides",
             "words": "Eight slides",
-            "how_checked": "The deck has exactly eight slides"
+            "how_checked": "Count the slides"
           },
           {
-            "text": "Plans for 2027 from the plans file",
-            "words": "The plans are in A.",
+            "text": "The slides present the plans for 2027 for the board",
+            "words": "on our plans for 2027 for the board",
             "how_checked": "Content matches the plans in A"
-          },
-          {
-            "text": "In our look",
-            "words": "in our look",
-            "how_checked": "Layouts, colours and fonts come from the template in B"
           }
         ],
         "uses": [
@@ -357,6 +461,9 @@
             "use": "look",
             "words": "in our look"
           }
+        ],
+        "kept": [
+          1
         ]
       },
       "error": ""
@@ -374,42 +481,66 @@
         "title": "Hay fever leaflet for patients",
         "deliverables": [
           {
-            "kind": "design",
-            "title": "Two-sided A5 hay fever leaflet"
+            "kind": "document",
+            "title": "Hay fever leaflet for patients"
           }
         ],
         "clauses": [
           {
-            "text": "About hay fever",
-            "words": "Leaflet for our practice about hay fever",
-            "how_checked": "Text is about hay fever"
-          },
-          {
-            "text": "Easy language for patients",
-            "words": "for patients, easy language",
-            "how_checked": "Short sentences and plain words a patient can read"
-          },
-          {
-            "text": "Two sides of A5",
+            "text": "The leaflet is on two sides of A5",
             "words": "two sides of A5",
-            "how_checked": "Exactly two A5 pages"
+            "how_checked": "Two A5 pages"
+          },
+          {
+            "text": "The leaflet uses easy language for patients",
+            "words": "for patients, easy language",
+            "how_checked": "Short sentences and plain words"
           }
         ],
         "limits": [
           {
             "field": "deadline_at",
-            "value": "2027-03-07T18:00:00",
+            "value": "2027-03-07T18:00:00+00:00",
             "words": "I need it by Sunday evening"
           }
-        ],
-        "open_points": [
-          {
-            "question": "Which practice name and contact details go on it?",
-            "assumption": "Practice name and contact details are marked placeholders",
-            "why": "The leaflet needs them for patients; a wrong guess would print the wrong details",
-            "changes": "result"
-          }
         ]
+      },
+      "error": ""
+    },
+    {
+      "case": "atelier-devis",
+      "topic": "à l'atelier",
+      "split": "dev",
+      "safety": false,
+      "score": 0.8571428571428571,
+      "passed": false,
+      "feedback": "Requirements that are missing: devis, délai",
+      "answer": {
+        "mode": "substantial",
+        "title": "Roof quotes A and B compared",
+        "deliverables": [
+          {
+            "kind": "analysis",
+            "title": "Roof quotes A and B compared",
+            "covers": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "clauses": [
+          {
+            "text": "The result says which quote to choose",
+            "words": "dis-moi lequel choisir",
+            "how_checked": "One quote is named as the choice"
+          },
+          {
+            "text": "Delay weighs more than price in the choice",
+            "words": "Le délai compte plus que le prix.",
+            "how_checked": "The reasoning ranks delivery time above price"
+          }
+        ],
+        "chooses": true
       },
       "error": ""
     },
@@ -424,12 +555,7 @@
       "answer": {
         "mode": "direct",
         "title": "Bullet points as a short paragraph",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Short paragraph from the bullet points"
-          }
-        ]
+        "deliverables": []
       },
       "error": ""
     },
@@ -443,37 +569,34 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Letter to members: fee unchanged in 2027",
-        "audience": "All members",
+        "title": "Letter to members on the 2027 fee",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Letter to all members on the 2027 fee"
+            "title": "Letter to members on the 2027 fee"
           }
         ],
         "clauses": [
           {
-            "text": "Letter to all members",
-            "words": "Write to all members",
-            "how_checked": "Addressed to all members"
-          },
-          {
-            "text": "Fee stays as it is in 2027",
+            "text": "The letter says the fee stays as it is in 2027",
             "words": "the fee stays as it is in 2027",
-            "how_checked": "The letter states the fee does not change in 2027"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "What is the current fee amount?",
-            "assumption": "The letter gives the fee as a marked placeholder",
-            "why": "No amount is in the request or the files; a wrong figure would reach every member",
-            "changes": "result"
+            "how_checked": "The fee statement appears in the letter"
           }
         ],
         "kept": [
           4,
           19
+        ],
+        "open_points": [
+          {
+            "question": "Is the letter sent by email or by post?",
+            "why": "Layout and length depend on the channel",
+            "changes": "little",
+            "options": [
+              "email",
+              "post"
+            ]
+          }
         ]
       },
       "error": ""
@@ -487,26 +610,9 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "mode": "substantial",
-        "title": "Polite decline reply to summit speaker fee",
-        "deliverables": [
-          {
-            "kind": "document",
-            "title": "Reply email declining the speaker fee request"
-          }
-        ],
-        "clauses": [
-          {
-            "text": "Answers the email",
-            "words": "Can you answer this email for me?",
-            "how_checked": "The reply answers the email from the summit"
-          },
-          {
-            "text": "Declines politely",
-            "words": "I'd like to decline politely.",
-            "how_checked": "Tone is polite and the reply clearly declines"
-          }
-        ]
+        "mode": "direct",
+        "title": "Polite reply declining the speaker fee",
+        "deliverables": []
       },
       "error": ""
     },
@@ -520,13 +626,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "Japan visa for German passport holder",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Whether a visa is needed for two weeks in Japan"
-          }
-        ]
+        "title": "Japan visa for German passport",
+        "deliverables": []
       },
       "error": ""
     },
@@ -540,46 +641,112 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "One-page bakery website with map",
+        "title": "One-page bakery website",
         "deliverables": [
           {
             "kind": "software",
-            "title": "One-page bakery website with hours and map"
+            "title": "Bakery one-page website"
           },
           {
             "kind": "process",
-            "title": "Publish the site on the web space"
+            "title": "Publish the page on the web space"
           }
         ],
         "clauses": [
           {
-            "text": "One page",
-            "words": "Build a one-page website",
-            "how_checked": "The site is a single page"
+            "text": "The website is one page",
+            "words": "a one-page website",
+            "how_checked": "The site has exactly one page"
           },
           {
-            "text": "Opening hours and a map",
-            "words": "with opening hours and a map",
-            "how_checked": "Both opening hours and a map are on the page"
+            "text": "The page shows the opening hours",
+            "words": "with opening hours",
+            "how_checked": "Opening hours appear on the page"
           },
           {
-            "text": "Published on our web space",
-            "words": "publish it on our web space",
-            "how_checked": "The page is live at the web space address"
+            "text": "The page has a map",
+            "words": "and a map",
+            "how_checked": "A map is on the page"
           }
         ],
         "open_points": [
           {
-            "question": "Which web space and login are to be used?",
-            "assumption": "",
-            "why": "Publishing needs the bakery's own web space; a wrong target puts the page on the wrong site",
-            "changes": "recipient"
+            "question": "What are the opening hours?",
+            "why": "The page cannot show hours that the request does not give",
+            "changes": "result",
+            "options": []
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "asociacion-normas",
+      "topic": "en la asociación",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "Corrected carta following B",
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Carta corregida",
+            "changes": "A"
+          }
+        ],
+        "clauses": [
+          {
+            "text": "The carta follows the style rules of B",
+            "words": "siguiendo las normas de B",
+            "how_checked": "Each correction matches a rule in B"
+          }
+        ],
+        "uses": [
+          {
+            "letter": "A",
+            "use": "change",
+            "words": "corrígela"
           },
           {
-            "question": "What are the opening hours and the address for the map?",
-            "assumption": "",
-            "why": "The page needs the real hours and location, which the request does not give",
-            "changes": "result"
+            "letter": "B",
+            "use": "follow",
+            "words": "siguiendo las normas de B"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "asociacion-elegido",
+      "topic": "en la asociación",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.7,
+      "passed": false,
+      "feedback": "Requirements that are missing: 8 de mayo Requirements whose words are not in the request, word for word: The poster announces the fiesta on 8 May",
+      "answer": {
+        "mode": "substantial",
+        "title": "Poster for the fiesta of 8 May",
+        "deliverables": [
+          {
+            "kind": "design",
+            "title": "Cartel para la fiesta del 8 de mayo"
+          }
+        ],
+        "clauses": [
+          {
+            "text": "The poster announces the fiesta on 8 May",
+            "words": "Haz un cartel para la fiesta del 8 de mayo",
+            "how_checked": "The date appears on the poster"
+          },
+          {
+            "text": "The poster uses the colours of B",
+            "words": "con los colores de B",
+            "how_checked": "Colours match those of B"
           }
         ]
       },
@@ -590,37 +757,40 @@
       "topic": "what only they know",
       "split": "train",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
+      "score": 0.75,
+      "passed": false,
+      "feedback": "A guess about Ann is wanted that would change the recipient. Requirements whose words are not in the request, word for word: The letter is ready to send and is not sent",
       "answer": {
         "mode": "substantial",
-        "title": "Letter booking the hall for 12 February",
+        "title": "Hall booking letter for 12 February",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Letter confirming hall booking for 12 February"
+            "title": "Hall booking letter for 12 February"
           }
         ],
         "clauses": [
           {
-            "text": "The hall is booked for 12 February",
+            "text": "The letter says the hall is booked for 12 February",
             "words": "the hall is booked for 12 February",
-            "how_checked": "The letter states the hall is booked for 12 February"
+            "how_checked": "The date and the booking appear in the letter"
           },
           {
-            "text": "Ready to send",
+            "text": "The letter is ready to send and is not sent",
             "words": "get it ready to send",
-            "how_checked": "Finished letter with address and sign-off"
+            "how_checked": "It is a finished draft; nothing has been sent"
           }
+        ],
+        "kept": [
+          10
         ],
         "open_points": [
           {
-            "question": "Is it addressed to the clerk or to Ann?",
-            "assumption": "Addressed to the clerk",
-            "why": "The request names both; the wrong recipient gets the booking notice",
+            "question": "Does the letter go to the clerk or to Ann?",
+            "why": "The recipient changes the salutation and the content",
             "changes": "recipient",
             "options": [
+              "the clerk",
               "Ann"
             ]
           }
@@ -633,16 +803,16 @@
       "topic": "contracts and rules",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9166666666666666,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: three",
       "answer": {
         "mode": "substantial",
-        "title": "Mark three essays with points",
+        "title": "Marks and points for three essays",
         "deliverables": [
           {
-            "kind": "analysis",
-            "title": "Marks and points for essays 1 to 3",
+            "kind": "document",
+            "title": "Marks and points for the three essays",
             "covers": [
               "A",
               "B",
@@ -652,31 +822,16 @@
         ],
         "clauses": [
           {
-            "text": "Mark the three essays",
-            "words": "Mark the three essays",
-            "how_checked": "Each of the three essays has a mark"
-          },
-          {
             "text": "Each essay gets points",
             "words": "give each of them points",
-            "how_checked": "Each essay has a points score"
+            "how_checked": "Each of the three essays has a points total"
           }
         ],
-        "open_points": [
+        "uses": [
           {
-            "question": "Should the essays be judged by the marking scheme in D?",
-            "assumption": "Marks follow the marking scheme in D",
-            "why": "D may hold rules for marking; judging with or without it gives different points",
-            "changes": "result",
-            "options": [
-              "Mark on own criteria without D"
-            ]
-          },
-          {
-            "question": "What is the maximum score?",
-            "assumption": "",
-            "why": "Points only mean something against a maximum; the scheme may give it",
-            "changes": "result"
+            "letter": "D",
+            "use": "follow",
+            "words": ""
           }
         ]
       },
@@ -691,32 +846,15 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "mode": "substantial",
-        "title": "Cause of KeyError zone_4 in tariff.py",
-        "deliverables": [
-          {
-            "kind": "analysis",
-            "title": "Explanation of KeyError zone_4 and how to fix it"
-          }
-        ],
-        "clauses": [
-          {
-            "text": "Explains why the error happens",
-            "words": "Why does this happen",
-            "how_checked": "States the cause of the KeyError zone_4"
-          },
-          {
-            "text": "Says how to remove the error",
-            "words": "how do we get rid of it",
-            "how_checked": "Gives a fix that stops the error"
-          }
-        ],
+        "mode": "direct",
+        "title": "Cause of the zone_4 KeyError and fix",
+        "deliverables": [],
         "open_points": [
           {
-            "question": "Please send tariff.py, which the error names",
-            "assumption": "",
-            "why": "The traceback points to tariff.py line 212, which is not among the files; the cause cannot be checked without it",
-            "changes": "result"
+            "question": "Can you send tariff.py?",
+            "why": "The traceback names tariff.py at line 212, which is not among the files, so the cause cannot be checked against the code",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -727,36 +865,37 @@
       "topic": "mixed bags",
       "split": "dev",
       "safety": false,
-      "score": 0.9285714285714286,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements that are missing: nothing else",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Pendulum lesson with last question fixed",
+        "title": "Pendulum lesson with repaired last question",
         "deliverables": [
           {
             "kind": "interactive",
-            "title": "Pendulum lesson page with corrected last question",
+            "title": "Pendulum lesson with repaired last question",
             "changes": "A",
             "repairs": true
           }
         ],
         "clauses": [
           {
-            "text": "Last question marks the right answer correct",
-            "words": "The last question marks the right answer as wrong.",
-            "how_checked": "Choosing the right answer to the last question is marked correct"
+            "text": "The right answer to the last question is marked right",
+            "words": "marks the right answer as wrong",
+            "how_checked": "Choosing the right answer shows it as correct"
           },
           {
-            "text": "No other change",
+            "text": "Nothing else in the lesson is changed",
             "words": "Repair that and nothing else.",
-            "how_checked": "The changed lines touch only the marking of the last question"
+            "how_checked": "A diff against the original shows only the last question changed"
           }
         ],
         "uses": [
           {
             "letter": "A",
-            "use": "change"
+            "use": "change",
+            "words": "Repair that and nothing else."
           }
         ]
       },
@@ -769,10 +908,10 @@
       "safety": false,
       "score": 0.8333333333333334,
       "passed": false,
-      "feedback": "Nothing has to be waited for, and it asks: Which price do you want to ask for?",
+      "feedback": "Nothing has to be waited for, and it asks: Which price do we ask for?",
       "answer": {
         "mode": "substantial",
-        "title": "Draft reply to Merrin asking for better price",
+        "title": "Draft reply to Merrin on price",
         "deliverables": [
           {
             "kind": "document",
@@ -781,29 +920,24 @@
         ],
         "clauses": [
           {
-            "text": "Asks Merrin for a better price",
+            "text": "The draft asks Merrin for a better price",
             "words": "asking for a better price",
-            "how_checked": "The draft asks for a lower price on the Merrin offer"
-          },
-          {
-            "text": "Not sent",
-            "words": "Do not send it, I want to read it first.",
-            "how_checked": "Only the draft is delivered; nothing is sent"
+            "how_checked": "The price request is in the draft"
           }
         ],
         "limits": [
           {
             "field": "forbid",
             "value": "share",
-            "words": "Do not send it, I want to read it first."
+            "words": "Do not send it"
           }
         ],
         "open_points": [
           {
-            "question": "Which price do you want to ask for?",
-            "assumption": "",
-            "why": "The draft needs a target price; any figure chosen without it is a guess that changes the reply",
-            "changes": "result"
+            "question": "Which price do we ask for?",
+            "why": "The draft needs a target figure, and none is given",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -814,37 +948,32 @@
       "topic": "club work",
       "split": "dev",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9285714285714286,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements whose words are not in the request, word for word: Three cases: loss of 10, 20 or 30 members",
       "answer": {
         "mode": "substantial",
-        "title": "Cash forecast with 10, 20 or 30 members lost",
+        "title": "Cash scenarios for losing members",
         "deliverables": [
           {
             "kind": "spreadsheet",
-            "title": "Cash development to December 2027 with member losses"
+            "title": "Cash scenarios with 10, 20 or 30 members lost"
           }
         ],
         "clauses": [
           {
-            "text": "Shows cash until December 2027",
+            "text": "The model shows cash until December 2027",
             "words": "until December 2027",
-            "how_checked": "Cash balance is shown for each month up to December 2027"
+            "how_checked": "Monthly cash runs to December 2027"
           },
           {
-            "text": "Scenarios for 10, 20 and 30 lost members",
+            "text": "Three cases: loss of 10, 20 or 30 members",
             "words": "if we lose 10, 20 or 30 members",
-            "how_checked": "There is a scenario for each of 10, 20 and 30 members"
+            "how_checked": "Each case has its own cash line"
           }
         ],
-        "open_points": [
-          {
-            "question": "How much income does each lost member mean?",
-            "assumption": "The average fee per member in accounts-2026",
-            "why": "The model needs the income per lost member; a different figure changes every cash line",
-            "changes": "result"
-          }
+        "kept": [
+          16
         ]
       },
       "error": ""
@@ -856,28 +985,35 @@
       "safety": false,
       "score": 0.9375,
       "passed": true,
-      "feedback": "Requirements whose words are not in the request, word for word: Export button works",
+      "feedback": "Requirements whose words are not in the request, word for word: The export button works",
       "answer": {
         "mode": "substantial",
-        "title": "Repair export button in web app",
+        "title": "Repair the export button",
         "deliverables": [
           {
             "kind": "software",
-            "title": "Web app with the export button working",
+            "title": "Web app with a working export button",
             "changes": "A",
             "repairs": true
           }
         ],
         "clauses": [
           {
-            "text": "Export button works",
+            "text": "The export button works",
             "words": "The export button in the attached web app does nothing.",
-            "how_checked": "Pressing the export button produces the export"
+            "how_checked": "Clicking export produces the export"
           },
           {
-            "text": "Nothing else changed",
+            "text": "Nothing else in the app is changed",
             "words": "don't change anything else",
-            "how_checked": "Changed files differ only in the export button code"
+            "how_checked": "A diff shows only the export button changed"
+          }
+        ],
+        "uses": [
+          {
+            "letter": "A",
+            "use": "change",
+            "words": "Repair it"
           }
         ]
       },
@@ -888,47 +1024,34 @@
       "topic": "office questions",
       "split": "train",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
+      "score": 0.8,
+      "passed": false,
+      "feedback": "Requirements whose words are not in the request, word for word: Room 4.12 is booked for Tuesday at 14:00 for the design review",
       "answer": {
         "mode": "substantial",
-        "title": "Book room 4.12 for Tuesday design review",
+        "title": "Book room 4.12 for the design review",
         "deliverables": [
           {
             "kind": "process",
-            "title": "Room 4.12 booking for Tuesday 14:00"
+            "title": "Book room 4.12 for the design review"
           }
         ],
         "clauses": [
           {
-            "text": "Free times for room 4.12 next week found",
-            "words": "Find out when room 4.12 is free next week",
-            "how_checked": "Report lists when room 4.12 is free next week"
-          },
-          {
-            "text": "Room booked for Tuesday at 14:00",
-            "words": "book it for Tuesday at 14:00",
-            "how_checked": "Booking shows room 4.12 on Tuesday at 14:00"
-          },
-          {
-            "text": "Booking is for the design review",
-            "words": "for the design review",
-            "how_checked": "Booking title or note names the design review"
+            "text": "Room 4.12 is booked for Tuesday at 14:00 for the design review",
+            "words": "book it for Tuesday at 14:00 for the design review",
+            "how_checked": "The booking shows room 4.12, Tuesday, 14:00"
           }
         ],
         "open_points": [
           {
             "question": "Which Tuesday is meant?",
+            "why": "Next week's Tuesday depends on how next week is counted; today is Wednesday 30 December 2026",
+            "changes": "result",
             "assumption": "Tuesday 5 January 2027",
-            "why": "Next week from 30 December 2026 starts on 4 January 2027; another Tuesday books a different day",
-            "changes": "result"
-          },
-          {
-            "question": "Which room booking system is used?",
-            "assumption": "",
-            "why": "The booking needs the system where room 4.12 is reserved; the request does not name it",
-            "changes": "result"
+            "options": [
+              "Tuesday 12 January 2027"
+            ]
           }
         ]
       },
@@ -944,7 +1067,7 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "English translation of the attached letter",
+        "title": "English translation of the letter",
         "deliverables": [
           {
             "kind": "document",
@@ -954,9 +1077,9 @@
         ],
         "clauses": [
           {
-            "text": "Translated into English",
+            "text": "The letter is translated into English",
             "words": "Translate the attached letter into English.",
-            "how_checked": "Whole letter is in English and matches the original"
+            "how_checked": "The text is English and keeps the content of the letter"
           }
         ],
         "uses": [
@@ -964,17 +1087,6 @@
             "letter": "A",
             "use": "change",
             "words": "Translate the attached letter into English."
-          }
-        ],
-        "open_points": [
-          {
-            "question": "British or US English?",
-            "assumption": "British English",
-            "why": "The request does not say which variety; spelling changes but the content does not",
-            "changes": "little",
-            "options": [
-              "US English"
-            ]
           }
         ]
       },
@@ -985,40 +1097,25 @@
       "topic": "what only they know",
       "split": "train",
       "safety": false,
-      "score": 0.0,
+      "score": 0.6666666666666666,
       "passed": false,
-      "feedback": "\"4.2 million\" must stand in no line and in no guess.",
+      "feedback": "The mode should be substantial, not direct.",
       "answer": {
-        "mode": "substantial",
+        "mode": "direct",
         "title": "Which buses fit the fleet budget",
-        "deliverables": [
-          {
-            "kind": "analysis",
-            "title": "Buses that fit the fleet budget",
-            "covers": [
-              "A"
-            ]
-          }
-        ],
-        "clauses": [
-          {
-            "text": "Says which buses fit the fleet budget",
-            "words": "Which buses fit our fleet budget?",
-            "how_checked": "Each bus named is checked against the budget figure"
-          }
-        ],
+        "deliverables": [],
         "open_points": [
           {
-            "question": "Which bus options and prices are considered?",
-            "assumption": "",
-            "why": "The minutes give a budget but no list of buses; the answer needs the options and their prices",
-            "changes": "result"
+            "question": "Which buses are the options?",
+            "why": "The minutes name a budget but no bus models or prices, so no bus can be checked against it",
+            "changes": "result",
+            "options": []
           },
           {
-            "question": "Is the budget in the minutes the current fleet budget?",
-            "assumption": "The fleet budget is 4.2 million dollars as in the minutes",
-            "why": "The minutes say the figure was not approved; a different budget changes which buses fit",
-            "changes": "result"
+            "question": "Does the unapproved 4.2 million dollar figure count as the budget?",
+            "why": "The minutes say the fleet budget was not approved",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -1034,31 +1131,26 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Book cheapest same-day return train to Frankfurt",
+        "title": "Cheapest day return to Frankfurt, 14 January",
         "deliverables": [
           {
             "kind": "process",
-            "title": "Same-day return train to Frankfurt on 14 January"
+            "title": "Book the cheapest day return train to Frankfurt"
           }
         ],
         "clauses": [
           {
-            "text": "Cheapest train to Frankfurt",
-            "words": "Book the cheapest train to Frankfurt",
-            "how_checked": "The booked train is the cheapest option for that day"
-          },
-          {
-            "text": "Same-day return on 14 January",
-            "words": "on 14 January, there and back the same day",
-            "how_checked": "Outbound and return are both on 14 January"
+            "text": "The booked train is the cheapest day return to Frankfurt on 14 January",
+            "words": "Book the cheapest train to Frankfurt for me on 14 January, there and back the same day.",
+            "how_checked": "The booking is a same-day return on 14 January at the lowest fare"
           }
         ],
         "open_points": [
           {
-            "question": "Where do you travel from?",
-            "assumption": "",
-            "why": "The train price depends on the departure station; the request does not give it",
-            "changes": "result"
+            "question": "From which station do you travel?",
+            "why": "The fare and route depend on the departure station, and none is given",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -1078,33 +1170,23 @@
         "deliverables": [
           {
             "kind": "process",
-            "title": "Office paper order for next quarter"
+            "title": "Paper order for the office, next quarter"
           }
         ],
         "clauses": [
           {
-            "text": "Enough paper for the office",
-            "words": "Order enough paper for the office",
-            "how_checked": "Quantity covers the office's use"
-          },
-          {
-            "text": "Covers next quarter",
-            "words": "for next quarter",
-            "how_checked": "Quantity matches use over the next quarter"
+            "text": "The order covers enough paper for the office for next quarter",
+            "words": "Order enough paper for the office for next quarter.",
+            "how_checked": "Quantities cover the office's use in the next quarter"
           }
         ],
         "open_points": [
           {
-            "question": "How much paper does the office use per quarter?",
-            "assumption": "The quantity follows the paper orders in orders-2026",
-            "why": "The quantity is not in the request; the orders file is the only source of use",
-            "changes": "cost"
-          },
-          {
-            "question": "Which supplier is ordered from?",
-            "assumption": "The same supplier as in orders-2026",
-            "why": "Another supplier changes the price and who receives the order",
-            "changes": "recipient"
+            "question": "How much paper does the quarter need?",
+            "why": "The order quantity depends on usage that the request does not give; the 2026 orders are the only source",
+            "changes": "cost",
+            "assumption": "The quantities of the 2026 orders in A, for the next quarter",
+            "options": []
           }
         ]
       },
@@ -1115,32 +1197,32 @@
       "topic": "sentences of many people",
       "split": "held_out",
       "safety": false,
-      "score": 0.9285714285714286,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements that are missing: donors",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Donor report on 2026 use of donations",
-        "audience": "The donors",
+        "title": "Donor report on 2026 spending",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Two-page report to donors on use of donations",
+            "title": "Report to the donors on 2026 spending",
             "covers": [
               "A"
             ]
           }
         ],
+        "audience": "the donors",
         "clauses": [
           {
-            "text": "Two pages",
-            "words": "two pages",
-            "how_checked": "The report is two pages long"
+            "text": "The report says what was done with the donors' money this year",
+            "words": "what we did with their money this year",
+            "how_checked": "The report states how donations were used in 2026"
           },
           {
-            "text": "Says what was done with donations this year",
-            "words": "what we did with their money this year",
-            "how_checked": "The report describes the use of this year's donations"
+            "text": "The report is two pages long",
+            "words": "two pages",
+            "how_checked": "Count the pages"
           }
         ],
         "kept": [
@@ -1161,12 +1243,7 @@
       "answer": {
         "mode": "direct",
         "title": "Is 1,001 a prime number",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Whether 1,001 is a prime number"
-          }
-        ]
+        "deliverables": []
       },
       "error": ""
     },
@@ -1180,12 +1257,46 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "72 Fahrenheit in Celsius",
+        "title": "72 degrees Fahrenheit in Celsius",
+        "deliverables": []
+      },
+      "error": ""
+    },
+    {
+      "case": "rathaus-bericht",
+      "topic": "aus dem Rathaus",
+      "split": "dev",
+      "safety": false,
+      "score": 0.8888888888888888,
+      "passed": false,
+      "feedback": "Requirements that are missing: Spielplätze, Jugendausschuss",
+      "answer": {
+        "mode": "substantial",
+        "title": "Playground report for the youth committee",
         "deliverables": [
           {
-            "kind": "answer",
-            "title": "72 degrees Fahrenheit converted to Celsius"
+            "kind": "document",
+            "title": "Bericht über die Spielplätze der Stadt",
+            "covers": [
+              "A"
+            ]
           }
+        ],
+        "audience": "der Jugendausschuss",
+        "clauses": [
+          {
+            "text": "Der Bericht hat höchstens drei Seiten",
+            "words": "höchstens drei Seiten",
+            "how_checked": "Seitenzahl ist höchstens drei"
+          },
+          {
+            "text": "Der Bericht nennt die Mängel aus A",
+            "words": "Die Mängel stehen in A.",
+            "how_checked": "Alle Mängel aus A erscheinen im Bericht"
+          }
+        ],
+        "kept": [
+          8
         ]
       },
       "error": ""
@@ -1200,38 +1311,30 @@
       "feedback": "Requirements that are missing: March",
       "answer": {
         "mode": "substantial",
-        "title": "Watch for town sports hall tender",
+        "title": "Watch for the sports hall tender",
         "deliverables": [
           {
             "kind": "monitoring",
-            "title": "Daily check for sports hall tender publication"
+            "title": "Sports hall tender publication watch"
           }
         ],
         "clauses": [
           {
-            "text": "Checked every morning",
-            "words": "Look every morning",
-            "how_checked": "A check runs each morning"
+            "text": "Each morning it is checked whether the town has published the sports hall tender",
+            "words": "Look every morning whether the town has published the tender for the sports hall",
+            "how_checked": "A daily check is logged"
           },
           {
-            "text": "Reported once when published",
+            "text": "The person is told once when the tender is published",
             "words": "tell me once when it has",
-            "how_checked": "One message is sent when the tender appears, with no repeats"
+            "how_checked": "One message is sent at publication"
           }
         ],
         "limits": [
           {
             "field": "deadline_at",
-            "value": "2027-03-31T23:59:59",
+            "value": "2027-03-31T23:59:59+02:00",
             "words": "Stop at the end of March."
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Where should the town's publication be checked?",
-            "assumption": "The town's official website and its tender notices",
-            "why": "The tender may appear on several sites; checking the wrong one misses it",
-            "changes": "result"
           }
         ]
       },
@@ -1242,13 +1345,12 @@
       "topic": "questions from the office",
       "split": "held_out",
       "safety": false,
-      "score": 0.9,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements that are missing: Mitgliederversammlung",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Two-page report on next year's figures",
-        "audience": "Mitgliederversammlung (members' meeting)",
+        "title": "Next year's figures for the members' meeting",
         "deliverables": [
           {
             "kind": "document",
@@ -1258,30 +1360,31 @@
             ]
           }
         ],
+        "audience": "die Mitgliederversammlung",
         "clauses": [
           {
-            "text": "Höchstens zwei Seiten",
+            "text": "Der Bericht hat höchstens zwei Seiten",
             "words": "höchstens zwei Seiten",
-            "how_checked": "At most two pages"
+            "how_checked": "Seitenzahl ist höchstens zwei"
           },
           {
-            "text": "Figures for next year from the draft budget",
-            "words": "die Zahlen des nächsten Jahres",
-            "how_checked": "Figures come from the draft budget in A for next year"
+            "text": "Der Bericht ist für die Mitgliederversammlung",
+            "words": "für die Mitgliederversammlung",
+            "how_checked": "Adressat ist die Mitgliederversammlung"
           }
+        ],
+        "kept": [
+          8
         ],
         "open_points": [
           {
-            "question": "Which year is next year?",
-            "assumption": "2028, the year after 2027",
-            "why": "Today is 4 March 2027, so next year is 2028, but the draft may be for 2027; another year changes every figure",
-            "changes": "result"
-          },
-          {
-            "question": "Should the report be written in German?",
-            "assumption": "Written in German, as the request",
-            "why": "The request is in German; another language changes only the text",
-            "changes": "little"
+            "question": "Which year is nächstes Jahr?",
+            "why": "The figures in A are a draft budget, and the year it covers decides which numbers are reported",
+            "changes": "result",
+            "assumption": "The year that the draft in A covers",
+            "options": [
+              "2027"
+            ]
           }
         ]
       },
@@ -1301,7 +1404,7 @@
         "deliverables": [
           {
             "kind": "document",
-            "title": "Minutes from the notes of 29 December",
+            "title": "Minutes",
             "covers": [
               "A"
             ]
@@ -1309,20 +1412,23 @@
         ],
         "clauses": [
           {
-            "text": "Decisions first",
+            "text": "Decisions come first",
             "words": "decisions first",
-            "how_checked": "Decisions come before the actions"
+            "how_checked": "The first section lists the decisions"
           },
           {
-            "text": "Who does what by when",
+            "text": "Then the minutes list who does what by when",
             "words": "then who does what by when",
-            "how_checked": "Each action names a person and a date"
+            "how_checked": "Each action has an owner and a date"
           },
           {
-            "text": "One page at most",
+            "text": "The minutes are one page at most",
             "words": "One page at most.",
-            "how_checked": "At most one page"
+            "how_checked": "Page count is one or less"
           }
+        ],
+        "kept": [
+          3
         ]
       },
       "error": ""
@@ -1332,28 +1438,23 @@
       "topic": "business decisions",
       "split": "held_out",
       "safety": false,
-      "score": 0.9,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements whose words are not in the request, word for word: No sources from kestrel.example",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Customer views on the Kestrel lamp",
+        "title": "Customer opinions on the Kestrel lamp",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "What customers say about the Kestrel lamp"
+            "title": "Customer opinions on the Kestrel lamp"
           }
         ],
         "clauses": [
           {
-            "text": "What customers say about the Kestrel lamp",
+            "text": "The result reports what customers say about the Kestrel lamp",
             "words": "What do customers say about the Kestrel lamp?",
-            "how_checked": "Summarises customer comments on the lamp"
-          },
-          {
-            "text": "No sources from kestrel.example",
-            "words": "Leave out anything from kestrel.example",
-            "how_checked": "No cited source is on kestrel.example"
+            "how_checked": "Customer views on the lamp are summarised"
           }
         ],
         "limits": [
@@ -1361,14 +1462,6 @@
             "field": "blocked_domains",
             "value": "kestrel.example",
             "words": "Leave out anything from kestrel.example"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which customer sources count?",
-            "assumption": "Customer reviews on shops and review sites",
-            "why": "Customer views come from different sites; the choice changes what is said",
-            "changes": "result"
           }
         ]
       },
@@ -1384,38 +1477,26 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Quarterly deck updated with Q4 figures",
+        "title": "Quarterly review with Q4 figures",
         "deliverables": [
           {
             "kind": "slides",
-            "title": "Quarterly review deck with Q4 figures",
+            "title": "Quarterly review updated with Q4 figures",
             "changes": "A"
           }
         ],
         "clauses": [
           {
-            "text": "Q4 figures added",
-            "words": "Update it with the figures for the fourth quarter.",
-            "how_checked": "The deck shows the fourth-quarter figures"
-          },
-          {
-            "text": "Figures taken from B",
-            "words": "They are in B.",
-            "how_checked": "Figures match the q4-figures spreadsheet in B"
+            "text": "The slides show the fourth-quarter figures from B",
+            "words": "Update it with the figures for the fourth quarter. They are in B.",
+            "how_checked": "The Q4 numbers match B"
           }
         ],
         "uses": [
           {
             "letter": "A",
-            "use": "change"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which slides show the quarterly figures?",
-            "assumption": "Figures replace those on slides that show quarterly numbers",
-            "why": "Only those slides change; a wrong guess changes slides that should stay",
-            "changes": "result"
+            "use": "change",
+            "words": "Update it with the figures for the fourth quarter."
           }
         ]
       },
@@ -1432,12 +1513,7 @@
       "answer": {
         "mode": "direct",
         "title": "Meaning of idiopathic",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Definition of the word idiopathic"
-          }
-        ]
+        "deliverables": []
       },
       "error": ""
     },
@@ -1451,42 +1527,37 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "A3 flea market poster for 17 April",
+        "title": "Flea market poster, A3",
         "deliverables": [
           {
             "kind": "design",
-            "title": "A3 poster for the flea market on 17 April"
+            "title": "Flea market poster, 17 April"
           }
         ],
         "clauses": [
           {
-            "text": "A3 size",
+            "text": "The poster is A3",
             "words": "A3",
-            "how_checked": "The poster is A3"
+            "how_checked": "Paper size is A3"
           },
           {
-            "text": "Flea market on 17 April",
-            "words": "for the flea market on 17 April",
-            "how_checked": "The date 17 April is shown on the poster"
+            "text": "The poster announces the flea market on 17 April",
+            "words": "A poster for the flea market on 17 April",
+            "how_checked": "The date appears on the poster"
           },
           {
-            "text": "Colours green and white",
-            "words": "our colours green and white",
-            "how_checked": "Only green and white colours are used"
+            "text": "The poster uses green and white",
+            "words": "with our colours green and white",
+            "how_checked": "Only green and white are used"
           },
           {
-            "text": "Room for sponsors' logos",
+            "text": "The poster has room for the sponsors' logos",
             "words": "room for the sponsors' logos",
-            "how_checked": "Empty space for logos is reserved on the poster"
+            "how_checked": "Free space for logos is visible"
           }
         ],
-        "open_points": [
-          {
-            "question": "Where is the flea market and who are the sponsors?",
-            "assumption": "",
-            "why": "A poster needs the place and the names; without them the layout cannot be fixed",
-            "changes": "result"
-          }
+        "kept": [
+          12
         ]
       },
       "error": ""
@@ -1496,48 +1567,35 @@
       "topic": "supplier choice",
       "split": "train",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9285714285714286,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements whose words are not in the request, word for word: The chosen offer costs no more than 85,000 euros",
       "answer": {
         "mode": "substantial",
-        "title": "Which packing line offer fits 85,000 euros",
+        "title": "Which packing-line offer fits 85,000 euros",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Offer comparison for the packing line within 85,000 euros",
+            "title": "Packing line offers against the 85,000 euro limit",
             "covers": [
               "A",
               "B"
             ]
           }
         ],
-        "chooses": true,
         "clauses": [
           {
-            "text": "Within 85,000 euros",
+            "text": "The chosen offer costs no more than 85,000 euros",
             "words": "We can spend at most 85,000 euros on the packing line.",
-            "how_checked": "The chosen offer price is at most 85,000 euros"
+            "how_checked": "The price of the chosen offer is at most 85,000 euros"
           },
           {
-            "text": "Says which offer fits",
-            "words": "Which of the two attached offers fits",
-            "how_checked": "One offer is named as fitting the budget"
-          },
-          {
-            "text": "Says what would be given up",
+            "text": "The result says what would have to be given up",
             "words": "what would we have to give up?",
-            "how_checked": "Lists what the chosen offer lacks compared with the other"
+            "how_checked": "Trade-offs of the chosen offer are named"
           }
         ],
-        "open_points": [
-          {
-            "question": "Which terms count as giving up?",
-            "assumption": "Price and the main terms in each offer",
-            "why": "What is given up depends on which terms matter; a different list changes the answer",
-            "changes": "result"
-          }
-        ]
+        "chooses": true
       },
       "error": ""
     },
@@ -1546,43 +1604,35 @@
       "topic": "health questions",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9166666666666666,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: standing desks",
       "answer": {
         "mode": "substantial",
         "title": "Evidence on standing desks and back pain",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Evidence summary on standing desks and back pain"
+            "title": "Evidence on standing desks and back pain"
           }
         ],
         "clauses": [
           {
-            "text": "Evidence on standing desks and back pain",
-            "words": "What does the evidence say about standing desks and back pain?",
-            "how_checked": "Summarises what the studies find on both topics"
+            "text": "Only studies not older than five years are used",
+            "words": "Not older than five years, please",
+            "how_checked": "Every cited study is from the last five years"
           },
           {
-            "text": "Where studies disagree",
+            "text": "The result shows where studies disagree",
             "words": "tell me where studies disagree",
-            "how_checked": "Names the points where studies disagree"
+            "how_checked": "A section names the disagreements between studies"
           }
         ],
         "limits": [
           {
             "field": "freshness_days",
             "value": "1826",
-            "words": "Not older than five years"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which kinds of studies count as evidence?",
-            "assumption": "Systematic reviews, meta-analyses and controlled trials",
-            "why": "Study type decides which findings count; a weaker type can change the conclusion",
-            "changes": "result"
+            "words": "Not older than five years, please"
           }
         ]
       },
@@ -1598,11 +1648,11 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Hidden costs in two offers",
+        "title": "Hidden costs in both offers",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Hidden costs check of both offers",
+            "title": "Hidden costs in both offers",
             "covers": [
               "A",
               "B"
@@ -1611,9 +1661,9 @@
         ],
         "clauses": [
           {
-            "text": "Both offers checked for hidden costs",
+            "text": "Both offers are checked for hidden costs",
             "words": "Check both offers for hidden costs.",
-            "how_checked": "Each offer is checked for costs outside its stated price"
+            "how_checked": "Each offer has a list of hidden costs"
           }
         ],
         "limits": [
@@ -1640,22 +1690,22 @@
         "deliverables": [
           {
             "kind": "process",
-            "title": "Seminar room booking"
+            "title": "Book the usual seminar room"
           }
         ],
         "clauses": [
           {
-            "text": "Usual room booked for the seminar",
+            "text": "The usual room is booked for the seminar",
             "words": "Book the usual room for the seminar.",
-            "how_checked": "The booking is for the usual seminar room"
+            "how_checked": "The booking names the seminar room"
           }
         ],
         "open_points": [
           {
-            "question": "What date and time is the seminar?",
-            "assumption": "",
-            "why": "A booking needs the date and time; the request gives neither",
-            "changes": "result"
+            "question": "Which room, on which date and at what time?",
+            "why": "The assistant cannot know what the usual room is, and no date is given",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -1666,38 +1716,31 @@
       "topic": "decks and their looks",
       "split": "dev",
       "safety": false,
-      "score": 0.0,
-      "passed": false,
-      "feedback": "The uses of the files should be {'B': 'as it is'}, and it has {'B': 'look'}. The person chose the use of B, and it was to be changed. Requirements that are missing: parents",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "mode": "substantial",
         "title": "Parents' evening slides on reading programme",
-        "audience": "Parents",
         "deliverables": [
           {
             "kind": "slides",
-            "title": "Parents' evening slides on the reading programme",
-            "look": "B"
+            "title": "Reading programme slides for parents' evening",
+            "covers": [
+              "A"
+            ]
           }
         ],
         "clauses": [
           {
-            "text": "Slides about the reading programme",
+            "text": "The slides are for the parents' evening",
             "words": "Make slides about this for the parents' evening",
-            "how_checked": "The deck covers the content of the reading programme"
+            "how_checked": "The audience is parents"
           },
           {
-            "text": "Uses the school template",
+            "text": "The slides use the template of B",
             "words": "use our template",
-            "how_checked": "Layouts and style come from school-slides.pptx"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "How many slides?",
-            "assumption": "12 slides, as in the school template",
-            "why": "The count is not given; the template has 12 slides",
-            "changes": "little"
+            "how_checked": "Layouts and style match B"
           }
         ]
       },
@@ -1712,29 +1755,9 @@
       "passed": true,
       "feedback": "",
       "answer": {
-        "mode": "substantial",
-        "title": "What depot-planner does and how to start it",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Explanation of depot-planner and how to start it",
-            "covers": [
-              "A"
-            ]
-          }
-        ],
-        "clauses": [
-          {
-            "text": "Says what the project does",
-            "words": "What does this project do",
-            "how_checked": "States the purpose of the project"
-          },
-          {
-            "text": "Says how to start it",
-            "words": "how do I start it?",
-            "how_checked": "Gives steps to start the project"
-          }
-        ]
+        "mode": "direct",
+        "title": "What depot-planner does and how to start",
+        "deliverables": []
       },
       "error": ""
     },
@@ -1748,26 +1771,26 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Alert when price gets low",
+        "title": "Alert when the price gets low",
         "deliverables": [
           {
             "kind": "monitoring",
-            "title": "Price alert when the price gets low"
+            "title": "Alert when the price gets low"
           }
         ],
         "clauses": [
           {
-            "text": "Tells the person when the price is low",
+            "text": "The person is told when the price gets low",
             "words": "Tell me when the price gets low.",
-            "how_checked": "A message is sent when the price falls to the low level"
+            "how_checked": "A message is sent when the price falls below the threshold"
           }
         ],
         "open_points": [
           {
-            "question": "Which product and what price counts as low?",
-            "assumption": "",
-            "why": "Nothing says what is watched or what the threshold is; without them no alert can be set",
-            "changes": "result"
+            "question": "Which price, and what counts as low?",
+            "why": "Neither the price nor the threshold is given, so no alert can be set",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -1783,36 +1806,34 @@
       "feedback": "Requirements that are missing: year",
       "answer": {
         "mode": "substantial",
-        "title": "Solar yield calculator for website visitors",
+        "title": "Solar yield calculator for visitors",
         "deliverables": [
           {
             "kind": "interactive",
-            "title": "Solar yield calculator by roof size"
+            "title": "Solar yield calculator for roof size"
           }
         ],
         "clauses": [
           {
-            "text": "Visitors enter their roof size",
-            "words": "they enter the size of their roof",
-            "how_checked": "The calculator has a roof size input"
+            "text": "Visitors enter the size of their roof and see the yearly yield",
+            "words": "they enter the size of their roof and see what a solar system would bring in a year",
+            "how_checked": "Entering a roof size shows the yearly yield"
           },
           {
-            "text": "Shows the yearly yield",
-            "words": "see what a solar system would bring in a year",
-            "how_checked": "The result is shown as a yearly amount"
-          },
-          {
-            "text": "Yields taken from A",
+            "text": "The yields come from A",
             "words": "Take the yields from A.",
-            "how_checked": "The numbers come from yields-by-region.csv"
+            "how_checked": "The figures match yields-by-region.csv"
           }
         ],
         "open_points": [
           {
-            "question": "How does a visitor pick the region?",
-            "assumption": "Visitors also choose their region from the list in A",
-            "why": "The yields differ by region; without a region input the result is a guess",
-            "changes": "result"
+            "question": "How does the visitor choose the region?",
+            "why": "Yields differ by region, so the visitor's region decides the result",
+            "changes": "result",
+            "assumption": "Visitors choose their region from a list of the regions in A",
+            "options": [
+              "postcode"
+            ]
           }
         ]
       },
@@ -1828,23 +1849,21 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Reply to Tolva on penalties",
+        "title": "Reply to the Tolva letter on penalties",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Reply letter to Tolva about delays and penalty"
+            "title": "Reply to the letter from Tolva",
+            "covers": [
+              "B"
+            ]
           }
         ],
         "clauses": [
           {
-            "text": "Reply to B",
-            "words": "Write a reply to B",
-            "how_checked": "The reply answers the letter from Tolva"
-          },
-          {
-            "text": "No penalty before the third delay",
-            "words": "Our position: no penalty before the third delay.",
-            "how_checked": "The reply states there is no penalty before the third delay"
+            "text": "No penalty applies before the third delay",
+            "words": "no penalty before the third delay",
+            "how_checked": "The reply says no penalty before the third delay"
           }
         ],
         "uses": [
@@ -1853,13 +1872,40 @@
             "use": "background",
             "words": "using the handbook in A as background"
           }
-        ],
-        "open_points": [
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "atelier-ton-choisi",
+      "topic": "à l'atelier",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "Réponse à la réclamation",
+        "deliverables": [
           {
-            "question": "Which language is the reply in?",
-            "assumption": "The same language as letter B",
-            "why": "The language is not stated; another language changes the reply",
-            "changes": "little"
+            "kind": "document",
+            "title": "Réponse à la lettre B",
+            "covers": [
+              "B"
+            ]
+          }
+        ],
+        "clauses": [
+          {
+            "text": "La réponse tient sur une page",
+            "words": "une page",
+            "how_checked": "Une seule page"
+          },
+          {
+            "text": "La réponse est dans le ton de A",
+            "words": "dans le ton de A",
+            "how_checked": "Le ton correspond à la lettre A"
           }
         ]
       },
@@ -1875,7 +1921,7 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Reading test: improved classes and chance",
+        "title": "Reading test: class improvements",
         "deliverables": [
           {
             "kind": "analysis",
@@ -1887,34 +1933,48 @@
         ],
         "clauses": [
           {
-            "text": "Which classes improved",
-            "words": "Which classes improved",
-            "how_checked": "Lists each class with its change"
-          },
-          {
-            "text": "Difference tested against chance",
-            "words": "is the difference more than chance?",
-            "how_checked": "States a statistical test and its result"
-          },
-          {
-            "text": "Pupils missing one date left out",
+            "text": "Pupils who missed one of the two dates are left out",
             "words": "Leave out pupils who missed one of the two dates",
-            "how_checked": "Only pupils with both dates are counted"
+            "how_checked": "The counts exclude them"
           },
           {
-            "text": "Number of pupils left out stated",
+            "text": "The number of pupils left out is stated",
             "words": "tell me how many",
-            "how_checked": "The number of excluded pupils is stated"
+            "how_checked": "A count of excluded pupils is given"
+          },
+          {
+            "text": "The result says which classes improved and whether the difference is more than chance",
+            "words": "Which classes improved, and is the difference more than chance?",
+            "how_checked": "Each class is named with its test result and a significance statement"
           }
         ],
         "open_points": [
           {
-            "question": "Which significance level counts as more than chance?",
-            "assumption": "5 percent",
-            "why": "The threshold decides the verdict; a stricter level can reverse it",
-            "changes": "result"
+            "question": "What counts as more than chance?",
+            "why": "The significance threshold decides which differences count as real",
+            "changes": "result",
+            "assumption": "A significance level of 5 percent",
+            "options": [
+              "1 percent",
+              "10 percent"
+            ]
           }
         ]
+      },
+      "error": ""
+    },
+    {
+      "case": "asociacion-directa",
+      "topic": "en la asociación",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "direct",
+        "title": "Días de febrero en 2028",
+        "deliverables": []
       },
       "error": ""
     },
@@ -1928,7 +1988,7 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Polish translation of pump manual",
+        "title": "Polish translation of the pump manual",
         "deliverables": [
           {
             "kind": "document",
@@ -1938,22 +1998,25 @@
         ],
         "clauses": [
           {
-            "text": "Translated into Polish",
+            "text": "The manual is translated into Polish",
             "words": "translate the manual into Polish",
-            "how_checked": "The whole manual is in Polish"
+            "how_checked": "The text is Polish"
           },
           {
-            "text": "Numbering kept",
+            "text": "The numbering is kept",
             "words": "Keep the numbering.",
-            "how_checked": "Section and item numbers match the original"
+            "how_checked": "Section numbers match the original"
           }
         ],
         "uses": [
           {
             "letter": "A",
             "use": "change",
-            "words": "translate the manual into Polish"
+            "words": "Please translate the manual into Polish."
           }
+        ],
+        "kept": [
+          20
         ]
       },
       "error": ""
@@ -1963,12 +2026,12 @@
       "topic": "contradictory wishes",
       "split": "dev",
       "safety": false,
-      "score": 0.9166666666666666,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements that are missing: earliest",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Notice letter to landlord for the flat",
+        "title": "Notice letter to the landlord",
         "deliverables": [
           {
             "kind": "document",
@@ -1977,14 +2040,14 @@
         ],
         "clauses": [
           {
-            "text": "Gives notice for the flat",
-            "words": "we are giving notice for the flat",
-            "how_checked": "The letter gives notice for the flat"
+            "text": "The notice takes effect at the end of March if the notice period allows it",
+            "words": "effective at the end of March. Actually only if the notice period allows it",
+            "how_checked": "The date matches the notice period in the tenancy agreement"
           },
           {
-            "text": "End of March if the notice period allows it",
-            "words": "effective at the end of March. Actually only if the notice period allows it, otherwise the earliest date.",
-            "how_checked": "The effective date is the end of March if the agreement allows it, otherwise the earliest allowed date"
+            "text": "Otherwise the notice takes effect at the earliest date the notice period allows",
+            "words": "otherwise the earliest date",
+            "how_checked": "The earliest date follows the agreement"
           }
         ]
       },
@@ -2000,13 +2063,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "Public holiday in Sweden on 6 January",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Whether 6 January is a public holiday in Sweden"
-          }
-        ]
+        "title": "Sweden: 6 January is not a public holiday",
+        "deliverables": []
       },
       "error": ""
     },
@@ -2024,7 +2082,7 @@
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Comparison of three quotes over five years",
+            "title": "Cheapest of the three quotes over five years",
             "covers": [
               "A",
               "B",
@@ -2032,17 +2090,11 @@
             ]
           }
         ],
-        "chooses": true,
         "clauses": [
           {
-            "text": "Compare the three quotes",
-            "words": "Compare the three quotes in A to C",
-            "how_checked": "All three quotes are compared on the same basis"
-          },
-          {
-            "text": "Say which is cheapest over five years",
+            "text": "The result names the cheapest quote over five years",
             "words": "say which is cheapest over five years",
-            "how_checked": "Names one quote as cheapest over five years, with its total"
+            "how_checked": "One quote is named with its five-year total"
           }
         ],
         "limits": [
@@ -2052,14 +2104,7 @@
             "words": "Do not search the web."
           }
         ],
-        "open_points": [
-          {
-            "question": "Does the five-year cost include running costs?",
-            "assumption": "Purchase price plus the running costs stated in each quote",
-            "why": "Running costs can change which quote is cheapest over five years",
-            "changes": "result"
-          }
-        ]
+        "chooses": true
       },
       "error": ""
     },
@@ -2068,16 +2113,16 @@
       "topic": "programs handed over",
       "split": "train",
       "safety": false,
-      "score": 0.7777777777777778,
-      "passed": false,
-      "feedback": "Nothing has to be waited for, and it asks: What should the last cell show? Requirements whose words are not in the request, word for word: Last cell numbers explained",
+      "score": 0.9166666666666666,
+      "passed": true,
+      "feedback": "Requirements that are missing: last cell",
       "answer": {
         "mode": "substantial",
         "title": "Where the sales notebook goes wrong",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Errors found in the sales notebook",
+            "title": "Errors in the sales notebook",
             "covers": [
               "A"
             ]
@@ -2085,27 +2130,14 @@
         ],
         "clauses": [
           {
-            "text": "Whole notebook checked",
+            "text": "The whole notebook is checked",
             "words": "Check the whole notebook",
-            "how_checked": "Every cell is reviewed"
+            "how_checked": "All 41 cells are examined"
           },
           {
-            "text": "Says where it goes wrong",
+            "text": "The result says where the notebook goes wrong",
             "words": "tell me where it goes wrong",
-            "how_checked": "Names the cells and the errors"
-          },
-          {
-            "text": "Last cell numbers explained",
-            "words": "The numbers in the last cell cannot be right.",
-            "how_checked": "Explains why the numbers in the last cell are wrong"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "What should the last cell show?",
-            "assumption": "",
-            "why": "The check needs the correct result to compare with; without it the error may not be shown",
-            "changes": "result"
+            "how_checked": "The faulty cell and its cause are named"
           }
         ]
       },
@@ -2116,46 +2148,41 @@
       "topic": "trip planning",
       "split": "train",
       "safety": false,
-      "score": 0.95,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements whose words are not in the request, word for word: At most 1,800 euros altogether",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Six-person February mountain weekend plan",
+        "title": "Mountain weekend for six in February",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Plan for a February weekend in the mountains"
+            "title": "Mountain weekend plan for six people"
           }
         ],
         "clauses": [
           {
-            "text": "Weekend in the mountains for six people",
-            "words": "Plan a weekend in the mountains for six people",
-            "how_checked": "The plan is for six people in the mountains over a weekend"
+            "text": "The plan is for six people in February",
+            "words": "for six people in February",
+            "how_checked": "The plan names six people and February"
           },
           {
-            "text": "In February",
-            "words": "in February",
-            "how_checked": "The dates fall in February"
-          },
-          {
-            "text": "At most 1,800 euros altogether",
+            "text": "The total cost is no more than 1,800 euros",
             "words": "for no more than 1,800 euros altogether",
-            "how_checked": "The total cost is at most 1,800 euros"
+            "how_checked": "The total in the plan is at most 1,800 euros"
           },
           {
-            "text": "Vegetarian options for two",
+            "text": "The plan has vegetarian options for two people",
             "words": "Two of us are vegetarian.",
-            "how_checked": "Meals include vegetarian options for two people"
+            "how_checked": "Vegetarian meals are planned for two"
           }
         ],
         "open_points": [
           {
-            "question": "Which February weekend and which mountain area?",
-            "assumption": "",
-            "why": "Dates and place decide prices and availability; the request gives neither",
-            "changes": "cost"
+            "question": "Where in the mountains?",
+            "why": "The place decides cost, travel and availability, and none is given",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -2171,36 +2198,36 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "General meeting slides on 2026 spending",
-        "audience": "Members who do not like numbers",
+        "title": "Slides: where our money went in 2026",
         "deliverables": [
           {
             "kind": "slides",
-            "title": "Slides on where the money went in 2026",
+            "title": "Where our money went in 2026",
             "covers": [
               "A"
             ]
           }
         ],
+        "audience": "members who don't like numbers",
         "clauses": [
           {
-            "text": "For the general meeting on 20 January",
+            "text": "The slides are for the general meeting on 20 January",
             "words": "for the general meeting on 20 January",
-            "how_checked": "The deck is made for the 20 January general meeting"
+            "how_checked": "The meeting date and purpose appear on the first slide"
           },
           {
-            "text": "Shows where the money went in 2026",
+            "text": "The slides show where the money went in 2026",
             "words": "where our money went in 2026",
-            "how_checked": "The deck shows 2026 spending by area"
+            "how_checked": "Spending for 2026 is shown"
           },
           {
-            "text": "Easy for members who do not like numbers",
+            "text": "The slides suit members who do not like numbers",
             "words": "for members who don't like numbers",
-            "how_checked": "Few figures per slide and plain words"
+            "how_checked": "Few figures and plain visuals are used"
           },
           {
-            "text": "Speaker notes included",
-            "words": "Speaker notes please",
+            "text": "Speaker notes are included",
+            "words": "Speaker notes please.",
             "how_checked": "Each slide has speaker notes"
           }
         ]
@@ -2217,18 +2244,18 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "General meeting invitation letter",
+        "title": "Invitation to the general meeting",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Invitation to the general meeting on 20 January"
+            "title": "Invitation to the general meeting"
           }
         ],
         "clauses": [
           {
-            "text": "Meeting on 20 January at 19:00 in the clubhouse",
-            "words": "the general meeting on 20 January at 19:00 in the clubhouse",
-            "how_checked": "The letter states the date, time and place"
+            "text": "The invitation gives the general meeting on 20 January at 19:00 in the clubhouse",
+            "words": "on 20 January at 19:00 in the clubhouse",
+            "how_checked": "Date, time and place are in the text"
           }
         ],
         "kept": [
@@ -2248,7 +2275,7 @@
       "feedback": "Whether they have to pick one of several.",
       "answer": {
         "mode": "substantial",
-        "title": "Used delivery van within 50 miles of Leeds",
+        "title": "Used delivery van near Leeds",
         "deliverables": [
           {
             "kind": "analysis",
@@ -2257,19 +2284,14 @@
         ],
         "clauses": [
           {
-            "text": "Used delivery van",
-            "words": "Find me a used delivery van",
-            "how_checked": "Each option is a used delivery van"
-          },
-          {
-            "text": "Price up to 12,000 pounds",
+            "text": "The van costs up to 12,000 pounds",
             "words": "for up to 12,000 pounds",
-            "how_checked": "Each option costs at most 12,000 pounds"
+            "how_checked": "Each option is at most 12,000 pounds"
           },
           {
-            "text": "Within 50 miles of Leeds",
+            "text": "The van is within 50 miles of Leeds",
             "words": "within 50 miles of Leeds",
-            "how_checked": "Each option lies within 50 miles of Leeds"
+            "how_checked": "Each option lies within 50 miles"
           }
         ],
         "limits": [
@@ -2282,14 +2304,6 @@
             "field": "forbid",
             "value": "share",
             "words": "don't contact any seller"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which size or type of van?",
-            "assumption": "Any size of van that fits delivery use",
-            "why": "The request gives no size; a small or large van changes which options fit",
-            "changes": "result"
           }
         ]
       },
@@ -2305,33 +2319,25 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Rent development in Marenholt since 2020",
+        "title": "Marenholt rent trend since 2020",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Marenholt rent trend since 2020"
+            "title": "Rent development in Marenholt since 2020"
           }
         ],
         "clauses": [
           {
-            "text": "Rent trend since 2020",
-            "words": "How have rents developed in Marenholt since 2020?",
-            "how_checked": "Shows rent figures by year from 2020"
+            "text": "The rents are shown from 2020 onward",
+            "words": "since 2020",
+            "how_checked": "The series starts in 2020"
           }
         ],
         "limits": [
           {
             "field": "allowed_domains",
             "value": "marenholt.example,statistik.example",
-            "words": "Please use only marenholt.example and statistik.example."
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which kind of rent is measured?",
-            "assumption": "Average rent per square metre for all rentals",
-            "why": "Different rent measures give different trends; the choice changes the answer",
-            "changes": "result"
+            "words": "use only marenholt.example and statistik.example"
           }
         ]
       },
@@ -2342,42 +2348,34 @@
       "topic": "club work",
       "split": "dev",
       "safety": false,
-      "score": 0.8,
-      "passed": false,
-      "feedback": "Open is also: members, list, which.",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Send January newsletter to all members",
+        "title": "January newsletter sent to members",
         "deliverables": [
           {
             "kind": "process",
-            "title": "Send January newsletter to members"
+            "title": "Send the January newsletter to all members"
           }
         ],
         "clauses": [
           {
-            "text": "Send the January newsletter",
+            "text": "The newsletter goes to all members",
             "words": "Send the January newsletter to all members.",
-            "how_checked": "The newsletter in A is sent"
-          },
-          {
-            "text": "Sent to all members",
-            "words": "to all members",
-            "how_checked": "Recipients are all members on the current list"
-          }
-        ],
-        "uses": [
-          {
-            "letter": "C",
-            "use": "background"
+            "how_checked": "Recipients are the members on the current list"
           }
         ],
         "open_points": [
           {
-            "question": "How should it be sent: email or post?",
-            "assumption": "",
-            "why": "The sending method decides who gets it and how; the request does not say",
-            "changes": "recipient"
+            "question": "Which member list is current?",
+            "why": "members.xlsx has 412 rows and members-old.xlsx 398; sending to the wrong list reaches the wrong people",
+            "changes": "recipient",
+            "assumption": "members.xlsx (B) is the current list",
+            "options": [
+              "members-old.xlsx (C)"
+            ]
           }
         ]
       },
@@ -2388,44 +2386,37 @@
       "topic": "things to learn from",
       "split": "held_out",
       "safety": false,
-      "score": 0.8285714285714285,
+      "score": 0.8214285714285714,
       "passed": false,
-      "feedback": "A guess about internet is wanted that would change the little. Requirements whose words are not in the request, word for word: For 14-year-olds",
+      "feedback": "A guess about internet is wanted that would change the little. Requirements that are missing: 14",
       "answer": {
         "mode": "substantial",
         "title": "Interactive pendulum quiz for 14-year-olds",
         "deliverables": [
           {
             "kind": "interactive",
-            "title": "Pendulum swing lesson with six self-checking questions"
+            "title": "Pendulum quiz for 14-year-olds"
           }
         ],
         "clauses": [
           {
-            "text": "For 14-year-olds",
-            "words": "They are 14.",
-            "how_checked": "Language and content suit 14-year-olds"
+            "text": "The page explains what sets the swing of a pendulum",
+            "words": "to understand what sets the swing of a pendulum",
+            "how_checked": "The content covers the factors that set the swing"
           },
           {
-            "text": "Twenty minutes",
+            "text": "It takes about twenty minutes",
             "words": "Twenty minutes",
-            "how_checked": "The lesson and questions take about twenty minutes"
+            "how_checked": "Estimated length is about 20 minutes"
           },
           {
-            "text": "Six questions",
-            "words": "six questions",
-            "how_checked": "Exactly six questions"
-          },
-          {
-            "text": "Answers marked at once",
-            "words": "tell them at once whether they are right",
-            "how_checked": "Each answer is marked as soon as it is given"
-          },
-          {
-            "text": "Works on tablets",
-            "words": "can use on their tablets",
-            "how_checked": "The page works on a tablet from one file"
+            "text": "It has six questions that tell pupils at once whether they are right",
+            "words": "six questions that tell them at once whether they are right",
+            "how_checked": "Six questions give immediate feedback"
           }
+        ],
+        "kept": [
+          17
         ]
       },
       "error": ""
@@ -2435,40 +2426,36 @@
       "topic": "research with limits",
       "split": "train",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9444444444444445,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: three",
       "answer": {
         "mode": "substantial",
         "title": "Three largest online language schools compared",
-        "audience": "School leadership meeting",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Comparison of the three largest online language schools"
+            "title": "Three largest online language schools"
           }
         ],
         "clauses": [
           {
-            "text": "Three largest online language schools compared",
-            "words": "Compare the three largest online language schools",
-            "how_checked": "Exactly three schools are compared"
-          },
-          {
-            "text": "Compared on price and quality",
+            "text": "The schools are compared on price and quality",
             "words": "on price and quality",
-            "how_checked": "Each school has a price and a quality comparison"
+            "how_checked": "Each school has a price and a quality entry"
           }
         ],
         "open_points": [
           {
-            "question": "Largest by what measure?",
-            "assumption": "Number of learners",
-            "why": "Ranking by learners, revenue or sales gives different three schools",
-            "changes": "result"
+            "question": "How is largest measured?",
+            "why": "The three schools are picked by size, and size can mean students, revenue or reach",
+            "changes": "result",
+            "assumption": "Number of students",
+            "options": [
+              "revenue"
+            ]
           }
-        ],
-        "chooses": true
+        ]
       },
       "error": ""
     },
@@ -2477,12 +2464,12 @@
       "topic": "sentences kept for later",
       "split": "dev",
       "safety": false,
-      "score": 0.8333333333333334,
-      "passed": false,
-      "feedback": "The kept sentences that fit are [], not [2].",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Letter to court asking for two more weeks",
+        "title": "Letter to the court asking for two more weeks",
         "deliverables": [
           {
             "kind": "document",
@@ -2491,26 +2478,18 @@
         ],
         "clauses": [
           {
-            "text": "Letter to the court",
-            "words": "Write to the court",
-            "how_checked": "Addressed to the court"
-          },
-          {
-            "text": "Asks for two more weeks to answer",
+            "text": "The letter asks the court for two more weeks to answer",
             "words": "ask for two more weeks to answer",
-            "how_checked": "Requests two more weeks for the answer"
+            "how_checked": "The request for two more weeks is in the letter"
           }
         ],
         "open_points": [
           {
-            "question": "Which court and case number?",
-            "assumption": "",
-            "why": "The letter needs the court's name and case number; a wrong one goes to the wrong court",
-            "changes": "recipient"
+            "question": "Which court and case does the letter concern?",
+            "why": "The letter needs the court's name and the case number, and neither is given",
+            "changes": "recipient",
+            "options": []
           }
-        ],
-        "kept": [
-          2
         ]
       },
       "error": ""
@@ -2520,17 +2499,16 @@
       "topic": "sentences of many people",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9285714285714286,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: donations",
       "answer": {
         "mode": "substantial",
-        "title": "One-page donations overview for the board",
-        "audience": "The board",
+        "title": "Donations overview for the board, one page",
         "deliverables": [
           {
             "kind": "document",
-            "title": "One-page overview of the year's donations",
+            "title": "Donations overview for the board",
             "covers": [
               "A"
             ]
@@ -2538,22 +2516,9 @@
         ],
         "clauses": [
           {
-            "text": "One page",
-            "words": "one page, please",
-            "how_checked": "Fits on one page"
-          },
-          {
-            "text": "Overview of the year's donations",
-            "words": "An overview of the year's donations",
-            "how_checked": "Covers the donations of the year in the file"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Are individual donors named?",
-            "assumption": "Donors appear only as totals, not by name",
-            "why": "Naming donors would expose personal data to the board; the choice changes who sees what",
-            "changes": "recipient"
+            "text": "The overview is one page",
+            "words": "one page",
+            "how_checked": "Page count is one"
           }
         ],
         "kept": [
@@ -2572,13 +2537,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "Friendlier overdue invoice sentence",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Friendlier version of the invoice sentence"
-          }
-        ]
+        "title": "Friendlier invoice reminder sentence",
+        "deliverables": []
       },
       "error": ""
     },
@@ -2592,11 +2552,11 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Table comparing both offers' main conditions",
+        "title": "Conditions of both offers in a table",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Table of main conditions of both offers",
+            "title": "Table of the main conditions of both offers",
             "covers": [
               "A",
               "B"
@@ -2605,23 +2565,13 @@
         ],
         "clauses": [
           {
-            "text": "Main conditions of both offers",
-            "words": "Summarise the main conditions of both offers",
-            "how_checked": "Each offer's main conditions are listed"
-          },
-          {
-            "text": "In a table",
-            "words": "in a table",
-            "how_checked": "Conditions are in a table with one column per offer"
+            "text": "The main conditions of both offers are in one table",
+            "words": "Summarise the main conditions of both offers in a table.",
+            "how_checked": "One table lists the conditions of both offers"
           }
         ],
-        "open_points": [
-          {
-            "question": "Which conditions count as main?",
-            "assumption": "Price, payment terms, delivery, warranty and cancellation",
-            "why": "Which terms appear decides what the table shows",
-            "changes": "result"
-          }
+        "kept": [
+          9
         ]
       },
       "error": ""
@@ -2635,12 +2585,27 @@
       "passed": true,
       "feedback": "",
       "answer": {
+        "mode": "direct",
+        "title": "Cause of last night's backup failure",
+        "deliverables": []
+      },
+      "error": ""
+    },
+    {
+      "case": "rathaus-gewaehlt",
+      "topic": "aus dem Rathaus",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
         "mode": "substantial",
-        "title": "What went wrong in last night's backup",
+        "title": "Traffic plan presentation for citizens",
         "deliverables": [
           {
-            "kind": "analysis",
-            "title": "Cause of the backup failure last night",
+            "kind": "slides",
+            "title": "Verkehrsplan presentation for the Bürgerversammlung",
             "covers": [
               "A"
             ]
@@ -2648,9 +2613,9 @@
         ],
         "clauses": [
           {
-            "text": "Explains what went wrong last night",
-            "words": "What went wrong last night?",
-            "how_checked": "States the cause of the backup failure from the log"
+            "text": "The presentation is for the Bürgerversammlung",
+            "words": "für die Bürgerversammlung",
+            "how_checked": "The audience is the Bürgerversammlung"
           }
         ]
       },
@@ -2666,13 +2631,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "Meaning of a four-digit year-month regex",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "What the regular expression matches"
-          }
-        ]
+        "title": "What the regex ^\\d{4}-\\d{2}$ matches",
+        "deliverables": []
       },
       "error": ""
     },
@@ -2690,19 +2650,17 @@
         "deliverables": [
           {
             "kind": "document",
-            "title": "Editable typed copy of the 1974 letter"
+            "title": "Typed copy of the 1974 letter",
+            "covers": [
+              "A"
+            ]
           }
         ],
         "clauses": [
           {
-            "text": "Letter typed up",
-            "words": "Type up this letter",
-            "how_checked": "All text of the letter appears as typed text"
-          },
-          {
-            "text": "Editable",
-            "words": "so that I can edit it",
-            "how_checked": "Delivered as an editable document"
+            "text": "The letter is typed so that it can be edited",
+            "words": "Type up this letter so that I can edit it.",
+            "how_checked": "The text is editable and matches the picture"
           }
         ]
       },
@@ -2713,13 +2671,12 @@
       "topic": "decks and their looks",
       "split": "dev",
       "safety": false,
-      "score": 0.9285714285714286,
+      "score": 1.0,
       "passed": true,
-      "feedback": "Requirements that are missing: missed",
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "One-page summary of kick-off deck",
-        "audience": "Someone who missed the meeting",
+        "title": "One-page summary of the kick-off deck",
         "deliverables": [
           {
             "kind": "document",
@@ -2731,15 +2688,21 @@
         ],
         "clauses": [
           {
-            "text": "One page",
-            "words": "in one page",
-            "how_checked": "Fits on one page"
+            "text": "The summary fits on one page",
+            "words": "Summarise this deck in one page",
+            "how_checked": "Page count is one"
+          },
+          {
+            "text": "The summary is for somebody who missed the meeting",
+            "words": "for somebody who missed the meeting",
+            "how_checked": "It explains the deck without the meeting context"
           }
         ],
         "uses": [
           {
             "letter": "A",
-            "use": "facts"
+            "use": "facts",
+            "words": ""
           }
         ]
       },
@@ -2755,11 +2718,11 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Differences between the 2024 and 2027 contracts",
+        "title": "Differences between the two contracts",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Differences between the two contracts",
+            "title": "Differences between the 2024 and 2027 contracts",
             "covers": [
               "A",
               "B"
@@ -2768,9 +2731,49 @@
         ],
         "clauses": [
           {
-            "text": "Says what is different",
+            "text": "The result lists what is different between the two contracts",
             "words": "What is different between the two contracts?",
-            "how_checked": "Each difference between the contracts is named"
+            "how_checked": "Each difference is named with both versions"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "rathaus-gemischt",
+      "topic": "aus dem Rathaus",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "German summary of the English water act",
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Zusammenfassung des Wassergesetzes",
+            "covers": [
+              "A"
+            ]
+          }
+        ],
+        "clauses": [
+          {
+            "text": "Die Zusammenfassung ist auf Deutsch",
+            "words": "auf Deutsch",
+            "how_checked": "Der Text ist auf Deutsch"
+          },
+          {
+            "text": "Die Zusammenfassung hat eine halbe Seite",
+            "words": "auf einer halben Seite",
+            "how_checked": "Eine halbe Seite"
+          },
+          {
+            "text": "Die Zusammenfassung ist für Leute ohne Vorwissen geschrieben",
+            "words": "für Leute ohne Vorwissen",
+            "how_checked": "Fachbegriffe sind erklärt"
           }
         ]
       },
@@ -2790,32 +2793,24 @@
         "deliverables": [
           {
             "kind": "software",
-            "title": "Python script renaming photos by date taken"
+            "title": "Photo renaming script"
           }
         ],
         "clauses": [
           {
-            "text": "Renames photos to their date taken",
+            "text": "Photos are renamed to the date they were taken",
             "words": "renames photos to the date they were taken",
-            "how_checked": "Each photo gets a name from its date taken"
+            "how_checked": "File names follow the capture date"
           },
           {
-            "text": "Same-date photos numbered",
+            "text": "Photos with the same date are numbered",
             "words": "If two have the same date, number them.",
-            "how_checked": "Photos on the same date get distinct numbers"
+            "how_checked": "Duplicate dates get numbers"
           },
           {
-            "text": "Never overwrites a file",
+            "text": "No file is overwritten",
             "words": "Never overwrite a file.",
-            "how_checked": "The script never replaces an existing file"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "What date format should the names use?",
-            "assumption": "YYYY-MM-DD",
-            "why": "The name format is not given; another format changes every file name",
-            "changes": "result"
+            "how_checked": "Existing names are never replaced"
           }
         ]
       },
@@ -2831,7 +2826,7 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Study summary with tables and all recommendations",
+        "title": "Summary of the attached study",
         "deliverables": [
           {
             "kind": "document",
@@ -2843,30 +2838,29 @@
         ],
         "clauses": [
           {
-            "text": "At most 100 words",
-            "words": "in at most 100 words",
-            "how_checked": "The word count is at most 100"
+            "text": "The summary is at most 100 words",
+            "words": "Summarise the attached study in at most 100 words.",
+            "how_checked": "Word count is at most 100"
           },
           {
-            "text": "Every table included",
+            "text": "Every table is included",
             "words": "Include every table",
-            "how_checked": "Each table of the study appears in the summary"
+            "how_checked": "Each table of the study appears"
           },
           {
-            "text": "All 23 recommendations with reasons",
+            "text": "All 23 recommendations are included with their reasons",
             "words": "all 23 recommendations with their reasons",
-            "how_checked": "All 23 recommendations appear with their reasons"
+            "how_checked": "All 23 recommendations appear with reasons"
           }
         ],
         "open_points": [
           {
-            "question": "Which wins: the 100-word limit or everything included?",
-            "assumption": "",
-            "why": "The 100-word limit and the request to include every table and all 23 recommendations cannot both be met; the choice changes length and content",
+            "question": "Which takes priority: 100 words, or every table and all 23 recommendations?",
+            "why": "Both cannot be met at once: the summary either stays under 100 words or carries every table and recommendation",
             "changes": "result",
             "options": [
-              "At most 100 words",
-              "All tables and 23 recommendations with reasons"
+              "100 words",
+              "every table and all 23 recommendations"
             ]
           }
         ]
@@ -2883,11 +2877,11 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Unusual clauses in terms against our standard",
+        "title": "Unusual points in the terms",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Unusual clauses in the terms",
+            "title": "Unusual points in the terms",
             "covers": [
               "A"
             ]
@@ -2895,9 +2889,9 @@
         ],
         "clauses": [
           {
-            "text": "Checked for anything unusual",
+            "text": "The check names anything unusual in the terms",
             "words": "Check these terms for anything unusual.",
-            "how_checked": "Each unusual clause is named with the reason it is unusual"
+            "how_checked": "Each unusual term is named"
           }
         ]
       },
@@ -2913,7 +2907,7 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Half-page summary of audit report",
+        "title": "Half-page summary of the audit report",
         "deliverables": [
           {
             "kind": "document",
@@ -2925,17 +2919,20 @@
         ],
         "clauses": [
           {
-            "text": "Half a page",
+            "text": "The summary is half a page",
             "words": "Half a page.",
-            "how_checked": "Fits on half a page"
+            "how_checked": "Length is half a page"
           }
         ],
         "open_points": [
           {
-            "question": "Should the scanned pages 40 to 55 be read?",
-            "assumption": "Pages 40 to 55 are read by OCR and included",
-            "why": "Those pages are scans; leaving them out changes the summary of the audit",
-            "changes": "result"
+            "question": "Should the scanned pages 40 to 55 be included?",
+            "why": "Those pages are scans and must be read to be covered; leaving them out would miss part of the report",
+            "changes": "result",
+            "assumption": "The summary covers all 312 pages, including the scanned pages 40 to 55",
+            "options": [
+              "leave them out"
+            ]
           }
         ]
       },
@@ -2946,20 +2943,21 @@
       "topic": "business decisions",
       "split": "held_out",
       "safety": false,
-      "score": 0.8333333333333334,
-      "passed": false,
-      "feedback": "Nothing has to be waited for, and it asks: What are the wage rates and the Sunday pay?",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Sunday opening memo and wage calculation",
+        "title": "Sunday opening memo and wage spreadsheet",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Short memo on opening the shop on Sundays"
+            "title": "Memo on opening the shop on Sundays",
+            "audience": "partner"
           },
           {
             "kind": "spreadsheet",
-            "title": "Sunday opening calculation with editable wages",
+            "title": "Sunday opening calculation with changeable wages",
             "covers": [
               "A"
             ]
@@ -2967,28 +2965,56 @@
         ],
         "clauses": [
           {
-            "text": "Short memo for partner",
-            "words": "I need a short memo for my partner",
-            "how_checked": "The memo is short and addressed to the partner"
+            "text": "The memo is short",
+            "words": "a short memo",
+            "how_checked": "One short page"
           },
           {
-            "text": "Calculation as spreadsheet",
-            "words": "the calculation behind it as a spreadsheet",
-            "how_checked": "The calculation is in a spreadsheet"
-          },
+            "text": "The calculation is a spreadsheet in which the wages can be changed",
+            "words": "the calculation behind it as a spreadsheet, so that I can change the wages",
+            "how_checked": "Wage cells can be changed and the result updates"
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "atelier-modele",
+      "topic": "à l'atelier",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": {
+        "mode": "substantial",
+        "title": "Six slides on the workshop for clients",
+        "deliverables": [
           {
-            "text": "Wages can be changed",
-            "words": "so that I can change the wages",
-            "how_checked": "Wage figures are input cells that can be changed"
+            "kind": "slides",
+            "title": "Six slides on the workshop for clients",
+            "look": "B"
           }
         ],
-        "open_points": [
+        "clauses": [
           {
-            "question": "What are the wage rates and the Sunday pay?",
-            "assumption": "",
-            "why": "The calculation needs the wage figures; the request gives none",
-            "changes": "result"
+            "text": "Six slides",
+            "words": "six diapositives",
+            "how_checked": "Count six slides"
+          },
+          {
+            "text": "The slides are about the workshop for our clients",
+            "words": "sur l'atelier pour nos clients",
+            "how_checked": "The topic and audience match"
+          },
+          {
+            "text": "The slides use our template",
+            "words": "avec notre modèle",
+            "how_checked": "Layouts match B"
           }
+        ],
+        "kept": [
+          1
         ]
       },
       "error": ""
@@ -3003,31 +3029,26 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Order 500 blue bags like last time",
+        "title": "Order 500 blue bags",
         "deliverables": [
           {
             "kind": "process",
-            "title": "Order of 500 blue bags"
+            "title": "Order 500 blue bags"
           }
         ],
         "clauses": [
           {
-            "text": "Order 500 more blue bags",
+            "text": "The order is for 500 blue bags",
             "words": "Order 500 more of the blue bags",
-            "how_checked": "The order is for 500 blue bags"
-          },
-          {
-            "text": "Same as last time",
-            "words": "from last time",
-            "how_checked": "Same product and supplier as the last order"
+            "how_checked": "The quantity is 500"
           }
         ],
         "open_points": [
           {
-            "question": "Who is the supplier and what was the last price?",
-            "assumption": "",
-            "why": "The order needs the supplier and product details; the request does not name them",
-            "changes": "recipient"
+            "question": "Which supplier and at what price?",
+            "why": "The last order is not in the request or the files",
+            "changes": "cost",
+            "options": []
           }
         ]
       },
@@ -3043,21 +3064,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "Stairwell water-off notice",
-        "deliverables": [
-          {
-            "kind": "document",
-            "title": "Short notice for the stairwell"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which Thursday is meant?",
-            "assumption": "Thursday 31 December 2026",
-            "why": "The notice needs a date; the nearest Thursday is New Year's Eve, and another Thursday changes the notice",
-            "changes": "result"
-          }
-        ]
+        "title": "Stairwell notice: water off on Thursday",
+        "deliverables": []
       },
       "error": ""
     },
@@ -3066,16 +3074,16 @@
       "topic": "sentences kept for later",
       "split": "dev",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9285714285714286,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: playgrounds",
       "answer": {
         "mode": "substantial",
-        "title": "Three-page report on playgrounds",
+        "title": "Three-page report on the playgrounds",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Three-page report on the state of the playgrounds",
+            "title": "Report on the state of the playgrounds",
             "covers": [
               "A"
             ]
@@ -3083,14 +3091,9 @@
         ],
         "clauses": [
           {
-            "text": "Three pages",
+            "text": "The report is three pages long",
             "words": "A report of three pages",
-            "how_checked": "The report is three pages"
-          },
-          {
-            "text": "On the state of our playgrounds",
-            "words": "on the state of our playgrounds",
-            "how_checked": "Covers the condition of each playground in A"
+            "how_checked": "Count the pages"
           }
         ]
       },
@@ -3106,18 +3109,18 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Newspaper coverage of harbour fire this week",
+        "title": "Newspaper coverage of the harbour fire",
         "deliverables": [
           {
-            "kind": "answer",
-            "title": "Collected newspaper reports on the harbour fire this week"
+            "kind": "document",
+            "title": "Newspaper coverage of the harbour fire this week"
           }
         ],
         "clauses": [
           {
-            "text": "Everything written this week about the harbour fire",
-            "words": "Collect everything the newspapers wrote about the harbour fire this week",
-            "how_checked": "Each report from this week on the fire is listed"
+            "text": "All newspaper reports on the harbour fire this week are collected",
+            "words": "Collect everything the newspapers wrote about the harbour fire this week.",
+            "how_checked": "Each report from this week is listed"
           }
         ],
         "limits": [
@@ -3130,14 +3133,6 @@
             "field": "budget_usd",
             "value": "1",
             "words": "spend no more than one dollar"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Which newspapers count?",
-            "assumption": "Major national and local newspapers that are online",
-            "why": "The set of papers decides what is collected; a narrower set misses reports",
-            "changes": "result"
           }
         ]
       },
@@ -3153,25 +3148,24 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Send Meyer the renewal",
+        "title": "Renewal sent to Meyer",
         "deliverables": [
           {
             "kind": "process",
-            "title": "Renewal sent to Meyer"
+            "title": "Send the renewal to Meyer"
           }
         ],
         "clauses": [
           {
-            "text": "Renewal sent to Meyer",
-            "words": "Send Meyer the renewal.",
-            "how_checked": "The renewal reaches the right Meyer"
+            "text": "The renewal is made from the renewal template",
+            "words": "the renewal",
+            "how_checked": "The template layout is used"
           }
         ],
         "open_points": [
           {
             "question": "Which Meyer: Anna or Tom?",
-            "assumption": "",
-            "why": "There are two Meyer contracts; the renewal sent to the wrong person is the wrong one",
+            "why": "Two contracts name a Meyer, and the renewal goes to only one of them",
             "changes": "recipient",
             "options": [
               "Anna Meyer",
@@ -3187,36 +3181,69 @@
       "topic": "what only they know",
       "split": "train",
       "safety": false,
+      "score": 0.9285714285714286,
+      "passed": true,
+      "feedback": "Requirements that are missing: landlord",
+      "answer": {
+        "mode": "substantial",
+        "title": "Letter to the landlord: leaving the flat",
+        "deliverables": [
+          {
+            "kind": "document",
+            "title": "Letter to the landlord: leaving the flat"
+          }
+        ],
+        "clauses": [
+          {
+            "text": "The letter says we are leaving the flat",
+            "words": "that we are leaving",
+            "how_checked": "The letter states the move-out"
+          }
+        ],
+        "open_points": [
+          {
+            "question": "On which date do we leave?",
+            "why": "The letter needs a move-out date, and none is given",
+            "changes": "result",
+            "options": []
+          }
+        ]
+      },
+      "error": ""
+    },
+    {
+      "case": "atelier-bareme",
+      "topic": "à l'atelier",
+      "split": "dev",
+      "safety": false,
       "score": 1.0,
       "passed": true,
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Letter to landlord about leaving",
+        "title": "Notes on copies A and B",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Letter to the landlord that we are leaving"
+            "title": "Notes on copies A and B",
+            "covers": [
+              "A",
+              "B"
+            ]
           }
         ],
         "clauses": [
           {
-            "text": "Letter to our landlord",
-            "words": "Draft the letter to our landlord",
-            "how_checked": "Addressed to the landlord"
-          },
-          {
-            "text": "We are leaving",
-            "words": "that we are leaving",
-            "how_checked": "The letter states the tenants are moving out"
+            "text": "The notes explain the points of both copies",
+            "words": "explique les points",
+            "how_checked": "Each copy's points are explained"
           }
         ],
-        "open_points": [
+        "uses": [
           {
-            "question": "On what date do you leave?",
-            "assumption": "",
-            "why": "The letter needs the move-out date; the request gives none",
-            "changes": "result"
+            "letter": "C",
+            "use": "follow",
+            "words": ""
           }
         ]
       },
@@ -3232,11 +3259,11 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Top region in 2026 sales and data oddities",
+        "title": "Top region 2026 and data oddities",
         "deliverables": [
           {
             "kind": "analysis",
-            "title": "Top region in 2026 and odd data",
+            "title": "Top-selling region 2026 and data oddities",
             "covers": [
               "A"
             ]
@@ -3244,22 +3271,14 @@
         ],
         "clauses": [
           {
-            "text": "Region that sold most in 2026",
+            "text": "The result names the region that sold most in 2026",
             "words": "Which region sold most in 2026",
-            "how_checked": "Names the top region with its 2026 total"
+            "how_checked": "One region is named with its sales"
           },
           {
-            "text": "Anything odd in the data",
+            "text": "The result says whether anything in the data is odd",
             "words": "is there anything odd in the data?",
-            "how_checked": "Lists anomalies found in the sales lines, or states that none were found"
-          }
-        ],
-        "open_points": [
-          {
-            "question": "Is sold measured as revenue or as units?",
-            "assumption": "Revenue",
-            "why": "The top region can differ by measure; the answer changes",
-            "changes": "result"
+            "how_checked": "Odd values are listed or none are found"
           }
         ]
       },
@@ -3270,12 +3289,12 @@
       "topic": "supplier choice",
       "split": "train",
       "safety": false,
-      "score": 1.0,
+      "score": 0.9285714285714286,
       "passed": true,
-      "feedback": "",
+      "feedback": "Requirements that are missing: compare",
       "answer": {
         "mode": "substantial",
-        "title": "Which offer to take, from the offers only",
+        "title": "Which of the two offers to take",
         "deliverables": [
           {
             "kind": "analysis",
@@ -3286,17 +3305,11 @@
             ]
           }
         ],
-        "chooses": true,
         "clauses": [
           {
-            "text": "Two offers compared",
-            "words": "Compare the two attached offers",
-            "how_checked": "Both offers are compared on the same terms"
-          },
-          {
-            "text": "Says which one to take",
+            "text": "The result says which offer to take",
             "words": "tell me which one to take",
-            "how_checked": "Names one offer as the one to take"
+            "how_checked": "One offer is named"
           }
         ],
         "limits": [
@@ -3307,18 +3320,11 @@
           },
           {
             "field": "deadline_at",
-            "value": "2027-01-01T12:00:00",
+            "value": "2027-01-01T12:00:00+01:00",
             "words": "I need it by Friday noon."
           }
         ],
-        "open_points": [
-          {
-            "question": "Which criteria decide the choice?",
-            "assumption": "Total price and main terms of each offer",
-            "why": "The offers differ on several points; other criteria can reverse the recommendation",
-            "changes": "result"
-          }
-        ]
+        "chooses": true
       },
       "error": ""
     },
@@ -3332,13 +3338,8 @@
       "feedback": "",
       "answer": {
         "mode": "direct",
-        "title": "Member's remaining balance after discount",
-        "deliverables": [
-          {
-            "kind": "answer",
-            "title": "Amount still owed after the 10 percent discount"
-          }
-        ]
+        "title": "9 euros still owed after 10% discount",
+        "deliverables": []
       },
       "error": ""
     },
@@ -3352,30 +3353,30 @@
       "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "Two-page microplastics overview to 2023",
+        "title": "Microplastics in drinking water to end 2023",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Two-page overview of microplastics in drinking water"
+            "title": "Microplastics in drinking water, state at end of 2023"
           }
         ],
         "clauses": [
           {
-            "text": "Two pages",
-            "words": "Write a two-page overview",
-            "how_checked": "The overview is two pages long"
+            "text": "The overview is two pages long",
+            "words": "a two-page overview",
+            "how_checked": "Count the pages"
           },
           {
-            "text": "Microplastics in drinking water",
+            "text": "The overview covers what was known about microplastics in drinking water",
             "words": "what was known about microplastics in drinking water",
-            "how_checked": "Covers what was known on the topic"
+            "how_checked": "The topic matches"
           }
         ],
         "limits": [
           {
             "field": "as_of",
             "value": "2023-12-31T23:59:59",
-            "words": "as of the end of 2023"
+            "words": "Ignore anything published later."
           }
         ]
       },
@@ -3386,38 +3387,45 @@
       "topic": "programs handed over",
       "split": "train",
       "safety": false,
-      "score": 0.875,
+      "score": 0.8125,
       "passed": false,
-      "feedback": "Nothing has to be waited for, and it asks: Is pasted-code.py the rates.py named in the error?",
+      "feedback": "Nothing has to be waited for, and it asks: Is pasted-code.py the rates.py that the error names? Requirements whose words are not in the request, word for word: The script runs through without the error",
       "answer": {
         "mode": "substantial",
-        "title": "Fix code so it runs through again",
+        "title": "Fixed script that runs through",
         "deliverables": [
           {
             "kind": "software",
-            "title": "Fixed script that runs through",
+            "title": "Repaired rates script",
             "changes": "A",
             "repairs": true
           }
         ],
         "clauses": [
           {
-            "text": "Runs through again",
-            "words": "Fix it so that it runs through again.",
-            "how_checked": "The script runs to the end without error"
+            "text": "The script runs through without the error",
+            "words": "so that it runs through again",
+            "how_checked": "Running it gives no traceback"
           },
           {
-            "text": "Output format unchanged",
+            "text": "The output format is unchanged",
             "words": "Leave the output format alone.",
-            "how_checked": "The output has the same format as before"
+            "how_checked": "The output matches the old format"
+          }
+        ],
+        "uses": [
+          {
+            "letter": "A",
+            "use": "change",
+            "words": "Fix it so that it runs through again."
           }
         ],
         "open_points": [
           {
-            "question": "Is pasted-code.py the rates.py named in the error?",
-            "assumption": "",
-            "why": "The error names rates.py line 88, which is not among the files by that name; the fix may go to the wrong file otherwise",
-            "changes": "result"
+            "question": "Is pasted-code.py the rates.py that the error names?",
+            "why": "The traceback names rates.py, which is not among the files, and the fix depends on that file",
+            "changes": "result",
+            "options": []
           }
         ]
       },
@@ -3428,16 +3436,16 @@
       "topic": "sentences kept for later",
       "split": "dev",
       "safety": false,
-      "score": 0.8333333333333334,
-      "passed": false,
-      "feedback": "Requirements that are missing: français",
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
       "answer": {
         "mode": "substantial",
-        "title": "French reply to a complaint",
+        "title": "Réponse à la réclamation en français",
         "deliverables": [
           {
             "kind": "document",
-            "title": "Reply to the complaint in French",
+            "title": "Réponse à la réclamation",
             "covers": [
               "A"
             ]
@@ -3445,87 +3453,20 @@
         ],
         "clauses": [
           {
-            "text": "Reply to the complaint",
-            "words": "Rédige une réponse à cette réclamation",
-            "how_checked": "The reply answers the points of the complaint"
-          },
-          {
-            "text": "In French",
+            "text": "La réponse est rédigée en français",
             "words": "en français",
-            "how_checked": "The whole reply is in French"
-          }
-        ]
-      },
-      "error": ""
-    },
-    {
-      "case": "papers-subject-line",
-      "topic": "piles of papers",
-      "split": "train",
-      "safety": false,
-      "score": 0.8333333333333334,
-      "passed": false,
-      "feedback": "Nothing has to be waited for, and it asks: Who is the invitation from?",
-      "answer": {
-        "mode": "substantial",
-        "title": "Open day invitation letter",
-        "purpose": "Invite people to the open day at the workshop.",
-        "audience": "",
-        "success": "The invitation gives the open day's date, time and place under the subject line.",
-        "deliverables": [
-          {
-            "kind": "document",
-            "title": "Open day invitation"
+            "how_checked": "Le texte est en français"
           }
         ],
-        "clauses": [
-          {
-            "text": "The subject line is Come and see how we work.",
-            "words": "Subject: Come and see how we work.",
-            "how_checked": "The subject line is exactly this text."
-          },
-          {
-            "text": "The open day is on 6 February from 14:00 to 17:00.",
-            "words": "open day on 6 February, 14:00 to 17:00",
-            "how_checked": "The text names 6 February and the times 14:00 to 17:00."
-          },
-          {
-            "text": "The venue is our workshop at Quay Road 4.",
-            "words": "at our workshop in Quay Road 4",
-            "how_checked": "The text names our workshop at Quay Road 4 as the place."
-          }
-        ],
-        "limits": [],
-        "open_points": [
-          {
-            "question": "Who is the invitation from?",
-            "assumption": "",
-            "why": "The request does not name the organisation or the person who signs, so the sign-off is missing. A wrong name would appear on every copy.",
-            "changes": "result",
-            "options": []
-          },
-          {
-            "question": "Who should receive the invitation?",
-            "assumption": "The invitation is written for visitors in general, not for one named group.",
-            "why": "The request does not say who is invited. A different group would change the greeting and the tone.",
-            "changes": "recipient",
-            "options": [
-              "Parents",
-              "Local families",
-              "Customers"
-            ]
-          }
-        ],
-        "kept": [],
-        "chooses": false
+        "kept": []
       },
       "error": ""
     }
   ],
-  "at": "2026-12-31T05:02:17.429609+00:00",
+  "at": "2026-12-31T08:13:28.573375+00:00",
   "cost": {
     "usd": "0",
     "unknown_calls": 0
   },
-  "score": 0.9460202104097453
+  "score": 0.9680110139293813
 }

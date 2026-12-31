@@ -58,7 +58,7 @@ frame without access to the page around them or to your session.
 database with AES-256-GCM. Each is bound to its row and its host, so one that is copied elsewhere
 does not open and is never sent to another host. The API returns no key, only the last four
 characters. Passcodes are stored as scrypt hashes, and wrong ones lock a name for a growing time.
-Credentials are filtered out of the logs.
+Credentials are filtered out of the logs, and so are the addresses of webhooks and of previews.
 
 **Secrets in what you hand over.** Dobby looks for private keys, passwords in settings and the
 tokens of common services in the request, in instructions, in answers and in files, also inside a
@@ -122,6 +122,15 @@ What it does not protect against:
   Keys in `.env` are plain text.
 - **An installation without passcodes.** Whoever can reach the page is the owner. That is safe
   only while the port is bound to `127.0.0.1` and you trust everybody who uses this computer.
+- **Somebody who wants to lock you out.** Whoever can reach the page and knows a name can go on
+  entering wrong passcodes for it, and the person then cannot sign in. Sessions that are open go on.
+  [OPERATIONS.md](OPERATIONS.md#passcodes) says how to lift the lock.
+- **Previews in some browsers.** A page that a job made runs its scripts in the preview. They cannot
+  load or send anything, and in browsers that know the header `Connection-Allowlist` (Chrome, where
+  this was tried) they reach no other computer at all. In other browsers a script can still look up
+  a name, open a WebRTC connection or lead its own frame to another address, and hide words of the
+  page in that. If a job has read private material and hostile pages, look at its website in such a
+  browser only when you trust it.
 - **A network you do not trust.** Dobby speaks plain HTTP. To use it across a network, put a
   reverse proxy with TLS in front of it; see [OPERATIONS.md](OPERATIONS.md#letting-other-people-in).
 - **Every secret.** Dobby looks for common kinds by their form and can miss some: a password in the
@@ -140,10 +149,15 @@ What it does not protect against:
   not in the request, on a public page it read or in that system. Known words and short numbers are
   let through, or nothing could be looked up. Many such questions together can still say a little
   about what the job has read.
+- **What a file loads that you handed over.** If your own Word or PowerPoint file has a picture or a
+  template at another address, a changed copy still has it. An address that Dobby's work adds is
+  found by the check that the file opens.
+- **What was quoted from a file you took out of a job.** Those the job is shared with can no longer
+  open the file or its text. Passages that the result rests on stay with it.
 - **Names and titles of the files you supply.** The agent is told them with the request, before it
-  opens any file, and a job counts as having read private material only once it has opened one. A
-  file name that is itself a secret can therefore leave the job without that extra question.
-  Rename such a file first.
+  opens any file, also the names of the layouts in one that is there for its look, and a job counts
+  as having read private material only once it has opened one. A file name that is itself a secret
+  can therefore leave the job without that extra question. Rename such a file first.
 - **MCP servers you accept.** A tool you accepted runs on somebody else's server with the
   arguments the model gives it.
 

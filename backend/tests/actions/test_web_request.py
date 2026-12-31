@@ -12,9 +12,9 @@ from dobby.actions.executors import Executors
 from dobby.actions.ledger import Actions
 from dobby.actions.web_request import WebRequestExecutor
 from dobby.contract import ActionDecision, ActionStatus, Permission, Verb
+from dobby.core.addresses import PrivateHosts
 from dobby.core.crypto import KeyRing, SecretBox
 from dobby.core.errors import Invalid
-from dobby.sources.addresses import PrivateHosts
 from dobby.sources.transport import GuardedTransport
 from dobby.store.tables import ActionRow, EventRow, JobRow
 from tests.support.web import in_pieces, running_site

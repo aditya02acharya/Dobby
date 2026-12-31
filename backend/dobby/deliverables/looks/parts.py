@@ -5,7 +5,9 @@ macros, old names, a picture that is fetched from somewhere. An element that poi
 does not stay goes with it, because PowerPoint and Word offer to repair a file with loose ends.
 """
 
+import html
 import posixpath
+import re
 from collections import deque
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
@@ -150,22 +152,97 @@ def references(root: Any) -> list[tuple[Any, str, str]]:
     ]
 
 
+_CONTROLS = re.compile(r"[\x00-\x1f]")  # programs pass over them in an address
+_WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_ON_THIS_COMPUTER = re.compile(
+    r"(?i)(?![a-z][a-z0-9+.-]+:|//)"  # a path, also C:/ with its drive
+    r"|file:///(?!/)"  # with a fourth stroke it is another computer in the network
+)
+
+
+# Functions of Excel that ask an address, with the first words in quotes, which are its beginning.
+_ASKING = re.compile(r'(?i)\b(?:WEBSERVICE|IMAGE)\s*\((?:[^"]*"([^"]*))?')
+_FORMULA = re.compile(rb"<(?:\w+:)?f(?:\s[^>]*)?>([^<]*)<")
+_WEB_QUERY = re.compile(rb"""<(?:\w+:)?webPr\s[^>]*\burl\s*=\s*["']([^"']*)""")
+# Fields of Word that put something from elsewhere into the text. The address may be in quotes.
+_INCLUDING = re.compile(r"""(?i)\bINCLUDE(?:PICTURE|TEXT)\b(?:\s+([^\\\s"]+)|[^"]*"([^"]*))""")
+
+
+def loaded_from_elsewhere(files: Package) -> list[str]:
+    """Addresses that Office asks when it opens the file: linked pictures, templates and data, also
+    from formulas and fields. The links that a reader follows are not among them. Many files name
+    the template on the computer they were written on, and that tells nobody anything."""
+    found = [
+        each.target
+        for owner in map(_owner, files)
+        if owner is not None
+        for each in relations_of(files, owner)
+        if each.outside and each.role != "hyperlink"
+    ]
+    found = [
+        target
+        for target in [*found, *_asked_in_fields(files)]
+        if not _ON_THIS_COMPUTER.match(_CONTROLS.sub("", target).strip().replace("\\", "/"))
+    ]
+    return list(dict.fromkeys([*found, *_asked_in_formulas(files)]))
+
+
+def _asked_in_formulas(files: Package) -> list[str]:
+    """One whose address is only put together in the sheet is named as it stands."""
+    found = []
+    for path, content in files.items():
+        if path.startswith("xl/") and path.endswith(".xml"):
+            found += [
+                html.unescape(url.decode("utf-8", "replace")) for url in _WEB_QUERY.findall(content)
+            ]
+            for formula in _FORMULA.findall(content):
+                if b"(" in formula:
+                    text = html.unescape(formula.decode("utf-8", "replace"))
+                    found += [each[1] or f"={text}" for each in _ASKING.finditer(text)]
+    return found
+
+
+def _asked_in_fields(files: Package) -> list[str]:
+    """Word cuts the instruction of a field into pieces as it likes."""
+    found = []
+    for path, content in files.items():
+        if path.startswith("word/") and path.endswith(".xml") and b"instr" in content:
+            root = read_xml(content)
+            said = "".join(
+                node.text or ""
+                if node.tag == f"{_WORD}instrText"
+                else f" {node.get(f'{_WORD}instr')} "
+                for node in root.iter(f"{_WORD}instrText", f"{_WORD}fldSimple")
+            )
+            fields = _INCLUDING.findall(said)
+            found += [(bare or quoted).replace("\\\\", "\\") for bare, quoted in fields]
+    return found
+
+
+def _owner(path: str) -> str | None:
+    """The part whose relations are listed at `path`; empty for the file as a whole."""
+    folder, name = posixpath.split(path)
+    if not folder.endswith("_rels") or not name.endswith(".rels"):
+        return None
+    owner = posixpath.join(folder.removesuffix("_rels"), name.removesuffix(".rels"))
+    return owner.strip("/")
+
+
 def loose_ends(files: Package) -> list[str]:
     """What the parts of a file point to that is not in it. Office offers to repair such a file."""
     found = []
     for path in files:
-        folder, name = posixpath.split(path)
-        if folder.endswith("_rels") and name.endswith(".rels"):
-            owner = posixpath.join(folder.removesuffix("_rels"), name.removesuffix(".rels"))
+        owner = _owner(path)
+        if owner is not None:
             found += [
                 each.target
-                for each in relations_of(files, owner.strip("/"))
+                for each in relations_of(files, owner)
                 if not each.outside
                 and "#" not in each.target
                 and posixpath.basename(each.target) != "NULL"  # PowerPoint writes it for no picture
                 and each.target not in files
             ]
-        elif path.endswith(".xml") and folder and not path.startswith("customXml/"):
+        elif path.endswith(".xml") and "/" in path and not path.startswith("customXml/"):
             known = {each.id for each in relations_of(files, path)}
             root = read_xml(files[path])
             found += [f"{used} in {path}" for _, _, used in references(root) if used not in known]

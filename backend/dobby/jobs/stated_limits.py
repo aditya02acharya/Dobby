@@ -16,9 +16,9 @@ from pydantic import TypeAdapter, ValidationError
 
 from dobby.contract import Limits, SourceMode, Verb
 from dobby.contract.base import Amount
+from dobby.core.addresses import BadAddress, read_target
+from dobby.core.domains import plain_domain
 from dobby.prompts.schemas import StatedLimit
-from dobby.sources.addresses import BadAddress, read_target
-from dobby.sources.domains import plain_domain
 
 from .stated_amounts import disagreement
 

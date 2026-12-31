@@ -5,8 +5,10 @@ from dataclasses import replace
 import pytest
 
 from dobby.contract import DeliverableKind, MaterialUse
+from dobby.core.canonical import sha256
 from dobby.engine.assembly import built_in_tools
-from dobby.store.tables import DeliverableRow
+from dobby.sandbox.models import ExecResult, FileList, SandboxFile
+from dobby.store.tables import DeliverableRow, JobRow
 from dobby.tools.base import ToolFailed
 from tests.support import looks
 from tests.support.rows import job_file
@@ -89,3 +91,55 @@ async def test_a_page_gets_the_colours_and_no_promise_of_a_check(use, hand_over)
         look="A",
     )
     assert "Nobody checks whether a page has the look of A" in said.text
+
+
+async def exposure(services, job) -> tuple[bool, bool]:
+    async with services.database.session() as session:
+        row = await session.get_one(JobRow, job.id)
+        return row.read_private, row.read_untrusted
+
+
+async def test_the_words_of_a_look_count_as_read_once_a_program_can_see_them(
+    services, job, use, hand_over, monkeypatch
+) -> None:
+    """Its masters may say something, and the base that programs start from keeps that."""
+    await hand_over("A", "brand.pptx", looks.deck())
+    assert await exposure(services, job) == (False, False)
+    there = {}
+
+    async def nothing_yet(_: str) -> FileList:
+        return FileList(files=[], total_bytes=0)
+
+    async def put(_: str, path: str, data: bytes) -> SandboxFile:
+        there[path] = await exposure(services, job)
+        return SandboxFile(path=path, size=len(data), sha256=sha256(data))
+
+    async def runs(*_, **__) -> ExecResult:
+        return ExecResult(run_id="r", exit_code=0, stdout="", stderr="")
+
+    monkeypatch.setattr(services.sandbox, "list", nothing_yet)
+    monkeypatch.setattr(services.sandbox, "put", put)
+    monkeypatch.setattr(services.sandbox, "exec", runs)
+    await use("run_code", code="1")
+    assert there == {"looks/A/base.pptx": (True, True)}
+
+
+async def test_so_does_looking_at_a_page_that_has_them(
+    services, job, context, use, hand_over, monkeypatch
+) -> None:
+    await hand_over("A", "brand.pptx", looks.deck())
+    await use("write_deliverable", filename="t.md", text=DECK, kind="slides", look="A")
+    assert await exposure(services, job) == (False, False)
+
+    async def drawn(*_, **__) -> int:
+        return 1
+
+    async def page(*_, **__) -> str:
+        return await services.blobs.put(looks.logo())
+
+    monkeypatch.setattr(services.deliverables, "render", drawn)
+    monkeypatch.setattr(services.deliverables, "page", page)
+    [look_at] = [each for each in built_in_tools(services) if each.name == "look_at"]
+    ctx = replace(context(), sees=True, to_see=True)
+    await look_at(ctx, look_at.schema.model_validate({"name": "t.md"}))
+    assert await exposure(services, job) == (True, True)

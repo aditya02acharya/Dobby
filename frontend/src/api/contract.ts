@@ -619,7 +619,7 @@ export interface components {
          * @description Why the work stopped, whatever the checks then said about it.
          * @enum {string}
          */
-        EndedBy: "handed_in" | "silent" | "stuck" | "finish" | "limit" | "deadline" | "next_run" | "cancelled";
+        EndedBy: "handed_in" | "silent" | "stuck" | "finish" | "deadline" | "next_run" | "cancelled";
         /** @enum {string} */
         EntraCloud: "public" | "us_government" | "china";
         /** @description What every failed request returns. */

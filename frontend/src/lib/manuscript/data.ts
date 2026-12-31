@@ -1,6 +1,8 @@
 // Charts and tables that an agent writes as data inside Markdown. backend/dobby/deliverables/charts.py
 // has the format: settings first, one to a line, then comma-separated rows with a heading.
 
+import { MARKER } from "./marks";
+
 export interface DataCell {
   text: string;
   /** Claims whose markers followed the text. */
@@ -18,7 +20,6 @@ export interface DataBlock {
 }
 
 const SETTING = /^\s*(type|title|unit|source|note)\s*:\s*(.*)$/i;
-const MARKER = /\[\^c(\d+)\]/g;
 
 export function readData(source: string): DataBlock {
   const settings = new Map<string, string>();

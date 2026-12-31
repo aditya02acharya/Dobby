@@ -121,6 +121,9 @@ class LookAt(BuiltIn):
                 raise ToolFailed(f"{why}, so it is not looked at.")
             seen = await self._supplied(ctx, item, member, args.page)
         elif deliverable := await find_deliverable(self._deliverables, ctx.job_id, name):
+            look = next((item for item in every if item.letter == deliverable.look), None)
+            if look:  # the pages show what its masters say
+                await self._count_as_read(ctx, look)
             seen = await self._delivered(ctx, deliverable, args.page)
         else:
             path = name.removeprefix("./")
@@ -143,9 +146,7 @@ class LookAt(BuiltIn):
         await ctx.say(f"Looking at {in_one_line(name)}")
         if not member and can_be_seen(name) and await self._is_one_picture(item):
             page = 1
-            await self._sources.mark_read(
-                ctx.job_id, private=item.file.private, untrusted=True, epoch=ctx.epoch
-            )
+            await self._count_as_read(ctx, item)
             data, words = await self._blobs.get(item.file.sha256), f"The picture {words}"
         else:
             path = f"{unpacked(item.name)}/{member}" if member else item.name
@@ -153,6 +154,11 @@ class LookAt(BuiltIn):
             seen = await self._in_workspace(ctx, path, words, page)
             data, words = seen.data, seen.words
         return _Seen(data, words, {"file_id": item.file.id, "member": member, "page": page})
+
+    async def _count_as_read(self, ctx: ToolContext, item: Item) -> None:
+        await self._sources.mark_read(
+            ctx.job_id, private=item.file.private, untrusted=True, epoch=ctx.epoch
+        )
 
     async def _is_one_picture(self, item: Item) -> bool:
         """Then no program has to open it. A photograph is often called scan.pdf, so the name does

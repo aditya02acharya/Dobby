@@ -8,9 +8,10 @@ import pytest
 from mock_gateway.scenarios.lesson import QUESTIONS, page
 
 from dobby.checks.kinds.interactive import agrees
-from dobby.contract import Check, CheckStatus, DeliverableKind
+from dobby.contract import Check, CheckStatus, DeliverableKind, JobStatus
 from dobby.deliverables.content_block import ContentItem
 from dobby.prompts.schemas import SolvedQuestion
+from dobby.sandbox.browser_models import BrowseRequest, BrowseResult
 
 from .reviewer import ScriptedReviewer
 from .world import World
@@ -116,6 +117,34 @@ async def test_one_other_answer_out_of_two_is_told_and_does_not_fail(lesson: Any
     checks = await lesson(page(), wavers)
     assert checks["answers_hold"].status == PASSED
     assert "one of two readings" in checks["answers_hold"].not_tried[0]
+
+
+async def test_a_key_that_nobody_else_agrees_with_does_not_pass(lesson: Any, lab: World) -> None:
+    ids = [str(each["id"]) for each in QUESTIONS]
+    found = (await lesson(page(), knows({key: [] for key in ids[:3]})))["answers_hold"]
+    assert found.status == CheckStatus.COULD_NOT_RUN
+    assert found.reviewer
+    outcome = await lab.gate.preview(lab.job_id)
+    assert outcome.status == JobStatus.PARTIAL
+    said = "A second reading could not settle 3 of 6 answers."
+    assert said in [gap.text for gap in outcome.gaps]
+
+
+async def test_the_only_answer_unsettled_is_told_in_words_of_ours(lesson: Any, lab: World) -> None:
+    found = (await lesson(page(_changed(0)[:1]), knows({"q1": []})))["answers_hold"]
+    assert found.status == CheckStatus.COULD_NOT_RUN
+    outcome = await lab.gate.preview(lab.job_id)
+    assert "A second reading could not settle its answer." in [gap.text for gap in outcome.gaps]
+    assert "Worked out q1." in found.proofs[0].content
+
+
+async def test_several_unsettled_answers_are_told_in_one_sentence(lesson: Any) -> None:
+    ids = [str(each["id"]) for each in QUESTIONS]
+    found = (await lesson(page(), knows({key: [] for key in ids[:2]})))["answers_hold"]
+    assert found.status == PASSED
+    assert found.not_tried[0] == "A second reading could not settle 2 of 6 answers."
+    assert not any("Question q" in each for each in found.not_tried)
+    assert "Question q2" in found.proofs[0].content
 
 
 async def test_marking_that_differs_from_the_key(lesson: Any) -> None:
@@ -241,6 +270,27 @@ async def test_a_page_that_never_opens(lesson: Any) -> None:
     ]
     assert found.status == FAILED
     assert found.summary.startswith("It does not open. The page did not finish loading")
+
+
+async def test_a_sandbox_that_is_too_slow_says_nothing_against_the_page(
+    lesson: Any, lab: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browse, limits = lab.services.sandbox.browse, list[float]()
+
+    async def slow(job_id: str, request: BrowseRequest) -> BrowseResult:
+        if request.view != "file":
+            return await browse(job_id, request)
+        limits.append(request.timeout_s)
+        # The sandbox itself ends it, with its own words.
+        return await browse(job_id, request.model_copy(update={"timeout_s": 0.05}))
+
+    monkeypatch.setattr(lab.services.sandbox, "browse", slow)
+    checks = await lesson(page())
+    found = checks["runs_alone"]
+    assert found.status == CheckStatus.COULD_NOT_RUN
+    assert "not finished within" in found.summary
+    assert checks["controls_respond"].status == PASSED
+    assert min(limits) >= 400, "as long as the other visits get"
 
 
 async def test_a_control_that_breaks(lesson: Any) -> None:

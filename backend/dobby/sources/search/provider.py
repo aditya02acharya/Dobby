@@ -7,7 +7,7 @@ from typing import Any, Protocol
 
 import httpx2
 
-from dobby.sources.addresses import AddressRefused, NameNotFound
+from dobby.core.addresses import AddressRefused, NameNotFound
 from dobby.sources.extraction.dates import read_date
 from dobby.sources.extraction.writer import tidy
 

@@ -30,7 +30,7 @@ from .workspace import given_items
 
 _RESULT = re.compile(r"\s*\[?r(\d{1,9})\]?\s*", re.IGNORECASE)
 _SOURCE = re.compile(r"\s*\[?source\s+(\d{1,6})\]?\s*(?::\s*(.+?)\s*)?", re.IGNORECASE)
-_CLAIM = re.compile(r"\s*\[?\^?c(\d{1,6})\]?\s*", re.IGNORECASE)
+CLAIM = re.compile(r"\s*\[?\^?c(\d{1,6})\]?\s*", re.IGNORECASE)
 _INSTRUCTION = re.compile(r"\s*i(\d{1,6})\s*", re.IGNORECASE)
 _PART = re.compile(r"\s*(\w{1,3})\s*:\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*")  # "B: 40-55"
 _WHOLE = 2_000_000  # characters of one source
@@ -146,7 +146,7 @@ async def _recorded(session: AsyncSession, ctx: ToolContext, ref: str) -> Found 
             raise ToolFailed(f"{why}, so r{number} is not opened again.")
         about = f" “{call.about}”" if call.about else ""
         return Found(f"r{number}", f"{call.tool}{about}", call.result)
-    if found := _CLAIM.fullmatch(ref):
+    if found := CLAIM.fullmatch(ref):
         return await _claim(session, ctx, int(found[1]))
     if found := _INSTRUCTION.fullmatch(ref):
         command = await session.scalar(

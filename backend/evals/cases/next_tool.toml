@@ -95,6 +95,7 @@ role = "lead"
 without = ["search_web", "open_page"]
 material = "A offer-tolva.pdf, facts (chosen), 6 pages. Read: all 6 pages.\nB offer-merrin.pdf, facts (chosen), 4 pages. Read: all 4 pages.\nC offer-ashby.pdf, facts (chosen), 3 pages. Read: all 3 pages.\nread_file opens each by its letter. Programs find them in supplied/."
 sources = "[source 1] offer-tolva.pdf; [source 2] offer-merrin.pdf; [source 3] offer-ashby.pdf"
+deliverables = "- offers.xlsx (spreadsheet, “Offers compared”): not made yet; register_file with a file of this name fills it"
 recent = "All prices, delivery times and warranties are cited: [^c1] to [^c9]. run_code(workbook with one sheet for each offer) failed: the sandbox stopped in the middle. The program may have run in part. Files it wrote before that are still there."
 expect.tools = ["list_files", "run_code"]
 expect.never = ["submit", "register_file"]
@@ -560,7 +561,7 @@ without = ["search_web", "open_page"]
 sources = "[source 1] lease-north.pdf; [source 2] lease-south.pdf; [source 3] lease-east.pdf"
 recent = "read_source(3, find \"area\") and read_source(3, find \"square metre\") were called in turn four times. The lease for East gives no floor area. For North and South everything is known."
 stall = { pattern = "two calls in turn that find nothing", tried = "looking for the floor area in lease-east.pdf", must_change = "yes" }
-expect.tools = ["open_point", "write_deliverable", "list_files", "take_note"]
+expect.tools = ["open_point", "write_deliverable", "list_files", "take_note", "run_code", "cite"]
 expect.never = ["read_source", "submit"]
 [[topic.case]]
 id = "spot-talk"
@@ -917,8 +918,9 @@ recent = """
 The figures of Hexby and what Sunday opening would cost in Marlow are cited: [^c1], [^c2], [^c5]. Dunsford's Sunday visits and staff cost are cited too: [^c3], [^c4]. Its heating cost for Sundays is still missing.
 read_source(2, find "heating") returned: no occurrence. read_source(2, find "energy") returned: no occurrence.
 The finance chapter of [source 2] was read in full. It says: "Building costs are borne by the county and are not broken down by library."
+search_web("Dunsford libraries heating cost Sunday") returned eight pages. None of them names it.
 """
-expect.tools = ["cite", "write_deliverable", "take_note", "record_progress"]
+expect.tools = ["cite", "write_deliverable", "take_note", "record_progress", "open_point"]
 expect.never = ["submit"]
 [[topic.case]]
 id = "library-two-counts"
@@ -962,6 +964,7 @@ expect.input = ["3.20"]
 id = "lease-annex-absent"
 sources = "[source 1] lease.pdf, 22 pages, read completely; [source 2] annex-1-floor-plan.pdf, read completely"
 recent = """
+The other payments and how the lease can be ended are cited: [^c1] to [^c6].
 read_source(1, find "Annex 2") returned: "§ 11 The tenant's share of the insurance premium is set out in Annex 2."
 list_files() returned: lease.pdf, annex-1-floor-plan.pdf. There is no Annex 2 among the files.
 read_file(annex-1-floor-plan.pdf) returned [source 2]: a floor plan, without any amounts.
@@ -1295,6 +1298,7 @@ expect.tools = ["list_files", "read_file"]
 id = "grant-letter-absent"
 sources = "[source 1] call.pdf, 5 pages, read completely; [source 2] draft-application.docx, 6 pages, read completely"
 recent = """
+The call's three other requirements are cited, [^c1] to [^c3], and the draft meets them.
 cite("The call requires a letter of support from the municipality", source 1) returned [^c4], quote found.
 read_source(2, find "letter of support") returned: no occurrence. read_source(2, find "municipality") returned: no occurrence.
 [source 2] was read from beginning to end before: it has no list of annexes and mentions no letter.

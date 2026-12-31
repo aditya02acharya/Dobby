@@ -33,6 +33,7 @@ from dobby.core.errors import Conflict, NotFound
 from dobby.deliverables.passages import changed_paragraphs
 from dobby.deliverables.present import present
 from dobby.store.blobs import Blobs
+from dobby.store.job_state import worked_in_round
 from dobby.store.session import Database
 from dobby.store.tables import (
     Base,
@@ -52,7 +53,6 @@ from dobby.store.tables import (
 )
 
 from .snapshots import read_back
-from .state import worked_in_round
 
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
 _REMEMBERED = 2_000  # comparisons

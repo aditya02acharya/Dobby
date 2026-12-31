@@ -7,9 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import EffectiveLimits, Limits, Permission, Settings, Verb
+from dobby.core.domains import belongs_to
 from dobby.core.errors import NotFound
 from dobby.organisation.preferences import Preferences
-from dobby.sources.domains import belongs_to
 from dobby.store.session import Database
 from dobby.store.tables import ClauseRow, JobRow
 

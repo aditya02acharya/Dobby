@@ -26,7 +26,6 @@ from dobby.store.session import Database
 from dobby.store.tables import DeliverableRow, DeliverableVersionRow
 
 from .content_block import content_of
-from .exports import export
 from .exports.exporter import export_name
 from .exports.stamped import stamped
 from .formats import MARKDOWN, WORKBOOKS, ending, formats_of, media_type, safe_filename
@@ -362,7 +361,7 @@ class Deliverables:
         fmt = fmt or known[0]
         if fmt == "pdf" and fmt in known:
             return await self._export_pdf(loaded)
-        file = await asyncio.to_thread(export, original, fmt)
+        file = await self._originals.export(original, fmt)
         stored = await self._blobs.put(file.data)
         return ExportedFile(file.filename, file.media_type, stored, file.notes)
 
@@ -372,7 +371,7 @@ class Deliverables:
         Only `export` hands files to people, so none leaves without its label.
         """
         original = (await self._originals.load(deliverable_id, version)).original
-        return (await asyncio.to_thread(export, replace(original, label=None), fmt)).data
+        return (await self._originals.export(replace(original, label=None), fmt)).data
 
     async def _export_pdf(self, loaded: Loaded) -> ExportedFile:
         original = loaded.original

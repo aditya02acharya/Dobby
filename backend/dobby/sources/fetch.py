@@ -13,10 +13,10 @@ import httpx2
 
 from dobby import __version__
 from dobby.contract import EffectiveLimits
+from dobby.core.addresses import AddressRefused, BadAddress, NameNotFound, PrivateHosts, read_target
 from dobby.core.clock import Clock
+from dobby.core.domains import belongs_to, refusal
 
-from .addresses import AddressRefused, BadAddress, NameNotFound, PrivateHosts, read_target
-from .domains import belongs_to, refusal
 from .fetched import Fetched, FetchOutcome, FetchStopped
 from .response import ACCEPT_ENCODING, MEGABYTE, check_status, content_type, read_body
 from .robots import Robots

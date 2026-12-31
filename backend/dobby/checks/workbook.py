@@ -17,6 +17,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 _MOST_CELLS = 400_000
 _LARGEST = 200 * 1024 * 1024  # bytes unpacked
+_CELL = re.compile(rb"<(?:\w+:)?c[\s/>]")
 _ORDINARY = frozenset(
     {"0", "1", "2", "4", "7", "10", "12", "24", "30", "52", "60", "100", "360", "365", "1000"}
 )
@@ -40,6 +41,10 @@ class Place:
 def open_workbook(data: bytes, *, values: bool = False) -> Workbook:
     with zipfile.ZipFile(io.BytesIO(data)) as package:  # a small file may unpack to gigabytes
         if sum(entry.file_size for entry in package.infolist()) > _LARGEST:
+            raise TooManyCells
+        # Counted before the library opens it, which takes a kilobyte of memory for each.
+        sheets = [name for name in package.namelist() if "/worksheets/" in name]
+        if sum(len(_CELL.findall(package.read(name))) for name in sheets) > _MOST_CELLS:
             raise TooManyCells
     book = openpyxl.load_workbook(io.BytesIO(data), data_only=values)
     if sum(sheet.max_row * sheet.max_column for sheet in book.worksheets) > _MOST_CELLS:

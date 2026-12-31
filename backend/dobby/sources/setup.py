@@ -3,12 +3,12 @@
 import httpx2
 from pydantic import SecretStr
 
+from dobby.core.addresses import PrivateHosts, read_target
 from dobby.core.clock import Clock
 from dobby.core.config import Settings
 from dobby.organisation.preferences import Preferences
 from dobby.store.session import Database
 
-from .addresses import PrivateHosts, read_target
 from .fetch import Fetcher
 from .search.demonstration import Demonstration
 from .search.keyed import Brave, Exa, Tavily

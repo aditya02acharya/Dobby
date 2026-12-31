@@ -8,6 +8,7 @@ from pydantic import Field
 from dobby.actions.ledger import Actions
 from dobby.actions.opening import ask_to_open
 from dobby.contract import Source
+from dobby.core.characters import cut
 from dobby.sources.fetched import FetchOutcome
 from dobby.sources.library import Opened, Slice, Sources
 from dobby.sources.search.results import SearchResult, SearchStatus
@@ -232,9 +233,7 @@ def _short_address(url: str) -> str:
         parts = None
     if parts is None or not parts.netloc:  # it will not open either
         return url[: _LONGEST_SITE + _LONGEST_LAST_PART]
-    last = parts.path.rstrip("/").rpartition("/")[2]
-    if len(last) > _LONGEST_LAST_PART:
-        last = f"{last[: _LONGEST_LAST_PART - 1]}…"
+    last = cut(parts.path.rstrip("/").rpartition("/")[2], _LONGEST_LAST_PART)
     host = parts.netloc.rpartition("@")[2].removeprefix("www.")
     if len(host) > _LONGEST_SITE:
         host = f"…{host[1 - _LONGEST_SITE :]}"  # its end says whose it is

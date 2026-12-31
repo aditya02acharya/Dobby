@@ -7,6 +7,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from dobby.contract import DeliverableKind
 from dobby.evidence.carried import carried_by
 from dobby.jobs.asking import guess_in
 from dobby.jobs.stated_limits import read_limits
@@ -97,6 +98,8 @@ def _uses(marks: Marks, answer: Triage, expect: dict[str, Any]) -> None:
 
 def _kinds(marks: Marks, answer: Triage, expect: dict[str, Any]) -> None:
     found = {wanted.kind.value for wanted in answer.deliverables}
+    if not found and case_is_direct(answer):
+        found = {DeliverableKind.ANSWER.value}  # which the product promises by itself
     needed, fine = set(expect["kinds"]), set(expect.get("kinds_ok", []))
     right = needed <= found or (len(needed) == 1 and bool(found) and found <= fine)
     extra = found - needed - fine

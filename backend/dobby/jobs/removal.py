@@ -15,10 +15,6 @@ from dobby.budget.ledger import Budget
 from dobby.contract import (
     FINAL_STATUSES,
     ActionStatus,
-    CommandCreate,
-    CommandKind,
-    CommandStatus,
-    CommandTiming,
     Person,
 )
 from dobby.core.clock import Clock
@@ -27,10 +23,10 @@ from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
 from dobby.sources.files import Files
 from dobby.store.events import EventLog
+from dobby.store.job_state import held_by_worker, is_final
 from dobby.store.session import Database
 from dobby.store.tables import (
     ActionRow,
-    CommandRow,
     FileRow,
     JobFileRow,
     JobRow,
@@ -40,7 +36,6 @@ from dobby.store.tables import (
 )
 
 from .commands import Commands
-from .state import held_by_worker, is_final
 
 log = logging.getLogger(__name__)
 
@@ -110,14 +105,7 @@ class Removal:
 
     async def _stop_first(self, session: AsyncSession, job: JobRow, person: Person) -> None:
         job.delete_when_ended_by = person.name
-        cancelling = select(CommandRow.id).where(
-            CommandRow.job_id == job.id,
-            CommandRow.kind == CommandKind.CANCEL,
-            CommandRow.status == CommandStatus.RECEIVED,
-        )
-        if await session.scalar(cancelling) is None:
-            stop = CommandCreate(kind=CommandKind.CANCEL, timing=CommandTiming.NOW)
-            await self._commands.send_within(session, job, stop, person)
+        await self._commands.stop(session, job, person)
 
     async def _remove_all(self, which: ColumnElement[bool]) -> int:
         """Ended jobs that fit, a batch at a time, except those with an unsettled action."""

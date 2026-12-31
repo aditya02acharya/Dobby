@@ -16,7 +16,7 @@ from dobby.contract import (
     StandingWrite,
 )
 from dobby.core.errors import Forbidden, Invalid, NotFound
-from dobby.jobs.state import NEXT_RUN
+from dobby.store.job_state import NEXT_RUN
 from dobby.store.tables import (
     CommandRow,
     FileRow,

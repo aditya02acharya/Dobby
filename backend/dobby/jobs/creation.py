@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import JobCreate, MaterialIn, Person, Role
+from dobby.core.characters import cut
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Forbidden, Invalid
 from dobby.organisation.preferences import Preferences
@@ -149,9 +150,7 @@ class JobCreation:
 def title_from(request: str) -> str:
     """The first line of the request, until the agent has understood it and names the job."""
     line = next((line.strip() for line in request.splitlines() if line.strip()), "Untitled")
-    if len(line) <= _LONGEST_TITLE:
-        return line
-    return line[: _LONGEST_TITLE - 1].rsplit(" ", 1)[0].rstrip(" ,;:.") + "…"
+    return cut(line, _LONGEST_TITLE)
 
 
 def _material(wanted: JobCreate) -> list[MaterialIn]:

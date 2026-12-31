@@ -26,7 +26,7 @@ _GROUND, _INK = RGBColor(0xFF, 0xFF, 0xFF), RGBColor(0x1C, 0x1F, 0x24)
 
 
 def finished_word(data: bytes, notes: SourceNotes, label: Label | None) -> bytes:
-    if label is None and not _has_markers(data, "word/"):
+    if not _has_markers(data, "word/") and label is None:
         return data
     document = open_word(io.BytesIO(data))
     number_everything(document.element.body, notes)
@@ -71,7 +71,8 @@ def _heading(document: Document, text: str) -> None:
 
 
 def _has_markers(data: bytes, folder: str) -> bool:
-    """Also when a marker is cut into pieces."""
+    """Also when a marker is cut into pieces. Asked before the libraries open the file, because
+    `read_package` refuses one that would fill the memory."""
     return any(
         MARKER.search("".join(read_xml(content).itertext()))
         for path, content in read_package(data).items()
@@ -80,7 +81,7 @@ def _has_markers(data: bytes, folder: str) -> bool:
 
 
 def finished_deck(data: bytes, notes: SourceNotes, label: Label | None) -> bytes:
-    if label is None and not _has_markers(data, "ppt/"):
+    if not _has_markers(data, "ppt/") and label is None:
         return data
     deck = open_slides(io.BytesIO(data)).presentation
     for slide in deck.slides:

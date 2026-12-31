@@ -150,8 +150,9 @@ def failures_text(failed: Sequence[Check], deliverables: Sequence[Deliverable]) 
     parts = []
     for number, each in enumerate(failed, 1):
         where = names.get(each.deliverable_id or "", "")
-        lines = [f"{number}. {each.name}{f' in {where}' if where else ''}: {each.summary}"]
+        # On one line: the name of a file in a project may break it, and go on like words of ours.
         said = _plain(each.summary)
+        lines = [f"{number}. {each.name}{f' in {where}' if where else ''}: {said}"]
         for proof in each.proofs[:5]:
             if proof.kind not in _READABLE:
                 continue

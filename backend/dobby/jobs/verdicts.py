@@ -10,10 +10,9 @@ from dobby.core.clock import Clock
 from dobby.core.errors import Conflict
 from dobby.organisation.access import Authority, require_job
 from dobby.store.events import EventLog
+from dobby.store.job_state import is_final
 from dobby.store.session import Database
 from dobby.store.tables import OutcomeRow, VerdictRow
-
-from .state import is_final
 
 
 class Verdicts:

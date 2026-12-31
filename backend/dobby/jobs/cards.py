@@ -19,7 +19,9 @@ from dobby.contract import (
     JobCard,
     Settings,
 )
+from dobby.core.characters import cut
 from dobby.deliverables.present import present_in
+from dobby.store.job_state import is_final
 from dobby.store.tables import (
     ActionRow,
     CheckRow,
@@ -31,8 +33,6 @@ from dobby.store.tables import (
     OutcomeRow,
     QuestionRow,
 )
-
-from .state import is_final
 
 _CLOSED = frozenset({CheckStatus.PASSED, CheckStatus.WAIVED})
 _LONGEST_REQUEST = 500  # characters of it on a card; a request may hold a whole document
@@ -84,7 +84,7 @@ def _card(job: JobRow, tally: _Tally, settings: Settings) -> JobCard:
     return JobCard(
         id=job.id,
         title=job.title,
-        request=_shortened(job.request),
+        request=cut(job.request, _LONGEST_REQUEST),
         mode=job.mode,
         phase=job.phase,
         status=job.status,
@@ -143,12 +143,6 @@ def _is_overtaken(
         return False
     about = [written.get(deliverable_id)] if deliverable_id else written.values()
     return any(at is not None and ran_at < at for at in about)
-
-
-def _shortened(request: str) -> str:
-    if len(request) <= _LONGEST_REQUEST:
-        return request
-    return request[: _LONGEST_REQUEST - 1].rstrip() + "…"
 
 
 def _is_met(checks: Sequence[CheckStatus]) -> bool:

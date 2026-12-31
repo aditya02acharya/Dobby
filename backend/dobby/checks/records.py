@@ -26,11 +26,11 @@ from dobby.deliverables.locks import released_locks
 from dobby.deliverables.looks.service import in_its_place
 from dobby.deliverables.present import present
 from dobby.evidence.records import ClaimRecord, claims_behind
-from dobby.jobs.state import is_final
 from dobby.sources.coverage import Reading, readings
 from dobby.sources.material_rows import Item, items_of
 from dobby.sources.quotable import not_quotable
 from dobby.sources.said import in_force
+from dobby.store.job_state import is_final
 from dobby.store.tables import (
     ActionRow,
     Base,
@@ -93,6 +93,7 @@ class JobRecords:
     report: str  # with which it handed in: the cause, open points, doubts about a check
     standing: StandingWorkRow | None
     told: Sequence[str]  # names of those who hear about the results of standing work
+    unreported: Sequence[history.Unreported]
     spending: history.Spending
     checks: Sequence[CheckRow]
     failed_versions: dict[str, int]  # by deliverable: the first that failed since it was complete
@@ -354,6 +355,7 @@ async def load(
         report=await history.last_said(session, job, "report"),
         standing=standing,
         told=await history.told(session, standing) if standing else (),
+        unreported=await history.unreported(session, job),
         spending=await history.spending(session, job_id),
         checks=await all_of(CheckRow, CheckRow.created_at, CheckRow.id),
         failed_versions=await history.failed_versions(session, job_id),

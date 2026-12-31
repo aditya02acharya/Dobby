@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import func, select
 
 from dobby.contract import CommandCreate, CommandEdit, CommandKind, CommandTiming, SourceKind
+from dobby.core.addresses import PrivateHosts
 from dobby.core.errors import Conflict
-from dobby.sources.addresses import PrivateHosts
 from dobby.sources.extraction.extractor import Extractor
 from dobby.sources.fetch import Fetcher
 from dobby.sources.fetched import FetchOutcome

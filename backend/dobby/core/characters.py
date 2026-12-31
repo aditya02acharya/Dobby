@@ -1,7 +1,9 @@
-"""Characters that change how text reads without being seen."""
+"""Text on its way to a reader: characters that nobody would see, and what is too long."""
 
+import re
 import unicodedata
 from itertools import pairwise
+from string import whitespace
 
 _ORDINARY = frozenset("\n\r\t")
 # These can hide words from a person, or display them in another order, while a program still
@@ -32,6 +34,11 @@ def show_hidden(text: str) -> str:
     )
 
 
+def without_hidden(text: str) -> str:
+    """The text without those characters, for words that a person has to be able to judge."""
+    return "".join(c for previous, c in pairwise(f" {text}") if not _is_hidden(c, previous))
+
+
 def _is_hidden(character: str, previous: str) -> bool:
     if character in _ORDINARY:
         return False
@@ -55,3 +62,15 @@ def _can_be_joined(character: str) -> bool:
 def is_one_line(text: str) -> bool:
     """Without line breaks or control characters, which could start a header or a command."""
     return not any(unicodedata.category(c) in {"Cc", "Zl", "Zp"} for c in text)
+
+
+def cut(text: str, most: int) -> str:
+    """At most `most` characters, but never less than one and the "…". A longer text ends after a
+    whole word, or inside one that takes up more than half of the room, such as an address."""
+    if len(text) <= most:
+        return text
+    kept = text[: max(1, most - 1)]
+    if not text[len(kept)].isspace():
+        whole = re.sub(r"\S+\Z", "", kept)
+        kept = whole if len(whole) > len(kept) / 2 else kept
+    return f"{kept.rstrip(whitespace + ',;:.')}…"

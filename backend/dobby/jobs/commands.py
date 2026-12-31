@@ -19,6 +19,7 @@ from dobby.contract import (
     CommandEdit,
     CommandKind,
     CommandStatus,
+    CommandTiming,
     JobStatus,
     Person,
     Phase,
@@ -28,6 +29,7 @@ from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.organisation.access import Authority, require_job
 from dobby.sources.materials import Materials
 from dobby.store.events import EventLog
+from dobby.store.job_state import NEXT_RUN, held_by_worker, is_final, move
 from dobby.store.session import Database
 from dobby.store.tables import (
     ClauseRow,
@@ -44,7 +46,6 @@ from .command_view import command_of
 from .instructions import INSTRUCTIONS
 from .rounds import Rounds, RoundTerms, refuse_terms, require_earlier
 from .snapshots import round_of
-from .state import NEXT_RUN, held_by_worker, is_final, move
 
 # Which waiting instructions a new one makes pointless. Stopping also overtakes those about work
 # that will not happen any more. What `_require_possible` refuses needs no entry.
@@ -95,6 +96,17 @@ class Commands:
     ) -> Command:
         """The same as part of a larger change: the caller holds the lock on `job`."""
         return await self._send(session, job, wanted, person, person.name, terms)
+
+    async def stop(self, session: AsyncSession, job: JobRow, person: Person) -> None:
+        """Cancel it now, unless that has been asked for already. The caller holds the lock."""
+        cancelling = select(CommandRow.id).where(
+            CommandRow.job_id == job.id,
+            CommandRow.kind == CommandKind.CANCEL,
+            CommandRow.status == CommandStatus.RECEIVED,
+        )
+        if await session.scalar(cancelling) is None:
+            stop = CommandCreate(kind=CommandKind.CANCEL, timing=CommandTiming.NOW)
+            await self.send_within(session, job, stop, person)
 
     async def finish_for_the_next_run(self, session: AsyncSession, job: JobRow) -> None:
         """No person says this: the next occasion of the same standing work has come. The caller

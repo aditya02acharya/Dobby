@@ -5,6 +5,7 @@ import httpx2
 import pytest
 
 from dobby.contract import GatewayWrite
+from dobby.core.addresses import Address, NameNotFound, PrivateHosts
 from dobby.core.errors import Invalid
 from dobby.gateway import addresses, explanations
 from dobby.gateway.addresses import (
@@ -25,7 +26,6 @@ from dobby.gateway.presets import PRESETS
 from dobby.gateway.sign_in.base import KeySignIn
 from dobby.gateway.transport import Connection, Outgoing, Transport
 from dobby.services import Services
-from dobby.sources.addresses import Address, NameNotFound, PrivateHosts
 from dobby.sources.transport import GuardedTransport
 from dobby.store.tables import JobRow
 

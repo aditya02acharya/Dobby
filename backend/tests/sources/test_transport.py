@@ -9,7 +9,7 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
-from dobby.sources.addresses import Address, AddressRefused, NameNotFound, PrivateHosts
+from dobby.core.addresses import Address, AddressRefused, NameNotFound, PrivateHosts
 from dobby.sources.setup import build_transport
 from dobby.sources.transport import GuardedTransport, Proxies
 

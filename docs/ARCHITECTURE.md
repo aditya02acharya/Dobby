@@ -45,9 +45,30 @@ system/         heartbeat, what the Health page shows   sandbox/   client for th
 prompts/        text + registry (see Prompts)           sources/   fetch, search, extraction, intake, material
 organisation/   people, sessions, access, settings
 
-store/          tables, sessions, events, blobs         core/      config, ids, clock, crypto, errors
+store/          tables, job states, events, blobs       core/      config, ids, clock, crypto, addresses, errors
 contract/       public models (the web app's types are generated from these)
 ```
+
+### Where to start reading
+
+The first line of every module says what it is for. One job, from the request to the outcome:
+
+| Step | Where |
+|---|---|
+| The request arrives | `api/jobs.py`, `jobs/creation.py` |
+| A worker takes the job and leads it through its phases | `engine/supervisor.py`, `engine/run.py` |
+| The brief is agreed | `engine/triage.py`, `engine/first_brief.py` |
+| One step of the agent: what it sees, its question, its tools | `engine/work.py`, `engine/turn.py`, `engine/view.py`, `engine/calls.py` |
+| The result is checked, repaired and judged | `engine/checking.py`, `checks/service.py`, `checks/gate.py` |
+| The page shows it | `jobs/detail.py` |
+
+| To add | Where |
+|---|---|
+| A tool | a class like those in `tools/`, listed in `engine/assembly.py`, with a prompt `tool.<name>` |
+| A check | a class in `checks/kinds/`, listed in `checks/catalogue.py`, with its words in `checks/gap_words.py` |
+| An effect outside | an executor (`actions/executors.py`), and a tool that calls `tools.proposing.propose` |
+| A kind of gateway | a preset in `gateway/presets.py`, or in `gateway/providers.py` for a company that serves models itself; then `npm run codegen` |
+| A route, a service, a table | see [backend/README.md](../backend/README.md) |
 
 ### Interfaces the parts rely on
 
@@ -135,7 +156,8 @@ class Deliverables: async def write(self, job_id, deliverable_id, data: bytes, a
                     async def export(self, deliverable_id, version, fmt) -> ExportedFile   # citations survive as numbered notes
 # checks
 class Checks: async def plan(self, job_id) -> list[Check]
-              async def run(self, job_id, *, patient=False) -> list[Check]         # patient: raises Unavailable when something a check needs was down
+              async def run(self, job_id, *, patient=False, may_wait=False, again=()) -> list[Check]
+                                                                                   # patient: raises Unavailable when something a check needs was down
               async def list(self, job_id) -> list[Check]                          # a result that something has overtaken shows as stale
               async def waive(self, job_id, check_id, reason, person, *, also=()) -> Check     # all or none; holds only while the work stays as it is
               async def rerun(self, job_id, check_id, person) -> Check             # sends a finished job back to its check phase
@@ -144,12 +166,13 @@ class Gate:   async def decide(self, job_id, *, epoch=None, ended_by=HANDED_IN) 
               async def cancel(self, job_id, *, by) -> Outcome
               async def reconsider(self, job_id) -> Outcome | None                 # after a person changed something in a finished job
 # tools
+async def tools.proposing.propose(actions, ctx, tool, request, *, reason="", terms="", replaces_id=None) -> ToolResult   # how every tool asks for an effect
 class Tool(Protocol): name: str; description: str; schema: type[BaseModel]; verb: Verb
     effect: bool                                                                  # False: may simply be run again after a crash
     def available(self, ctx: ToolContext) -> bool
     async def __call__(self, ctx: ToolContext, args: BaseModel) -> ToolResult     # .text for the model, .data for the event log
 # jobs
-async def jobs.state.move(session, events, job, status, *, at, waiting_for="", actor="engine")   # the only way to change `status`: it keeps
+async def store.job_state.move(session, events, job, status, *, at, waiting_for="", actor="engine")   # the only way to change `status`: it keeps
                                                                        # the clocks and writes `job.status`
 def jobs.asking.asked(points, *, already, most, short_answer) -> list[bool]   # which open points are put to a person; pure
 def jobs.guesses.open_guesses(clauses, questions, claims, evidence, materials) -> list[Guess]   # every assumption still open, the heaviest first; pure
@@ -166,7 +189,7 @@ class Whys:     async def of(self, job_id, ref, person) -> Why         # from th
 # standing
 class Scheduler: async def run_due(self) -> int                        # starts standing work, and compares its results
 class Endings:   async def pause(self, s, row, reason, at) -> None     # it stands on the desk until a person has looked
-class Runs:      async def start(self, row, occasion, *, by_hand=False) -> JobRow | None   # one run at a time. One that waits for a person is told to finish
+class Runs:      async def start(self, row, occasion) -> JobRow | None   # one run at a time. One that waits for a person is told to finish
                                                                        # by `NEXT_RUN` when the next is due; the occasion stays due until it has
 # system
 class Heartbeat: async def beat(self) -> None                          # what the worker sees of the sandbox and of search, for `GET /system`
@@ -182,11 +205,13 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 - **Triage**: direct answer or substantial work; title; kinds of deliverable and what they promise about the files; lines with the words they were read from; open points; the kept sentences that fit, by number. Code overrules "one short answer" when there is something to change, more than one file, a deadline, a budget or an effect outside. What a point assumes is a line of the brief too, marked as assumed. A point with nothing to assume stops nothing here: everything else goes on, and the job waits for the answer when it is handed in.
 - **Brief**: clauses, success and check plan are stored as version 1. The agent has no tool to weaken them. A person's edits create a new version and mark affected checks stale.
 - **Work**: the lead loop. Each turn: read the inbox → build context → reserve → call → settle → run tools → append events. Model and tool calls are cancellable asyncio tasks, so *Stop* and *Apply now* interrupt immediately. Commands are recorded as `received` and then `applied` at a step.
-- **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most `max_repairs` (2) times with the failure text. When the sandbox or the gateway is down, the job waits and runs the missing checks again, three times, before it goes out with a check that could not be made. When money or a model is missing for a check, it waits for a person as it does during the work. A review that failed and comes back with the work unchanged is made once more, without the agent's reason, which is kept beside it; then it is over. A brief that a person changes during the last checks is new work.
+- **Check**: code checks first, then the claim review, then a clean-context reviewer that sees the brief, the deliverables and check output, never the worker's own summary. Failures return to work at most twice (`engine/kit.py`) with the failure text. When the sandbox or the gateway is down, the job waits and runs the missing checks again, three times, before it goes out with a check that could not be made. When money or a model is missing for a check, it waits for a person as it does during the work. A review that failed and comes back with the work unchanged is made once more, without the agent's reason, which is kept beside it; then it is over. A brief that a person changes during the last checks is new work.
 - **Done**: `Gate` computes `complete` only if every required check passed or was waived by a person; `partial` when something useful exists; `blocked` when nothing verifiable does; `cancelled` on request. Gaps come from check records. Checks of one file that one missing package leaves open are one gap (`checks/grouping.py`), and are accepted together (`Gap.also`, `CheckWaiver.also`).
 - **Closing** (`engine/ending.py`, `closing.py`) follows a *Finish*, a deadline that is near and a standstill. Assistants stop and hand over what they have. When a promised file is empty, or older than the newest report, the lead gets at most three steps to write down what there is, in a view of nothing but findings, reports and files, paid from an amount that was kept for it from the first step. If it cannot, code stores the findings. Then the checks run, and nothing is sent back. Before a deadline this begins a tenth of the round's time ahead, at least three minutes and at most a third of a short one. The outcome says why the work ended (`ended_by`).
 - **Finish** (a command) ends the work, for "deliver what you have". While a job runs, `if_stopped_now` is what the gate would decide at that moment.
 - **Revise** opens the next round of a finished job, with everything it has found so far.
+
+### What was asked
 
 **One model** does everything a job needs: it reads the request, works, and writes down what it needs of steps that leave its view. The review model, if one is named, only judges.
 
@@ -200,11 +225,15 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 **Open points and guesses.** Something nobody has settled is one row in `questions`, with a number (`p2`), what the work assumes, why, and what a wrong guess would change: `recipient`, `cost`, `result` or `little`. Triage and the tool `open_point` fill the same shape, and `jobs/asking.py` decides whether the person is asked: always without an assumption, otherwise only when a wrong one matters and there is room (two at the start, three open at once later), and never for a short answer. A later point about the same line or with the same question replaces the earlier one, which stays in the record; a guess never replaces a question that waits for an answer. `jobs/guesses.py` is the one list of assumptions that are still open; the outcome, the reviewers, an approval, the agent and the page read it there. A yes to an assumed line, or other words for it, answers the guesses about it. A guess ends when a person says yes, answers or changes the line, or when a claim with its words is found in a source and judged supported.
 
+### What was handed over
+
 **Material.** Whatever is handed over is one item of the job, with a letter that never changes and is never given to another item, a name that no other item has, and a use: `facts`, `change`, `look`, `follow` or `background`. The use says whether it may be quoted. It is the default, guessed, or chosen by a person, and rules bind only when a person says so: a guessed `follow` counts as `facts` until then (`Item.use`). The start sheet sends the letter each item had there (`MaterialIn.letter`), because the request names items by it; one that is taken is refused. What looks like a secret is hidden until a person says otherwise (`show_secrets`), at the start or later. Items come with the request, an instruction, an answer or a revision, in the same transaction, or by themselves while the job runs. A removed item keeps its row; one that is cited cannot be removed. Triage may give a use to an item that nobody chose one for; that counts as a guess of Dobby. With `follow` it is a choice of the person when their own words are quoted, name the file and ask to be held to it, and otherwise a suggestion, which stands at the item and among the assumptions until somebody takes it.
 
 **What a use does.** One rule in `sources/quotable.py` says which sources support nothing: those of an item that is not quotable, was taken away or was replaced. `cite` refuses them, the reviewers never see them, a claim that rests on one counts as not found, and `not_quoted` fails. What is there for its look is not read either, and in the sandbox there is only its base, in `looks/<letter>/`. The rules of a `follow` item are listed once by a model, each looked up in the file by code (`engine/rules.py`), shown to the agent as somebody else's words, and judged together by `rules_followed`. They are not lines of the brief, so they can neither set a limit nor permit anything.
 
 **How much was read** is counted from `material_parts`: ranges of a source that stood in a result, once the question with that result was sent to a model and answered. What was cut off on the way does not count until `recall` brings it back (`engine/shown.py`). `sources/coverage.py` turns the ranges into pages, files of a project or a share. What only a program opened is said apart. `material_covered` fails when a deliverable has to deal with all of an item and part of it was not read, or when a `facts` item was never opened; anything else it only tells. A formula that was never calculated was read: it is all that the cell holds.
+
+### What is made
 
 **Promises.** A deliverable can promise to be a changed copy of an item, to repair it, to look like one, or to deal with all of some. The columns are written by `Deliverables.add` and `promise`, and the checks watch them.
 
@@ -218,6 +247,8 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 **Pages for use.** An interactive page is one HTML file. Its questions, answers and explanations stand in one block of JSON (`deliverables/content_block.py`), and marks on the elements let code use it: the prompt `interactive_page` says how, and is added when such a page is promised. Three checks open it in the sandbox: from disk, and in a frame with the same policy as the preview (`core/preview_policy.py`). `inline-libs` in the sandbox puts libraries into the file; reviewers get the page without those that are unchanged, known by their hash. The preview adds `deliverables/preview.js` to the page, which keeps in memory what a frame without an origin cannot store, reports faults and lets a person point. The file that is downloaded never has it.
 
+### What the checks say
+
 **Rules.** `JobRow.rules_version` says which checks a job needs: each has a `since` and an `until`. A job that ended is judged by the rules it ended under, whoever waives something in it later. A revision takes the newest.
 
 **What was proved.** A check can say in one sentence what it `shows`, and what was `not_tried`. The gate puts at most four of each into the outcome, those of the checks made for this kind of result first. What is true of every result of a kind (`proved.USUAL`, and that only the writing model judged it) goes into `usual`, which the page keeps behind one word. `said` is what the agent wrote when it handed in, for example the cause of a fault. The `headline` is the agent's sentence only when the result is complete; `checks/words.py` writes that of a partial one from its heaviest gap.
@@ -226,6 +257,8 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 
 **What was said later** reaches the reviewers in two places. A line is judged with the words that change it, and one that a model read and nobody confirmed with the words it was read from (`checks/later.py`). `request_answered` holds the result to the request, and to the instructions that no line stands for, at most ten in one question. Those that are not asked about are shown beside them in the order in which they were said, so that nothing is held to words that a later instruction changed. The age of a source counts from the start of the round. A source that was ruled out later counts against the result only while something rests on it.
 
+### Running for a long time
+
 **Models** of a job can be changed at any time: from the next step on, or, once it has ended, for its next round.
 
 **Migrations** ship inside the package (`store/migrations`). The API applies them when it starts and the worker waits for them.
@@ -233,6 +266,8 @@ class Sandbox: async def exec(self, job_id, argv=None, *, shell=None, timeout=60
 **Durability.** The supervisor claims jobs with `FOR UPDATE SKIP LOCKED`, a lease and an `epoch`. Every write checks the epoch, so a worker that lost its lease cannot act. On restart: unfinished model calls are re-sent, tool calls marked `effect=False` are re-run, and any action left `executing` becomes `unknown`.
 
 **When the database is lost.** While it is away the API answers 503, chores try again, and running jobs stop within one lease (45 s); they go on from the last recorded step when it is back. When its volume is gone, everything but the contents in `blobs` and the master key in `keys` is gone with it, and neither is of use alone: names, jobs and which file belongs to what are only in the database. Stored contents that no row refers to are removed once they are a day old, but only beside their own database: both carry the identity of the installation (`installation.identity`, and the file `installation` in `blobs`), and while the two differ or one is missing nothing is removed, Setup, Health says so, and a person restores the right one or accepts the files (`store/pairing.py`). A store without files becomes a pair with whatever database it starts with.
+
+### What an agent sees and does
 
 **The view** is what an agent is sent, and it is made of stored records only (`engine/view.py`, `turn.py`): instructions and tools → an opening → the last steps before it → everything since. Between two cuts it is only added to. Nothing in it changes, byte for byte, so gateways cache it and a model's own thinking stays valid. What is new comes at the end: news of what people said or changed, and one line a step with the time, the money left and who is at work.
 

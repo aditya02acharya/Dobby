@@ -81,6 +81,11 @@ def open_project(path: Zip) -> Project:
     )
 
 
+def unpacks_too_far(size: int, packed: int) -> bool:
+    """Whether a zip was made to fill a memory or a disk. What people make packs far less well."""
+    return size > max(_HARMLESS_BYTES, packed * _HIGHEST_RATIO)
+
+
 def top_folder(paths: Iterable[str]) -> str:
     """The one folder that holds everything, or nothing. Archives often have one, and that is the
     project then: it is where a person stands when they run its commands or apply a patch."""
@@ -177,7 +182,7 @@ def _sorted_out(archive: zipfile.ZipFile) -> tuple[dict[str, zipfile.ZipInfo], t
             f"This zip unpacks to {size / 1024**3:.1f} GB, and Dobby takes projects of up to 1 GB. "
             "Leave out what is not needed."
         )
-    if size > max(_HARMLESS_BYTES, packed * _HIGHEST_RATIO):
+    if unpacks_too_far(size, packed):
         raise Invalid(
             "This zip was not taken, because it unpacks to far more than an ordinary one. Add the "
             "files themselves."

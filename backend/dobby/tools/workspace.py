@@ -112,8 +112,10 @@ class Workspace:
             rows = (await session.scalars(_ROWS.where(JobFileRow.job_id == job_id))).all()
             items = await items_of(session, job_id)
         supplied = [item for item in items if not why_not_read(item.row)]
-        if supplied:
-            private = any(item.file.private for item in supplied)
+        bases = await self._bases(items)
+        # A base keeps the words of its masters, or of its header and footer.
+        if readable := [*supplied, *(item for item, _, _ in bases)]:
+            private = any(item.file.private for item in readable)
             await self._sources.mark_read(job_id, private=private, untrusted=True, epoch=epoch)
         wanted = [
             (f"{SUPPLIED}/{item.name}", item.file.sha256, set[str]())
@@ -126,7 +128,7 @@ class Workspace:
         present = {file.path: file.sha256 for file in listed.files}
         await self._take_away(job_id, rows, present, complete=not listed.truncated)
         missing, reason = await self._unpack(job_id, supplied, listed)
-        missing += await self._put_bases(job_id, items, present)
+        missing += await self._put_bases(job_id, bases, present)
         for path, sha, replaces in wanted:
             found = present.get(path)
             if found is None and listed.truncated:
@@ -181,19 +183,25 @@ class Workspace:
                 reason = error.message
         return missing, reason
 
-    async def _put_bases(
-        self, job_id: str, items: Sequence[Item], present: Container[str]
-    ) -> list[str]:
-        """What new files in somebody's look start from: its masters, without its words."""
-        missing = []
+    async def _bases(self, items: Sequence[Item]) -> list[tuple[Item, str, bytes]]:
+        """What new files in somebody's look start from, each with its path: its masters, without
+        its words."""
+        found = []
         for item in items:
-            if item.use != MaterialUse.LOOK or self._looks is None:
-                continue
-            base = await self._looks.base(item.file.id)
-            path = f"{LOOKS}/{item.letter}/{base[0]}" if base else ""
-            if base and path not in present:
+            if item.use == MaterialUse.LOOK and self._looks:
+                base = await self._looks.base(item.file.id)
+                if base:
+                    found.append((item, f"{LOOKS}/{item.letter}/{base[0]}", base[1]))
+        return found
+
+    async def _put_bases(
+        self, job_id: str, bases: Sequence[tuple[Item, str, bytes]], present: Container[str]
+    ) -> list[str]:
+        missing = []
+        for _, path, base in bases:
+            if path not in present:
                 try:
-                    await self.sandbox.put(job_id, path, base[1])
+                    await self.sandbox.put(job_id, path, base)
                 except SandboxRefused:
                     missing.append(path)
         return missing

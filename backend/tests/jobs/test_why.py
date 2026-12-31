@@ -31,8 +31,8 @@ from dobby.contract import (
     Why,
 )
 from dobby.core.errors import NotFound
-from dobby.jobs.state import NEXT_RUN
 from dobby.jobs.why.titles import _TITLES
+from dobby.store.job_state import NEXT_RUN
 from dobby.store.tables import (
     ActionRow,
     CheckRow,

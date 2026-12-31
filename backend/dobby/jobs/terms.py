@@ -15,12 +15,12 @@ from dobby.core.errors import Conflict, Invalid
 from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
 from dobby.store.events import EventLog
+from dobby.store.job_state import is_final, move
 from dobby.store.session import Database
 from dobby.store.tables import DecisionRow, JobRow
 
 from .limits import require_allowed, with_change
 from .models import ModelChoices
-from .state import is_final, move
 
 # What a person sets on purpose for one job. Their later word replaces what the request said.
 AMOUNTS = ("budget_usd", "deadline_at", "working_minutes")

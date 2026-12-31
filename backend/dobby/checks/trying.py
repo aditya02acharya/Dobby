@@ -3,7 +3,6 @@ that wants to know. A changed copy is held against the version it was made from.
 
 import asyncio
 import io
-import re
 import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from dobby.sandbox.errors import SandboxFileMissing
 from dobby.sandbox.models import ExecResult
 from dobby.sources.extraction.needed import package_of
 from dobby.sources.projects import cleaned
+from dobby.tools.failures import NO_MODULE
 from dobby.tools.workspace import SUPPLIED
 
 from .context import CannotCheck, CheckContext, Workspace
@@ -27,9 +27,6 @@ _TEST_SECONDS = 300
 # What one upload may hold is limited. Material beyond this goes there file by file.
 _MOST_IN_ONE = 100 * 1024**2  # bytes, and with a project of the same size still below the limit
 _MOST_FILES_IN_ONE = 5_000
-_NOT_INSTALLED = re.compile(
-    r"No module named '([\w.-]+)'|Cannot find (?:module|package) '([^'./][^']*)'"
-)
 
 
 @dataclass(frozen=True)
@@ -90,7 +87,7 @@ def log_of(label: str, command: str, run: ExecResult) -> Proof:
 
 def missing_package(run: ExecResult, project: Project) -> str:
     """A package the sandbox does not have. That says nothing about the project."""
-    found = _NOT_INSTALLED.search(run.stdout + run.stderr)
+    found = NO_MODULE.search(run.stdout + run.stderr)
     name = (found[1] or found[2]).split(".")[0] if found else ""
     own = {PurePosixPath(path).parts[0].removesuffix(".py") for path in project.files}
     return "" if name in own else package_of(name)

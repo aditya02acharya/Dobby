@@ -4,6 +4,7 @@ import math
 from collections.abc import Sequence
 from html import escape
 
+from dobby.core.characters import cut
 from dobby.deliverables.charts import Chart, ChartType
 
 from .look import INK, QUIET, RULE, SERIES
@@ -153,7 +154,7 @@ def _bars(chart: Chart) -> tuple[int, str]:
     parts = []
     for index, category in enumerate(chart.categories):
         y = top + index * row
-        shown = _shortened(category, int(name / _TEXT))
+        shown = cut(category, int(name / _TEXT))
         parts.append(_text(shown, name - 10, y + row / 2 + 4, anchor="end"))
         thick = (row - 12) / several
         for position, series in enumerate(chart.series):
@@ -188,7 +189,7 @@ def _categories(categories: Sequence[str], left: float, band: float) -> str:
     every = 1 if longest <= room or len(categories) <= 8 else math.ceil(longest * _TEXT / band)
     return "".join(
         _text(
-            _shortened(category, room * every),
+            cut(category, room * every),
             left + band * (index + 0.5),
             _HEIGHT - 8,
             anchor="middle",
@@ -196,10 +197,6 @@ def _categories(categories: Sequence[str], left: float, band: float) -> str:
         for index, category in enumerate(categories)
         if index % every == 0
     )
-
-
-def _shortened(text: str, room: int) -> str:
-    return text if len(text) <= room else f"{text[: max(1, room - 1)]}…"
 
 
 def _text(text: str, x: float, y: float, *, anchor: str = "start", colour: str = INK) -> str:

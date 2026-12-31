@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from dobby.contract import Located
+from dobby.core.characters import cut
 from dobby.sources.outline import Section, read_outline
 from dobby.sources.outline import locate as section_at
 from dobby.store.tables import EvidenceRow, SourceRow
@@ -100,10 +101,6 @@ def _why_not_found(quote: str, named: OpenedSource, others: Iterable[OpenedSourc
         return f"Not in source {number}. Quote only the sentences that matter, copied exactly."
     passage, _ = closest(named.text, quote)
     if passage:
-        return f"Not in source {number}. The closest passage there reads: “{_short(passage)}”"
+        shown = cut(" ".join(passage.split()), 300)
+        return f"Not in source {number}. The closest passage there reads: “{shown}”"
     return f"Nothing like these words is in source {number}."
-
-
-def _short(text: str) -> str:
-    words = " ".join(text.split())
-    return words if len(words) <= 300 else f"{words[:300]}…"

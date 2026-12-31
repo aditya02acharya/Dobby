@@ -13,11 +13,11 @@ from typing import Any, Protocol, override
 
 import httpx2
 
+from dobby.core.addresses import AddressRefused, NameNotFound
 from dobby.core.clock import Clock
 from dobby.core.errors import DobbyError
 from dobby.gateway.errors import KeyRejected, ModelUnavailable
 from dobby.gateway.failures import RequestFailed, without_secrets
-from dobby.sources.addresses import AddressRefused, NameNotFound
 
 from .base import HeaderAuth, Refusal
 

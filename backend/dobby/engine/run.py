@@ -10,7 +10,7 @@ import asyncio
 from datetime import datetime
 
 from dobby.contract import JobStatus, Phase
-from dobby.jobs.state import move, run_clock
+from dobby.store.job_state import move, run_clock
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 

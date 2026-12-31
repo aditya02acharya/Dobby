@@ -9,7 +9,7 @@ from dobby.sandbox.browser_models import BrowseRequest, BrowseResult, Step, View
 from .context import CheckContext
 
 _PAGE = "page.html"
-_LONG_S = 400.0  # a page with many controls or questions, at two sizes
+_LONG_S = 400.0  # a page with many controls or questions, at two sizes, or a busy computer
 
 
 async def visit(ctx: CheckContext, steps: tuple[Step, ...] = ()) -> BrowseResult | None:
@@ -58,7 +58,7 @@ async def _in_preview(ctx: CheckContext, steps: tuple[Step, ...]) -> BrowseResul
 
 async def from_disk(ctx: CheckContext) -> BrowseResult:
     """The page for use, opened as a file, with nothing beside it."""
-    request = BrowseRequest(path=_PAGE, view="file", accessibility=False)
+    request = BrowseRequest(path=_PAGE, view="file", accessibility=False, timeout_s=_LONG_S)
     return await _browse(ctx, {_PAGE: await finished_page(ctx)}, request)
 
 

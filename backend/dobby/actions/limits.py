@@ -19,8 +19,8 @@ from dobby.contract import (
     SourceMode,
     Verb,
 )
+from dobby.core.domains import belongs_to, plain_domain
 from dobby.core.errors import Invalid
-from dobby.sources.domains import belongs_to, plain_domain
 
 # In `allowed_models` an empty list means "any", so "none at all" needs a value of its own. No
 # model has this reference, and it explains itself wherever it is displayed.

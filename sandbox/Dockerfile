@@ -52,13 +52,14 @@ COPY fonts/60-office-substitutes.conf /etc/fonts/conf.d/
 RUN fc-cache -f
 
 FROM system AS python
-COPY --from=astral/uv:0.11.32 /uv /usr/local/bin/uv
+COPY --from=astral/uv:0.14.0 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON=/usr/bin/python3 UV_PYTHON_DOWNLOADS=never
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=secret,id=extra_ca,required=false --mount=type=cache,target=/root/.cache/uv \
     if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
     UV_PROJECT_ENVIRONMENT=/opt/agent uv sync --frozen --only-group agent && \
+    find /opt/agent -type d -name tests -prune -exec rm -rf {} + && \
     UV_PROJECT_ENVIRONMENT=/opt/service uv sync --frozen --no-dev --no-install-project
 # Playwright brings its own Node.js; sharing it gives the agent `node` without a second copy.
 RUN ln -s ../lib/python3.14/site-packages/playwright/driver/node /opt/agent/bin/node
