@@ -16,7 +16,10 @@ dobby_sandbox/   the service
 workers/         fixed programs that inspect deliverables; run confined, like any other
 shelf/           libraries for single-file pages, pinned by hash, and the command `inline-libs`
   page/          Dobby's own: `dobby.js` and `dobby.css`, made into one file each by `bundle.mjs`
-fonts/           stand-ins for Office fonts
+modules/         Dobby's own Python for the agent's code, imported by name; each folder is a package
+  dobby_page/    writes a page that reacts, from HTML and one Python function
+  dobby_check/   reads back what was made
+fonts/           stand-ins for Office fonts, and fonts for posters, pinned by hash in `display.toml`
 ```
 
 ## Settings
@@ -71,6 +74,36 @@ npm run test:frame                       # in Chromium, in the frame and under t
 `npx playwright-core install chromium-headless-shell` gets the browser. After a change to `page/`, the
 tests name the new hash. It belongs into `libraries.json` and into
 `backend/dobby/deliverables/libraries.py`, and the image has to be built again.
+
+## Making things
+
+Everything is made by Python, without a picture model and without the internet. The group `agent` in
+`pyproject.toml` is what the agent's code can import. Beside tables, documents and charts it has:
+
+| For | Libraries |
+|---|---|
+| Shapes, maps, distances | shapely, pyproj, pyshp, mapbox-vector-tile; ways on foot with networkx |
+| Solids to print | trimesh, with manifold3d and mapbox-earcut behind it |
+| Notes and sound | verovio, soundfile |
+| Calendars, codes to scan | icalendar, zxing-cpp |
+
+pyproj is the largest (34 MB). It stays because a file in a national grid that is turned by a guessed
+formula lands beside the truth, and nobody is told.
+
+**`dobby_page`** has one function, `page()`. It reads the fields out of the HTML, calls an ordinary
+Python function for every combination of their values (3,000 at most) and puts the results into the page,
+which only looks them up. So nobody writes JavaScript, and page and Python cannot disagree. What would
+mislead is refused in a sentence while the page is written: NaN, a result that is not returned, a field
+that begins or ends between its steps, decimals that the page would cut off, a whole number that a
+browser would round. `type="number"` is refused as well, since a person can type a value there that was
+never worked out.
+
+**`dobby_check`** finds what other programs pass over without a word: a path in an SVG that a browser
+draws only in part, bars that do not add up, a solid that is open or inside out, a code that cannot be
+scanned. `page()` looks through the drawings in its HTML by itself.
+
+A new module of our own is a folder in `modules/`. The image takes all of them, and their tests are in
+`tests/unit`. The licences are listed in [docs/LICENCES.md](../docs/LICENCES.md).
 
 ## Tests
 

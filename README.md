@@ -603,4 +603,5 @@ Not tested:
 - Real web search, sending real email and real MCP servers.
 - A first build from nothing: how long it takes, and how much it downloads.
 
-There is no licence file yet. Until the owner adds one, the usual rules of copyright apply.
+There is no licence file yet. Until the owner adds one, the usual rules of copyright apply. What others
+made, and under which licence, is in [docs/LICENCES.md](docs/LICENCES.md).

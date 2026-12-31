@@ -12,8 +12,12 @@ agent = [
     "beautifulsoup4",
     "duckdb",
     "fastapi",
+    "icalendar",
     "jinja2",
     "lxml",
+    "manifold3d", # joins and cuts solids for trimesh
+    "mapbox-earcut", # lets trimesh turn a flat shape into a solid
+    "mapbox-vector-tile",
     "markdown-it-py[plugins]",
     "matplotlib",
     "networkx",
@@ -24,6 +28,8 @@ agent = [
     "pillow",
     "playwright==1.66.1", # must match the browser build in the base image
     "pypdf",
+    "pyproj",
+    "pyshp",
     "pytest",
     "python-docx",
     "python-pptx",
@@ -32,9 +38,14 @@ agent = [
     "ruff",
     "scikit-learn",
     "scipy",
+    "shapely",
+    "soundfile",
     "statsmodels",
     "sympy",
+    "trimesh",
     "uvicorn",
+    "verovio",
+    "zxing-cpp",
 ]
 
 [build-system]
@@ -60,10 +71,10 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PTH"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"] # tests/service needs the built image: see compose.test.yaml
-pythonpath = ["workers"]
+pythonpath = ["workers", "modules"]
 
 [tool.ty.environment]
-extra-paths = ["workers"]
+extra-paths = ["workers", "modules"]
 
 [tool.ty.analysis]
 allowed-unresolved-imports = ["uno", "com.sun.star.**"] # part of LibreOffice, not on PyPI

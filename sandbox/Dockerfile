@@ -22,6 +22,13 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 FROM mcr.microsoft.com/playwright/python:v1.66.1-noble AS browser
 RUN mkdir /browsers && cp -a /ms-playwright/chromium_headless_shell-* /browsers/
 
+# Fonts for posters and lettering. display.toml pins each by its hash.
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble AS fonts
+COPY fonts/fetch.py fonts/display.toml /src/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    python3 /src/fetch.py /src/display.toml /fonts
+
 # Ubuntu 26.04 rather than the Playwright image: LibreOffice 26.2 knows XLOOKUP, LET and FILTER,
 # which the 24.2 in Ubuntu 24.04 reports as errors.
 FROM ubuntu:26.04 AS system
@@ -49,6 +56,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
       /etc/apt/apt.conf.d/99extra-ca; \
     if [ -f /tmp/ubuntu.sources ]; then mv /tmp/ubuntu.sources "$sources"; fi
 COPY fonts/60-office-substitutes.conf /etc/fonts/conf.d/
+COPY --from=fonts /fonts /usr/share/fonts/truetype/display
 RUN fc-cache -f
 
 FROM system AS python
@@ -77,6 +85,7 @@ COPY --from=axe /axe /opt/axe
 COPY --from=python /opt/agent /opt/agent
 COPY --from=shelf /shelf /opt/agent/shelf
 COPY shelf/inline-libs /opt/agent/bin/inline-libs
+COPY modules /opt/agent/lib/python3.14/site-packages/
 COPY --from=python /opt/home /opt/home
 COPY --from=python /opt/service /opt/service
 COPY workers /opt/workers

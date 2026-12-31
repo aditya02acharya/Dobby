@@ -1,0 +1,48 @@
+# Fonts with a character of their own, for posters, jokes and lettering. All are under the SIL Open
+# Font License 1.1. fetch.py takes them from github.com/google/fonts as they were in this commit.
+commit = "d50d12f162efc7bde4ce60f64b03949c56c9f317"
+
+[[font]] # memes and headlines
+file = "anton/Anton-Regular.ttf"
+sha256 = "a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab"
+licence_sha256 = "ee67e6ee22790b7929f1a3769ca2801d565c64b5a9096942c1adf5596de9c9e4"
+
+[[font]] # comics
+file = "bangers/Bangers-Regular.ttf"
+sha256 = "4160a7311de9342674cce9160cde9fcbb30f48190397d86ff1b70b455af65824"
+licence_sha256 = "630dd5a307c0657b094d324e069b390edf90182fe5003639e06c02a0e5769af7"
+
+[[font]] # a hand
+file = "caveat/Caveat[wght].ttf"
+sha256 = "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988"
+licence_sha256 = "1f9d81d094273d82f3898a1ee8b598a717d050ecbf5ff7bede105b704880157b"
+
+[[font]] # fat and elegant
+file = "abrilfatface/AbrilFatface-Regular.ttf"
+sha256 = "5971d4a3758a922a9fedc7f6fb825a96341a2e718c45a4b2c9a6b417c8c4dbe9"
+licence_sha256 = "aba8997e16b1e3888c6e855ba883c70d96bd4375bff8cb9c7ce0f097200f74b8"
+
+[[font]] # fat and lively
+file = "shrikhand/Shrikhand-Regular.ttf"
+sha256 = "8ba32f6d6a96fb8dbc92fc1acfbc4d2123d5348063d89b2c3dd784e7afcb81af"
+licence_sha256 = "325e890b8b26fe0a683c3ba24c506d902bdd7034d9c47bd7fa2bb72b5433b9c9"
+
+[[font]] # a brush
+file = "pacifico/Pacifico-Regular.ttf"
+sha256 = "5b6c0d5334a7bf77dea52b975c5a0c408878c0f7115ed5b6fb151f634b7bf701"
+licence_sha256 = "a47e5daeda73568969395c656823102678f2eefb0d7d7ecb47aac4cc17e42204"
+
+[[font]] # neon
+file = "monoton/Monoton-Regular.ttf"
+sha256 = "951c4cea65ffede784a7c9672feec5d329a7e1e12216c42d53ecf36c90d04dea"
+licence_sha256 = "585c6d2da8bcd8ffa651e0016f2e992a6891b625143a46a1dacf00699a817d9a"
+
+[[font]] # old video games
+file = "pressstart2p/PressStart2P-Regular.ttf"
+sha256 = "034c77f1f05ec89421e4a63f0e3a4ca1ecf852cc6d2bf611f126f275728e017d"
+licence_sha256 = "705960c3281a5765ecc0b59bd4ed7ca59eed165748076bc2fc3e8fdbfeb944b0"
+
+[[font]] # elegant
+file = "playfairdisplay/PlayfairDisplay[wght].ttf"
+sha256 = "c40f2293766a503bc70cce9e512ef844a4ccb7cbcde792fe2ea31d191917d8d6"
+licence_sha256 = "566be814f8e96e93dfa16101331557eb6b5467e9e03f627c0910fe93ca12300e"
