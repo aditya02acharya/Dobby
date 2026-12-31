@@ -2,7 +2,7 @@
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s5);
   padding: var(--s3) var(--s8); border-bottom: var(--heavy);
 }
-.title h1 { font-size: var(--t-head); margin-bottom: 2px; }
+.title h1 { font-size: var(--t-head); margin-bottom: -1px; width: fit-content; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: 3px; } /* the room below is for letters that reach down, as in Arabic */
 .title p { text-wrap: pretty; overflow-wrap: anywhere; } /* it may name a long address */
 .title p a { white-space: nowrap; }
 .went { margin-inline-end: var(--s2); }
@@ -10,23 +10,17 @@
 .sent { display: grid; gap: var(--s2); }
 
 .standsAt { display: flex; align-items: center; gap: var(--s4); }
-.stillHere { display: block; }
-
-.standing { display: grid; gap: var(--s4); justify-items: start; width: min(400px, 100vw - 64px); }
-.standing h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s1); }
-.standing section { width: 100%; }
-.standing section li { padding: 6px 0; border-top: var(--hair); }
-.standing summary { cursor: pointer; }
-.standing details[open] summary { margin-bottom: var(--s2); }
-.checks { display: grid; gap: var(--s2); }
-.checks:empty { display: none; }
-.checks li { display: grid; grid-template-columns: 24px minmax(0, 1fr); }
-.checks li span > span { display: block; }
+/* Where the stamp will stand, so it says "now" and then how it came out. */
+.step {
+  max-width: 300px; font-size: var(--t-small); color: var(--text-2); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.step strong { font-weight: 600; color: var(--text); }
 
 @media (max-width: 960px) {
   .head { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px var(--s3); padding: 10px var(--s4); }
   .title { display: contents; }
-  .title h1 { grid-column: 1; margin: 0; font-size: var(--t-lead); }
+  .title h1 { grid-column: 1; margin: 0 0 -3px; font-size: var(--t-lead); }
   .title p { grid-column: 1 / -1; font-size: 0.9375rem; }
   .standsAt { grid-area: 1 / 2; }
 }

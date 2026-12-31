@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 const DEPOT = "/jobs/job_depot";
 
@@ -9,7 +9,7 @@ const DEPOT = "/jobs/job_depot";
 async function show(page: Page, part: RegExp): Promise<void> {
   if (isPhone(page)) await page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name: part }).click();
 }
-const brief = (page: Page) => page.getByRole("region", { name: "Brief" });
+const brief = (page: Page) => page.getByRole("region", { name: /^What (you|was) asked for$/ });
 const why = (page: Page) => page.getByRole("region", { name: "Why", exact: true });
 /** Which version it is, and all that can be done with it. On a phone two files leave no room for it beside their names. */
 const version = (page: Page, number: number) => page.getByRole("button", { name: isPhone(page) ? "More" : `Version ${number}`, exact: true }).click();
@@ -54,7 +54,7 @@ test("where there is no room for three columns, the reason comes when something 
 
 test("a line of the brief shows where the text answers it", async ({ page }) => {
   await open(page, DEPOT);
-  await show(page, /Brief/);
+  await show(page, /^Asked for/);
   await brief(page).getByRole("button", { name: /State when each grid connection/ }).click();
   await expect(page.getByText("This answers line 3")).toBeInViewport();
   await accessible(page);
@@ -67,11 +67,11 @@ test("a question is answered above the work, and a guess in the brief", async ({
   await guess.click();
   expect((await sent).postDataJSON()).toMatchObject({ answer: "9 hours, 21:30 to 06:30" }); // the guess in its own words, so that it counts as a yes
   await expect(guess).toBeHidden();
-  await show(page, /Brief/);
-  await expect(brief(page).getByText("Dobby assumed")).toHaveCount(2);
+  await show(page, /^Asked for/);
+  await expect(brief(page).getByText("Dobby assumed this")).toHaveCount(2);
   await brief(page).getByRole("button", { name: /Costs are in 2026 prices/ }).click();
   await brief(page).getByRole("button", { name: "That is right" }).click();
-  await expect(brief(page).getByText("Dobby assumed")).toHaveCount(1);
+  await expect(brief(page).getByText("Dobby assumed this")).toHaveCount(1);
 });
 
 test("a line is corrected in place, and one taken out can be put back", async ({ page }) => {
@@ -96,7 +96,7 @@ test("a failed check stands beside its cell, and can be left as it is", async ({
   await expect(why(page).getByRole("row", { name: "D7 56,206 0" })).toBeVisible();
   await accessible(page);
   await why(page).getByRole("button", { name: "Leave it" }).click();
-  await expect(page.getByRole("tab", { name: "Workbook", exact: true })).toBeVisible(); // without its mark
+  await expect(page.getByRole("tab", { name: "Workbook draft", exact: true })).toBeVisible(); // without its mark
 });
 
 test("an instruction is received, and kept with what became of it", async ({ page }) => {
@@ -105,10 +105,21 @@ test("an instruction is received, and kept with what became of it", async ({ pag
   const dock = page.getByRole("region", { name: "Tell Dobby" });
   await dock.getByRole("textbox").fill("Leave the table on one page.");
   await expect(dock.getByRole("radio", { name: "After this step" })).toBeChecked();
+  // It is on its way only for a moment, so that is held.
+  const { promise: held, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route(/\/commands$/, async (route) => {
+    await held;
+    await route.continue();
+  });
   await dock.getByRole("button", { name: /Send/ }).click();
   await expect(dock.getByRole("listitem").first()).toContainText("Leave the table on one page.");
-  await expect(dock.getByText(/Received|Taken into account/).first()).toBeVisible();
+  await expect(dock.getByText("Sending", { exact: true })).toBeVisible();
+  arrive();
   await expect(dock.getByRole("textbox")).toHaveValue("");
+  await expect(dock.getByText("Sending", { exact: true })).toHaveCount(0);
+  // Once Dobby has read it, it is among what was said.
+  await dock.getByText(/more things? (was|were) said$/).click();
+  await expect(dock.getByRole("listitem").filter({ hasText: "Leave the table on one page." })).toContainText("Dobby read it");
 });
 
 test("selected words can be changed, kept or proved", async ({ page }) => {
@@ -157,14 +168,15 @@ test("a tab with a long name and a failed check does not widen the page", async 
   await fits(page);
 });
 
-test("a long address in the head of a job breaks, and does not run into the stamp", async ({ page }) => {
-  await open(page, DEPOT);
-  await page.getByText(/^Writing section 4. An assistant/).evaluate((element) => (element.textContent = `Opening ${"registers.calder-valley.example/transport/".repeat(3)}electric-buses`));
+test("a long address in the head of a job breaks, and runs into nothing", async ({ page }) => {
+  await open(page, "/jobs/job_coderepair", { scenario: "standing" });
+  await page.getByText("Running the test for public holidays alone").evaluate((element) => (element.textContent = `Opening ${"registers.calder-valley.example/transport/".repeat(3)}electric-buses`));
   const now = page.getByText("Opening registers.calder-valley.example");
   const words = (await now.boundingBox())!;
-  const stamp = (await page.getByRole("button", { name: /^Not finished/ }).boundingBox())!;
-  if (!isPhone(page)) expect(words.x + words.width).toBeLessThanOrEqual(stamp.x);
-  expect(await now.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const [title, pause] = [(await page.getByRole("heading", { level: 1 }).boundingBox())!, (await page.getByRole("button", { name: "Pause" }).boundingBox())!];
+  if (isPhone(page)) expect(words.x + words.width).toBeLessThanOrEqual(pause.x);
+  else expect(title.x + title.width).toBeLessThanOrEqual(words.x);
+  await fits(page);
 });
 
 test("a person edits the text, and what they changed is a new version", async ({ page }) => {
@@ -188,11 +200,11 @@ test("pause and stop are always on the screen", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport();
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Go on" })).toBeInViewport();
-  await expect(page.getByText(/^Paused by Mara/)).toBeVisible();
+  await expect(page.getByText(/^Mara Lindqvist paused it at 10:40/)).toBeVisible();
   await expect(page.getByText(/^Writing section 4/)).toHaveCount(0);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop this job" }).click();
-  await expect(page.getByRole("button", { name: "Stopped", exact: true })).toBeVisible();
+  await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Details/ }).click();
   await expect(page.getByText(/^Ended at 10:40/)).toBeVisible();
 });
@@ -218,8 +230,7 @@ test("a limit is changed where it stands", async ({ page }) => {
 
 test("the assistants are said, without the one that leads them", async ({ page }) => {
   await open(page, DEPOT);
-  // On a wide screen they stand beside the sheet, and the head does not count them too.
-  if (isPhone(page)) await page.getByRole("button", { name: "1 assistant", exact: true }).click();
+  await show(page, /^Why/);
   const list = page.getByRole("region", { name: "Assistants" });
   await expect(list).toContainText("Workbook repair");
   await expect(list).toContainText("Replacing the typed number in D7");
@@ -231,8 +242,8 @@ test("a finished job says what is missing, and asks whether it was right", async
   await open(page, "/jobs/job_timetable");
   await expect(page.getByRole("region", { name: "To decide" })).toContainText("Route 14 has no December figures.");
   await expect(page.getByText("Did it do what you asked?"), "something is still open").toHaveCount(0);
-  await page.getByRole("button", { name: "Partial", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "How it was decided" })).toContainText("Accepted by Mara Lindqvist");
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Every check" }).getByText("by Mara Lindqvist")).toBeVisible();
   await accessible(page);
   await page.keyboard.press("Escape");
   await accessible(page);
@@ -319,7 +330,7 @@ test("a claim opens quickly in sixty pages with 150 claims", async ({ page }) =>
 test("a panel on a phone leaves Pause, Stop and the passage in view", async ({ page }) => {
   test.skip(!isPhone(page), "Only a phone has panels.");
   await open(page, DEPOT);
-  await page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name: "Brief" }).click();
+  await page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name: /^Asked for/ }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeInViewport({ ratio: 1 });
 
   await open(page, `${DEPOT}?claim=5&panel=evidence`);

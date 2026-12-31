@@ -10,8 +10,3 @@
 .blocked { border-width: 1.5px; border-inline-start-width: 8px; }
 .open { border: 1.5px dashed var(--text-2); }
 .small { font-size: var(--t-small); padding: 2px 8px 3px; }
-
-.button { cursor: pointer; }
-.button:hover { background: var(--booth-deep); border-style: solid; }
-.button.complete:hover { background: var(--text); }
-.button.partial:focus-visible { outline-color: var(--focus); outline-offset: 5px; }

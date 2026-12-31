@@ -93,14 +93,13 @@ describe("schedule", () => {
 
 describe("what a job is doing", () => {
   it("is what it said last", () => {
-    expect(nowWords({ status: "running", activity: "Reading the offer" }, "Reading the plan")).toBe("Reading the plan");
     expect(nowWords({ status: "running", activity: "Reading the offer" })).toBe("Reading the offer");
     expect(nowWords({ status: "queued", activity: "" })).toBe("Waiting to start");
   });
 
   it("is who or what paused it, and not its last step", () => {
-    expect(nowWords({ status: "paused", activity: "Paused by Ann." }, "Reading the plan")).toBe("Paused by Ann.");
-    expect(nowWords({ status: "paused", activity: "" }, "Reading the plan")).toBe("Paused");
+    expect(nowWords({ status: "paused", activity: "Paused by Ann." })).toBe("Paused by Ann.");
+    expect(nowWords({ status: "paused", activity: "" })).toBe("Paused");
   });
 });
 

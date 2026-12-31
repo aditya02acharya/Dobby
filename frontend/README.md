@@ -100,7 +100,9 @@ export function JobView() {
 | To show | Use |
 |---|---|
 | A web or email address | `<Address>`, so that a long one breaks after a slash or a dot |
-| The outcome of a job | `<Stamp job={job} />`, or `<StampButton>` as the trigger of a `<Popover>` |
+| The outcome of a job | `<Stamp job={job} />`. It is a word and opens nothing |
+| How a line of the brief stands | `useLines()`, and `<StandMark state quiet />` where its word stands beside it. What each state means is in `views/job/brief/standing.ts` |
+| The line under the title | `headlineOf()` in `views/job/headline.ts` while a job has not ended, `lineOf()` in `digest/standing.ts` afterwards |
 | Checks | `<PatchFor status=…/>` beside its words |
 | What is wrong with a statement or a check | `speaks(claim)` or nothing: silence means that it is as it should be |
 | A question with ready answers | `<Ask ask waitsFor onAnswer />`, on the job and on the desk. It knows nothing of the job, so the caller sends the answer |
@@ -111,6 +113,7 @@ export function JobView() {
 | Charts in a text | `Manuscript` does this: ```` ```chart ```` data becomes a table with a bar for each number. The real chart is on the rendered pages |
 | What will leave | `<Sheet crop="proposed">`. Crop marks go round the exact content and nothing else |
 | Limits | `<LimitsSentence value onChange defaults organisation />` |
+| An area to write in | `<WritingArea>`. A plain `<textarea>` with a `value` loses the browser's own undo |
 | A field for words | `<HandingField place value onChange>` wherever somebody may paste. A long text becomes a file under it. Send `asMaterials(itemsAt(place), words)` with the words, after `await hand.arrived()` |
 | What is handed over | `<MaterialList>` for what is still to be sent, `<Opened>` for what is in a file, `<UseBlank>` for what it is for |
 
@@ -131,7 +134,8 @@ Each browser gets a world of its own, which starts again at `/__scenario/<name>?
 `offline` (no event stream), `decisions` (every kind of question on the desk), `viewer` (somebody who may only look),
 `company` (gateways signed in to with Microsoft Entra ID, one of them failing), `approvals` (an action of every kind and in every state, all in `job_outside`), `ended` (six jobs that ended, with what each asks
 of a person: `fixtures/jobs/digest.ts`), `held-out` (eleven more endings, written down before that page was planned:
-`fixtures/jobs/held-out.ts`), `courses` (seven jobs for How it went: many rounds, much said, long waits, a workbook, slides and a
+`fixtures/jobs/held-out.ts`), `standing` (jobs before their end, from the records of fourteen real ones, and
+whatever else a job can be making or waiting for: `fixtures/jobs/standing.ts`), `courses` (seven jobs for How it went: many rounds, much said, long waits, a workbook, slides and a
 picture: `fixtures/jobs/courses.ts`), `broken` (the worker and the sandbox stopped).
 
 The story takes place at 10:40 UTC on 30 December 2026. Times are moved so that this is now, except with `&clock=fixed`,

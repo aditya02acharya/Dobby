@@ -5,6 +5,10 @@
 .pages[data-kind="slides"] img { aspect-ratio: 16 / 9; }
 .pages[data-kind="pages"] img { aspect-ratio: 210 / 297; object-fit: contain; object-position: top; }
 .pages p { margin-top: var(--s2); font-size: var(--t-small); color: var(--text-2); }
+.picture > :first-child { padding: var(--s6); }
+.picture img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+/* One that is drawn in words is as sharp at any size. */
+.picture img[data-drawn] { width: 100%; max-height: calc(100cqh - 150px); object-fit: contain; }
 .look { margin-bottom: var(--s4); }
 .look > div { padding-top: var(--s3); }
 .look summary { cursor: pointer; width: fit-content; font-size: var(--t-small); }
@@ -29,4 +33,4 @@
 .questions li { padding: var(--s2) 0; border-top: var(--hair); display: grid; gap: 2px; }
 .answer { font-weight: 700; }
 
-@media (max-width: 960px) { .widths button { min-height: 40px; } .questions { padding-top: var(--s6); } }
+@media (max-width: 960px) { .picture > :first-child { padding: var(--s3); } .widths button { min-height: 40px; } .questions { padding-top: var(--s6); } }

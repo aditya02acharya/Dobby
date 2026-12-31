@@ -1,15 +1,15 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
 import type { JobDetail } from "../src/api/contract.ts";
 import { jobRound } from "../fixtures/build.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 const bar = (page: Page, name: string | RegExp) => page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name });
 const inPanel = async (page: Page, name: string | RegExp) => {
   if (isPhone(page)) await bar(page, name).click();
 };
-const brief = (page: Page) => page.getByRole("region", { name: "Brief" });
+const brief = (page: Page) => page.getByRole("region", { name: /^What (you|was) asked for$/ });
 const field = (page: Page) => page.getByRole("region", { name: /Tell Dobby|Go on with this job/ }).getByRole("textbox").first();
 
 /** What the page sends to the server when something is done. */
@@ -20,8 +20,8 @@ async function sent(page: Page, act: () => Promise<void>): Promise<Record<string
 
 test("an earlier round opens as it was, and one press leads back to now", async ({ page }) => {
   await open(page, "/jobs/job_chargers");
-  await expect(page.getByText("Round 3.", { exact: false }).first()).toBeVisible();
-  await page.getByRole("button", { name: "The result of round 2" }).click();
+  await inPanel(page, /^Asked for/);
+  await page.getByRole("button", { name: "Open round 2 as it was" }).click();
   await expect(page.getByText("Round 2", { exact: true })).toBeVisible();
   await expect(page.getByText(/This round changed 2 of 4 paragraphs/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Stop/ })).toHaveCount(0);
@@ -29,12 +29,12 @@ test("an earlier round opens as it was, and one press leads back to now", async 
   await page.goto("/jobs/job_chargers?round=1");
   await expect(page.getByText("Round 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("article").getByText("Chargers", { exact: true })).toHaveCount(0);
-  await inPanel(page, "Brief");
+  await inPanel(page, /^Asked for/);
   await expect(brief(page).getByText("A table lists the depots with their chargers.")).toHaveCount(0);
   await accessible(page);
   if (isPhone(page)) await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Back to now" }).click();
-  await expect(page.getByRole("button", { name: "The result of round 2" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to now" })).toHaveCount(0);
 });
 
 test("while an earlier round is read, the job of now does not stand in its place", async ({ page }) => {
@@ -109,7 +109,7 @@ test("a short answer that was asked for again leads to the earlier one", async (
 
 test("a job of forty-one rounds shows five of them, and goes on from any", async ({ page }) => {
   await open(page, "/jobs/job_tickets");
-  await inPanel(page, "Brief");
+  await inPanel(page, /^Asked for/);
   const rounds = page.getByRole("region", { name: "Earlier rounds" });
   await expect(rounds.getByRole("listitem").filter({ visible: true })).toHaveCount(5);
   await rounds.getByText("35 before that").click();
@@ -120,7 +120,7 @@ test("a job of forty-one rounds shows five of them, and goes on from any", async
   await expect(page.getByText("From the result of round 7.")).toBeVisible();
   const body = await sent(page, () => page.getByRole("button", { name: "Start round 42" }).click());
   expect(body).toMatchObject({ kind: "revise", from_round: 7, text: "" });
-  await expect(page.getByText(/Round 42\./).first()).toBeAttached();
+  await expect(page.getByText(/^Dobby is at work again\./)).toBeAttached();
 });
 
 test("a new round has terms of its own", async ({ page }) => {
@@ -156,29 +156,28 @@ test("what was said is weighed when it takes too much room, and can be withdrawn
   const share = page.getByRole("region", { name: "What you have said" });
   await expect(share.getByText(/takes 46%/)).toBeVisible();
   expect(await sent(page, () => share.getByRole("button", { name: /^The brief covers this/ }).first().click())).toEqual({ covered: true });
-  expect(await sent(page, () => share.getByRole("button", { name: /^Withdraw/ }).first().click())).toEqual({ withdrawn: true });
+  expect(await sent(page, () => share.getByRole("button", { name: /^Take it back/ }).first().click())).toEqual({ withdrawn: true });
 });
 
 test("a line that later words changed is put right in place", async ({ page }) => {
   await open(page, "/jobs/job_chargers");
-  await inPanel(page, "Brief");
+  await inPanel(page, /^Asked for/);
   const line = brief(page).getByRole("listitem").filter({ hasText: "at most 2 pages" });
-  await expect(line.getByText("Changed by what you said")).toBeVisible();
   await line.getByRole("button").first().click();
   await line.getByRole("button", { name: "Reword the line" }).click();
   await expect(line.getByRole("textbox")).toHaveValue("The report is in French and has at most 2 pages.");
   await page.keyboard.press("Escape");
   await line.getByRole("button", { name: "It does not concern this line" }).press("Enter");
-  await expect(line.getByText("Changed by what you said")).toHaveCount(0);
+  await expect(line.getByRole("button", { name: "It does not concern this line" })).toHaveCount(0);
 });
 
 test("after the end, a line judged with words that do not concern it is checked again", async ({ page }) => {
   await open(page, "/jobs/job_tickets");
-  await inPanel(page, "Brief");
+  await inPanel(page, /^Asked for/);
   const line = brief(page).getByRole("listitem").filter({ hasText: "The student ticket" });
   await line.getByRole("button").first().click();
   await line.getByRole("button", { name: "It does not concern this line" }).click();
-  await expect(line.getByText("Changed by what you said")).toHaveCount(0);
+  await expect(line.getByRole("button", { name: "It does not concern this line" })).toHaveCount(0);
   await line.getByRole("button", { name: "Check it again" }).click();
   await expect(line.getByRole("button", { name: "Check it again" })).toHaveCount(0);
 });
@@ -186,21 +185,18 @@ test("after the end, a line judged with words that do not concern it is checked 
 test("one assistant is corrected or stopped by itself", async ({ page }) => {
   await open(page, "/jobs/job_chargers");
   const assistants = page.getByRole("region", { name: "Assistants" });
-  const others = page.getByRole("button", { name: "2 assistants" });
-  if (isPhone(page)) await others.click();
-  else {
-    await expect(assistants).toBeVisible();
-    await expect(others, "they are in sight already").toHaveCount(0);
-  }
+  await inPanel(page, "Why");
   await expect(assistants.getByRole("heading", { name: "Birch" })).toBeVisible();
   await accessible(page);
-  await assistants.getByRole("button", { name: "Correct Birch" }).click();
+  await assistants.getByRole("button", { name: "Birch" }).click();
+  await assistants.getByRole("button", { name: "Tell it something" }).click();
   await expect(page.getByText(/Only to Birch\./)).toBeVisible();
   await field(page).fill("Birch Town, please.");
   expect(await sent(page, () => page.getByRole("button", { name: "Send", exact: true }).click())).toMatchObject({ strand_id: "st_birch" });
   await inPanel(page, "Why");
-  await assistants.getByRole("button", { name: "Stop Cedar" }).click();
-  await expect(assistants.getByText("1 has ended")).toBeVisible();
+  await assistants.getByRole("button", { name: "Cedar" }).click();
+  await assistants.getByRole("button", { name: "Stop it" }).last().click();
+  await expect(assistants.getByRole("button", { name: "Cedar" })).toHaveCount(0);
 });
 
 test("an instruction that names an assistant can go to it alone", async ({ page }) => {

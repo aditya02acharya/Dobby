@@ -24,7 +24,7 @@ export function SaidShare() {
     <section className={styles.share} aria-label="What you have said">
       <p>
         {`What you have said takes ${Math.round(job.said_share * 100)}% of what ${modelName(job.model, models)} can read at once. `}
-        Withdraw what no longer counts, let the brief cover it, or choose a model that reads more.
+        Take back what no longer counts, let the brief cover it, or choose a model that reads more.
       </p>
       <ul>
         {longest.map(({ id, text, round }) => (
@@ -32,8 +32,8 @@ export function SaidShare() {
             <p>{text}</p>
             <p className="quiet">{`Round ${round}`}</p>
             <p className={styles.verbs}>
-              <TextButton aria-label={`Withdraw: ${text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: id, withdrawn: true })}>
-                Withdraw
+              <TextButton aria-label={`Take it back: ${text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: id, withdrawn: true })}>
+                Take it back
               </TextButton>
               <TextButton aria-label={`The brief covers this: ${text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: id, covered: true })}>
                 The brief covers this

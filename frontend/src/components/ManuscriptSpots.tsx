@@ -14,8 +14,10 @@ export interface SpotLook {
   ink?: boolean;
   wrong?: boolean;
   note?: string;
-  /** Whether a check found it, or Dobby only points at it. */
-  by?: "check" | "dobby";
+  /** Under the note, what became of it. */
+  became?: string;
+  /** Whether a check found it, Dobby only points at it, or a person said it. */
+  by?: "check" | "dobby" | "person";
 }
 
 const nothing: SpotLook = {};
@@ -71,11 +73,12 @@ export function SpotNotes({ spots, places }: { spots: string; places?: string })
   );
 }
 
-/** It is about the work and not in it: Dobby's own is in pencil, and what a check found is black. */
-export function Note({ look: { note, by } }: { look: SpotLook }) {
+/** It is about the work and not in it: Dobby's own is in pencil, what a person said in ink, and what a check found is black. */
+export function Note({ look: { note, became, by } }: { look: SpotLook }) {
   return (
     <p className={styles.note} data-by={by} dir="auto">
       {note}
+      {became && <span>{became}</span>}
     </p>
   );
 }

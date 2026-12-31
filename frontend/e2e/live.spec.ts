@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 // What happens while somebody is looking: new versions, lost answers, other tabs, and the keyboard.
 

@@ -12,7 +12,9 @@ import { formatMoney } from "@/lib/money";
 import { count, day, duration } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { list, purposeWords, verbWords } from "@/lib/words";
+import { HowItWent } from "../JobHead";
 import { useProof } from "../proof";
+import { AllChecks } from "./AllChecks";
 import { Deadline, MoneyLimit, PermissionLimit, WorkingLimit, workingWords } from "./blanks";
 import styles from "./Limits.module.css";
 import { ThisJob } from "./ThisJob";
@@ -28,7 +30,7 @@ export function Limits() {
   return (
     <Panel title={ended ? "Details" : "Limits"} quietTitle open={search.panel === "limits"} onClose={() => open(undefined)} className={styles.limits}>
       <div className={styles.drawer} data-open={drawer || undefined} id="limits-drawer">
-        {(isPhone ? search.panel === "limits" : drawer) && <Details />}
+        {(isPhone ? search.panel === "limits" : drawer) && <Details onGo={() => setDrawer(false)} />}
       </div>
       <div className={styles.strip}>
         {!ended && (
@@ -43,6 +45,7 @@ export function Limits() {
           </>
         )}
         <div className={styles.last}>
+          {!ended && <HowItWent />}
           <Verbs />
           <TextButton aria-expanded={drawer} aria-controls="limits-drawer" onClick={() => setDrawer(!drawer)}>
             {drawer ? "Fewer details" : ended ? "Details" : "All limits"}
@@ -115,7 +118,7 @@ function useOwnVerbs(): Verb[] {
 }
 
 /** Where the money went, every limit that can be changed, and who set those that are not as usual. */
-function Details() {
+function Details({ onGo }: { onGo: () => void }) {
   const { job, ended } = useProof();
   const { limits, spend, time } = job;
   const own = useOwnVerbs();
@@ -124,69 +127,76 @@ function Details() {
   const parts = Object.entries(spend.by_purpose).filter(([, amount]) => Number(amount) > 0);
   return (
     <>
-    {ended && <Ended />}
-    <div className={styles.columns}>
-      <section aria-label="Money">
-        <h3>Money</h3>
-        <dl className={styles.split}>
-          {parts.map(([purpose, amount]) => (
-            <Row key={purpose} term={purposeWords[purpose as keyof typeof purposeWords]}>
-              {formatMoney(amount)}
-            </Row>
-          ))}
-          {(ended || setter("budget_usd")) && (
-            <Row term="Limit" by={setter("budget_usd")}>
-              {limits.budget_usd === null ? "None" : formatMoney(limits.budget_usd)}
-            </Row>
-          )}
-        </dl>
-        {spend.unknown_calls > 0 && (
-          <p>{`${count(spend.unknown_calls, "call")} came back without a cost, so the real total is a little higher.`}</p>
-        )}
-      </section>
-      <section aria-label="Time">
-        <h3>Time</h3>
-        <dl className={styles.split}>
-          {ended && <Row term="Worked">{duration(time.working_seconds)}</Row>}
-          {time.waiting_seconds > 0 && <Row term="Waited for you">{duration(time.waiting_seconds)}</Row>}
-          {(ended || setter("working_minutes")) && (
-            <Row term="Limit" by={setter("working_minutes")}>
-              {workingWords(limits.working_minutes)}
-            </Row>
-          )}
-          {(!ended || limits.deadline_at) && (
-            <Row term="Deadline" by={setter("deadline_at")}>
-              <Deadline />
-            </Row>
-          )}
-        </dl>
-      </section>
-      {verbs.length > 0 && (
-        <section aria-label="Permission">
-          <h3>What it may do</h3>
+      {ended ? (
+        <Ended />
+      ) : (
+        <p className="phone-only">
+          <HowItWent />
+        </p>
+      )}
+      <div className={styles.columns}>
+        <section aria-label="Money">
+          <h3>Money</h3>
           <dl className={styles.split}>
-            {verbs.map((verb) => (
-              <Row key={verb} term={permissionTerm(verb)} by={permissionSetBy(verb, job) ?? undefined}>
-                <PermissionLimit verb={verb} />
+            {parts.map(([purpose, amount]) => (
+              <Row key={purpose} term={purposeWords[purpose as keyof typeof purposeWords]}>
+                {formatMoney(amount)}
               </Row>
             ))}
+            {(ended || setter("budget_usd")) && (
+              <Row term="Limit" by={setter("budget_usd")}>
+                {limits.budget_usd === null ? "None" : formatMoney(limits.budget_usd)}
+              </Row>
+            )}
+          </dl>
+          {spend.unknown_calls > 0 && (
+            <p>{`${count(spend.unknown_calls, "call")} came back without a cost, so the real total is a little higher.`}</p>
+          )}
+        </section>
+        <section aria-label="Time">
+          <h3>Time</h3>
+          <dl className={styles.split}>
+            {ended && <Row term="Worked">{duration(time.working_seconds)}</Row>}
+            {time.waiting_seconds > 0 && <Row term="Waited for you">{duration(time.waiting_seconds)}</Row>}
+            {(ended || setter("working_minutes")) && (
+              <Row term="Limit" by={setter("working_minutes")}>
+                {workingWords(limits.working_minutes)}
+              </Row>
+            )}
+            {(!ended || limits.deadline_at) && (
+              <Row term="Deadline" by={setter("deadline_at")}>
+                <Deadline />
+              </Row>
+            )}
           </dl>
         </section>
-      )}
-      <section aria-label="Sources and models">
-        <h3>Sources and models</h3>
-        <dl className={styles.split}>
-          <Row term="Sources" by={setter("source_mode")}>
-            {sourceRuleWords(limits)}
-          </Row>
-          {limits.freshness_days !== null && <Row term="No older than">{count(limits.freshness_days, "day")}</Row>}
-          {limits.blocked_domains.length > 0 && <Row term="Never">{limits.blocked_domains.join(", ")}</Row>}
-          <Models />
-        </dl>
-        {limits.require_no_training && <p className="quiet">Only providers that do not train on what they are sent.</p>}
-      </section>
-      <ThisJob />
-    </div>
+        {verbs.length > 0 && (
+          <section aria-label="Permission">
+            <h3>What it may do</h3>
+            <dl className={styles.split}>
+              {verbs.map((verb) => (
+                <Row key={verb} term={permissionTerm(verb)} by={permissionSetBy(verb, job) ?? undefined}>
+                  <PermissionLimit verb={verb} />
+                </Row>
+              ))}
+            </dl>
+          </section>
+        )}
+        <section aria-label="Sources and models">
+          <h3>Sources and models</h3>
+          <dl className={styles.split}>
+            <Row term="Sources" by={setter("source_mode")}>
+              {sourceRuleWords(limits)}
+            </Row>
+            {limits.freshness_days !== null && <Row term="No older than">{count(limits.freshness_days, "day")}</Row>}
+            {limits.blocked_domains.length > 0 && <Row term="Never">{limits.blocked_domains.join(", ")}</Row>}
+            <Models />
+          </dl>
+          {limits.require_no_training && <p className="quiet">Only providers that do not train on what they are sent.</p>}
+        </section>
+        <ThisJob />
+      </div>
+      <AllChecks onGo={onGo} />
     </>
   );
 }

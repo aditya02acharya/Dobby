@@ -4,12 +4,11 @@ import { answersIn, claimsOf } from "@/lib/clauses";
 import { searchable } from "@/lib/findWords";
 import { setBy, sourceRuleWords } from "@/lib/limits";
 import { withSources } from "@/views/job/answer/copy";
-import { checkMark, originMark } from "@/views/job/brief/standing";
 import { differs, readTable } from "@/views/job/why/ProofTable";
 import { placeIn } from "@/views/job/why/SourceReader";
 import { closesWhen } from "@/views/job/why/Why";
 import { shapesOf } from "@/views/job/sheet/shape";
-import { check, limits, ME, passage } from "../fixtures/build.ts";
+import { limits, passage } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { lease } from "../fixtures/jobs/finished.ts";
 import { handbook } from "../fixtures/jobs/working.ts";
@@ -103,6 +102,12 @@ describe("a proof written as a table", () => {
 describe("the ways to show a file", () => {
   const none = { text: null, sheet: [] };
 
+  it("shows a picture as a picture, also one that is drawn in words, whose code is one press away", () => {
+    const drawn = { text: "<svg/>", sheet: [] };
+    for (const kind of ["document", "software"] as const) expect(shapesOf(file(kind, "image/svg+xml"), { page_count: 0 }, drawn)).toEqual(["picture", "code"]);
+    expect(shapesOf(file("document", "image/png"), { page_count: 1 }, none)).toEqual(["picture"]);
+  });
+
   it("starts with the one that is closest to what will be delivered", () => {
     expect(shapesOf(file("document", "text/markdown"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["text", "pages"]);
     expect(shapesOf(file("slides", "x"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["pages", "text"]);
@@ -124,19 +129,6 @@ describe("words", () => {
   it("say which line of the brief set a limit", () => {
     expect(setBy("source_mode", handbook.detail)).toBe("Set by line 1");
     expect(sourceRuleWords(limits({ source_mode: "supplied_only" }))).toBe("only the files you supply");
-  });
-
-  it("say of a line only what is unusual, and how it stands only while the job rests", () => {
-    const [line] = depot.detail.brief.clauses;
-    const failing = { checks: [check("a", 1, "It is right", "failed"), check("b", 1, "It is there", "passed")] };
-    expect(checkMark(line!, { ...failing, status: "running" })).toBeNull();
-    expect(checkMark(line!, { ...failing, status: "waiting" })?.words).toBe("Not met");
-    const unmade = { checks: [check("a", 1, "It is right", "not_run")] };
-    expect(checkMark(line!, { ...unmade, status: "paused" })).toBeNull();
-    expect(checkMark(line!, { ...unmade, status: "partial" })?.words).toBe("Not checked");
-    expect(originMark({ ...line!, origin: "written" }, ME)).toBeNull();
-    expect(originMark({ ...line!, origin: "read", command_id: "cmd_1" }, ME)?.words).toBe("Read from your words");
-    expect(originMark({ ...line!, origin: "kept", kept_by: ME }, ME)?.words).toBe("From your preferences");
   });
 
   it("copy an answer with the source it rests on", () => {

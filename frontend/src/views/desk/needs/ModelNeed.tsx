@@ -7,6 +7,7 @@ import { ModelPicker } from "@/components/ModelPicker";
 import { modelName } from "@/lib/models";
 import { Ask } from "@/views/job/digest/Ask";
 import { plainAnswer } from "@/views/job/digest/answers";
+import { Finish } from "./Finish";
 import type { NeedProps } from "./Needs";
 
 /** The model of a job cannot go on, or has not answered for a while. Another takes over only when a person says so. */
@@ -62,6 +63,13 @@ export function ModelNeed({ item, onSettled }: NeedProps) {
             onChange={setChosen}
           />
           .
+          {/* One that waits for a model has nobody to finish it. */}
+          {item.kind === "outage" && (
+            <>
+              {" "}
+              <Finish job={id} onSettled={onSettled} />
+            </>
+          )}
         </span>
       }
     />

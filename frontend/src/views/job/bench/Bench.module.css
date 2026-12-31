@@ -1,8 +1,11 @@
 /* The work, and why it is so beside it. Each scrolls by itself. */
-.bench { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
+.bench { --side: 360px; --most: 760px; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.bench[data-why] { grid-template-columns: minmax(0, 1fr) var(--side); }
 .scroll { container-type: size; overflow-y: auto; scrollbar-width: thin; min-height: 0; padding: 0 44px 0 52px; }
-.column { max-width: 760px; margin-inline: auto; }
-.bench:is([data-shape="workbook"], [data-shape="pages"], [data-shape="site"], [data-shape="code"], [data-shape="changes"]) .column { max-width: 1100px; }
+.column { max-width: var(--most); margin-inline: auto; }
+.bench:is([data-shape="workbook"], [data-shape="pages"], [data-shape="picture"], [data-shape="site"], [data-shape="code"], [data-shape="changes"]) { --most: 1100px; }
+/* Without anything beside it the work has the room, and begins where it began: it only grows to the right. */
+.bench:not([data-why]) .column { margin-inline-start: max(0px, (100cqw - var(--side) - var(--most)) / 2); }
 /* Covers what scrolls under it, out to the brief and across to the margin */
 .bar {
   position: sticky; top: 0; z-index: 6; height: 47px; display: flex; align-items: center; justify-content: space-between; gap: var(--s5);
@@ -11,6 +14,8 @@
 .bar > :first-child { border-bottom: 0; height: 47px; min-width: 0; }
 .barTitle { font-size: var(--t-body); font-weight: 700; display: flex; align-items: center; margin-inline-end: auto; }
 .tools { margin-inline-start: auto; display: flex; align-items: baseline; gap: var(--s4); font-size: var(--t-small); white-space: nowrap; }
+.opens { flex: none; font-size: var(--t-small); white-space: nowrap; }
+.bar > .opens:nth-child(2) { margin-inline-start: auto; }
 
 .version { display: grid; gap: var(--s4); min-width: 260px; }
 .versions { display: grid; gap: var(--s2); }
@@ -29,15 +34,10 @@
 .older { padding-bottom: var(--s3); font-size: var(--t-small); }
 .reading { min-height: 50cqh; padding: 52px 60px; color: var(--text-2); }
 
-.nothing { padding: var(--s6) 0; display: grid; gap: var(--s2); max-width: 60ch; }
-.nothing h2 { font-size: var(--t-head); }
 .letters { display: grid; gap: var(--s6); padding-bottom: var(--s10); }
-.found { border-top: var(--hair); padding-top: var(--s4); }
-.found h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
 
 @media (max-width: 1240px) {
-  .bench { grid-template-columns: minmax(0, 1fr); }
-  .bench[data-why] { grid-template-columns: minmax(0, 1fr) 300px; }
+  .bench { --side: 300px; }
   .scroll { padding-inline: 28px; }
 }
 @media (max-width: 960px) {
@@ -45,8 +45,8 @@
   .scroll { container-type: normal; overflow: visible; padding: 0; }
   /* What can be done with a file goes under the names of the files when both do not fit in one line */
   .bar { position: static; flex-wrap: wrap; gap: 0 var(--s5); padding: 0 var(--s4); box-shadow: none; height: auto; min-height: 48px; }
-  /* Three files or more are moved through in any case, so a second line would show no more of them. */
-  .bar:has([role="tab"]:nth-of-type(3)) > :first-child { flex: 1 1 45%; }
+  /* Three files or more, or two with a word on how far they are, are moved through in any case, so a second line would show no more of them. */
+  .bar:is(:has([role="tab"]:nth-of-type(3)), :has([role="tab"]:nth-of-type(2) [data-tab-state])) > :first-child { flex: 1 1 45%; }
   .work { padding: var(--s3) 14px var(--s8); }
   .tools > * { padding-block: 10px; }
   .version :is(button, a), .formats a { padding-block: 8px; }

@@ -1,15 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { JobDetail, Session } from "../src/api/contract.ts";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 const SCENES = ["chart", "cups", "garden", "kitchen", "lifts", "tunnel"];
 /** Work of kinds that nobody had in mind when the page was made. */
 const HELD_OUT = ["orders", "sales", "fractions", "taxes", "rented", "watch", "contract", "money", "invitation", "scans"];
 
 /** The first work in the page, whatever its kind. */
-const work = (page: Page): Locator => page.locator("[data-from], [data-kind] img").first();
+const work = (page: Page): Locator => page.locator("[data-from], [data-kind] img, [role=tabpanel] img").first();
 const block = (page: Page): Locator => page.getByRole("region", { name: "To decide" });
 const answers = (page: Page): Locator => block(page).getByRole("list").getByRole("button");
 
@@ -164,7 +164,7 @@ test("With the keyboard alone, an answer leads to the next question, and the las
   await expect(heading).toHaveText("Can the governors decide without a price for a cold meal?");
   await answers(page).first().click();
   await block(page).getByRole("button", { name: "Go on" }).click();
-  await expect(page.getByText("Doing what was decided.")).toBeVisible();
+  await expect(page.getByText("Dobby is at work again.")).toBeVisible();
   await expect(block(page)).toHaveCount(0);
 });
 
@@ -224,7 +224,7 @@ test("Whether something arrived is told of the letter itself, and no other words
 test("A column with nothing in it has no heading, and a phone no button for it", async ({ page }) => {
   await show(page, "orders");
   await expect(page.getByRole("button", { name: /^Why/ })).toHaveCount(0);
-  if (!isPhone(page)) await expect(page.getByRole("heading", { name: "Why", exact: true }).locator("..")).toHaveCSS("width", "1px");
+  if (!isPhone(page)) await expect(page.getByRole("heading", { name: "Why", exact: true }), "the work has its room").toHaveCount(0);
 });
 
 test("Every answer begins at the same edge, whichever way it is written", async ({ page }) => {
@@ -266,8 +266,9 @@ test("What is wrong is told in the list, one press from the line under the title
 
 test("Every file can be reached with a mouse, however many there are", async ({ page }) => {
   test.skip(isPhone(page), "a finger moves the line");
+  await page.setViewportSize({ width: 1100, height: 800 });
   await show(page, "money");
-  await page.getByRole("button", { name: "All 9" }).click();
+  await page.getByRole("button", { name: "All 9 files" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Financing" }).click();
   await expect(page.getByRole("tab", { name: "Financing" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Financing" })).toBeInViewport({ ratio: 0.9 });

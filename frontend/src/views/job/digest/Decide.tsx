@@ -7,7 +7,9 @@ import type { Ask as Question, AskAnswer } from "@/api/contract";
 import { useResolveAction } from "@/api/jobs";
 import { TextButton } from "@/components/Button";
 import { Problem } from "@/components/Said";
+import { useIsPhone } from "@/lib/useMediaQuery";
 import { numberWord } from "@/lib/words";
+import { BriefInWork } from "../brief/Brief";
 import { mayAnswer } from "../brief/standing";
 import { JobNeeds } from "../JobNeeds";
 import { useProof } from "../proof";
@@ -17,10 +19,18 @@ import styles from "./Digest.module.css";
 import { isFindable, placeWords } from "./spots";
 import { ToDo } from "./ToDo";
 
-/** Above the work: one question, or what Dobby still has to do, or nothing. */
+/** Above the work: one question, or what Dobby still has to do, or nothing. On a phone the lines come between, while it works. */
 export function Decide() {
   const { ended, earlier } = useProof();
-  if (!ended) return <JobNeeds />;
+  const isPhone = useIsPhone();
+  if (!ended) {
+    return (
+      <>
+        <JobNeeds />
+        {isPhone && <BriefInWork />}
+      </>
+    );
+  }
   return earlier ? <DecidedThen /> : <DecideNow />;
 }
 

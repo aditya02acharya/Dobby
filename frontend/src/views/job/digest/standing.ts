@@ -1,6 +1,7 @@
 import type { Action, Digest, JobDetail, Spot } from "@/api/contract";
 import { count } from "@/lib/time";
 import { needWords } from "@/lib/words";
+import { isMade } from "../brief/standing";
 
 /** The line under the title. Each part stands only when something was recorded for it. */
 export interface Line {
@@ -56,10 +57,10 @@ export function lineOf({ job, digest, open, mine, hasDecided }: LineFacts): Line
 }
 
 /** What is wrong, or only unchecked, by name. */
-export function worthOf({ deliverables, actions, status }: LineFacts["job"], { still_to_do: toDo }: Digest): Worth | null {
-  if (status === "cancelled") return null; // the stamp says it
-  const wentOut = actions.some((action) => action.status === "confirmed" || action.status === "unknown");
-  if (!wentOut && deliverables.every((each) => each.current_version === 0)) return { words: "There is no result.", places: [], more: 0 };
+export function worthOf(job: LineFacts["job"], { still_to_do: toDo }: Digest): Worth | null {
+  if (job.status === "cancelled") return null; // the stamp says it
+  const wentOut = job.actions.some((action) => action.status === "confirmed" || action.status === "unknown");
+  if (!wentOut && !isMade(job)) return { words: "There is no result.", places: [], more: 0 };
   const hasWrong = toDo.some(({ unchecked }) => !unchecked);
   const named = toDo.flatMap(({ names, spots, unchecked }, entry) =>
     unchecked === hasWrong ? [] : names.map((name, at): Named => ({ name, spot: spots[at] ?? null, key: `todo${entry}.${at}` })),

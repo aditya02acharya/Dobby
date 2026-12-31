@@ -7,6 +7,7 @@ import { TextButton } from "@/components/Button";
 import { Problem } from "@/components/Said";
 import { Sheet } from "@/components/Sheet";
 import { Tabs } from "@/components/Tabs";
+import { fileOfDraft, useLiveText } from "@/events/live";
 import type { Answers } from "@/lib/clauses";
 import { answersIn, claimsOf } from "@/lib/clauses";
 import { Decide } from "../digest/Decide";
@@ -23,6 +24,7 @@ import { ManuscriptSheet } from "../sheet/ManuscriptSheet";
 import { NoPreview } from "../sheet/NoPreview";
 import { PageText } from "../sheet/PageText";
 import { PagesSheet } from "../sheet/PagesSheet";
+import { PictureSheet } from "../sheet/PictureSheet";
 import { SiteSheet } from "../sheet/SiteSheet";
 import { originalOf, shapesOf } from "../sheet/shape";
 import { WorkbookSheet } from "../sheet/WorkbookSheet";
@@ -37,9 +39,11 @@ export function Bench() {
   const { digest, isPlain, at } = useDeciding();
   // Once all is answered, the file of the last question stays in view.
   const asked = (at ?? digest.asks.at(-1))?.spots[0]?.deliverable_id;
+  const live = useLiveText(job.id);
+  const drafted = live && fileOfDraft(job, live);
   const files = job.deliverables.filter((each) => !originalOf(each, job.deliverables));
   const named = job.deliverables.find((each) => each.id === (search.deliverable ?? asked));
-  const deliverable = (named && (originalOf(named, job.deliverables) ?? named)) ?? files.find((each) => each.current_version > 0) ?? files[0];
+  const deliverable = (named && (originalOf(named, job.deliverables) ?? named)) ?? files.find((each) => each.current_version > 0) ?? files.find(({ id }) => id === drafted) ?? files[0];
   if (!deliverable) return <NothingWritten />;
   const choice = job.choices.find((each) => each.id === search.choice);
   // Without a digest nobody has sorted what the checks found, so each that failed counts.
@@ -48,12 +52,13 @@ export function Bench() {
       ? digest.still_to_do.flatMap(({ unchecked, spots }) => (unchecked ? [] : spots.map((spot) => spot.deliverable_id)))
       : job.checks.flatMap((check) => (check.status === "failed" ? check.deliverable_id : null)),
   );
+  const stateOf = ({ id, current_version: newest }: Deliverable) => (id === drafted ? "being made" : newest > 0 ? (ended ? undefined : "draft") : ended ? "not made" : "not begun");
   const isWrong = (file: Deliverable) => job.deliverables.some((each) => wrong.has(each.id) && (each === file || each.same_as === file.id));
   return (
     <Tabs
       label="Files"
       tabs={[
-        ...files.map((each) => ({ id: each.id, label: each.title, isWrong: isWrong(each) })),
+        ...files.map((each) => ({ id: each.id, label: each.title, isWrong: isWrong(each), state: stateOf(each) })),
         ...job.choices.map((each) => ({
           id: each.id,
           label: job.choices.length > 1 ? `Choice ${each.number}` : "Comparison",
@@ -71,7 +76,7 @@ export function Bench() {
         ) : deliverable.current_version > 0 ? (
           <Written key={`${deliverable.id} ${job.round}`} deliverable={deliverable} bar={bar} panel={panel} />
         ) : (
-          <NothingWritten bar={bar} deliverable={deliverable} />
+          <NothingWritten bar={bar} panel={panel} deliverable={deliverable} />
         )
       }
     </Tabs>
@@ -85,7 +90,7 @@ interface WrittenProps {
 }
 
 function Written({ deliverable, bar, panel }: WrittenProps) {
-  const { job, search, go, mayAct, ended } = useProof();
+  const { job, search, go, mayAct } = useProof();
   // The version being edited stays on the sheet, also when Dobby saves a newer one meanwhile.
   const [edited, setEdited] = useState<number | null>(null);
   const editing = edited !== null;
@@ -113,8 +118,6 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
   const waits = runs && version.number < newest;
   const page = usePageContent(job.id, deliverable.id, version.number, shape === "site");
   const canEdit = mayAct && shape === "text" && version.number === newest && !editing && content.isSuccess && !content.isPlaceholderData;
-  // Something that runs is worth trying at once, and has to say that nobody has tried it yet.
-  const untried = !ended && (shape === "site" || shape === "code") && !checks.some((check) => check.deliverable_id === deliverable.id && check.version === version.number && check.status === "passed");
 
   return (
     <Frame
@@ -145,7 +148,6 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
           <TextButton onClick={() => go({ compare: 0 })}>{`What changed in ${deliverable.base}`}</TextButton>
         </p>
       )}
-      {untried && <p className={styles.older}>Draft, not checked</p>}
       {panel(
         content.error ? (
           <Problem error={content.error} onRetry={() => void content.refetch()} />
@@ -184,6 +186,8 @@ function Drawn({ shape, deliverable, content, claims, answers, onNew }: DrawnPro
   switch (shape) {
     case "text":
       return <ManuscriptSheet deliverable={deliverable} content={content} claims={claims} answers={answers} />;
+    case "picture":
+      return version ? <PictureSheet key={content.version} deliverable={deliverable} version={version} /> : null;
     case "workbook":
       return <WorkbookSheet key={content.version} content={content} />;
     case "site":

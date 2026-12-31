@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Deliverable, DiffPart, SheetPreview } from "@/api/contract";
-import { pageUrl, useDeliverableContent, useVersionDiff } from "@/api/deliverables";
+import { downloadUrl, pageUrl, useDeliverableContent, useVersionDiff } from "@/api/deliverables";
 import { looksLikeNumber } from "@/lib/cells";
 import { count } from "@/lib/time";
 import { shapesOf } from "../job/sheet/shape";
@@ -67,13 +67,13 @@ function Drawing({ job, file, number, before, isFolded }: Omit<CuttingProps, "fi
   if (lines.length === 0 || (isAgainst && changed.length === 0)) {
     const note = isAgainst && diff.data?.note && <span className={styles.label}>{diff.data.note}</span>;
     // White is only for the work itself.
-    if (!version?.page_count) return note || <span className={styles.label}><bdi>{file.filename}</bdi></span>;
+    if (!isPicture && !version?.page_count) return note || <span className={styles.label}><bdi>{file.filename}</bdi></span>;
     return (
       <>
         <span className={styles.page} data-whole={isPicture || undefined}>
-          <img src={pageUrl(job, file.id, number, 1)} alt="" />
+          <img src={isPicture ? downloadUrl(job, file.id, number) : pageUrl(job, file.id, number, 1)} alt="" />
         </span>
-        {note || <First of={version.page_count} what={file.kind === "slides" ? "slide" : "page"} />}
+        {note || <First of={version?.page_count ?? 0} what={file.kind === "slides" ? "slide" : "page"} />}
       </>
     );
   }

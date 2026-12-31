@@ -9,6 +9,7 @@ import { heldOut } from "./jobs/held-out.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { courses } from "./jobs/courses.ts";
 import { jobs } from "./jobs/index.ts";
+import { attentionOf, standingJobs } from "./jobs/standing.ts";
 import { emptyReport, kept, keptVersions, prompts, promptTrials, report } from "./learning.ts";
 import { brokenSystem, companyGateways, connections, demoGateway, demoModel, gateways, models, people, session, settings, signedOut, system } from "./setup.ts";
 import { standing } from "./standing.ts";
@@ -26,6 +27,7 @@ export const SCENARIOS = {
   courses: "Jobs with a way to look back on, for How it went",
   ended: "Six jobs that ended, with what each asks of a person",
   "held-out": "Eleven more endings, which nobody who builds the page or writes prompts may look at",
+  standing: "Jobs at every moment before their end, from the records of real ones",
   broken: "The worker and the sandbox have stopped",
   offline: "Pages load, but the event stream does not answer",
 } as const;
@@ -64,6 +66,8 @@ export function newWorld(scenario: Scenario): World {
       return { ...world, jobs: structuredClone([...courses]) };
     case "ended":
       return { ...world, jobs: structuredClone([...endedJobs]) };
+    case "standing":
+      return { ...world, jobs: structuredClone([...standingJobs]) };
     case "held-out":
       return { ...world, jobs: structuredClone([...heldOut]) };
     case "decisions":
@@ -90,8 +94,9 @@ export function deskIn(world: World): Desk {
     day_limit_usd: world.settings.organisation.max_day_usd,
     stopped_since: world.scenario === "broken" ? at("10:26") : null,
   };
+  const told = world.scenario === "standing" ? { attention: world.jobs.flatMap(({ detail }) => attentionOf(detail)) } : {};
   const viewer = world.session.person?.role === "viewer";
-  if (!BLANK.has(world.scenario)) return { ...deskOf(world), ...setUp, ...(viewer && { attention: [] }) };
+  if (!BLANK.has(world.scenario)) return { ...deskOf(world), ...told, ...setUp, ...(viewer && { attention: [] }) };
   // Whatever was started here, without the story of the other jobs.
   return { ...emptyDesk, ...setUp, running: world.jobs.map(({ detail }) => card(detail)) };
 }

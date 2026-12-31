@@ -6,8 +6,9 @@ import { expect, test } from "./support/test.ts";
 // The tests follow each other: each opens the job where the one before left it.
 
 const INSTRUCTION = "Name Harrow Lane depot, where buses are parked.";
-const brief = (page: Page) => page.getByRole("region", { name: "Brief", exact: true });
-const lines = (page: Page) => brief(page).getByRole("list", { name: "Lines of the brief" }).locator("> li");
+const brief = (page: Page) => page.getByRole("region", { name: /^What (you|was) asked for$/ });
+const lines = (page: Page) => brief(page).getByRole("list", { name: "Lines", exact: true }).locator("> li");
+const block = (page: Page) => page.locator("[data-here]");
 const why = (page: Page) => page.getByRole("region", { name: "Why", exact: true });
 const sheet = (page: Page) => page.getByRole("tabpanel", { name: "Briefing" });
 
@@ -28,7 +29,7 @@ test("a job asked for on the new-job sheet is watched while it reads, writes and
 
   // What it is doing, in words, and what it has read so far.
   await expect(page.getByText(/^(Searching for|Opening|Reading (Electric bus programme|Audit))/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Read so far" }).getByRole("button", { name: "Electric bus programme" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^\d+ sources?$/ })).toBeVisible();
 
   // The briefing in pencil while it is written, and in ink once it is saved.
   await expect(page.locator("[data-drafting]")).toContainText("Electric buses in Velmora");
@@ -36,14 +37,12 @@ test("a job asked for on the new-job sheet is watched while it reads, writes and
   await expect(sheet(page).getByRole("heading", { name: "Why the two figures differ" })).toBeVisible();
   await expect(page.locator("[data-drafting]")).toHaveCount(0);
 
-  // It stops for the two emails, and says what would come of stopping now.
-  await expect(page.getByText("Waiting for your approval")).toBeVisible();
-  await page.getByRole("button", { name: "Waiting for you", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "If it stopped now: partial" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  // One decision stands above the work, and the others behind a link.
-  await page.getByRole("button", { name: /^\d more to decide$/ }).click();
-  await expect(page.getByRole("link", { name: "Read it and decide" })).toHaveCount(2);
+  // It stops for the two emails, and says that nothing goes on. One thing stands above the work at a time.
+  await expect(page.getByText("Waiting", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing goes on until you answer.")).toBeVisible();
+  await expect(block(page)).toContainText(/1 of \d/);
+  await block(page).getByRole("button", { name: /^Next/ }).click();
+  await expect(block(page)).toContainText(/2 of \d/);
 });
 
 test("a statement says why it is so beside the words", async ({ page }) => {
@@ -66,13 +65,17 @@ test("a statement says why it is so beside the words", async ({ page }) => {
 
 test("a question is answered, an assumption confirmed and a line of the brief changed", async ({ page }) => {
   await openRunningJob(page, BRIEFING_TITLE);
-  await page.getByRole("button", { name: /^\d more to decide$/ }).click();
-  const question = page.getByRole("listitem").filter({ hasText: "Should the briefing cover the cost of the programme as well?" });
-  await expect(question).toContainText("Until you answer, Dobby assumes: Leaves out what the programme costs.");
+  const question = block(page).getByRole("heading", { name: "Should the briefing cover the cost of the programme as well?" });
+  // Its place depends on what came first, so it is looked for.
+  await expect(async () => {
+    if (!(await question.isVisible())) await block(page).getByRole("button", { name: /^Next/ }).click();
+    await expect(question).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(block(page).getByRole("button", { name: /^Leaves out what the programme costs/ })).toContainText("Dobby assumed this");
   await page.getByRole("button", { name: "No, only the buses" }).click();
   await expect(page.getByRole("button", { name: "No, only the buses" })).toBeHidden();
   // The line that Dobby had assumed goes by the answer now.
-  await expect(lines(page).filter({ hasText: "Leaves out what the programme costs" })).toContainText("Your later words count");
+  await expect(lines(page).filter({ hasText: "Leaves out what the programme costs" })).not.toContainText("Dobby assumed");
 
   const assumed = brief(page).getByRole("listitem").filter({ hasText: "Figures are those of 30 September 2026" });
   await assumed.getByRole("button", { name: /Figures are those/ }).click();
@@ -97,10 +100,8 @@ test("an instruction is received at once, and says what became of it", async ({ 
   const instruct = page.getByRole("region", { name: "Tell Dobby" });
   await instruct.getByRole("textbox", { name: "What should be different?" }).fill(INSTRUCTION);
   await instruct.getByRole("button", { name: "Send", exact: true }).click();
-  // While it waits for a person there is no step to wait for, so it is taken in at once.
-  const told = instruct.getByRole("status").getByRole("listitem");
-  await expect(told).toContainText(INSTRUCTION);
-  await expect(told).toContainText(/Received, for after this step|Taken into account/);
+  // It ends the list of what was asked for until Dobby has read it. Then it is kept below the field.
+  await expect(brief(page).getByText(INSTRUCTION).or(instruct.getByText("One more thing was said")).first()).toBeVisible();
 });
 
 test("the spending limit is raised in the strip along the bottom", async ({ page }) => {
@@ -162,7 +163,8 @@ test("the other email is sent once, bound to exactly what was shown", async ({ p
 
 test("the job goes on, follows the instruction in a second version and passes its checks", async ({ page }) => {
   await openRunningJob(page, BRIEFING_TITLE);
-  await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible({ timeout: 180_000 });
+  await page.getByText("One more thing was said").click();
   await expect(page.getByText(/Taken into account/)).toBeVisible();
 
   // The newest version is on the sheet, and what changed since the first can be set beside it.
@@ -181,6 +183,6 @@ test("the job goes on, follows the instruction in a second version and passes it
   await sheet(page).getByRole("button", { name: /^Statement 1\b/ }).click();
   await expect(why(page).getByRole("term").filter({ hasText: "Checked" })).toBeVisible();
   await expect(why(page)).not.toContainText("Nobody has judged this yet.");
-  await page.getByRole("button", { name: "Complete", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "How it was decided" })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Every check" })).toBeVisible();
 });

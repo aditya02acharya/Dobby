@@ -29,23 +29,29 @@ function useControl(kind: CommandKind) {
 function Controls() {
   const { job } = useProof();
   const pause = useControl("pause");
-  const resume = useControl("resume");
-  const paused = job.status === "paused";
-  const error = pause.error ?? resume.error;
   return (
     <div className={styles.verbs}>
-      {paused ? (
-        <Button look="ink" busy={resume.busy} onClick={() => resume.press()}>
-          Go on
-        </Button>
-      ) : (
+      {/* "Go on" stands beside the word that says it is paused. */}
+      {job.status !== "paused" && (
         <Button busy={pause.busy} onClick={() => pause.press()}>
           {pause.waiting ? "Pausing" : "Pause"}
         </Button>
       )}
       <StopButton />
-      {error && <Problem error={error} />}
+      {pause.error && <Problem error={pause.error} />}
     </div>
+  );
+}
+
+export function GoOnButton() {
+  const resume = useControl("resume");
+  return (
+    <>
+      <Button look="ink" busy={resume.busy} onClick={() => resume.press()}>
+        Go on
+      </Button>
+      {resume.error && <Problem error={resume.error} />}
+    </>
   );
 }
 

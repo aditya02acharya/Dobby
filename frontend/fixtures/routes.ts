@@ -387,7 +387,7 @@ export const routes: Record<string, Answer> = {
   "POST /jobs/:job/strands/:strand/stop": (request) => {
     const { detail } = jobIn(request);
     const strand = byId(detail.strands, request.params["strand"], "assistant");
-    Object.assign(strand, { status: "cancelled", result: `Stopped by ${ME}. It had read 1 source.` });
+    Object.assign(strand, { status: "stopped", result: `Stopped by ${ME}. It had read 1 source.` });
     request.tell("strand.finished", detail.id);
     return strand;
   },
@@ -580,6 +580,11 @@ export const routes: Record<string, Answer> = {
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/download": (request): Raw => {
     const deliverable = byId(jobIn(request).detail.deliverables, request.params["deliverable"], "deliverable");
     const name = deliverable.filename.replace(/[^.]+$/, request.query.get("format") || "$&");
+    // A picture shows the file itself. The ones here are all drawn in words.
+    if (deliverable.media_type.startsWith("image/")) {
+      const drawn = contentIn(request).text ?? jobIn(request).pictures?.[deliverable.id] ?? photograph;
+      return { raw: drawn, type: "image/svg+xml", headers: { "content-disposition": `attachment; filename="${name}"` } };
+    }
     return { raw: contentIn(request).text ?? "", type: "application/octet-stream", headers: { "content-disposition": `attachment; filename="${name}"` } };
   },
   "POST /jobs/:job/deliverables/:deliverable/versions": saveVersion,

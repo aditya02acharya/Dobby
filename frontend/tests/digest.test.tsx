@@ -30,7 +30,7 @@ describe("the line under the title", () => {
   });
 
   it("says that there is no result only where nothing was made and nothing went out", () => {
-    const deliverables = depot.detail.deliverables.map((each) => ({ ...each, current_version: 0 }));
+    const deliverables = depot.detail.deliverables.map((each) => ({ ...each, current_version: 0, versions: [] }));
     const action = offer.detail.actions[0]!;
     expect(line({ deliverables }).worth?.words).toBe("There is no result.");
     expect(line({ deliverables, actions: [{ ...action, status: "proposed" }] }).worth?.words).toBe("There is no result.");

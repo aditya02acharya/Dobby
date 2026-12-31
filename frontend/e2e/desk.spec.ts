@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Desk, JobDetail } from "../src/api/contract.ts";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 for (const theme of ["light", "dark"] as const) {
   test(`every kind of decision is accessible and fits, ${theme}`, async ({ page }) => {
@@ -22,13 +22,21 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a question is answered on the desk, and its answer stays there", async ({ page }) => {
   await open(page, "/");
-  await expect(page.getByRole("main")).toContainText("Dobby’s advice: it goes on with this until you answer.");
+  await expect(page.getByRole("main")).toContainText("Dobby assumed this");
   await page.getByRole("button", { name: /^9 hours, 21:30 to 06:30/ }).click();
   await expect(page.getByText("You answered: 9 hours, 21:30 to 06:30")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Three things need you/);
   await expect(page.getByText("You answered: 9 hours, 21:30 to 06:30")).toBeHidden();
+});
+
+test("an email that may have been lost is asked about in plain words, with what it was under them", async ({ page }) => {
+  await open(page, "/");
+  const lost = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Did this email arrive?" }) });
+  await expect(lost).toContainText("Email “Fire door inspection summary” to repairs@kestrel.example. The mail server dropped the connection");
+  await lost.getByRole("button", { name: /^It did not/ }).click();
+  await expect(page.getByText("You said that it did not happen.")).toBeVisible();
 });
 
 test("work that Dobby paused is turned on again where it is asked", async ({ page }) => {
@@ -58,7 +66,7 @@ test("ending the job is not offered as an answer to its question", async ({ page
   await open(page, "/");
   const answers = page.getByRole("list").filter({ has: page.getByRole("button", { name: "Yes", exact: true }) }).last();
   await expect(answers.getByRole("button")).toHaveText(["Yes", "No"]);
-  await page.getByRole("button", { name: "Finish with what it has" }).click();
+  await page.getByRole("button", { name: "Finish without an answer" }).click();
   await expect(page.getByText("It finishes with what it has, and says what is missing.")).toBeVisible();
 });
 
@@ -97,7 +105,7 @@ test("on a phone, decisions come before the blank sheet", async ({ page }) => {
   test.skip(!isPhone(page), "The columns stand side by side");
   await open(page, "/");
   const top = async (name: string) => (await page.getByRole("heading", { name }).boundingBox())!.y;
-  const [need, sheet, running] = [await top("Send the clarification letter to Voltaro Charging?"), await top("New job"), await top("Under way")];
+  const [need, sheet, running] = [await top("Email “Ferrow Lane charger tender: two questions” to bids@voltaro.example?"), await top("New job"), await top("Under way")];
   expect(need).toBeLessThan(sheet);
   expect(sheet).toBeLessThan(running);
 });

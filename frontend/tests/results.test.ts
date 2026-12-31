@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { codeLines } from "@/lib/code";
 import { readMessage, toPage } from "@/lib/pointing";
-import { causeSoFar } from "@/views/job/bench/NothingWritten";
 import { folded } from "@/views/job/sheet/ChangesSheet";
-import { claim, passage, source } from "../fixtures/build.ts";
-import { fares } from "../fixtures/jobs/material.ts";
 import { repair } from "../fixtures/jobs/results.ts";
 
 const comments = (text: string, path: string) => codeLines(text, path).map((parts) => parts.filter(({ comment }) => comment).map((part) => part.text).join(""));
@@ -69,15 +66,5 @@ describe("a message from a page", () => {
 
   it("goes the other way with the pins to draw", () => {
     expect(toPage(true, [{ kind: "element", selector: "#a" }, { kind: "lines", path: "b" }] as never)).toEqual({ dobby: 1, kind: "point", on: true, pins: ["#a"] });
-  });
-});
-
-describe("the cause so far", () => {
-  it("is the first statement that rests on what is to be repaired", () => {
-    const [broken, study] = [fares.detail.materials[0]!, fares.detail.materials[2]!];
-    const sources = [source(1, "Study", { file_id: study.id }), source(2, "Program", { file_id: broken.id })];
-    const claims = [claim(1, "The study is long", [passage(1, "a")]), claim(2, "A zone has a space", [passage(2, "b")])];
-    expect(causeSoFar({ ...fares.detail, sources, claims })?.number).toBe(2);
-    expect(causeSoFar({ ...fares.detail, sources, claims: claims.slice(0, 1) })).toBeUndefined();
   });
 });

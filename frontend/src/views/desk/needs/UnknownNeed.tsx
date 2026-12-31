@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { afterwards } from "@/api/afterwards";
 import { useResolveAction } from "@/api/jobs";
+import { phrase } from "@/lib/words";
 import { Ask } from "@/views/job/digest/Ask";
 import { itHappened } from "@/views/job/digest/answers";
 import type { NeedProps } from "./Needs";
@@ -12,7 +13,7 @@ export function UnknownNeed({ item, onSettled }: NeedProps) {
   if (!action || job === null) return null;
   return (
     <Ask
-      ask={{ id: action.id, look_for: item.detail, answers: [...itHappened] }}
+      ask={{ id: action.id, look_for: `${phrase(action.title)}. ${item.detail}`.trim(), answers: [...itHappened] }}
       busy={resolve.isPending}
       error={resolve.error}
       ownWords={false}
@@ -23,7 +24,7 @@ export function UnknownNeed({ item, onSettled }: NeedProps) {
       }
       under={
         <Link to="/jobs/$id/approve/$actionId" params={{ id: job, actionId: action.id }}>
-          See what it was
+          {action.tool === "email" ? "See the email" : "See what it was"}
         </Link>
       }
     />

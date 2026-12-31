@@ -103,7 +103,7 @@ test("what Dobby suggests is kept or not, on the job it comes from", async ({ pa
 
 test("a kept line is left out of one job, and a line of a job is kept for others", async ({ page }) => {
   await open(page, `/jobs/job_depot${isPhone(page) ? "?panel=brief" : ""}`);
-  const brief = page.getByRole("region", { name: "Brief" });
+  const brief = page.getByRole("region", { name: /^What (you|was) asked for$/ });
   await brief.getByRole("button", { name: /Write money as £2\.79m/ }).click();
   await expect(brief.getByText("From your preferences")).toBeVisible();
   await expect(brief.getByRole("button", { name: /Write money as £2\.79m/ })).not.toContainText("If there is room");

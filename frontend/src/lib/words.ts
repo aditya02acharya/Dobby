@@ -33,7 +33,7 @@ export const permissionWords: Record<Permission, string> = {
 export const jobStatusWords: Record<JobStatus, string> = {
   queued: "Waiting to start",
   running: "Working",
-  waiting: "Waiting for you",
+  waiting: "Waiting", // the line beside it says for whom, and it is not always the reader
   paused: "Paused",
   complete: "Complete",
   partial: "Partial",
@@ -44,11 +44,11 @@ export const jobStatusWords: Record<JobStatus, string> = {
 /** Whether it would do something by itself. While Dobby has stopped, that is the one thing it does not. */
 export const goesOn = ({ status }: Pick<JobCard, "status">): boolean => status === "queued" || status === "running";
 
+/** Only a new round goes on from here. */
+export const hasEnded = ({ status }: Pick<JobCard, "status">): boolean => status === "complete" || status === "partial" || status === "blocked" || status === "cancelled";
+
 /** What a job is doing, or why it is doing nothing. That of a paused one says who or what paused it. */
-export function nowWords(job: Pick<JobCard, "status" | "activity">, live?: unknown): string {
-  if (job.status === "paused") return job.activity || jobStatusWords.paused;
-  return (typeof live === "string" && live) || job.activity || jobStatusWords[job.status];
-}
+export const nowWords = ({ status, activity }: Pick<JobCard, "status" | "activity">): string => activity || jobStatusWords[status];
 
 export const actionStatusWords: Record<ActionStatus, string> = {
   proposed: "Waiting for your decision",
@@ -145,3 +145,6 @@ const openings: Record<string, string> = { web_request: "Send a ", mcp: "Use " }
 export function askWords({ title, tool }: Pick<Action, "title" | "tool">): string {
   return `${openings[tool] ?? ""}${title.replace(/\?$/, "")}?`;
 }
+
+/** Of an action whose outcome nobody knows. What it was stands under it. */
+export const arrivedWords = ({ tool }: Pick<Action, "tool">): string => (tool === "email" ? "Did this email arrive?" : "Did this happen?");

@@ -8,32 +8,47 @@
 .asked p:first-child { white-space: pre-line; overflow-wrap: anywhere; }
 .notRead { padding: var(--s3) var(--s5) var(--s3) var(--s8); border-bottom: var(--hair); display: grid; gap: var(--s2); font-size: var(--t-small); line-height: 1.4; overflow-wrap: anywhere; }
 
+/* The marks of the list with their number. Each is explained here and nowhere else. */
+.tally {
+  display: flex; flex-wrap: wrap; gap: 6px var(--s4); padding: var(--s1) var(--s5) var(--s4) var(--s8);
+  position: sticky; top: 47px; z-index: 1; background: var(--booth); border-bottom: var(--hair); font-size: var(--t-small); font-weight: 600;
+}
+.tally li { display: flex; align-items: center; gap: var(--s2); }
+.brief:has(> .tally) > :first-child { border-bottom: 0; }
+
 /* One line. Its number keeps the ink of whoever wrote it. */
 .clauses { border-bottom: var(--hair); }
-.clauses > :first-child { border-top: 0; }
-.clause { border-top: var(--hair); padding: 11px var(--s5) 11px var(--s8); scroll-margin: 60px 0; }
+.clause { padding: 10px var(--s5) 10px var(--s8); scroll-margin: 100px 0 0; }
+.clause + li { border-top: var(--hair); }
 .clause:hover { background: var(--booth-deep); }
 .clause:is([data-selected], [data-asked]) { background: var(--booth-lift); box-shadow: inset 4px 0 0 var(--text); }
 .pick {
-  display: grid; grid-template-columns: 26px minmax(0, 1fr); width: 100%; text-align: start; cursor: pointer;
+  display: grid; grid-template-columns: 18px 21px minmax(0, 1fr); gap: 0 8px; width: 100%; text-align: start; cursor: pointer;
   background: none; border: 0; padding: 0; line-height: 1.35; overflow-wrap: anywhere;
 }
-.pick:focus-visible { outline-offset: 0; }
-.number { font-weight: 700; color: var(--ink); }
+.pick > svg, .own svg { margin-top: 2px; }
+.pick:focus-visible { outline-offset: 2px; }
+.number { font-weight: 700; color: var(--ink); text-align: end; }
 .clause[data-guess] .number { color: var(--pencil-text); }
-.clause[data-selected] .pick { font-weight: 600; }
-.mark { display: block; margin-top: 3px; font-size: var(--t-small); font-weight: 400; }
-.mark[data-tone="assumed"] { color: var(--pencil-text); }
-.mark[data-tone="yours"] { color: var(--ink); font-weight: 600; }
-.mark[data-tone="dobby"] { font-weight: 600; }
-.mark[data-tone="failed"] { color: var(--fail); font-weight: 600; }
-.reason { margin: 0 0 var(--s2) 26px; font-size: var(--t-small); line-height: 1.4; }
-.acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s1) 0 var(--s1) 26px; }
-.takenOut { border-top: var(--hair); padding: var(--s3) var(--s5) var(--s3) 58px; font-size: var(--t-small); }
+/* A closed line shows its beginning and the pressed one all of it. The box that is cut has the direction of its words, so that their end is lost and not their beginning. */
+.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; width: fit-content; max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+.clause[data-selected] .cut { -webkit-line-clamp: none; }
+.says { margin-top: 3px; font-size: var(--t-small); }
+.says[data-tone="assumed"] { color: var(--pencil-text); }
+.says[data-tone="yours"] { color: var(--ink); font-weight: 600; }
+.says[data-tone="dobby"] { font-weight: 600; }
+.unread { padding: 10px var(--s5) 10px 87px; border-top: var(--hair); }
+.unread:first-child { border-top: 0; }
+.unread p + p { margin-top: 3px; font-size: var(--t-small); }
+.own li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; }
+.own li + li { margin-top: var(--s2); }
+.reason { margin: var(--s1) 0 var(--s2) 55px; font-size: var(--t-small); line-height: 1.4; }
+.acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0 var(--s1) 55px; }
+.takenOut { border-top: var(--hair); padding: var(--s3) var(--s5) var(--s3) 87px; font-size: var(--t-small); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .edit { display: grid; gap: var(--s2); margin: 9px 0 4px; justify-items: start; width: 100%; }
 .edit > :first-child { width: 100%; }
-.clause > .edit, .clause > [role] { margin-inline-start: 26px; width: auto; }
+.clause > .edit, .clause > [role] { margin-inline-start: 55px; width: auto; }
 
 .part { padding: var(--s5) var(--s5) 0 var(--s8); font-size: var(--t-small); line-height: 1.4; }
 .part h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
@@ -45,7 +60,7 @@
 .rules { display: grid; gap: var(--s1); padding-inline-start: 1.2em; list-style: decimal; }
 .rounds { display: grid; gap: var(--s1); overflow-wrap: anywhere; }
 .part summary { cursor: pointer; padding-top: var(--s2); }
-.later { margin: var(--s1) 0 0 26px; font-size: var(--t-small); line-height: 1.4; display: grid; gap: var(--s2); }
+.later { margin: var(--s2) 0 0 55px; font-size: var(--t-small); line-height: 1.4; display: grid; gap: var(--s2); }
 .laterVerbs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
 .later q { color: var(--ink); font-weight: 600; }
 .ways { display: grid; gap: 6px; overflow-wrap: anywhere; }
@@ -53,8 +68,21 @@
 @media (max-width: 960px) {
   .brief { padding-inline: 0; }
   .brief > :first-child { padding-inline: var(--s4); }
-  .asked, .clause, .part, .notRead { padding-inline: var(--s4); }
-  .takenOut { padding-inline: 42px var(--s4); }
+  .asked, .clause, .part, .notRead, .tally { padding-inline: var(--s4); }
+  .takenOut, .unread { padding-inline: 71px var(--s4); }
+  .pick { min-height: 36px; }
+  .unread button { min-height: 44px; }
+
+  /* Between the question and the work, as wide as the screen */
+  .inWork { margin: 0 -14px var(--s3); border-bottom: var(--heavy); }
+  .inWork h2 { font-size: var(--t-body); font-weight: 700; }
+  .inWork > h2 { padding: var(--s2) var(--s4) 0; }
+  .inWorkHead { display: flex; align-items: baseline; justify-content: space-between; padding-inline: var(--s4); }
+  .inWorkHead button { min-height: 40px; }
+  .inWork .tally { position: static; padding-top: 0; padding-bottom: var(--s3); border-bottom: 0; }
+  .inWork .clauses { border-block: var(--hair); border-bottom: 0; }
+  .inWork .part { padding-block: var(--s2) var(--s4); }
+  .inWork .asked { padding-top: var(--s1); }
   .title { min-height: 44px; }
 }
 

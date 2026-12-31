@@ -65,13 +65,13 @@ test("a job with files is paused, goes on, is finished early and is deleted", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(BRIEFING_TITLE);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(page.getByRole("button", { name: "Go on" })).toBeVisible();
-  await expect(page.getByRole("main").getByText(/^Paused by /)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/ paused it at /)).toBeVisible();
   await page.getByRole("button", { name: "Go on" }).click();
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("dialog", { name: "Stop this job?" }).getByRole("button", { name: "Finish with what it has" }).click();
-  await expect(page.getByRole("button", { name: "Blocked", exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Blocked", { exact: true })).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText("There is no result.")).toBeVisible();
 
   await page.getByRole("button", { name: "Details", exact: true }).click();

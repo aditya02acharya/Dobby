@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { Tick } from "@/components/Field";
 import { Problem } from "@/components/Said";
 import { Sheet } from "@/components/Sheet";
+import { WritingArea } from "@/components/WritingArea";
 import { useDraft } from "@/lib/useDraft";
 import { useProof } from "../proof";
 import styles from "./Sheet.module.css";
@@ -47,7 +48,7 @@ export function EditSheet({ deliverable, content, onClose }: EditSheetProps) {
       }}
     >
       <Sheet className={styles.paper}>
-        <textarea
+        <WritingArea
           aria-label={`Text of ${deliverable.title}`}
           aria-describedby="how-to-edit"
           value={text}

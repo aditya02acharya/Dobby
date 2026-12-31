@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import type { LedgerEntry } from "@/api/commands";
-import { useLedger } from "@/api/commands";
-import { useSendCommand } from "@/api/commands";
-import type { CommandKind } from "@/api/contract";
+import { useLedger, useSendCommand } from "@/api/commands";
+import type { CommandKind, JobDetail } from "@/api/contract";
 import { useChangeCommand } from "@/api/rounds";
 import { TextButton } from "@/components/Button";
 import { Problem } from "@/components/Said";
@@ -10,28 +9,38 @@ import { When } from "@/components/When";
 import { commandWords, list } from "@/lib/words";
 import { useProof } from "../proof";
 import styles from "./Instruct.module.css";
+import { isInstruction, unreadOf } from "./standing";
 
-/** What binds the work until somebody takes it back. */
-const INSTRUCTIONS: ReadonlySet<CommandKind> = new Set(["steer", "revise"]);
+/** What says something about the work. Whether a job is paused stands at its head. */
+const SAYS: ReadonlySet<CommandKind> = new Set(["steer", "revise", "finish"]);
 
-/** What the person told the job, latest first. "Received" is a promise, so only the server makes it. */
+/**
+ * What somebody told the job and the list above does not show: what is on its way, what did not
+ * arrive, and what Dobby read without changing a line. "Received" is a promise, so only the server makes it.
+ */
 export function Ledger() {
   const { job } = useProof();
   const entries = useLedger(job.id, job.commands).toReversed();
-  const [latest, ...earlier] = entries;
-  if (!latest) return null;
+  const underWay = entries.filter(({ state }) => state === "sending" || state === "not_sent");
+  const isLine = (id: string) => job.brief.clauses.some((clause) => clause.command_id === id || clause.changed_by.some((change) => change.command_id === id));
+  const read = entries.filter(({ id, state, stored }) => state === "applied" && stored?.standing === "in_force" && SAYS.has(stored.kind) && !isLine(id));
   return (
     <div className={styles.ledger}>
       <div role="status">
-        <ul>
-          <Entry entry={latest} />
-        </ul>
-      </div>
-      {earlier.length > 0 && (
-        <details>
-          <summary>{earlier.length === 1 ? "One before that" : `${earlier.length} before that`}</summary>
+        {underWay.length > 0 && (
           <ul>
-            {earlier.map((entry) => (
+            {underWay.map((entry) => (
+              <Entry key={entry.id} entry={entry} />
+            ))}
+          </ul>
+        )}
+        {unreadOf(job).length > 0 && <span className="visually-hidden">Received</span>}
+      </div>
+      {read.length > 0 && (
+        <details>
+          <summary>{read.length === 1 ? "One more thing was said" : `${read.length} more things were said`}</summary>
+          <ul>
+            {read.map((entry) => (
               <Entry key={entry.id} entry={entry} />
             ))}
           </ul>
@@ -46,31 +55,20 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   const change = useChangeCommand(job.id);
   const send = useSendCommand(job.id);
   const { command, state, stored } = entry;
-  const line = job.brief.clauses.find((clause) => clause.id === command.clause_id);
-  const assistant = job.strands.find((strand) => strand.id === command.strand_id);
-  const canWithdraw = mayAct && stored !== null && stored.standing === "in_force" && (state === "applied" || state === "received") && INSTRUCTIONS.has(stored.kind);
   const added = job.materials.filter(({ letter }) => entry.materials.includes(letter)).map(({ letter, path }) => `${letter}, ${path}`);
   return (
     <li>
       <p className={styles.told}>
         {command.text || commandWords[command.kind]}
-        {command.places?.map(({ words, path }) => ` (${words || path})`)}
-        {line && ` (line ${line.number})`}
-        {assistant && ` (only to ${assistant.title})`}
-        {command.passage && (
-          <>
-            {" "}
-            <q>{shortened(command.passage)}</q>
-          </>
-        )}
+        {about(command, job)}
       </p>
       {added.length > 0 && <p>{`With ${list(added)}`}</p>}
       <p className={styles.became}>
         {becameWords(entry)}{" "}
         {state === "not_sent" && <TextButton onClick={() => send.mutate(command)}>Send it again</TextButton>}
-        {canWithdraw && (
-          <TextButton aria-label={`Withdraw: ${command.text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: stored.id, withdrawn: true })}>
-            Withdraw
+        {mayAct && stored && isInstruction(stored) && (
+          <TextButton aria-label={`Take it back: ${command.text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: stored.id, withdrawn: true })}>
+            Take it back
           </TextButton>
         )}
       </p>
@@ -79,35 +77,36 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   );
 }
 
-function becameWords({ state, at, appliedAt, problem, command, stored }: LedgerEntry): ReactNode {
-  if (stored?.standing === "covered") return "The brief says this now.";
-  switch (state) {
-    case "sending":
-      return "Sending";
-    case "not_sent":
-      return `Not sent. ${problem ?? ""}`;
-    case "received":
-      return (
+/** What an instruction is about, after its words. */
+export function about({ places, clause_id: clause, strand_id: strand, passage }: LedgerEntry["command"], job: Pick<JobDetail, "brief" | "strands">): ReactNode {
+  const line = job.brief.clauses.find((each) => each.id === clause);
+  const assistant = job.strands.find((each) => each.id === strand);
+  return (
+    <>
+      {places?.map(({ words, path }) => ` (${words || path})`)}
+      {line && ` (line ${line.number})`}
+      {assistant && ` (only to ${assistant.title})`}
+      {passage && (
         <>
-          {command.timing === "now" ? "Received, " : "Received, for after this step, "}
-          <When at={new Date(at).toISOString()} />
+          {" "}
+          <q>{shortened(passage)}</q>
         </>
-      );
-    case "applied":
-      // One that was meant for an assistant is told by what that assistant did with it.
-      if (stored?.handed_back.length) return `${list(stored.handed_back)} had already reported. Dobby has it.`;
-      if (stored?.strand_id && stored.read_by.length > 0) return `Read by ${list(stored.read_by.map(({ name }) => name))}`;
-      if (stored?.strand_id) return "Not read yet";
-      return (
-        <>
-          Taken into account, <When at={appliedAt ?? new Date(at).toISOString()} />
-        </>
-      );
-    case "superseded":
-      return "Overtaken by a later instruction";
-    case "withdrawn":
-      return "Withdrawn";
-  }
+      )}
+    </>
+  );
+}
+
+function becameWords({ state, at, appliedAt, problem, stored }: LedgerEntry): ReactNode {
+  if (state === "sending") return "Sending";
+  if (state === "not_sent") return `Not sent. ${problem ?? ""}`;
+  // One that was meant for an assistant is told by what that assistant did with it.
+  if (stored?.handed_back.length) return `${list(stored.handed_back)} had already reported. Dobby has it.`;
+  if (stored?.strand_id) return stored.read_by.length > 0 ? `Read by ${list(stored.read_by.map(({ name }) => name))}` : "Not read yet";
+  return (
+    <>
+      Dobby read it, <When at={appliedAt ?? new Date(at).toISOString()} />
+    </>
+  );
 }
 
 const shortened = (words: string) => (words.length > 90 ? `${words.slice(0, 88).trimEnd()}…` : words);

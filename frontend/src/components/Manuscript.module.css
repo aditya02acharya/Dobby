@@ -101,6 +101,8 @@
   border-inline-start: 3px solid var(--text); user-select: none; /* it is about the text and not in it */
 }
 .note[data-by="dobby"] { color: var(--pencil-text); border-color: var(--pencil-line); }
+.note[data-by="person"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+.note > span { display: block; font-weight: 400; color: var(--text-2); }
 
 /* A person's wording: ink, a bar and a printed label */
 .person { color: var(--ink); }

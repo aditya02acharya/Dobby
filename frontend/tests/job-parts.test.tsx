@@ -43,6 +43,9 @@ const chosen = () => document.querySelector<HTMLElement>("td[aria-selected='true
 const why = (rests_on: Why["rests_on"]): Why => ({ title: "", by: "Heron large", at: null, event_seq: null, rests_on, checked: "Quarry 2 compared it with the passage.", if_wrong: "Option B misses the first buses.", open_ref: "" });
 const rest = (more: Partial<Why["rests_on"][number]>) => ({ text: "", source_id: null, evidence_id: null, ref: "", guess: false, ...more });
 
+// It links to another page, which needs a router and has nothing to do with this.
+vi.mock("@/views/job/JobHead", () => ({ HowItWent: () => null }));
+
 describe("OriginalLink", () => {
   it("offers a page on the web, and no page of the demonstration, which no browser can open", () => {
     const source = depot.detail.sources[0]!;
@@ -114,7 +117,7 @@ describe("WorkbookSheet", () => {
 describe("Brief", () => {
   it("shows lines and marks what Dobby assumed, and leaves out what is as it should be", () => {
     const { container } = draw(<Brief />);
-    expect(screen.getAllByText("Dobby assumed").length).toBe(2);
+    expect(screen.getAllByText("Dobby assumed this").length).toBe(2);
     expect(container.textContent).not.toMatch(/passed|to confirm|Your files|still to run/);
   });
 
@@ -188,9 +191,8 @@ describe("a line of the brief that Dobby assumed", () => {
 
   it("is no guess any more once the person answered the question about it", () => {
     show([{ command_id: "qu_1", words: "Should it cover the cost? No, only the buses", suggestion: "" }]);
-    expect(screen.queryByText("Dobby assumed")).toBeNull();
+    expect(screen.queryByText("Dobby assumed this")).toBeNull();
     expect(screen.queryByRole("button", { name: "That is right" })).toBeNull();
-    expect(screen.getByText("Changed by what you said")).toBeTruthy();
   });
 
   it("offers the words of later as the new line, on an ended job through the next round", () => {
@@ -205,7 +207,7 @@ describe("a line of the brief that Dobby assumed", () => {
 
   it("asks for a yes until then", () => {
     show([]);
-    expect(screen.getByText("Dobby assumed")).toBeTruthy();
+    expect(screen.getByText("Dobby assumed this")).toBeTruthy();
     expect(screen.queryByText(/If there is room/), "nobody said that it can be left out").toBeNull();
     expect(screen.getByRole("button", { name: "That is right" })).toBeTruthy();
   });

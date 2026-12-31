@@ -36,13 +36,6 @@ test("a dialog keeps the keyboard inside, and gives it back", async ({ page }) =
   await expect(opener).toBeFocused();
 });
 
-test("a stamp opens its checks", async ({ page }) => {
-  await page.goto(SPECIMEN);
-  await page.getByRole("button", { name: "Not finished" }).click();
-  await expect(page.getByRole("dialog", { name: "Not finished" })).toContainText("failed: Changing the price");
-  await accessible(page);
-});
-
 test("on a phone a margin opens from the bar and Escape closes it", async ({ page }) => {
   test.skip(!isPhone(page), "On a wide screen the margin is always there");
   await page.goto(SPECIMEN);

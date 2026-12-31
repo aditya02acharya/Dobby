@@ -1,0 +1,32 @@
+/* Where the work will be, while there is nothing to see. Beside the work the same stands in one column. */
+.found { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); margin-top: var(--s4); overflow-wrap: anywhere; }
+.found h3 { font-size: var(--t-head); margin-bottom: var(--s3); }
+.found section > p { max-width: 62ch; }
+.found summary { cursor: pointer; padding-top: var(--s2); font-size: var(--t-small); }
+
+.one { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 0 var(--s5); padding: var(--s4) 0; border-top: var(--hair); }
+.one h4 { font-size: var(--t-body); font-weight: 700; }
+/* Two rows, so that a long step does not push away what was found. */
+.step { display: flex; gap: var(--s2); line-height: 1.35; }
+.step > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.verbs { display: flex; gap: var(--s4); margin-top: var(--s2); }
+
+.findings li { padding: var(--s3) 0; border-top: var(--hair); }
+.one .findings li { padding: var(--s2) 0 0; border-top: 0; }
+.findings button {
+  display: block; padding: 0; background: none; border: 0; text-align: start; cursor: pointer;
+  font-family: var(--text-face); font-size: 1.0625rem; line-height: 1.4; overflow-wrap: anywhere;
+}
+.findings button:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.found[data-beside] { margin-top: 0; gap: var(--s5); }
+.found[data-beside] h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
+.found[data-beside] .one { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.found[data-beside] .findings button { font-size: var(--t-body); }
+
+@media (max-width: 960px) {
+  .found { gap: var(--s5); margin-top: var(--s2); }
+  .found h3 { font-size: var(--t-lead); }
+  .one { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .one h4 button, .verbs button, .found summary { min-height: 44px; }
+}

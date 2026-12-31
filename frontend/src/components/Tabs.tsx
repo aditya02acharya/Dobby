@@ -12,6 +12,8 @@ export interface Tab<T extends string> {
   id: T;
   label: string;
   isWrong?: boolean;
+  /** Said after the name: "not begun". */
+  state?: string | undefined;
 }
 
 export interface TabsProps<T extends string> {
@@ -58,7 +60,7 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, childre
       </Base.List>
       {/* A finger moves the line. A mouse cannot, and nothing else says that there are more. */}
       {isCut && !isPhone && (
-        <Popover trigger={<TextButton className={styles.all}>{`All ${tabs.length}`}</TextButton>} title={label} align="end">
+        <Popover trigger={<TextButton className={styles.all}>{`All ${tabs.length} ${label.toLowerCase()}`}</TextButton>} title={label} align="end">
           {(close) => (
             <ul className={styles.names}>
               {tabs.map((tab) => (
@@ -92,12 +94,14 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, childre
   );
 }
 
-function Name({ tab: { label, isWrong } }: { tab: Tab<string> }) {
-  if (!isWrong) return label;
+function Name({ tab: { label, isWrong, state } }: { tab: Tab<string> }) {
   return (
     <>
-      <span className={styles.wrong}>{label}</span>
-      <span className="visually-hidden">, something in it is wrong</span>
+      <span className={`${styles.name} ${isWrong ? styles.wrong : ""}`} dir="auto">
+        {label}
+      </span>
+      {isWrong && <span className="visually-hidden">, something in it is wrong</span>}
+      {state && <span className={styles.state} data-tab-state>{state}</span>}
     </>
   );
 }

@@ -32,7 +32,7 @@ export function openRound(detail: JobDetail, command: Command, wanted: CommandCr
   Object.assign(detail.limits, wanted.limits);
   if (wanted.model) detail.model = wanted.model;
   if (wanted.review_model) detail.review_model = wanted.review_model;
-  Object.assign(detail, { round: number, status: "queued", activity: "", finished_at: null, outcome: null, verdict: null });
+  Object.assign(detail, { round: number, status: "queued", phase: "work", activity: "", finished_at: null, outcome: null, verdict: null });
   Object.assign(detail.spend, { round_usd: "0.00", limit_usd: detail.limits.budget_usd });
   Object.assign(detail.time, { round_working_seconds: 0 });
   Object.assign(command, { round: number });

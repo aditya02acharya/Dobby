@@ -1,6 +1,6 @@
 import type { Check, Claim, Conflict, Digest, Gap, JobDetail, LookAt, Outcome, StillToDo } from "@/api/contract";
 import { speaks } from "@/lib/speaks";
-import { askWords, phrase } from "@/lib/words";
+import { arrivedWords, askWords, phrase } from "@/lib/words";
 import { itHappened } from "./answers";
 import { isGuess } from "../brief/standing";
 import { isText } from "../sheet/shape";
@@ -129,7 +129,7 @@ function actionsOf({ actions }: JobDetail): Digest["asks"] {
       {
         ...ask,
         id: covers[0]!,
-        text: "Did this happen?",
+        text: arrivedWords(action),
         look_for: [`${phrase(action.title)}.`, action.receipt || action.reason].filter(Boolean).join(" "),
         answers: [...itHappened],
         covers,

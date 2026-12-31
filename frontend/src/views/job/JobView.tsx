@@ -13,13 +13,14 @@ import { PanelBar } from "@/components/Panel";
 import { formatMoney } from "@/lib/money";
 import { count, day } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
+import { hasEnded } from "@/lib/words";
 import { DirectAnswer } from "./answer/DirectAnswer";
 import { Bench } from "./bench/Bench";
-import { Brief } from "./brief/Brief";
+import { Brief, useLines } from "./brief/Brief";
 import { Instruct } from "./brief/Instruct";
 import { DecidingProvider, useDeciding } from "./digest/deciding";
-import { useIsBare, useLookCount } from "./digest/Looks";
-import { JobHead, Stamped } from "./JobHead";
+import { useBeside } from "./digest/Looks";
+import { JobHead, StandsAt } from "./JobHead";
 import styles from "./JobView.module.css";
 import { Limits } from "./limits/Limits";
 import { Verbs } from "./limits/Verbs";
@@ -32,7 +33,6 @@ import { SourceReader } from "./why/SourceReader";
 import { chosenIn } from "./why/Why";
 
 const route = getRouteApi("/shell/jobs/$id");
-const ENDED = new Set<JobDetail["status"]>(["complete", "partial", "blocked", "cancelled"]);
 
 export function JobView() {
   const { id } = route.useParams();
@@ -81,12 +81,12 @@ function Job({ job: newest }: { job: JobDetail }) {
   }, [covered]);
 
   const mayChange = !me || me.role === "owner" || (me.role !== "viewer" && me.name === job.requested_by);
-  const hasEnded = ENDED.has(newest.status);
+  const isOver = hasEnded(newest);
   const mayAct = mayChange && earlier === null;
-  const ended = hasEnded || earlier !== null;
+  const ended = isOver || earlier !== null;
   const value = useMemo<ProofValue>(
-    () => ({ job, earlier, now: { mayAct: mayChange, ended: hasEnded }, search, go, open, mayAct, ended, about, instruct }),
-    [job, earlier, mayChange, hasEnded, search, go, open, mayAct, ended, about, instruct],
+    () => ({ job, earlier, now: { mayAct: mayChange, ended: isOver }, search, go, open, mayAct, ended, about, instruct }),
+    [job, earlier, mayChange, isOver, search, go, open, mayAct, ended, about, instruct],
   );
 
   // The job of now in its place would be taken for that round, and could be changed by a quick hand.
@@ -118,7 +118,9 @@ function Job({ job: newest }: { job: JobDetail }) {
         <JobHead />
         {isPhone && (!ended || earlier) && (
           <div ref={controls} className={styles.controls}>
-            <Stamped />
+            <div className={styles.standsAt}>
+              <StandsAt />
+            </div>
             {!ended && <Verbs />}
             <EarlierActs />
           </div>
@@ -154,14 +156,16 @@ function alone({ claim, check, clause }: JobSearch): JobSearch {
 function Bar() {
   const { job, search, open, ended, mayAct } = useProof();
   const { digest, open: asks, hasList } = useDeciding();
-  const looks = useLookCount();
+  const { looks, found, minor } = useBeside();
+  const lines = useLines();
   const [first] = digest.look_at.flatMap(({ act_by: by }) => by ?? []).toSorted();
   const isChosen = chosenIn(job, search) !== null;
   const isWhy = !ended || looks === 0 || isChosen;
   // What a page that runs says stands there too.
   const hasPage = job.deliverables.some(({ media_type: type }) => type === "text/html" || type === "application/zip");
-  const isBare = useIsBare() && !isChosen && !hasPage;
+  const isBare = looks + minor + job.sources.length === 0 && !found && !isChosen && !hasPage;
   // While something is open, the step that moves the work on stands above it.
+  const counted = lines.filter(({ state }) => state !== "none");
   const isOpen = ended && (asks.length > 0 || hasList);
   return (
     <PanelBar
@@ -169,7 +173,7 @@ function Bar() {
       open={search.panel ?? null}
       onOpen={(panel) => open(panel ?? undefined)}
       items={[
-        { id: "brief", label: "Brief" },
+        { id: "brief", label: "Asked for", note: ended && counted.length > 0 ? `${counted.filter(({ state }) => state === "met").length} of ${counted.length} met` : undefined },
         ...(isBare ? [] : [{ id: "evidence" as const, label: isWhy ? "Why" : "Look at", note: isWhy ? undefined : first ? `by ${day(first, first)}` : count(looks, "thing") }]),
         { id: "limits", label: ended ? "Details" : formatMoney(job.round > 1 ? job.spend.round_usd : job.spend.spent_usd) },
         ...(mayAct ? [{ id: "instruct" as const, label: "Tell Dobby", ink: !isOpen }] : []),

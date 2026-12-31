@@ -20,6 +20,7 @@ import { Decide } from "../digest/Decide";
 import { useDeciding } from "../digest/deciding";
 import { Looks } from "../digest/Looks";
 import { TheLine } from "../JobHead";
+import { AllChecks } from "../limits/AllChecks";
 import { Ended } from "../limits/Ended";
 import { DeleteJob } from "../limits/DeleteJob";
 import { Verbs } from "../limits/Verbs";
@@ -86,15 +87,18 @@ export function DirectAnswer({ asked }: { asked: number }) {
         {mayAct && <Instruct asked={asked} />}
         <Rounds />
         <Popover trigger={<TextButton className="small">Details</TextButton>} title="This answer">
-          <div className={styles.more}>
-            <Ended />
-            {mayAct && (
-              <Link to="/new" search={{ from: job.id }}>
-                Start another like it
-              </Link>
-            )}
-            {mayAct && <DeleteJob />}
-          </div>
+          {(close) => (
+            <div className={styles.more}>
+              <Ended />
+              <AllChecks onGo={close} />
+              {mayAct && (
+                <Link to="/new" search={{ from: job.id }}>
+                  Start another like it
+                </Link>
+              )}
+              {mayAct && <DeleteJob />}
+            </div>
+          )}
         </Popover>
       </div>
     </div>

@@ -4,6 +4,8 @@ import type { JobSearch } from "@/app/search";
 import { TextButton } from "@/components/Button";
 import { hostOf } from "@/lib/sites";
 import { count } from "@/lib/time";
+import { hasFound } from "../bench/FoundSoFar";
+import { isMade } from "../brief/standing";
 import { useProof } from "../proof";
 import { useDeciding } from "./deciding";
 import styles from "./Digest.module.css";
@@ -38,16 +40,15 @@ export function useLooks(): Look[] {
   return all.filter((look, at) => all.findIndex(({ head, short }) => head === look.head && short === look.short) === at);
 }
 
-/** How many things there are to look at when nothing is chosen: what to compare for the open question, and the places. */
-export function useLookCount(): number {
-  return (useDeciding().at?.passages.length ?? 0) + useLooks().length;
-}
-
-/** Whether the right column has anything when nothing is chosen. */
-export function useIsBare(): boolean {
+/**
+ * What the right column has while nothing is chosen: how many places to look at with what to compare
+ * for the open question, whether something was found that the work does not show, and what is only told.
+ */
+export function useBeside(): { looks: number; found: boolean; minor: number } {
   const { job, ended } = useProof();
-  const { digest } = useDeciding();
-  return useLookCount() + job.sources.length + digest.minor.length === 0 && ended;
+  const { at, digest } = useDeciding();
+  const looks = useLooks().length;
+  return { looks: (at?.passages.length ?? 0) + looks, found: !ended && isMade(job) && hasFound(job), minor: digest.minor.length };
 }
 
 /** The right column when nothing is chosen: what to compare for the open question, where to look, and what is only told. */

@@ -1,0 +1,18 @@
+/* Told apart by shape first, so they hold in grey and in the dark. */
+.mark { flex: none; display: inline-block; width: 18px; height: 18px; }
+.mark rect { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
+.mark path { fill: none; stroke: var(--text); stroke-width: 2.2; }
+.mark[data-state="met"] rect { fill: var(--text); stroke: var(--text); }
+.mark[data-state="met"] path { stroke: var(--booth); }
+.mark[data-state="again"] rect { fill: var(--sheet); stroke: var(--text); }
+.mark[data-state="again"] path { stroke-width: 1.8; }
+.mark[data-state="wrong"] rect { fill: var(--fail); stroke: var(--fail); }
+.mark[data-state="wrong"] path { stroke: var(--on-fail); }
+.mark[data-state="now"] rect { stroke: var(--text); }
+.mark[data-state="now"] path { fill: var(--text); stroke: none; }
+.mark[data-state="you"] rect { fill: var(--ink); stroke: var(--ink); }
+.mark[data-state="you"] text { fill: var(--on-ink); font: 700 13px var(--sans); }
+.mark[data-state="written"] rect { fill: var(--sheet); }
+.mark[data-state="written"] path { stroke-width: 1.8; }
+.mark[data-state="open"] rect { stroke-dasharray: 3.2 2.2; }
+@media (forced-colors: active) { .mark { forced-color-adjust: none; } }

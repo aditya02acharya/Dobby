@@ -13,11 +13,12 @@ import { When } from "@/components/When";
 import { modelName } from "@/lib/models";
 import { speaks } from "@/lib/speaks";
 import { count } from "@/lib/time";
+import { useIsPhone } from "@/lib/useMediaQuery";
 import { list } from "@/lib/words";
 import { isGuess } from "../brief/standing";
-import { Assistants } from "../assistants/Assistants";
+import { FoundSoFar } from "../bench/FoundSoFar";
 import { useDeciding } from "../digest/deciding";
-import { Looks, useIsBare, useLookCount } from "../digest/Looks";
+import { Looks, useBeside } from "../digest/Looks";
 import { isInText } from "../digest/plain";
 import { askForProof, useProof } from "../proof";
 import { whyThen } from "../rounds/asItWas";
@@ -60,45 +61,45 @@ export interface WhyProps {
 
 /** The right margin: why the thing that is chosen is as it is, or else what to compare and where to look. */
 export function Why({ narrow, beside }: WhyProps) {
-  const { job, search, ended, go, open } = useProof();
+  const { job, search, go, open } = useProof();
   const { at } = useDeciding();
-  const [listing, setListing] = useState(false);
-  const looks = useLookCount();
+  const isPhone = useIsPhone();
+  const { looks, found } = useBeside();
   const chosen = chosenIn(job, search);
-  const isBare = useIsBare() && !beside;
-  const close = () => {
-    setListing(false);
-    go({ ...nothing, panel: narrow ? undefined : search.panel });
-  };
   const total = job.sources.length;
+  const listing = !chosen && total > 0 && (narrow || search.panel === "evidence");
+  const isOpened = chosen !== null || search.panel === "evidence";
   return (
     <Panel
-      title={chosen || !ended || looks === 0 ? "Why" : "Look at"}
+      title={chosen || looks === 0 ? <span className={chosen || isPhone ? undefined : "visually-hidden"}>Why</span> : "Look at"}
       aside={
-        chosen || listing || narrow ? (
-          <TextButton className={`${styles.close} wide-only`} onClick={close}>
+        isOpened ? (
+          <TextButton className={`${styles.close} wide-only`} onClick={() => go({ ...nothing, panel: undefined })}>
             {at && chosen ? "Back to the question" : "Close"}
           </TextButton>
         ) : (
-          total > 0 && <TextButton onClick={() => setListing(true)}>{count(total, "source")}</TextButton>
+          total > 0 && (
+            <TextButton className={styles.close} onClick={() => go({ panel: "evidence" })}>
+              {count(total, "source")}
+            </TextButton>
+          )
         )
       }
       open={search.panel === "evidence"}
       onClose={() => open(undefined)}
       className={styles.why}
-      quietTitle={isBare && !chosen}
     >
       <div className={styles.margin}>
         {chosen ? (
           <Answer key={chosen.ref} chosen={chosen} />
         ) : (
           <>
-            <Assistants />
+            {found && <FoundSoFar />}
             <Looks />
             {beside}
           </>
         )}
-        {(listing || (narrow && !chosen)) && total > 0 && (
+        {listing && (
           <section aria-label="Sources">
             <h3 className={styles.part}>What it has read</h3>
             <Sources />

@@ -30,6 +30,7 @@ export interface ToolsProps {
 
 const shapeWords: Record<Shape, string> = {
   text: "Show the text",
+  picture: "Show the picture",
   pages: "Show the pages",
   workbook: "Show the cells",
   site: "Show the page",
@@ -37,8 +38,8 @@ const shapeWords: Record<Shape, string> = {
   nothing: "",
 };
 
-/** A workbook is shown as one unless something else is asked for. */
-const viewOf = (shape: Shape): JobSearch["view"] => (shape === "workbook" || shape === "nothing" ? undefined : shape);
+/** A workbook and a picture are shown as such unless something else is asked for. */
+const viewOf = (shape: Shape): JobSearch["view"] => (shape === "workbook" || shape === "picture" || shape === "nothing" ? undefined : shape);
 
 /** Beside the tabs: which version this is, with all that can be done with it, and the way to take it along. */
 export function Tools(props: ToolsProps) {

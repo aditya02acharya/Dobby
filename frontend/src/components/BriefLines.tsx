@@ -6,6 +6,7 @@ import { isUndo } from "@/lib/keyboard";
 import type { Paste } from "@/lib/paste";
 import { readPaste } from "@/lib/paste";
 import styles from "./BriefLines.module.css";
+import { WritingArea } from "./WritingArea";
 
 export interface BriefLinesProps {
   lines: readonly Line[];
@@ -104,7 +105,7 @@ export function BriefLines({ lines, onChange, of = "the brief", prompts, size = 
           <span className={styles.number} aria-hidden="true">
             {index + 1}
           </span>
-          <textarea
+          <WritingArea
             ref={(area) => {
               if (area) areas.current.set(line.id, area);
               else areas.current.delete(line.id);

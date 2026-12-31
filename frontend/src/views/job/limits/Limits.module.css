@@ -18,6 +18,14 @@
 .split div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 4px 0; border-bottom: var(--hair); }
 .split dd { text-align: end; font-weight: 600; }
 .by { display: block; font-weight: 400; color: var(--text-2); }
+/* Side by side in the drawer, and one under the other where it is narrow. */
+.checks { margin-top: var(--s5); font-size: var(--t-small); line-height: 1.4; }
+.checks h3 { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
+.checks h4 { font-size: var(--t-small); margin: var(--s3) 0 var(--s1); }
+.checks ul { columns: 260px 3; column-gap: var(--s8); }
+.checks li { break-inside: avoid; padding: 3px 0; overflow-wrap: anywhere; }
+.check { display: grid; grid-template-columns: 24px minmax(0, 1fr); }
+.checks summary { cursor: pointer; margin-top: var(--s3); }
 
 @media (max-width: 960px) {
   .limits { background: var(--booth); font-size: var(--t-body); z-index: 30; }

@@ -1,6 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useId } from "react";
 import styles from "./Field.module.css";
+import type { WritingAreaProps } from "./WritingArea";
+import { WritingArea } from "./WritingArea";
 
 interface FieldBase {
   label: ReactNode;
@@ -51,10 +53,10 @@ export function TextField({ label, hint, problem, ...input }: FieldBase & Compon
   );
 }
 
-export function TextArea({ label, hint, problem, ...input }: FieldBase & ComponentProps<"textarea">) {
+export function TextArea({ label, hint, problem, ...input }: FieldBase & WritingAreaProps) {
   return (
     <Field label={label} hint={hint} problem={problem}>
-      {(control) => <textarea rows={3} {...input} {...control} />}
+      {(control) => <WritingArea rows={3} {...input} {...control} />}
     </Field>
   );
 }

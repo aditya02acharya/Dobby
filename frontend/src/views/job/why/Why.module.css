@@ -3,6 +3,7 @@
 .why > :first-child { height: 47px; padding: 0; align-items: center; border-bottom: var(--hair); z-index: 6; }
 .why > :first-child :is(button, a) { font-size: var(--t-small); font-weight: 400; }
 .margin { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); padding-block: var(--s4) var(--s8); }
+.close { margin-inline-start: auto; }
 .part { font-size: var(--t-body); font-weight: 700; margin-bottom: var(--s2); }
 
 .answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); overflow-wrap: anywhere; }

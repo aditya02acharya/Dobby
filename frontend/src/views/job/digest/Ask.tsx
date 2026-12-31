@@ -21,7 +21,8 @@ export function clearAnswer(ask: string): void {
 }
 
 export interface AskProps {
-  ask: Pick<Question, "id"> & Partial<Question>;
+  /** `assumes`: the first answer is what Dobby goes by without one. */
+  ask: Pick<Question, "id"> & Partial<Question> & { assumes?: boolean };
   /** Names of those who may answer, when the reader may not. */
   waitsFor?: readonly string[] | null;
   busy?: boolean;
@@ -39,7 +40,7 @@ export interface AskProps {
 
 /** The answers to one question, with whatever somebody needs in hand to choose. Its words stand above this. */
 export function Ask({ ask, waitsFor = null, busy = false, error = null, repeats = false, ownWords = true, onAnswer, onPoint, under }: AskProps) {
-  const { look_for: look, run, answers = [], only_they_have_it: isTheirs = false } = ask;
+  const { look_for: look, run, answers = [], only_they_have_it: isTheirs = false, assumes = false } = ask;
   /** The field is open: for an answer of one's own, or for one that has to be written. */
   const [writing, setWriting] = useState<{ answer: number | null } | null>(isTheirs || (answers.length === 0 && ownWords) ? { answer: null } : null);
   const [forLater, setForLater] = useState(true);
@@ -58,13 +59,15 @@ export function Ask({ ask, waitsFor = null, busy = false, error = null, repeats 
       {answers.length > 0 && (
         <ul className={styles.answers} aria-label="Answers">
           {answers.map((answer, index) => {
-            const words = <Words answer={answer} />;
+            const words = <Words answer={answer} isAssumed={assumes && index === 0} />;
+            const isShort = !answer.follows && !answer.says;
             return (
               // oxlint-disable-next-line react/no-array-index-key -- an answer is its number
               <li key={index}>
                 {mayAnswer ? (
                   <button
                     type="button"
+                    data-short={isShort || undefined}
                     aria-disabled={busy || undefined}
                     aria-expanded={index === hands ? writing?.answer === index : undefined}
                     onClick={() => !busy && press(index)}
@@ -76,7 +79,7 @@ export function Ask({ ask, waitsFor = null, busy = false, error = null, repeats 
                     {words}
                   </button>
                 ) : (
-                  <p>{words}</p>
+                  <p data-short={isShort || undefined}>{words}</p>
                 )}
               </li>
             );
@@ -106,25 +109,36 @@ export function Ask({ ask, waitsFor = null, busy = false, error = null, repeats 
 }
 
 /** What it is, what the work would say, and why Dobby would choose it. Only code's own words are in English. */
-function Words({ answer: { label, follows, says, reason } }: { answer: Question["answers"][number] }) {
+function Words({ answer: { label, follows, says, reason }, isAssumed }: { answer: Question["answers"][number]; isAssumed: boolean }) {
+  const why = (reason || isAssumed) && (
+    <span className={styles.reason}>
+      {isAssumed ? (
+        "Dobby assumed this"
+      ) : (
+        <>
+          Dobby’s advice: <bdi>{reason}</bdi>
+        </>
+      )}
+    </span>
+  );
   return (
     <>
       <bdi className={styles.label}>{label}</bdi>
-      <span className={styles.follows}>
-        {says ? (
-          <>
-            It will say:{" "}
-            <bdi className={styles.says}>“{says}”</bdi>
-          </>
-        ) : (
-          <bdi>{follows}</bdi>
-        )}
-        {reason && (
-          <span className={styles.reason}>
-            Dobby’s advice: <bdi>{reason}</bdi>
-          </span>
-        )}
-      </span>
+      {says || follows ? (
+        <span className={styles.follows}>
+          {says ? (
+            <>
+              It will say:{" "}
+              <bdi className={styles.says}>“{says}”</bdi>
+            </>
+          ) : (
+            <bdi>{follows}</bdi>
+          )}
+          {why}
+        </span>
+      ) : (
+        why
+      )}
     </>
   );
 }

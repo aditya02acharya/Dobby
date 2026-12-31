@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 // The page is quiet, so silence has to mean that a thing is as it should be. One test for each kind of
 // trouble: its sentence is there without a click. What has no place in the work and leaves nothing to
@@ -110,7 +110,7 @@ test("a job that finds nothing new", async ({ page }) => {
     await route.fulfill({ response, json: { ...((await response.json()) as Item), attention: [] } });
   });
   await open(page, DEPOT);
-  await said(page, "Nothing new for 19 minutes");
+  await said(page, "nothing new for 19 minutes");
   await said(page, /The register does not answer\./);
 });
 
@@ -125,7 +125,7 @@ test("work that only its writer judged is said where the proof is, and not befor
   });
   await open(page, SHELTERS);
   await expect(page.getByText(/which did the work/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Complete", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await said(page, /Heron.*, which did the work, judged 4 of them\./);
 });
 

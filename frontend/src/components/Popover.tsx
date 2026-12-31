@@ -4,7 +4,7 @@ import { useState } from "react";
 import styles from "./Overlay.module.css";
 
 export interface PopoverProps {
-  /** A button: `<Button>`, `<TextButton>` or `<StampButton>`. */
+  /** A button: `<Button>` or `<TextButton>`. */
   trigger: ReactElement;
   /** Names the popover. Printed at its top unless `hideTitle`. */
   title: string;

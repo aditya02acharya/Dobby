@@ -1,4 +1,4 @@
-import type { Check, CheckStatus } from "@/api/contract";
+import type { CheckStatus } from "@/api/contract";
 
 export const CHECK_STATUSES: readonly CheckStatus[] = [
   "failed",
@@ -22,9 +22,4 @@ const words: Record<CheckStatus, string> = {
 
 export function checkWord(status: CheckStatus): string {
   return words[status];
-}
-
-/** Checks that still stand between the job and completion. */
-export function openChecks<T extends Pick<Check, "status" | "required">>(checks: readonly T[]): T[] {
-  return checks.filter((check) => check.required && check.status !== "passed" && check.status !== "waived");
 }

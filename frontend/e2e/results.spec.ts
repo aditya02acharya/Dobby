@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 const REPAIR = "/jobs/job_repair";
 const LESSON = "/jobs/job_lesson";
@@ -49,7 +49,7 @@ test("a program is searched, copied as it is, and corrected at a line", async ({
   await expect(page.getByText("On 2 lines. Press Enter")).toBeVisible();
   await search.press("Enter");
   await search.press("Enter");
-  await expect(page.getByText("2 of 2")).toBeVisible();
+  await expect(page.getByText("2 of 2", { exact: true })).toBeVisible();
   await expect(page.locator('[data-line="85"]')).toBeInViewport();
   await page.getByRole("button", { name: "Copy", exact: true }).click();
   await expect(page.getByText("Copied")).toBeVisible();
@@ -267,8 +267,8 @@ test("a deck can be compared with the look it follows, and says what is left of 
   await page.getByText("Compare with the look of B, Board deck May.pptx").click();
   await expect(page.getByText("Georgia for titles")).toBeVisible();
   await accessible(page);
-  await page.getByRole("button", { name: "Complete", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("No word, name or picture of Board deck May is left");
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Every check" })).toContainText("No word, name or picture of Board deck May is left");
 });
 
 test("going on from a result begins a new job with it and nothing else", async ({ page }) => {

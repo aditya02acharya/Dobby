@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 for (const theme of ["light", "dark"] as const) {
   test(`the desk is accessible and fits, ${theme}`, async ({ page }) => {
@@ -122,7 +122,7 @@ test("says when the connection is lost", async ({ page }) => {
 
 test("a change made in another tab shows up here", async ({ page, context }) => {
   await open(page, "/");
-  await expect(page.getByRole("heading", { level: 3, name: /Voltaro/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: /voltaro/ })).toBeVisible();
   const fingerprint = await page.evaluate(async () => {
     const job = (await (await fetch("/api/jobs/job_letters")).json()) as { actions: { id: string; fingerprint: string }[] };
     return job.actions.at(-1)!.fingerprint;
@@ -138,7 +138,7 @@ test("a change made in another tab shows up here", async ({ page, context }) => 
       }),
     fingerprint,
   );
-  await expect(page.getByRole("heading", { level: 3, name: /Voltaro/ })).toBeHidden();
+  await expect(page.getByRole("heading", { level: 3, name: /voltaro/ })).toBeHidden();
 });
 
 test("an address that does not exist says so", async ({ page }) => {

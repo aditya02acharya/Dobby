@@ -11,11 +11,12 @@ import { LimitsSentence } from "@/components/LimitsSentence";
 import { Manuscript } from "@/components/Manuscript";
 import { Page, PageHead, Section } from "@/components/Page";
 import { Panel, PanelBar } from "@/components/Panel";
-import { Patch, PatchFor } from "@/components/Patches";
-import { Popover } from "@/components/Popover";
+import { Patch } from "@/components/Patches";
 import { Problem, Said } from "@/components/Said";
 import { Sheet } from "@/components/Sheet";
-import { Stamp, StampButton } from "@/components/Stamp";
+import { Stamp } from "@/components/Stamp";
+import type { State } from "@/components/StandMark";
+import { StandMark } from "@/components/StandMark";
 import { Tabs } from "@/components/Tabs";
 import { CHECK_STATUSES, checkWord } from "@/lib/checks";
 import "@/styles/index.css";
@@ -30,6 +31,8 @@ import styles from "./specimen.module.css";
 const report = partial.contents[0]!;
 const paper = depot.contents.find((each) => each.deliverable_id === "del_paper" && each.version === 6)!;
 
+const STATES: readonly State[] = ["wrong", "you", "now", "met", "again", "written", "open"];
+
 function Specimen() {
   const [claim, setClaim] = useState<number | null>(3);
   const [limits, setLimits] = useState<LimitsInput>({ budget_usd: "8.00" });
@@ -41,6 +44,14 @@ function Specimen() {
     <Page>
       <PageHead title="Specimen">Every mark and control, in every state.</PageHead>
 
+      <Section title="How a line stands">
+        <Row>
+          {STATES.map((state) => (
+            <StandMark key={state} state={state} />
+          ))}
+        </Row>
+      </Section>
+
       <Section title="Stamps">
         <Row>
           {jobs.map(({ detail }) => (
@@ -48,15 +59,6 @@ function Specimen() {
           ))}
         </Row>
         <Row>
-          <Popover trigger={<StampButton job={depot.detail} />} title="Not finished">
-            <ul>
-              {depot.detail.checks.map((check) => (
-                <li key={check.id}>
-                  <PatchFor status={check.status} /> {check.name}
-                </li>
-              ))}
-            </ul>
-          </Popover>
           <Stamp job={depot.detail} size="small" />
         </Row>
       </Section>
@@ -138,7 +140,7 @@ function Specimen() {
           <TextField label="Name" hint="As it appears to others" />
           <TextField label="Address" problem="Write an address that starts with https." defaultValue="ftp://" />
           <SelectField label="Role" value="a" options={[{ value: "a", label: "Approver" }]} onChange={() => undefined} />
-          <TextArea label="What to change" />
+          <TextArea label="What to change" value="" />
           <Choices
             legend="Is this answer correct?"
             value={verdict}

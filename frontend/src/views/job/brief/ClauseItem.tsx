@@ -12,15 +12,17 @@ import { KeptForm } from "@/components/KeptForm";
 import { asMaterials, itemsAt, missing, useHanding } from "@/components/material/handing";
 import { HandingField } from "@/components/material/HandingField";
 import { Problem } from "@/components/Said";
+import { StandMark } from "@/components/StandMark";
 import { useProof } from "../proof";
 import { useDeciding } from "../digest/deciding";
 import styles from "./Brief.module.css";
-import { checkMark, digestMark, isGuess, isReadLater, originMark } from "./standing";
+import type { LineStanding } from "./standing";
+import { isGuess, isReadLater } from "./standing";
 
-/** One line of the brief: its number, its words, and a mark only for what is unusual. */
-export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut: () => void }) {
-  const { job, search, go, mayAct, ended, earlier, instruct } = useProof();
-  const { digest, at } = useDeciding();
+/** One line of what was asked for: how it stands as a mark, its number, its words, and under them only what the mark cannot say. */
+export function ClauseItem({ line: { clause, state, checks, says }, onTakenOut }: { line: LineStanding; onTakenOut: () => void }) {
+  const { job, search, go, mayAct, ended, instruct } = useProof();
+  const { at } = useDeciding();
   const me = useSession().data?.person?.name;
   /** The words that the editing starts from. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -30,10 +32,8 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
   const item = useRef<HTMLLIElement>(null);
   const selected = search.clause === clause.id;
   const isAsked = at?.clause_ids.includes(clause.id) ?? false;
-  const standing = earlier || job.status === "cancelled" ? checkMark(clause, job) : digestMark(clause, digest, mayAct);
   // Why it is not met stands in the margin beside the work.
-  const check = checkMark(clause, job)?.check;
-  const marks = [standing, originMark(clause, me)].filter((mark) => mark !== null);
+  const check = checks.find(({ status }) => status === "failed" || status === "could_not_run");
 
   useEffect(() => {
     if (selected) item.current?.scrollIntoView({ block: "nearest" });
@@ -48,11 +48,14 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
         aria-pressed={selected}
         onClick={() => go({ clause: selected ? undefined : clause.id, check: selected ? undefined : check?.id, ...(check && { claim: undefined }) })}
       >
+        <StandMark state={state} />
         <span className={styles.number}>{clause.number}</span>
         <span>
-          {clause.text}
-          {marks.map(({ words, tone }) => (
-            <span key={words} className={styles.mark} data-tone={tone}>
+          <span className={styles.cut} dir="auto">
+            {clause.text}
+          </span>
+          {says.map(({ words, tone }) => (
+            <span key={words} className={`${styles.says} ${styles.cut}`} data-tone={tone} dir="auto">
               {words}
             </span>
           ))}
@@ -68,7 +71,8 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
             </Button>
           )}
           {/* What has ended is changed by going on with it, and not in the record of what was agreed. */}
-          {!isKept && (
+          {/* Where somebody said something about it since, "Reword the line" stands with their words. */}
+          {!isKept && clause.changed_by.length === 0 && (
             <Button size="lesser" onClick={() => (ended ? instruct({ clauseId: clause.id }) : setEditing(clause.text))}>
               Correct it
             </Button>
@@ -116,10 +120,12 @@ function Later({ clause, change, onReword }: { clause: Clause; change: Clause["c
   const command = useChangeCommand(job.id);
   const error = edit.error ?? command.error;
   const words = change.suggestion || clause.text;
+  const me = useSession().data?.person?.name;
+  const by = job.commands.find(({ id }) => id === change.command_id)?.by;
   return (
     <div className={styles.later}>
       <p>
-        You said: <q>{change.words}</q>
+        {by === undefined || by === me ? "You" : by} said: <q>{change.words}</q>
       </p>
       {mayAct && (
         <p className={styles.laterVerbs}>
@@ -128,7 +134,7 @@ function Later({ clause, change, onReword }: { clause: Clause; change: Clause["c
             It does not concern this line
           </TextButton>
           <TextButton disabled={command.isPending} onClick={() => command.mutate({ commandId: change.command_id, withdrawn: true })}>
-            Withdraw it
+            Take it back
           </TextButton>
         </p>
       )}

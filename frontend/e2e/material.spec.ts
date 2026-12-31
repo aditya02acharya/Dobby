@@ -1,7 +1,7 @@
 import type { Locator, Page, Response } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 const line = (page: Page, number: number) => page.getByLabel(`Line ${number} of the brief`);
 const material = (page: Page) => page.getByRole("list", { name: "Material" });
@@ -70,7 +70,7 @@ for (const theme of ["light", "dark"] as const) {
     await accessible(page);
 
     await open(page, `/jobs/job_fares${isPhone(page) ? "?panel=brief" : ""}`, { theme });
-    const brief = page.getByRole("region", { name: "Brief" });
+    const brief = page.getByRole("region", { name: /^What (you|was) asked for$/ });
     for (const name of ["A, pasted-code.py", "B, Board deck May.pptx", "D, House rules for slides.docx", "E, fares.zip"]) await brief.getByRole("button", { name }).click();
     await expect(brief.getByText("One message to a slide.")).toBeVisible();
     await expect(brief.getByText("Reading its look")).toHaveCount(0);
@@ -98,10 +98,13 @@ test("a file is still there after reloading, also without a word", async ({ page
   await expect(page.getByRole("button", { name: "A, rota.csv", exact: true })).toBeVisible();
 });
 
-test("Ctrl+Z takes back a paste only while it is the last thing that was done", async ({ page }) => {
+test("Ctrl+Z takes back what was typed as one, and a paste only while it is the last thing that was done", async ({ page }) => {
   await open(page, "/new");
+  const arrived = page.waitForResponse((response) => response.url().includes("/api/files?name="));
   await paste(line(page, 1), CODE);
-  await page.keyboard.type("Fix");
+  await arrived;
+  await page.keyboard.type("Fix the rate for the depot");
+  // The first letter counts apart, because it makes other things on the page change.
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
   await expect(line(page, 1)).toHaveValue("");
@@ -196,8 +199,8 @@ test("a letter stays with its file when another is removed", async ({ page }) =>
   await line(page, 1).fill("Change B and keep C as background");
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/jobs\/job_/);
-  if (isPhone(page)) await page.getByRole("button", { name: "Brief" }).click();
-  const brief = page.getByRole("region", { name: "Brief" });
+  if (isPhone(page)) await page.getByRole("button", { name: /^Asked for/ }).click();
+  const brief = page.getByRole("region", { name: /^What (you|was) asked for$/ });
   await expect(brief.getByRole("button", { name: "B, two.csv", exact: true })).toBeVisible();
   await expect(brief.getByRole("button", { name: "C, three.csv", exact: true })).toBeVisible();
 });
@@ -407,7 +410,7 @@ test("a long paste becomes a file in every other field too", async ({ page }) =>
   expect(((await answered).postDataJSON() as { materials: unknown[] }).materials).toHaveLength(1);
 
   await open(page, `/jobs/job_depot?clause=cl_7${isPhone(page) ? "&panel=brief" : ""}`);
-  const brief = page.getByRole("region", { name: "Brief" });
+  const brief = page.getByRole("region", { name: /^What (you|was) asked for$/ });
   await brief.getByRole("button", { name: "Correct it" }).click();
   await paste(brief.getByRole("textbox"), CODE);
   const added = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/materials"));
@@ -418,7 +421,7 @@ test("a long paste becomes a file in every other field too", async ({ page }) =>
 
 test("a job at work takes a file without a word, and another in place of one it has", async ({ page }) => {
   await open(page, `/jobs/job_fares${isPhone(page) ? "?panel=brief" : ""}`);
-  const brief = page.getByRole("region", { name: "Brief" });
+  const brief = page.getByRole("region", { name: /^What (you|was) asked for$/ });
   await brief.getByRole("button", { name: "A, pasted-code.py" }).click();
   await brief.getByLabel("Use another file instead").setInputFiles({ name: "fares.py", mimeType: "text/x-python", buffer: Buffer.from("x = 1\n") });
   const dock = page.getByRole("region", { name: "Tell Dobby" });
@@ -426,6 +429,6 @@ test("a job at work takes a file without a word, and another in place of one it 
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/materials"));
   await dock.getByRole("button", { name: "Send", exact: true }).click();
   expect((await sent).postDataJSON()).toMatchObject([{ replaces: "A" }]);
-  if (isPhone(page)) await page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name: "Brief" }).click();
+  if (isPhone(page)) await page.getByRole("navigation", { name: "Beside the sheet" }).getByRole("button", { name: /^Asked for/ }).click();
   await expect(brief.getByText("F is used instead.")).toBeVisible();
 });

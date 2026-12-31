@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accessible, fits, isPhone } from "./checks.ts";
-import { open } from "./scene.ts";
+import { open, test } from "./scene.ts";
 
 const FLAT = "/jobs/job_flat";
 const CHOICE = `${FLAT}?choice=cho_flat`;
@@ -58,7 +58,7 @@ test("while Dobby brings the text in line nobody is asked to", async ({ page }) 
   await open(page, CHOICE);
   await sheet(page).getByRole("combobox", { name: "How much way to work counts" }).selectOption("not at all");
   await sheet(page).getByRole("button", { name: "Bring the text in line" }).click();
-  await expect(page.getByText("Reading what you asked for.").first()).toBeVisible();
+  await expect(page.getByText("Dobby is at work again.")).toBeVisible();
   await expect(sheet(page).getByRole("button", { name: "Bring the text in line" })).toBeHidden();
 });
 
