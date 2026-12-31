@@ -126,11 +126,32 @@ describe("createInvalidator", () => {
     answers[1]!();
     await vi.advanceTimersByTimeAsync(0);
     expect(observer.getCurrentResult().data).toBe(2);
+    await vi.advanceTimersByTimeAsync(200);
     expect(read).toHaveBeenCalledTimes(3);
     answers[2]!();
     await vi.advanceTimersByTimeAsync(500);
     expect(read).toHaveBeenCalledTimes(3);
     stop();
+  });
+
+  it("reads a busy job again every two seconds and not at every event", async () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+    const invalidator = createInvalidator(client);
+    const ofTheJob = () => spy.mock.calls.filter(([filter]) => JSON.stringify(filter?.queryKey) === JSON.stringify(keys.job("j1"))).length;
+    invalidator.note(event(1, "step.finished"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ofTheJob(), "the first is on the page at once").toBe(1);
+    for (let seq = 2; seq <= 50; seq += 1) {
+      invalidator.note(event(seq, "step.finished"));
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(ofTheJob()).toBeLessThanOrEqual(5);
+    await vi.advanceTimersByTimeAsync(4_000);
+    const last = ofTheJob();
+    invalidator.close();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(ofTheJob()).toBe(last);
   });
 
   it("tells the page of a job that was deleted", () => {

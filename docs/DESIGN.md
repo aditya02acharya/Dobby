@@ -61,17 +61,34 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 ## Anatomy
 
-**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "Your later words count" for a line that an answer or an instruction speaks about (the words stand in *Why*), "From your preferences" with whose they are, "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
+**Clause.** Number, text, and a mark only for what is unusual: "Dobby assumed", "Read from your words" for a line from a later instruction, "Changed by what you said" for a line that an answer or an instruction speaks about, "From your preferences" with whose they are, "Not met", "Could not be checked". Selected: *Correct it*, *Take it out*, *That is right* where Dobby assumed, and *Keep for other jobs*, quietly, on a line that is the person's. One that was kept has *Not here* and *Change it* instead. Selecting a clause turns its number blue here and beside the passages that answer it, tints those passages, and says in *Why* what the line rests on.
+
+**Later words.** A selected line shows what was said about it since, with *Reword the line* (the suggestion stands in the field already), *It does not concern this line* and *Withdraw it*. Once the job has ended, *Reword the line* goes into the next round, and a line whose check no longer counts has *Check it again*.
 
 **Kept for later jobs.** Under Setup, one list: what is offered for everybody, yours, everybody's. A sentence says which work it is for, where it came from and that no job uses it only where that is unusual. The result of a trial stands beside the decision of an owner as counts, and never as a promise. Its earlier wording stands in *Change*. What Dobby suggests is shown once on the finished job, below the work, with *Keep it* and *No*, and never on the desk. How well jobs went and what the models are told are reached from *Models*.
 
 **Why.** Whatever you select, a statement, a line, an assumption, a gap, a sent email, a limit or a moment in the record, has the same four rows. **By**: who or what, and when. **Rests on**: the exact passage, words or cells; a guess below it stays blue. **Checked**: what was checked, by whom and with what result, or "No". **If wrong**: what would change, left out when nobody recorded it. Under them stands what you can do, and then the few other things that speak. The name of a source opens it at the passage. Up to 1240px the column comes only when something is selected; the trouble with a statement stands under its paragraph, and is not said again in the column.
 
-**Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin, your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
+**Result.** Above the sheet of a finished job stands what is particular to this result and could change what the person does with it. Whoever adds a sentence there asks two things. *Is it true of every result of this kind, or of everything these models do?* Then it goes behind *Not tried*, one quiet word beside *How it went*: nobody has tried it, not opened in Safari, judged only by the model that wrote it. *Would a person be angry to find it out later?* Then it speaks at once: what is missing, what was sent, contradicted sources, pages that nobody read, also of a contract or a workbook that was only changed by a program, a repair that was never run.
+
+- The headline of a complete result is its answer. That of a partial one says the heaviest thing that is missing, in one sentence, and how many more are open. The model's own sentence never stands above gaps.
+- A gap is what is wrong and what can be done about it, one short sentence each, heaviest first. The verbs of the second sentence are the buttons. Three are in view and the rest behind "4 more", which never holds a single one. How a check found it stands in *Why*.
+- An assumption stands once: in its line of the brief. It stands above the result where no line holds it in the same words, and on a phone, where the brief is out of sight, if it changes more than a detail.
+- The cause of a repaired fault is said as the cause. What Dobby says of other work begins "Dobby says", because nobody held it against the work.
+
+**Rounds.** *Go on with this job* starts the next round, with its own money, time and models in one sentence of blanks. Earlier rounds are one line each at the end of the brief, five in view. An opened one is the same page as it was then, with nothing to change on it, and *Back to now* always in sight. *Go back to this* starts the next round from it. While a round works, the head leads to the result before it, and *Stop* offers to keep that. The words are "round" and "assistant", and never context, token, strand or thread.
+
+**Assistants.** Those at work stand at the top of *Why*: what each was asked, what it does now, *Correct* and *Stop*. Where *Why* is not in sight, the head counts them and opens it. An instruction that names one offers "Only to Birch", and the ledger says whether Birch read it or had already reported.
+
+**What was said.** Above 40% of what the model can read, the instructions that take most room are listed with *Withdraw* and *The brief covers this*. Below that nothing is said about it.
+
+**Sheet.** Rendered deliverable with claim underlines, clause numbers in its own margin (lines that rest on one passage share a mark, "1–4"), your locked wording in ink with a bar, live text in blue, and unwritten sections as plain headings. A failed cell of a workbook is marked where it stands. *Version* holds everything about versions: earlier ones, what changed, *Edit the text*, *Go on from this in a new job*.
+
+**Choice.** When somebody has to choose, *The choice* is a tab beside the files, on one sheet: what comes first and why, in sentences, what would change it, what counts, and one row for each option. *What counts for you* is prose with blanks. A blank is ink where the person's words said it or somebody set it, blue where Dobby assumed it, and a change counts at once. A value opens its source in *Why*; one that Dobby judged is blue, and its reason stands under the table. There are no points or scores, because nobody can act on them. When the text recommends another option than the one that comes first now, the sheet says so and offers *Bring the text in line*. People are set out and never ranked.
 
 **Code.** Numbered lines on the sheet, with a field to find something. A repaired file opens at *What changed*, which folds what is the same. In a document or a deck somebody handed over, it shows only the passages that changed, each under its heading or slide. A project has its files beside the code, those that run by themselves are named.
 
-**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become numbered corrections. A new version waits until somebody asks for it with *Show the new version*, because it begins the page anew. On a phone a page opens in the full window, and one that is closed there is always the newest.
+**Page.** Runs on the sheet in a frame of its own. *Point at something* takes the next tap and puts what was meant into *Go on with this job*; several places become a numbered list, from which each can be left out. A new version waits until somebody asks for it with *Show the new version*, because it begins the page anew. On a phone a page opens in the full window, and one that is closed there is always the newest.
 
 **How it went.** What the job turned on, in order, from its record. A tick adds everything else. Whatever is selected has the four rows of *Why*, and leads to the version as it was.
 
@@ -87,7 +104,7 @@ Only a change of state moves, and it moves where it happened. Nothing animates o
 
 **Approval.** Same three columns: terms, exact content in crop marks, then what changed and what it could give away. The agent's reason is last, in quotation marks and in blue. The scope of the approval is stated beside the button.
 
-**Answer.** One slip of white with *Why* beside it, when it was and what it cost in one line, and the field to go on. The stamp appears only when the answer is not complete.
+**Answer.** One slip of white with *Why* beside it, when it was and what it cost in one line, and the field to go on, with earlier rounds under it. The stamp appears only when the answer is not complete.
 
 ## Phone (below 960px)
 
@@ -119,9 +136,9 @@ The sheet is the screen. The margins become panels over its lower part, opened f
 
 **Trust**
 11. The underline of a claim carries its state. Located and supported: one thin line in `--text-2`. Not judged: dashed. Partly supported: dotted. Contradicted, overstated or not found: wavy red. All but the first are also said in words, in *Why* or under the paragraph.
-12. *What is missing* lists each gap with what it does to the result and what closes it, above the sheet of an unfinished or partial job. While a job runs, the stamp holds it.
+12. The gaps stand above the sheet of an unfinished or partial job, as **Result** says. While a job runs, the stamp holds them.
 13. A failed line or a disagreement opens in *Why*, with what each file or source says.
-14. Several passages under one claim are judged separately. Who judged stands in *Why*. It is in view only where the writer's own model is the only proof.
+14. Several passages under one claim are judged separately. Who judged stands in *Why*. Where the writer's own model is the only proof, *Not tried* says so.
 15. A source rule or limit that came from a line of the brief says "Set by line 4".
 16. An uncertain delivery is a question: "Did it arrive? It may or may not have gone."
 

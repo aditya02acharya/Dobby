@@ -185,7 +185,7 @@ async def test_an_instruction_the_script_cannot_follow_is_not_called_done(demo: 
 
     outcome = await engine.until(second, "a second outcome")
     assert outcome.status == JobStatus.PARTIAL, f"{outcome}\n{await about(engine, job_id)}"
-    assert any("cannot follow it" in gap.text for gap in outcome.gaps), outcome.gaps
+    assert any("cannot follow it" in gap.finding for gap in outcome.gaps), outcome.gaps
 
 
 async def test_no_email_is_prepared_when_the_person_wants_none(

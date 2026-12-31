@@ -5,6 +5,7 @@
 # expect.lines_ok: lines that may be named as changed, too.
 # expect.limits: for each limit it has to set apart, a phrase of it. No others.
 # expect.substantial, expect.kinds: only for a short answer: has it grown, and into which files.
+# expect.chooses: whether the instruction asks to compare or recommend what they pick from.
 # expect.never: phrases that must be in no line.
 
 [[topic]]
@@ -22,7 +23,7 @@ files = "- bus-report.md (document, “Bus report”)"
 [[topic.case]]
 id = "buses-depots"
 input.instruction = "Also list the depots with the number of chargers in each."
-expect = { new = [["depots"]] }
+expect = { chooses = false, new = [["depots"]] }
 [[topic.case]]
 id = "buses-french"
 input.instruction = "Write it in French."
@@ -31,6 +32,10 @@ expect = { changes = { 4 = ["French", "2 pages"] } }
 id = "buses-two-in-one"
 input.instruction = "Good so far. Cover 2025 as well, and add a table of the costs."
 expect = { new = [["table"]], changes = { 3 = ["2025", "2026"] } }
+[[topic.case]]
+id = "buses-which-maker"
+input.instruction = "And say which of the two makers we should buy the next ten from, Orvane or Tilsen."
+expect = { chooses = true, new = [["maker", "makers", "Orvane"]] }
 [[topic.case]]
 id = "buses-way-of-working"
 input.instruction = "Please look at the city's own site first, and tell me when you are half way."
@@ -118,7 +123,11 @@ short_answer = "yes"
 [[topic.case]]
 id = "lane-report"
 input.instruction = "Make this a report on how the number has changed since 2010, with a spreadsheet of the figures."
-expect = { substantial = true, kinds = ["document", "spreadsheet"], new = [["2010"]], more = 2 }
+expect = { chooses = false, substantial = true, kinds = ["document", "spreadsheet"], new = [["2010"]], more = 2 }
+[[topic.case]]
+id = "lane-or-pine-road"
+input.instruction = "We have to decide between a flat there and one in Pine Road. Compare the two streets on noise, rents and schools, and recommend one, on one page."
+expect = { chooses = true, substantial = true, kinds = ["document"], new = [["noise"]], more = 4 }
 [[topic.case]]
 id = "lane-another-year"
 input.instruction = "And in 2015?"

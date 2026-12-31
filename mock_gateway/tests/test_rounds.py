@@ -46,7 +46,9 @@ def test_a_short_answer_can_grow(client: Client) -> None:
 def test_the_letter_says_what_is_in_force(client: Client) -> None:
     text = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
     tools = [chat_tool("write_deliverable", text), chat_tool("submit", {"type": "object"})]
-    since = "What the person has said since, newest last:\n- Ann: Also list the depots.\n"
+    since = "What people have said since:\n- i1, Ann: Also list the depots.\n- i2, Ann: Use blue."
+    since += "\n\nThis instruction was taken back. Undo what only it asked for.\nAnn: Use blue."
+    since += "\n\nNew instruction. It counts.\nAnn: Name Dover."
     said = f"<request>\nWrite a letter.\n</request>\n\n{since}"
     messages = [{"role": "user", "content": said}]
     body = {"model": "mock/rounds", "messages": messages, "tools": tools}
@@ -55,3 +57,5 @@ def test_the_letter_says_what_is_in_force(client: Client) -> None:
     written = json.loads(made["function"]["arguments"])["text"]
     assert "Write a letter." in written
     assert "Since then: Also list the depots." in written
+    assert "Since then: Name Dover." in written
+    assert "blue" not in written

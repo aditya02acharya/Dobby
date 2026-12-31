@@ -38,7 +38,7 @@ def respond(request: ModelRequest) -> Reply:
     if request.wants("verdict", "narrower"):
         return answer(request, missing="", verdict="supported", narrower="")
     if request.wants("verdict", "quote"):
-        lines = _first(_CONTENT, _told(request)).splitlines()
+        lines = _first(_CONTENT, request.told).splitlines()
         quote = max((line.strip() for line in lines), key=len, default="")
         return answer(request, verdict="met", seen="It is there.", quote=quote)
     if request.wanted_schema is not None or request.output:
@@ -51,7 +51,7 @@ def respond(request: ModelRequest) -> Reply:
 
 
 def _read_request(request: ModelRequest) -> Reply:
-    asked = _first(_REQUEST, _told(request))
+    asked = _first(_REQUEST, request.told)
     return answer(
         request,
         mode="substantial",
@@ -67,7 +67,7 @@ def _read_request(request: ModelRequest) -> Reply:
 
 def _parts(request: ModelRequest) -> list[str]:
     """ "Compare the fleet, the depots and the costs of Velmora" has three."""
-    asked = _first(_REQUEST, _told(request)).splitlines()[0].rstrip(" .?!")
+    asked = _first(_REQUEST, request.told).splitlines()[0].rstrip(" .?!")
     words = re.sub(r"^\W*compare\s+", "", asked, flags=re.IGNORECASE)
     parts = [part.strip() for part in re.split(r",|\band\b", words) if len(part.strip()) > 2]
     return parts[:4] or [asked]
@@ -108,7 +108,7 @@ def _found(request: ModelRequest) -> list[str]:
 
 
 def _assistant(request: ModelRequest) -> Reply:
-    told = _told(request)
+    told = request.told
     about = _first(_ASSIGNMENT, told)
     said = [*_WORD.findall(told), *_WORD_OF_LEAD.findall(told)]
     words = [
@@ -149,10 +149,6 @@ def _finding(page: str) -> str:
 
 def _cited(request: ModelRequest, sentence: str) -> bool:
     return any(each.arguments.get("statement") == sentence for each in request.results("cite"))
-
-
-def _told(request: ModelRequest) -> str:
-    return "\n".join(each.text for each in request.messages if each.role == "user")
 
 
 def _first(pattern: re.Pattern[str], text: str) -> str:

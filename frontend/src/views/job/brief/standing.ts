@@ -31,9 +31,12 @@ export const keptWords = (by: string, me: string | undefined): string =>
 /** Supplied by Dobby, and nobody has said anything about it. An answer or an instruction settles it, in the person's own words. */
 export const isGuess = (clause: Clause): boolean => clause.origin === "assumed" && clause.changed_by.length === 0;
 
+/** Dobby made it from what was said after the request, and nobody has looked at it since. */
+export const isReadLater = (clause: Clause): boolean => clause.origin === "read" && clause.command_id !== null;
+
 export function originMark(clause: Clause, me: string | undefined): Mark | null {
   // The line keeps its text, and what was said about it since stands under Why.
-  if (clause.changed_by.length > 0) return { words: "Your later words count", tone: "plain" };
+  if (clause.changed_by.length > 0) return { words: "Changed by what you said", tone: "plain" };
   switch (clause.origin) {
     case "assumed":
       return { words: "Dobby assumed", tone: "assumed" };
@@ -41,7 +44,7 @@ export function originMark(clause: Clause, me: string | undefined): Mark | null 
       return { words: `From ${keptWords(clause.kept_by, me)}`, tone: "plain" };
     case "read":
       // The lines of the request itself are the usual. One made from later words is worth a look.
-      return clause.command_id ? { words: "Read from your words", tone: "plain" } : null;
+      return isReadLater(clause) ? { words: "Read from your words", tone: "plain" } : null;
     default:
       return null;
   }

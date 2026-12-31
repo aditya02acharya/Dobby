@@ -194,6 +194,7 @@ async def _store(
     items = await items_of(session, job.id)
     await _settle_uses(hold, session, found, items, said.text)
     job.mode = JobMode.SUBSTANTIAL if is_work(found, read.limits, items) else JobMode.DIRECT
+    job.to_choose = found.chooses and job.mode == JobMode.SUBSTANTIAL
     job.updated_at = now
     # Every run of standing work keeps the name that its person gave it.
     if found.title and found.title != job.title and job.standing_id is None:

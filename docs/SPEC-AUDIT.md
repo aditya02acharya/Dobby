@@ -19,7 +19,7 @@ Paths are below `backend/dobby/`. Tests are named without `test_` and without th
 | Identify audience, purpose, deliverables, deadline and success | Asked for | `engine/triage.py`, the brief in `jobs/brief.py` | `a_paper_with_sources_and_citations`, `limits_in_the_request_are_enforced` |
 | State assumptions that are easy to reverse | Met | Clauses carry their origin; unanswered questions become disclosures in `checks/disclosures.py` | `confirming_an_assumption_leaves_its_words`, `what_the_outcome_admits` |
 | Ask a focused question when it matters, and work on meanwhile | Met | `jobs/asking.py`, `engine/waiting.py`; what cannot be guessed is always asked, of the guesses at most two at the start and three later | `a_question_that_does_not_block`, `a_question_without_a_guess_stops_only_the_end`, `three_guesses_are_asked_and_whatever_cannot_be_guessed`, `a_guess_cannot_take_the_place_of_an_answer_that_is_awaited` |
-| Respect the person's words, format and earlier decisions | Asked for | The request goes into every context word for word; `request_answered` compares the result with it | `the_beginning_stays_the_same_so_that_it_can_be_cached` |
+| Respect the person's words, format and earlier decisions | Asked for | The request goes into every context word for word; `request_answered` compares the result with it | `a_hundred_rounds_in_a_small_window` |
 | Name instructions that conflict | Asked for | `prompts/text/triage.md` | None: it depends on the model |
 
 ## 2. Respect limits and permissions
@@ -54,7 +54,7 @@ Paths are below `backend/dobby/`. Tests are named without `test_` and without th
 | The model choice and limits on models are kept | Met | `jobs/models.py`, `gateway/client.py` | `limits_on_models_hold_before_anything_is_sent`, `a_model_outside_the_limits_is_refused` |
 | Ask before switching, and explain the difference | Met | `jobs/models.py`, `jobs/terms.py` | `changing_the_model_says_what_it_means`, `a_model_that_cannot_do_it_needs_a_person` |
 | Check what a model can do | Met | `gateway/probe.py` | `a_claim_that_is_not_kept_is_corrected` |
-| The goal, decisions, sources and questions survive a long job | Met | `engine/context.py` | `an_agreement_that_does_not_fit_is_an_error_and_not_shortened`, `recall_reopens_what_was_shortened` |
+| The goal, decisions, sources and questions survive a long job | Met | `engine/planning.py`, `engine/agreement.py` | `people_who_said_too_much_are_told_and_nothing_is_dropped`, `a_hundred_rounds_in_a_small_window` |
 | Learn how the working environment is organised | Partly | Supplied files and connected systems can be inspected. Nothing checks that an earlier observation about them still holds, except for watched pages | `supplied_files_are_counted_by_code`, `another_page_starts_from_the_beginning` |
 
 ## 4. Manage uncertainty

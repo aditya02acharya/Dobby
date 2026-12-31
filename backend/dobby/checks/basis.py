@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from dataclasses import astuple
 from typing import Any
 
+from dobby.choices.view import as_contract, matter_of
 from dobby.contract import MaterialUse
 from dobby.core.canonical import fingerprint
 from dobby.sources.said import answered
@@ -60,7 +61,10 @@ def _clause(subject: Subject) -> list[Any] | None:
     clause = subject.clause
     if clause is None:
         return None
-    return [clause.text, clause.how_checked, *(each["words"] for each in clause.changed_by)]
+    later = [each["words"] for each in clause.changed_by]
+    # Whatever its origin is now: a yes to the line is no reason to judge it again.
+    read_from = [clause.words] if clause.command_id else []
+    return [clause.text, clause.how_checked, *later, *read_from]
 
 
 def _purpose(subject: Subject) -> list[str] | None:
@@ -111,7 +115,10 @@ def _sources(subject: Subject) -> list[Any]:
 
 def _limits(subject: Subject) -> dict[str, Any]:
     fields = {"source_mode", "as_of", "freshness_days", "allowed_domains", "blocked_domains"}
-    return subject.records.limits.model_dump(mode="json", include=fields)
+    limits = subject.records.limits
+    # "At most 30 days old" is counted anew in each round.
+    since = {"since": subject.records.opened_at} if limits.freshness_days else {}
+    return limits.model_dump(mode="json", include=fields) | since
 
 
 def _actions(subject: Subject) -> list[Any]:
@@ -168,6 +175,19 @@ def _rules(subject: Subject) -> list[Any]:
     ]
 
 
+def _choices(subject: Subject) -> list[Any]:
+    """Not how much each thing counts: as long as the same comes first, the text still agrees."""
+    found = []
+    for row in subject.records.choices:
+        choice, instead = as_contract(row), matter_of(row).instead
+        names = [each.name for each in choice.options if not each.out]
+        found.append(
+            [row.claim_number, choice.winner, choice.close, sorted(names)]
+            + ([instead.model_dump()] if instead else [])
+        )
+    return found
+
+
 _READ = {
     Watch.FILE: lambda subject: _files(subject.records, subject.deliverables),
     Watch.EVERY_FILE: lambda subject: _files(subject.records, subject.records.deliverables),
@@ -190,6 +210,7 @@ _READ = {
     Watch.PARTS: _parts,
     Watch.PROMISES: _promises,
     Watch.REPRODUCTIONS: _reproductions,
+    Watch.CHOICES: _choices,
     Watch.RULES: _rules,
     Watch.HEADLINE: lambda subject: subject.records.headline,
     Watch.ABOVE: lambda subject: subject.records.told_above(subject.deliverables),

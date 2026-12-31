@@ -4,6 +4,7 @@ import asyncio
 import base64
 import io
 import re
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -133,7 +134,84 @@ def test_what_word_fills_in_leaves_its_paragraph_behind() -> None:
     [cell] = docx.Document(io.BytesIO(base)).sections[0].header._element.iter(qn("w:tc"))
     assert [node.tag for node in cell if node.tag != qn("w:tcPr")] == [qn("w:p")]
     assert looks.found_in(base) == []
-    assert "DRAFT" in look.notes[0]  # it is on every page, so the person is told
+    assert "DRAFT" not in look.notes[0]  # that one was a draft, and this one may not be
+    assert b"DRAFT" not in b"".join(read_package(base).values())
+
+
+@pytest.mark.parametrize(
+    ("header", "kept"),
+    [
+        ("Vertrag Nr. 77/2026 – Lieferant: Nordwind GmbH", ""),
+        ("Nordwind GmbH\tVertrag Nr. 77/2026", "Nordwind GmbH\t"),
+        ("Rental agreement between Zanzibar Ltd and Harbour Ltd", ""),
+        ("Stadtwerke Velmora GmbH | Nordwind Lift AG", ""),
+        (
+            "Nordwind Lift AG | Stadtwerke Velmora GmbH, info@velmora.example",
+            "Stadtwerke Velmora GmbH, info@velmora.example",
+        ),
+        (
+            "Nordwind GmbH, Hafenstr. 3, 20457 Hamburg | Tel. 040 1234-0",
+            "Nordwind GmbH, Hafenstr. 3, 20457 Hamburg | Tel. 040 1234-0",
+        ),
+        ("ACME · 3 May 2026 · info@acme.example", "ACME  info@acme.example"),
+        ("Acme, Inc., 12 Main St, Austin, TX 78701", "Acme, Inc., 12 Main St, Austin, TX 78701"),
+        ("Moving to electric buses", ""),
+        ("Stand: 01.02.2026", ""),
+        ("20457 Hamburg", ""),
+        ("Nordwind GmbH | 2026 Budget", "Nordwind GmbH"),
+        ("Mobile strategy 2027 | The new VAT rules | Bank consolidation 2026", ""),
+        ("Acquisition of Nordwind GmbH", ""),
+        ("Payment via bank | Avenue for growth", ""),
+        ("Lot at 12 Harbour Street | Mietobjekt Bahnhofstraße 5", ""),
+        ("Nordwind GmbH | Objekt: Lindenweg 7, 22087 Hamburg", "Nordwind GmbH"),
+        ("Standard Freight Ltd, VAT No. GB123456789", "Standard Freight Ltd, VAT No. GB123456789"),
+    ],
+)  # fmt: skip
+def test_a_header_keeps_the_letterhead_and_not_the_words_of_one_document(
+    header: str, kept: str
+) -> None:
+    made = docx.Document(io.BytesIO(looks.letter()))
+    head = made.sections[0].header.paragraphs[0]
+    for run in head.runs:
+        for node in run._r.findall(qn("w:t")):
+            run._r.remove(node)
+    for piece in re.split(r"(?<= )", header):  # Word splits words over many runs
+        head.add_run(piece)
+    foot = made.sections[0].footer.paragraphs[0]
+    foot.add_run(" – Seite ")
+    foot._p.append(
+        parse_xml(
+            f"<w:fldSimple {nsdecls('w')} w:instr='PAGE'><w:r><w:t>7</w:t></w:r></w:fldSimple>"
+        )
+    )
+    data = _saved(made)
+    _, base = look_of(data)
+    section = docx.Document(io.BytesIO(base)).sections[0]
+    assert " ".join(section.header.paragraphs[0].text.split()) == " ".join(kept.split())
+    assert section.header.paragraphs[0]._p.findall(f".//{qn('w:drawing')}")
+    said = [node.text or "" for node in section.footer._element.iter(qn("w:t"))]
+    assert "".join(said) == f"{looks.FOOTER} – Seite 7", "the number of the page stays"
+
+
+def test_a_header_of_endless_blanks_is_read_at_once() -> None:
+    made = docx.Document(io.BytesIO(looks.letter()))
+    made.sections[0].header.paragraphs[0].add_run(" " * 300_000 + "Vertrag")
+    started = time.process_time()
+    _, base = look_of(_saved(made))
+    assert time.process_time() - started < 10
+    assert "Vertrag" not in docx.Document(io.BytesIO(base)).sections[0].header.paragraphs[0].text
+
+
+def test_a_company_that_the_file_names_as_its_own_stays_in_the_header() -> None:
+    made = docx.Document(io.BytesIO(looks.letter()))
+    made.sections[0].header.paragraphs[0].add_run(" | Stadtwerke Velmora | Haushaltsplan")
+    files = read_package(_saved(made))
+    named = "<Company>Stadtwerke Velmora</Company>"
+    space = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+    files["docProps/app.xml"] = f'<Properties xmlns="{space}">{named}</Properties>'.encode()
+    _, base = look_of(write_package(files))
+    text = docx.Document(io.BytesIO(base)).sections[0].header.paragraphs[0].text
+    assert " ".join(text.split()) == f"{looks.LETTERHEAD} | Stadtwerke Velmora"
 
 
 def _saved(made: Any) -> bytes:

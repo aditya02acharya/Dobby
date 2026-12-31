@@ -31,10 +31,14 @@ export type JobPanel = (typeof JOB_PANELS)[number];
 export interface JobSearch {
   /** Id of the deliverable on the sheet. Without it, the first one. */
   deliverable?: string;
+  /** Id of a choice that is on the sheet in place of a deliverable. */
+  choice?: string;
   /** Without it, the current version. */
   version?: number;
   /** An earlier version to compare with. 0 is what the job was given to change. */
   compare?: number;
+  /** An earlier round to look at, as it was when it ended. Without it, the job as it is. */
+  round?: number;
   /** Id of the selected clause. */
   clause?: string;
   /** Number of the claim whose evidence is open. */
@@ -58,8 +62,10 @@ export interface JobSearch {
 export const jobSearch = (raw: Raw): JobSearch =>
   present({
     deliverable: text(raw["deliverable"]),
+    choice: text(raw["choice"]),
     version: whole(raw["version"]),
     compare: whole(raw["compare"]),
+    round: whole(raw["round"]),
     clause: text(raw["clause"]),
     claim: whole(raw["claim"]),
     check: text(raw["check"]),

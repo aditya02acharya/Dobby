@@ -17,6 +17,19 @@ from .hidden import with_secrets
 from .kinds import Given, Kind, recognise
 from .opaque import read_opaque
 
+_NAMED = {
+    Kind.PDF: "PDF",
+    Kind.WORD: "Word document",
+    Kind.WORKBOOK: "workbook",
+    Kind.SLIDES: "presentation",
+    Kind.HTML: "page",
+    Kind.TABLE: "table",
+    Kind.NOTEBOOK: "notebook",
+    Kind.MAIL: "mail",
+    Kind.DATABASE: "database",
+    Kind.PROJECT: "zip",
+}
+
 
 def main() -> None:
     task = begin()
@@ -45,8 +58,9 @@ def read(given: Given) -> Extracted:
     except Invalid as refusal:
         return Extracted.unreadable(refusal.message).model_copy(update={"refused": True})
     except Exception as error:  # noqa: BLE001 (parsers of damaged files raise anything)
+        named = _NAMED.get(kind, "file")
         print(f"{kind}: {type(error).__name__}: {error}", file=sys.stderr)  # noqa: T201
-        return Extracted.unreadable(f"This {kind} file is damaged and could not be read.")
+        return Extracted.unreadable(f"This {named} is damaged and could not be read.")
 
 
 def _reader(kind: Kind) -> Callable[[Given], Extracted] | None:  # noqa: C901 (one line a kind)

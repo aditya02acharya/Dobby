@@ -240,6 +240,7 @@ async def test_a_workbook_shows_cells_by_row_and_column(extractor):
     assert "\n5 | Total | =B2*2\n" in read.text
     assert (read.receipt.what, read.receipt.total) == ("3 sheets, 1 hidden, 1 formula", 4)
     assert "never been calculated" in read.note
+    assert [each.act for each in read.receipt.missing] == ["", "calculate"]
     assert "Picture is a chart" in read.note
 
 
@@ -272,7 +273,7 @@ async def test_text_formats_are_kept_as_written(extractor):
     [
         ("locked.pdf", documents.pdf("secret", password="x"), "It has a password."),
         ("broken.pdf", b"%PDF-1.7 nothing more", "damaged"),
-        ("broken.docx", documents.word()[:2000], "damaged"),
+        ("broken.docx", documents.word()[:2000], "This Word document is damaged"),
         (
             "old.doc",
             b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(600),

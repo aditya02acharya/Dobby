@@ -12,11 +12,13 @@ import type {
   ClauseEdit,
   Command,
   CommandCreate,
+  CommandEdit,
   ConnectionToolEdit,
   ConnectionWrite,
   Deliverable,
   GatewayWrite,
   JobCreate,
+  ImportanceChange,
   LimitsInput,
   MaterialChange,
   MaterialIn,
@@ -43,6 +45,7 @@ import { traceOf } from "./history.ts";
 import { newTrial } from "./learning.ts";
 import { pagePicture, photograph, site } from "./pages.ts";
 import { addGateway, namedModel, tryGateway, tryModel } from "./gateways.ts";
+import { changeCommand, openRound, roundOf } from "./rounds.ts";
 import { recognise } from "./recognise.ts";
 import { Refusal } from "./refusal.ts";
 import { newTools, presets, session } from "./setup.ts";
@@ -140,6 +143,7 @@ function sendCommand(request: Request): Command {
     clause_id: wanted.clause_id ?? null,
     deliverable_id: wanted.deliverable_id ?? null,
     passage: wanted.passage ?? "",
+    strand_id: wanted.strand_id ?? null,
     status: "received",
     at: now,
     applied_at: null,
@@ -147,11 +151,14 @@ function sendCommand(request: Request): Command {
   });
   command.materials = addTo(detail, wanted.materials ?? [], now, command.id);
   detail.commands.push(command);
+  if (wanted.kind === "revise" && detail.finished_at) openRound(detail, command, wanted, now);
   tell("command.received", detail.id);
   later(wanted.timing === "now" ? 400 : 2_500, () => {
     Object.assign(command, { status: "applied", applied_at: now, applied_at_step: 47 });
     const [status, activity] = statusAfter[wanted.kind] ?? [];
     if (status === "cancelled") detail.finished_at = now;
+    const reader = detail.strands.find((each) => each.id === command.strand_id);
+    if (reader) command.read_by = [{ strand_id: reader.id, name: reader.title, step: reader.steps + 1 }];
     if (status) Object.assign(detail, { status, activity, headline: status === "cancelled" ? "Stopped by you." : detail.headline });
     tell("command.applied", detail.id);
   });
@@ -302,6 +309,20 @@ export const routes: Record<string, Answer> = {
       .slice(0, Number(request.query.get("limit") ?? 500));
   },
   "POST /jobs/:job/commands": sendCommand,
+  "PATCH /jobs/:job/commands/:command": (request) => {
+    const { detail } = jobIn(request);
+    const { command, event } = changeCommand(detail, request.params["command"], request.body as CommandEdit);
+    request.tell(event, detail.id);
+    return command;
+  },
+  "GET /jobs/:job/rounds/:number": (request) => roundOf(jobIn(request).detail, Number(request.params["number"])),
+  "POST /jobs/:job/strands/:strand/stop": (request) => {
+    const { detail } = jobIn(request);
+    const strand = byId(detail.strands, request.params["strand"], "assistant");
+    Object.assign(strand, { status: "cancelled", result: `Stopped by ${ME}. It had read 1 source.` });
+    request.tell("strand.finished", detail.id);
+    return strand;
+  },
   "POST /jobs/:job/clauses": (request) => {
     const { brief, id } = jobIn(request).detail;
     const { text } = request.body as ClauseEdit;
@@ -313,9 +334,10 @@ export const routes: Record<string, Answer> = {
   },
   "PATCH /jobs/:job/clauses/:clause": (request) => {
     const { brief, id } = jobIn(request).detail;
-    const { confirm, ...edit } = request.body as ClauseEdit;
+    const { confirm, unchanged_by: left, ...edit } = request.body as ClauseEdit;
     const target = byId(brief.clauses, request.params["clause"], "clause");
     Object.assign(target, given(edit), edit.text ? { origin: "written" } : confirm ? { origin: "confirmed" } : {});
+    target.changed_by = edit.text ? [] : target.changed_by.filter((each) => each.command_id !== left);
     brief.version += 1;
     request.tell("brief.changed", id);
     return brief;
@@ -332,6 +354,21 @@ export const routes: Record<string, Answer> = {
     const item = changeIn(detail, request.params["letter"] ?? "", request.body as MaterialChange);
     request.tell("material.changed", detail.id, { letter: item.letter });
     return item;
+  },
+  "PATCH /jobs/:job/choices/:choice": (request) => {
+    const { detail, weighed } = jobIn(request);
+    const choice = byId(detail.choices, request.params["choice"], "choice");
+    const { criterion, importance } = request.body as ImportanceChange;
+    const others = choice.criteria.filter((each) => each.name !== criterion);
+    if (others.every((each) => each.importance === "none") && importance === "none") throw new Refusal(422, "invalid", "Something has to count, or nothing can come first.");
+    const criteria = choice.criteria.map((each) => (each.name === criterion ? { ...each, importance, set_by: ME } : each));
+    Object.assign(choice, weighed?.[`${criterion} ${importance}`], { criteria });
+    request.tell("choice.changed", detail.id, { id: choice.id, criterion, importance });
+    return choice;
+  },
+  "GET /jobs/:job/choices/:choice/workbook": (request): Raw => {
+    byId(jobIn(request).detail.choices, request.params["choice"], "choice");
+    return { raw: "", type: "application/octet-stream", headers: { "content-disposition": 'attachment; filename="Which flat.xlsx"' } };
   },
   "PATCH /jobs/:job/limits": (request) => {
     const { detail } = jobIn(request);

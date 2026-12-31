@@ -3,7 +3,7 @@
 .drafting > p { margin-top: var(--s2); font-size: var(--t-small); color: var(--text-2); }
 
 .clauseNumber {
-  position: absolute; left: 14px; width: 27px; height: 24px; padding: 0; border: 1px solid transparent; background: none;
+  position: absolute; left: 14px; min-width: 27px; min-height: 24px; max-width: 42px; padding: 0 2px; border: 1px solid transparent; background: none;
   font-size: var(--t-small); font-weight: 700; line-height: 22px; text-align: center; color: var(--text-2); cursor: pointer; scroll-margin-block: 90px;
 }
 .clauseNumber:hover { border-color: var(--text-2); color: var(--text); }
@@ -34,10 +34,10 @@
 .saving { display: grid; gap: var(--s3); justify-items: start; position: sticky; bottom: 0; background: var(--booth); margin-inline: -1px; padding-block: var(--s3) var(--s4); border-top: var(--hair); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
-@media (max-width: 1240px) { .paper { padding: 44px 32px 48px 48px; } .clauseNumber { left: 9px; } }
+@media (max-width: 1240px) { .paper { padding: 44px 32px 48px 48px; } .clauseNumber { left: 6px; max-width: 38px; } }
 @media (max-width: 960px) {
   .paper { padding: var(--s6) var(--s4) var(--s8) 36px; }
-  .clauseNumber { left: 3px; scroll-margin-block: 90px 65dvh; } /* the brief may cover the lower part */
+  .clauseNumber { left: 1px; max-width: 34px; scroll-margin-block: 90px 65dvh; } /* the brief may cover the lower part */
   .selection { position: fixed; top: auto !important; left: 0 !important; right: 0; bottom: 60px; z-index: 32; }
   .selection button { flex: 1; min-height: 48px; padding: 0 var(--s2); }
 }

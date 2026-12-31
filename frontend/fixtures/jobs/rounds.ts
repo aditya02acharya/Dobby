@@ -20,8 +20,10 @@ const done = (headline: string, decided: string): Outcome => ({
   summary: "",
   gaps: [],
   disclosures: [],
+  said: "",
   shown: [],
   not_tried: [],
+  usual: [],
   ended_by: "handed_in",
   guesses: [],
   sent: [],
@@ -192,4 +194,86 @@ export const chargers: JobFixture = {
     ],
   }),
   contents: [content("del_chargers", 1, report.split("\n## ")[0] ?? ""), content("del_chargers", 2, report)],
+};
+
+const ROUNDS = 41;
+
+const tariffs = `# What each season ticket costs
+
+A season ticket for one zone costs $48 a month[^c1]. A second zone adds $14[^c2].
+
+Children travel free with an adult.
+`;
+
+/** The day a round of the long job was asked for: one every third day since August. */
+const roundDay = (number: number) => new Date(Date.parse("2026-08-20T09:00:00Z") + number * 3 * 86_400_000).toISOString().slice(0, 10);
+
+const wishes = [
+  "Say what a second zone costs, in the first paragraph and not in a table. The people at the counter read this aloud, and a table cannot be read aloud. Leave the third zone out until the council has decided on it in the spring.",
+  "Never write “from $48”. Write the price.",
+  "Shorter.",
+  "Take the student ticket out again. It ends in June.",
+];
+
+/** A job that has gone on for 41 rounds. What was said takes more room than the work can spare. */
+export const seasonTickets: JobFixture = {
+  detail: job({
+    id: "job_tickets",
+    title: "What each season ticket costs",
+    request: "What does each season ticket cost?",
+    status: "complete",
+    created_at: at("2026-08-20 09:00"),
+    finished_at: at(`${roundDay(ROUNDS)} 09:20`),
+    headline: "A season ticket for one zone costs $48 a month, and a second zone adds $14.",
+    round: ROUNDS,
+    said_share: 0.46,
+    spend: spend("21.30", "0", "5.00", { round_usd: "0.52" }),
+    time: { working_seconds: 49_200, waiting_seconds: 0, working_limit_seconds: 7_200, deadline_at: null, unlikely_to_fit: null, round_working_seconds: 1_200 },
+    outcome: done("A season ticket for one zone costs $48 a month, and a second zone adds $14.", `${roundDay(ROUNDS)} 09:20`),
+    brief: {
+      version: ROUNDS,
+      purpose: "",
+      audience: "The counter",
+      success: "",
+      clauses: [
+        clause(1, "The price of each season ticket."),
+        clause(2, "The student ticket is listed.", {
+          changed_by: [{ command_id: "cmd_t5", words: wishes[3]!, suggestion: "The student ticket is not listed." }],
+        }),
+      ],
+    },
+    commands: Array.from({ length: ROUNDS - 1 }, (_, index) =>
+      command(`cmd_t${index + 2}`, wishes[index % wishes.length]!, {
+        number: index + 1,
+        kind: "revise",
+        round: index + 2,
+        lines: index === 3 ? [2] : [],
+        at: at(`${roundDay(index + 2)} 09:00`),
+        applied_at: at(`${roundDay(index + 2)} 09:00`),
+      }),
+    ),
+    rounds: Array.from({ length: ROUNDS }, (_, index) =>
+      jobRound(index + 1, `${roundDay(index + 1)} 09:00`, {
+        closed_at: at(`${roundDay(index + 1)} 09:20`),
+        command_id: index === 0 ? null : `cmd_t${index + 1}`,
+        text: index === 0 ? "What does each season ticket cost?" : wishes[(index - 1) % wishes.length]!,
+        files: [{ deliverable_id: "del_tickets", before: null, after: 1, changed: 0, of: 0, first: [] }],
+        outcome: done("A season ticket for one zone costs $48 a month.", `${roundDay(index + 1)} 09:20`),
+        spent_usd: "0.52",
+        working_seconds: 1_200,
+      }),
+    ),
+    checks: [check("prices", 1, "Each ticket has its price", "passed", { method: "review" }), check("student", 2, "The student ticket is listed", "stale", { method: "review" })],
+    deliverables: [
+      deliverable("del_tickets", "document", "Prices", "season-tickets.md", [version(1, "2026-08-23 09:18")], {
+        locked: [{ id: "lock_children", text: "Children travel free with an adult.", reason: "", removed: false }],
+      }),
+    ],
+    sources: [source(1, "Season tickets, Calder Valley Buses", { retrieved_at: at("2026-08-23 09:05") })],
+    claims: [
+      claim(1, "A season ticket for one zone costs $48 a month", [passage(1, "One zone: $48 a month")]),
+      claim(2, "A second zone adds $14", [passage(1, "Each further zone: $14")]),
+    ],
+  }),
+  contents: [content("del_tickets", 1, tariffs)],
 };

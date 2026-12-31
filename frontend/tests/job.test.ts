@@ -7,7 +7,7 @@ import { withSources } from "@/views/job/answer/copy";
 import { checkMark, originMark } from "@/views/job/brief/standing";
 import { differs, readTable } from "@/views/job/why/ProofTable";
 import { placeIn } from "@/views/job/why/SourceReader";
-import { closesWhen } from "@/views/job/GapList";
+import { closesWhen } from "@/views/job/gaps";
 import { shapesOf, slidesOfClaims } from "@/views/job/sheet/shape";
 import { check, limits, ME, passage } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";

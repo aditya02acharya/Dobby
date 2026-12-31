@@ -104,6 +104,12 @@ class Checks:
                 raise error
         return await self.list(job_id)
 
+    async def measure(self, job_id: str) -> None:
+        """Plan, and make again what code alone can check and a change has overtaken. For a job
+        that has ended, where nothing may cost money."""
+        await self.plan(job_id)
+        await self._run_stage(job_id, Stage.CODE, only_stale=True)
+
     async def list(self, job_id: str) -> _Checks:
         """Every check as it stands now. A result that something has overtaken shows as stale."""
         planned = planned_checks(self._registry, await self._records(job_id))
@@ -281,6 +287,7 @@ class Checks:
             row.proofs = [proof.model_dump(mode="json") for proof in result.proofs]
             row.shows, row.not_tried = result.shows, list(result.not_tried)
             row.resolution, row.lacks = result.resolution, list(result.lacks)
+            row.plain, row.to_do = result.plain, result.to_do
             row.reviewer = result.reviewer
             row.same_model_review = result.same_model_review
             row.waived_by = row.waived_reason = None

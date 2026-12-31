@@ -36,7 +36,7 @@ class Field(StrEnum):
     OUTPUT_FIELD = "output_field"  # "max_tokens" or "max_completion_tokens"
     WIRE = "wire"  # "chat", "responses" or "messages"
     THINKING = "thinking"  # Messages API: "adaptive" or "none"
-    THOUGHTS = "returned_thoughts"  # Messages API: whether earlier thinking may come back changed
+    THOUGHTS = "returned_thoughts"  # whether earlier thinking may come back at all
     PROFILE = "profile"
 
 

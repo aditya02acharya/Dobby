@@ -4,7 +4,9 @@ import { blocked, cancelled, lease, partial, slides, website } from "./finished.
 import { longReport } from "./long.ts";
 import { fares } from "./material.ts";
 import { boardDeck, lesson, offer, permits, repair } from "./results.ts";
-import { chargers } from "./rounds.ts";
+import { flat } from "./flat.ts";
+import { roof } from "./roof.ts";
+import { chargers, seasonTickets } from "./rounds.ts";
 import { runs } from "./runs.ts";
 import { letters, stocktake, unconfirmed } from "./waiting.ts";
 import { handbook, paused, queued, survey } from "./working.ts";
@@ -34,4 +36,7 @@ export const jobs: readonly JobFixture[] = [
   boardDeck,
   offer,
   permits,
+  roof,
+  flat,
+  seasonTickets,
 ];

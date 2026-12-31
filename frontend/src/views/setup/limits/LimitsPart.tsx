@@ -193,7 +193,7 @@ function NewJobs({ settings, onChange }: PartProps) {
           ]}
           onChange={(choice) => change({ working_minutes: choice === "null" ? null : Number(choice) })}
         />
-        . It uses{" "}
+        , and as much again in each later round of it. It uses{" "}
         <BlankChoice
           label="Sources of a new job"
           set

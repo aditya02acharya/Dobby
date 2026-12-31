@@ -47,6 +47,7 @@ function Doing({ job, stoppedSince }: { job: JobCard; stoppedSince: string | nul
   const words = nowWords(job).replace(/[^.…!?]$/, "$&.");
   return (
     <p>
+      {job.round > 1 && `Round ${job.round}. `}
       {job.nothing_new_since && (
         <>
           Nothing new since <When at={job.nothing_new_since} />.{" "}

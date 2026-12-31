@@ -200,6 +200,7 @@ def _everything_a_job_can_have() -> list[t.Base]:
             ),
             t.MilestoneRow(job_id=job, text="x", at=at),
             t.DecisionRow(job_id=job, text="x", rationale="x", by="agent", at=at),
+            t.ChoiceRow(job_id=job, number=1, matter={}, claim_number=1, changed_at=at),
             t.OutcomeRow(
                 id="out_x", job_id=job, round=1, status=JobStatus.PARTIAL, headline="x",
                 decided_at=at,

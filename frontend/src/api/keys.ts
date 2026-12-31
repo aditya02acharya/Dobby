@@ -20,9 +20,10 @@ export const keys = {
   jobDetail: (id: string) => ["job", id, "detail"],
   trace: (id: string) => ["job", id, "trace"],
   why: (id: string, ref: string) => ["job", id, "why", ref],
-  // Versions and sources never change once stored, so they are kept outside the job's key.
+  // Versions, sources and rounds that ended never change once stored, so they are kept outside the job's key.
   content: (job: string, deliverable: string, version: number) => ["content", job, deliverable, version],
   source: (job: string, source: string) => ["source", job, source],
+  round: (job: string, number: number) => ["round", job, number],
   standing: ["standing"],
   presets: ["presets"],
   gateways: ["gateways"],

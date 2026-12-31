@@ -30,7 +30,7 @@ const SHELTERS = "/jobs/job_shelters";
 
 test("a line that is not met", async ({ page }) => {
   await open(page, PARTIAL);
-  await said(page, "Route 14 has no December figures. The file you supplied stops at 28 November.");
+  await said(page, /^Route 14 has no December figures. The file you supplied stops at 28 November/);
   if (!isPhone(page)) await said(page, "Not met");
 });
 

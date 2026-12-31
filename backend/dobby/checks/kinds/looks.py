@@ -87,6 +87,8 @@ class LookFollowed(Checker):
         if given.pattern is None:
             return could_not_run(
                 f"{given.problem} The result has Dobby's own look.",
+                plain=f"The look of {given.item.name} could not be used, so it has Dobby's own.",
+                to_do="Add the file again as PowerPoint or Word, or accept Dobby's look.",
                 resolution=f"{letter} is handed over again as a PowerPoint or Word file that "
                 "opens, or it is no longer there for its look",
             )
@@ -102,13 +104,23 @@ class LookFollowed(Checker):
             return failed(
                 f"{letter} is a {'Word document' if given.pattern.is_word else 'presentation'}, "
                 "and the result is not, so it was not built on it.",
+                plain=f"It does not have the look of {given.item.name}, which is another kind of "
+                "file.",
             )
         data = await ctx.delivered(made)
         problems = await asyncio.to_thread(_differences, look, given.pattern.base, data)
         if problems:
             more = f" {count(len(problems) - 1, 'more difference')}." if len(problems) > 1 else ""
-            return failed(f"{problems[0]}{more}", text_proof(f"Unlike {letter}", problems))
+            return failed(
+                f"{problems[0]}{more}",
+                text_proof(f"Unlike {letter}", problems),
+                plain=f"It does not look quite like {given.item.name}: {_lowered(problems[0])}",
+            )
         return replace(passed(_agreement(look, letter)), shows=f"It has the look of {letter}.")
+
+
+def _lowered(sentence: str) -> str:
+    return sentence[0].lower() + sentence[1:]
 
 
 def _agreement(look: Look, letter: str) -> str:
@@ -131,11 +143,16 @@ def _differences(look: Look, base: bytes, data: bytes) -> list[str]:
     if look.way == "fill":
         if not _pictures(wanted) <= _pictures(kept):
             problems.append("A logo or picture of the look is missing.")
-        if look.kind == "word" and words_of_look(wanted) not in words_of_look(kept):
+        # In the result itself: what it says without a letterhead is left out of `kept`.
+        if look.kind == "word" and not _says_all(words_of_look(wanted), words_of_look(result)):
             problems.append("The header or footer does not say what it says there.")
     if look.kind == "slides":
         problems += _on_slides(look, wanted, data)
     return problems
+
+
+def _says_all(wanted: str, there: str) -> bool:
+    return set(wanted.splitlines()) <= set(there.splitlines())
 
 
 def _unlike(look: Look, made: Look) -> Iterator[str]:
@@ -268,6 +285,7 @@ class NothingLeftOver(Checker):
             return could_not_run(
                 f"{letter} could not be read, so nobody knows what must not be left of it.",
                 resolution=f"{letter} is handed over again as a file that opens",
+                to_do="Add the example again as a file that opens, or look for its words yourself.",
             )
         made = _format(ctx)
         said = without_markers(await ctx.text())
@@ -283,6 +301,7 @@ class NothingLeftOver(Checker):
                 f"This comes from {letter}, which is there only for its look: {quoted(found[0])}."
                 f"{more}",
                 text_proof(f"From {letter}", found),
+                plain=f"This is left from {given.item.name}: {quoted(found[0], most=100)}",
             )
         words = f"No sentence or figure from {letter} is in the result, nor who wrote it."
         looked = count(len(old.passages) + len(old.names), "passage")

@@ -1,6 +1,7 @@
 """Public contract. The web app's types are generated from these models."""
 
 from .base import Amount, Contract, ErrorBody, ErrorDetail, Money, Timestamp
+from .choices import *
 from .desk import *
 from .enums import *
 from .jobs import *

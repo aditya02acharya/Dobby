@@ -1,9 +1,17 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from dobby.contract import CostBasis, JobStatus, SpendPurpose, StrandRole
+from dobby.contract import (
+    CommandKind,
+    CommandStatus,
+    CommandTiming,
+    CostBasis,
+    JobStatus,
+    SpendPurpose,
+    StrandRole,
+)
 from dobby.jobs.state import move
-from dobby.store.tables import JobRow, OutcomeRow, SpendEntryRow, StrandRow
+from dobby.store.tables import CommandRow, JobRow, OutcomeRow, SpendEntryRow, StrandRow
 from tests.jobs.test_desk import busy_job, counted
 from tests.support.company import add_job
 
@@ -60,6 +68,7 @@ async def test_an_ended_job_shows_the_outcome_of_its_last_round(services, people
             )
     detail = await services.jobs.detail(job.id)
     assert (detail.outcome.headline, detail.if_stopped_now) == ("Now complete.", None)
+    assert (await services.jobs.card(job.id)).round == 2, "which the desk says"
 
 
 async def test_assistants_show_what_they_have_cost(services, people, model):
@@ -124,3 +133,30 @@ async def test_reading_a_job_takes_the_same_queries_however_much_it_holds(servic
     with counted(services) as more:
         await services.jobs.detail(busy.id)
     assert len(more) - len(few) <= 6
+
+
+async def test_how_much_of_the_model_people_have_filled(services, people, model):
+    job = await add_job(services, people["Ann"], request="Which depot comes first?")
+    await go(services, job.id, JobStatus.RUNNING)
+    now = services.clock.now()
+    lead = StrandRow(job_id=job.id, role=StrandRole.LEAD, title="", model=job.model, created_at=now)
+    async with services.database.session() as session:
+        session.add(lead)
+    little = (await services.jobs.detail(job.id)).said_share
+    assert 0 < little < 0.01
+    for number in range(1, 4):
+        said = CommandRow(
+            job_id=job.id,
+            number=number,
+            kind=CommandKind.STEER,
+            timing=CommandTiming.NOW,
+            text=f"Instruction {number}: " + "name the depot and its street in full. " * 300,
+            status=CommandStatus.APPLIED,
+            by="Ann",
+            at=now,
+            applied_at=now,
+        )
+        async with services.database.session() as session:
+            session.add(said)
+    much = (await services.jobs.detail(job.id)).said_share
+    assert little + 0.05 < much < 1

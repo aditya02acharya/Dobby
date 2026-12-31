@@ -81,7 +81,7 @@ async def priced(services: Services, gateway: Gateway, model_id: str) -> str:
 def job_call(
     make_call: MakeCall, ref: str, said: list[dict[str, Any]], step: int, **more: Any
 ) -> ModelCall:
-    """What a job sends at a step: what was said, and then how things stand, new each time."""
+    """What a job sends at a step: what was said, and then one more line."""
     state = f"Step {step}: use get_weather and get_time." if step < 2 else f"Step {step}: answer."
     request = {"role": "user", "content": "Compare the cities. " * 40}
     messages = [request, *said, {"role": "user", "content": state}]
@@ -96,9 +96,10 @@ async def work(
     said: list[dict[str, Any]] = []
     turns = []
     for step in range(steps):
-        turn = await services.model_client.complete(job_call(make_call, ref, said, step, **more))
+        call = job_call(make_call, ref, said, step, **more)
+        turn = await services.model_client.complete(call)
         turns.append(turn)
-        said.append(turn.raw)
+        said += [call.messages[-1], turn.raw]
         for call in turn.tool_calls:
             assert call.error is None, call
             result = f"Result of {call.name} at step {step}. " * 20

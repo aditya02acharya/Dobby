@@ -8,6 +8,8 @@ import { useProof } from "../proof";
 import styles from "./Why.module.css";
 
 const AGAIN = new Set<Check["status"]>(["could_not_run", "stale"]);
+/** Whether a person can take the work with what this check says of it. */
+export const mayAccept = ({ status }: Pick<Check, "status">): boolean => status === "failed" || status === "could_not_run";
 const WAIVABLE = new Set<Check["status"]>(["failed", "could_not_run", "stale", "not_run"]);
 
 export interface CheckActsProps {
@@ -23,7 +25,7 @@ export function CheckActs({ check, also = alone }: CheckActsProps) {
   const { job, mayAct } = useProof();
   const [waiving, setWaiving] = useState(false);
   const rerun = useRerunCheck(job.id);
-  const bad = check.status === "failed" || check.status === "could_not_run";
+  const bad = mayAccept(check);
   if (!mayAct || (!bad && !AGAIN.has(check.status))) return null;
   return (
     <div className={styles.acts}>
@@ -40,7 +42,7 @@ export function CheckActs({ check, also = alone }: CheckActsProps) {
 }
 
 /** Accepting a gap takes a reason, because the result is delivered with it. */
-function Waive({ check, also, onClose }: Required<CheckActsProps> & { onClose: () => void }) {
+export function Waive({ check, also, onClose }: Required<CheckActsProps> & { onClose: () => void }) {
   const { job } = useProof();
   const [reason, setReason] = useState("");
   const waive = useWaiveCheck(job.id);

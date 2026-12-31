@@ -13,25 +13,34 @@ import { openChecks } from "@/lib/checks";
 import { judgedWords } from "@/lib/judges";
 import { formatMoney } from "@/lib/money";
 import { count } from "@/lib/time";
-import { useIsPhone } from "@/lib/useMediaQuery";
+import { useIsNarrow, useIsPhone } from "@/lib/useMediaQuery";
 import { goesOn, jobStatusWords, nowWords } from "@/lib/words";
 import { FinishButton } from "./limits/Verbs";
 import { GapList } from "./GapList";
 import styles from "./JobHead.module.css";
+import { assistantsOf, isAtWork } from "./assistants/atWork";
 import { useProof } from "./proof";
+import { EarlierActs, EarlierWords } from "./rounds/Earlier";
+import { nothingChosen } from "./rounds/Rounds";
+import { chosenIn } from "./why/Why";
 
 /** What this job is called, what it is doing now, and how it stands. */
 export function JobHead() {
-  const { job, ended } = useProof();
+  const { job, ended, earlier } = useProof();
   const me = useSession().data?.person?.name;
   return (
     <header className={styles.head}>
       <div className={styles.title}>
         <h1>{job.title}</h1>
-        {ended ? <Ended /> : <Activity />}
+        {earlier ? <EarlierWords round={earlier} /> : ended ? <Ended /> : <Activity />}
         {me !== undefined && job.requested_by !== me && <p className="quiet">{`Asked for by ${job.requested_by}`}</p>}
       </div>
-      {!useIsPhone() && <Stamped />}
+      {!useIsPhone() && (
+        <div className={styles.standsAt}>
+          <EarlierActs />
+          <Stamped />
+        </div>
+      )}
     </header>
   );
 }
@@ -65,8 +74,23 @@ export function Ended() {
     <p className="quiet">
       {endWords[job.status] ?? "Finished"} {job.finished_at && <When at={job.finished_at} as="afterVerb" />}
       {` for ${formatMoney(job.spend.spent_usd)}. `}
-      <HowItWent />
+      <HowItWent /> <NotTried />
     </p>
+  );
+}
+
+/** What nobody tried with any result of this kind. Whoever has read it once knows it. */
+function NotTried() {
+  const usual = useProof().job.outcome?.usual ?? [];
+  if (usual.length === 0) return null;
+  return (
+    <Popover trigger={<TextButton>Not tried</TextButton>} title="What nobody tried">
+      <ul className={styles.usual}>
+        {usual.map((each) => (
+          <li key={each}>{each}</li>
+        ))}
+      </ul>
+    </Popover>
   );
 }
 
@@ -80,9 +104,10 @@ function HowItWent() {
 }
 
 function Activity() {
-  const { job } = useProof();
+  const { job, search, go } = useProof();
+  const inSight = !useIsNarrow() && chosenIn(job, search) === null; // at the top of *Why*
   const stoppedSince = useDesk().data?.stopped_since;
-  const helping = job.strands.filter((strand) => strand.role === "assistant" && strand.status === "running").length;
+  const helping = assistantsOf(job).filter(isAtWork).length;
   const live = useLive(job.id).findLast((event) => event.kind === "activity" && !event.data["strand_id"]);
   if (stoppedSince && goesOn(job)) {
     return (
@@ -93,34 +118,25 @@ function Activity() {
   }
   return (
     <p>
-      {nowWords(job, live?.data["activity"])}{" "}
-      {job.status !== "paused" && helping > 0 && (
-        <Popover trigger={<TextButton>{count(helping, "assistant")}</TextButton>} title="Assistants">
-          <Strands job={job} />
-        </Popover>
+      {nowWords(job, live?.data["activity"]).replace(/[^.…!?]$/, "$&.")}{" "}
+      {job.status !== "paused" && helping > 0 && !inSight && (
+        <TextButton onClick={() => go({ claim: undefined, check: undefined, clause: undefined, why: undefined, panel: "evidence" })}>{count(helping, "assistant")}</TextButton>
       )}
+      <StillHere />
     </p>
   );
 }
 
-/** Which assistant does what. A list to look something up in, not the way to follow the work. */
-function Strands({ job }: { job: JobDetail }) {
-  const live = useLive(job.id);
-  const doing = (id: string, stored: string) => {
-    const said = live.findLast((event) => event.kind === "activity" && event.data["strand_id"] === id)?.data["activity"];
-    return typeof said === "string" ? said : stored;
-  };
+/** While a later round is at work, the result it started from can be read as before. */
+function StillHere() {
+  const { job, go } = useProof();
+  const before = job.rounds.findLast((round) => round.number < job.round && round.status === "done");
+  if (!before) return null;
   return (
-    <ul className={styles.strands}>
-      {job.strands.filter((strand) => strand.role === "assistant").map((strand) => (
-        <li key={strand.id}>
-          <p>
-            <strong>{strand.title}</strong>
-          </p>
-          <p>{strand.status === "running" ? doing(strand.id, strand.activity) : strand.result || "Ended"}</p>
-        </li>
-      ))}
-    </ul>
+    <span className={styles.stillHere}>
+      {`Round ${job.round}. `}
+      <TextButton onClick={() => go({ ...nothingChosen, round: before.number })}>{`The result of round ${before.number}`}</TextButton> is still here.
+    </span>
   );
 }
 
@@ -132,7 +148,6 @@ const RANK: readonly Check["status"][] = ["failed", "could_not_run", "stale", "r
  */
 function Standing({ onGo }: { onGo: () => void }) {
   const { job, ended } = useProof();
-  const isPhone = useIsPhone();
   const models = useModels().data;
   const { outcome, if_stopped_now: now } = job;
   // The gaps name what is open. Without them the checks do.
@@ -148,8 +163,7 @@ function Standing({ onGo }: { onGo: () => void }) {
           <FinishButton onDone={onGo} />
         </>
       )}
-      {outcome && outcome.shown.length > 0 && <Sentences title="Shown" sentences={outcome.shown} />}
-      {outcome && isPhone && outcome.not_tried.length > 0 && <Sentences title="Not tried" sentences={outcome.not_tried} />}
+      {outcome && outcome.shown.length > 0 && <Shown sentences={outcome.shown} />}
       {gaps.length === 0 && <Checks checks={open.toSorted((a, b) => RANK.indexOf(a.status) - RANK.indexOf(b.status))} onGo={onGo} />}
       {passed.length > 0 && (
         <details>
@@ -162,10 +176,10 @@ function Standing({ onGo }: { onGo: () => void }) {
   );
 }
 
-function Sentences({ title, sentences }: { title: string; sentences: readonly string[] }) {
+function Shown({ sentences }: { sentences: readonly string[] }) {
   return (
     <section>
-      <h3>{title}</h3>
+      <h3>Shown</h3>
       <ul>
         {sentences.map((each) => (
           <li key={each}>{each}</li>

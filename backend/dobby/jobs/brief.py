@@ -30,6 +30,7 @@ from dobby.store.tables import ClauseRow, DecisionRow, JobRow, QuestionRow
 
 from .accepted import accept_no_longer
 from .agreement import add_version, points_about, points_stand_again, read_brief
+from .choices import take_answer
 from .state import is_final, move
 
 
@@ -156,6 +157,7 @@ class Briefs:
             data = {"question_id": question_id}
             await self._events.append(session, job_id, "question.answered", data, person.name)
             await self._carry_to_the_line(session, job, question, person)
+            await take_answer(session, self._events, question, person.name, now)
             await session.flush()
             await self._go_on(session, job, person)
             result = Question.model_validate(question)
@@ -294,7 +296,7 @@ def _change(clause: ClauseRow, edit: ClauseEdit, text: str | None) -> list[str]:
         clause.text, clause.origin = text, ClauseOrigin.WRITTEN
         clause.changed_by = []  # they have put it into the line, or decided against it
         changes.append("reworded")
-    elif edit.confirm and clause.origin == ClauseOrigin.ASSUMED:
+    elif edit.confirm and _is_dobbys_reading(clause):
         clause.origin = ClauseOrigin.CONFIRMED
         changes.append("confirmed")
     if any(each["command_id"] == edit.unchanged_by for each in clause.changed_by):
@@ -309,6 +311,12 @@ def _change(clause: ClauseRow, edit: ClauseEdit, text: str | None) -> list[str]:
         clause.active = edit.active
         changes.append("restored" if edit.active else "withdrawn")
     return changes
+
+
+def _is_dobbys_reading(clause: ClauseRow) -> bool:
+    """Whether there is something to say yes to: a guess, or a line made from later words."""
+    read_later = clause.origin == ClauseOrigin.READ and clause.command_id is not None
+    return clause.origin == ClauseOrigin.ASSUMED or read_later
 
 
 def _note(clause: ClauseRow, changes: list[str]) -> str:

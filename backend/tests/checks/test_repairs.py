@@ -256,7 +256,9 @@ async def test_what_one_missing_package_leaves_open_is_accepted_once(
     assert gap.check_id == found["fails_then_passes"].id
     names = {check.id: key for key, check in found.items()}
     assert {names[id_] for id_ in gap.also} == {"starts_up", "tests_pass", "nothing_broken"}
-    assert gap.text.startswith("Django is not here, so 4 checks of Copy could not be made: “")
+    assert gap.finding.startswith("Django is not here, so 4 checks of Copy could not be made: “")
+    assert gap.text == "Django is not installed here, so nobody has seen it work."
+    assert "with the command under Why" in gap.to_do
     assert "python -m pytest" in gap.resolution
 
     reason = "I run it on my own computer."
@@ -361,14 +363,14 @@ async def test_why_it_broke_is_said_above_the_program(
     assert all("The cause: a space was kept." in each for each in asked)
     outcome = await lab.decide()
     assert outcome.headline == said["headline"]
-    assert any(said["report"] in each for each in outcome.disclosures)
+    assert outcome.said == said["report"], "the cause, and not that the agent said something"
 
     # A sentence that may not stand over the work is told as what it is, since it was judged too.
     said = {"headline": "It dropped 14 zones with a space", "report": ""}
     await lab.tool_call("submit", {}, said, finished_at=lab.services.clock.now())
     outcome = await lab.decide()
     assert outcome.headline == "Complete"
-    assert any("“It dropped 14 zones with a space." in each for each in outcome.disclosures)
+    assert outcome.said.startswith("It dropped 14 zones with a space.")
 
 
 async def test_of_a_document_the_asked_changes_are_listed(lab: World) -> None:

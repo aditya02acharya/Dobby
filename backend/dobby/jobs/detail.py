@@ -12,6 +12,7 @@ from dobby.actions.ledger import Actions
 from dobby.actions.policy import Policy
 from dobby.budget.ledger import Budget
 from dobby.checks import Checks
+from dobby.choices.reading import ChoiceReader
 from dobby.contract import (
     Decision,
     EffectiveLimits,
@@ -68,6 +69,14 @@ class OutcomePreview(Protocol):
     async def preview(self, job_id: str) -> Outcome: ...
 
 
+class ShareOfSaid(Protocol):
+    """`engine.SaidShare`: how much of what the model reads at once people's words take."""
+
+    async def of_job(
+        self, session: AsyncSession, job: JobRow, limits: EffectiveLimits
+    ) -> float: ...
+
+
 class JobReader:
     def __init__(
         self,
@@ -85,6 +94,8 @@ class JobReader:
         facts: Facts,
         materials: Materials,
         rounds: RoundHistory,
+        choices: ChoiceReader,
+        said: ShareOfSaid,
     ) -> None:
         self._database = database
         self._clock = clock
@@ -100,6 +111,8 @@ class JobReader:
         self._facts = facts
         self._materials = materials
         self._rounds = rounds
+        self._choices = choices
+        self._said = said
 
     async def card(self, job_id: str) -> JobCard:
         settings = await self._preferences.get()
@@ -121,6 +134,7 @@ class JobReader:
             own = {
                 "brief": await read_brief(session, job_id),
                 "questions": await _questions(session, job_id),
+                "said_share": await self._said.of_job(session, job, limits),
                 "guesses": await guesses_of(session, job_id),
                 "sources": await _sources(session, job_id),
                 "milestones": await _milestones(session, job_id),
@@ -149,6 +163,7 @@ class JobReader:
             conflicts=await self._conflicts.of_job(job_id),
             deliverables=await self._deliverables.of_job(job_id),
             facts=await self._facts.of_job(job_id),
+            choices=await self._choices.of_job(job_id),
             files=list(materials),
             materials=materials,
             if_stopped_now=None if final else await self._gate.preview(job_id),
@@ -156,7 +171,6 @@ class JobReader:
             prompt_versions=job.prompt_versions,
             viewers=viewers,
             approvers=approvers,
-            round=job.round,
             rounds=await self._rounds.of_job(job_id),
         )
 

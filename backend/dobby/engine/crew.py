@@ -18,10 +18,10 @@ from dobby.tools.finishing import CrewNews, report_of
 
 from . import assistant
 from .assistant import CutOff
-from .context import beginning
 from .handover import end_assistant, not_given
 from .kit import Hold
 from .routing import AT_WORK, assistants_at_work
+from .view import beginning
 
 _SHARE = 0.2  # of the window, for all reports that are given at once
 _GO_ON = (
@@ -30,7 +30,7 @@ _GO_ON = (
 
 
 class Crew:
-    """`assistant.Room` for one run of a job."""
+    """`assistant.Company` for one run of a job."""
 
     def __init__(self, hold: Hold) -> None:
         self._hold = hold

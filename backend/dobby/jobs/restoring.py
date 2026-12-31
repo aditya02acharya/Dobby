@@ -22,6 +22,7 @@ from dobby.store.events import EventLog
 from dobby.store.tables import (
     BriefRow,
     CheckRow,
+    ChoiceRow,
     ClauseRow,
     CommandRow,
     DeliverableRow,
@@ -89,6 +90,7 @@ async def restore(
     await _put_back_answers(back)
     await _put_back_material(back)
     await _put_back_facts(back)
+    await _put_back_choices(back)
     await _put_back_locks(back)
     versions = await _put_back_files(back, blobs)
     await _put_back_checks(back)
@@ -203,6 +205,17 @@ async def _put_back_facts(back: _Back) -> None:
         others = [each for each in fact.previous_values if each not in (then, fact.value)]
         fact.previous_values = [*others, fact.value]
         fact.value, fact.changed_at = then, back.at
+
+
+async def _put_back_choices(back: _Back) -> None:
+    """One that was only weighed later goes, because no file that stands now recommends by it."""
+    rows = await back.session.scalars(select(ChoiceRow).where(ChoiceRow.job_id == back.job.id))
+    for row in rows:
+        if (before := back.to.choices.get(row.id)) is None:
+            await back.session.delete(row)
+        elif before["matter"] != row.matter or before["claim_number"] != row.claim_number:
+            _set(row, {name: before[name] for name in ("matter", "claim_number", "question_id")})
+            row.changed_at = back.at
 
 
 async def _put_back_locks(back: _Back) -> None:

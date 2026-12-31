@@ -50,6 +50,8 @@ function InJob({ job, children }: { job: JobDetail; children: ReactNode }) {
       search: {},
       go: (search: JobSearch) => void navigate({ to: "/jobs/$id", params: { id: job.id }, search }),
       open: nothing,
+      earlier: null,
+      now: { mayAct: false, ended: true },
       mayAct: false,
       ended: true,
       about: null,

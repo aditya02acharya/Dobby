@@ -16,13 +16,16 @@ export interface BlankChoiceProps<T extends string> extends BlankBase {
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** Blue: Dobby guessed it. */
+  guessed?: boolean;
 }
 
-export function BlankChoice<T extends string>({ label, set, value, options, onChange, disabled }: BlankChoiceProps<T>) {
+export function BlankChoice<T extends string>({ label, set, value, options, onChange, disabled, guessed }: BlankChoiceProps<T>) {
   return (
     <select
       className={styles.blank}
       data-set={set || undefined}
+      data-guessed={guessed || undefined}
       aria-label={label}
       value={value}
       disabled={disabled}

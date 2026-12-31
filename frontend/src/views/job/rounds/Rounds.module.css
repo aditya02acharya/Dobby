@@ -1,0 +1,14 @@
+.acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.changed { padding-bottom: var(--s3); font-size: var(--t-small); }
+
+.terms { display: grid; gap: var(--s2); line-height: 1.7; }
+.fixed q { font-family: var(--text-face); }
+
+.share { display: grid; gap: var(--s2); padding: var(--s3) 0; border-bottom: var(--hair); font-size: var(--t-small); line-height: 1.4; }
+.share li { padding: var(--s2) 0; border-top: var(--hair); overflow-wrap: anywhere; }
+.share li > p:first-child { color: var(--ink); font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.verbs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+
+@media (max-width: 960px) {
+  .verbs button, .share button { min-height: 44px; }
+}

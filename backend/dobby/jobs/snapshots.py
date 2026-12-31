@@ -16,6 +16,7 @@ from dobby.store.events import EventLog
 from dobby.store.tables import (
     Base,
     CheckRow,
+    ChoiceRow,
     ClauseRow,
     FactRow,
     JobBudgetRow,
@@ -27,6 +28,7 @@ from dobby.store.tables import (
 )
 
 _ANSWER = ("answer", "agreed", "answered_by", "answered_at", "replaced_by", "seen_at_step")
+_CHOICE = ("job_id", "number", "matter", "claim_number", "question_id", "changed_at")
 _MATERIAL = (
     "use", "use_origin", "quotable", "show_secrets", "rules", "rules_read_at",
     "replaced_by", "removed_at",
@@ -88,6 +90,8 @@ async def keep_state(session: AsyncSession, job: JobRow, row: RoundRow) -> None:
     row.locks = _stored(await session.scalars(locks.order_by(LockedPassageRow.id)))
     facts = await session.scalars(select(FactRow).where(FactRow.job_id == job.id))
     row.facts = {each.id: each.value for each in facts}
+    choices = await session.scalars(select(ChoiceRow).where(ChoiceRow.job_id == job.id))
+    row.choices = {each.id: _values(each, _CHOICE) for each in choices}
     materials = await session.scalars(select(JobFileRow).where(JobFileRow.job_id == job.id))
     row.materials = {each.letter: _values(each, _MATERIAL) for each in materials}
     checks = select(CheckRow).where(CheckRow.job_id == job.id).order_by(CheckRow.id)

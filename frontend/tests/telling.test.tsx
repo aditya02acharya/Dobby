@@ -22,7 +22,7 @@ vi.mock("@/views/job/limits/Verbs", () => ({ Verbs: () => null }));
 
 function draw(children: ReactNode, about: JobDetail = job) {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
-  const value: ProofValue = { job: about, search: {}, go: () => undefined, open: () => undefined, mayAct: true, ended: false, about: null, instruct: () => undefined };
+  const value: ProofValue = { job: about, search: {}, go: () => undefined, open: () => undefined, mayAct: true, ended: false, about: null, earlier: null, now: { mayAct: true, ended: false }, instruct: () => undefined };
   return render(
     <QueryClientProvider client={createQueryClient()}>
       <Proof value={value}>{children}</Proof>

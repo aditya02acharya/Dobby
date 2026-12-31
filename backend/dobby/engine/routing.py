@@ -120,8 +120,8 @@ class _Passing:
                 self.wakes_lead = True
                 await self._line(event)
             case "limits.changed":
-                text = f"{event.actor} changed the limits. Look at them again before you go on."
-                await self._tell(self._at_work, text=text)
+                # What they are now is added when it is read.
+                await self._tell(self._at_work, limits_by=event.actor)
             case "question.answered":
                 question = await self._session.get(QuestionRow, data["question_id"])
                 self.wakes_lead |= question is not None and not question.agreed
@@ -251,15 +251,20 @@ async def tell_newcomer(
 # --- what the lead does with them -------------------------------------------------------------
 
 
+def came_back(job_id: str) -> Any:
+    """Whether a command was meant for an assistant that ended before it read it. From then on it
+    is for the lead."""
+    return exists().where(
+        EventRow.job_id == job_id,
+        EventRow.type == "strand.returned",
+        EventRow.data["command_id"].astext == CommandRow.id,
+    )
+
+
 async def note_seen(session: AsyncSession, job: JobRow, lead_id: str) -> None:
     """The lead has answered a question that had every instruction and answer in it so far."""
     lead = await session.get_one(StrandRow, lead_id)
-    returned = exists().where(
-        EventRow.job_id == job.id,
-        EventRow.type == "strand.returned",
-        EventRow.seq <= lead.told_seq,
-        EventRow.data["command_id"].astext == CommandRow.id,
-    )
+    returned = came_back(job.id).where(EventRow.seq <= lead.told_seq)
     commands = await session.scalars(
         select(CommandRow).where(
             CommandRow.job_id == job.id,

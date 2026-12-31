@@ -269,14 +269,14 @@ async def test_recall_reopens_what_was_shortened(services, job, use) -> None:
             result="A" * 12_000 + "The end",
         )
         session.add(call)
-    first = await use("recall", id="tcl_old")
+    first = await use("recall", id="r1")
     assert "Continue at 12000" in first.text
-    assert (await use("recall", id="tcl_old", start=12_000)).text == "The end"
+    assert (await use("recall", id="r1", start=12_000)).text == "The end"
     await use("take_note", text="Look at the depots")
-    assert (await use("recall", id="notes")).text == "Look at the depots"
+    assert "Look at the depots" in (await use("recall", id="notes")).text
     assert (await use("recall", id="request")).text == job.request
-    with pytest.raises(ToolFailed, match="no earlier result"):
-        await use("recall", id="tcl_other")
+    with pytest.raises(ToolFailed, match="r99"):
+        await use("recall", id="r99")
 
 
 async def test_a_note_belongs_to_the_agent(services, job, use) -> None:
@@ -350,7 +350,7 @@ async def test_recall_reopens_the_decisions_that_the_state_no_longer_shows(
                 DecisionRow(job_id=job.id, text=f"Decision {number}", rationale="", by="a", at=at)
             )
     lines = (await use("recall", id="decisions")).text.splitlines()
-    assert lines[0] == "- Decision 1 (a)"
+    assert (lines[0], lines[-1]) == ("- Decision 30 (a)", "- Decision 1 (a)")
     assert len(lines) == 30
 
 
@@ -530,3 +530,11 @@ async def test_a_search_without_results_says_once_which_kind_it_was(
     assert result.text.splitlines()[0] == says
     assert result.failed == (status == SearchStatus.FAILED)
     assert result.text.count("nothing") == 1
+
+
+async def test_a_value_that_changes_is_to_be_corrected_where_it_is_used(use, report) -> None:
+    """How things stand is only told again at the next cut."""
+    assert (await use("record_fact", name="Buses", value="120")).text == "Buses is now 120."
+    await use("write_deliverable", filename="Bus report.md", text="There are 120 buses.")
+    changed = (await use("record_fact", name="Buses", value="104")).text
+    assert changed.endswith("It is used in 1 deliverable. Correct what still says something else.")

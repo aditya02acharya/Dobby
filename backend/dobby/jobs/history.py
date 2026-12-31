@@ -5,17 +5,19 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from difflib import SequenceMatcher
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
+from dobby.choices.reading import text_says
+from dobby.choices.view import as_contract
 from dobby.contract import (
     Brief,
     ChangedPassages,
     Check,
+    Choice,
     Clause,
     CommandKind,
     CommandStatus,
@@ -27,15 +29,15 @@ from dobby.contract import (
 )
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, NotFound
-from dobby.deliverables.passages import paragraphs
+from dobby.deliverables.passages import changed_paragraphs
 from dobby.deliverables.present import present
-from dobby.evidence.marks import without_markers
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import (
     Base,
     BriefRow,
     CheckRow,
+    ChoiceRow,
     ClauseRow,
     CommandRow,
     DeliverableVersionRow,
@@ -51,10 +53,7 @@ from .snapshots import read_back
 from .state import worked_in_round
 
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
-_MOST_NAMED = 5
-_BEGINNING = 80  # characters of a changed paragraph
 _REMEMBERED = 2_000  # comparisons
-_MANY = 2_000  # paragraphs
 
 
 class RoundHistory:
@@ -102,9 +101,25 @@ class RoundHistory:
                 brief=await _brief_of(session, row, row.closed_at),
                 limits=Limits.model_validate(row.limits),
                 checks=[Check.model_validate(_row(CheckRow, check)) for check in row.checks],
+                choices=await self._choices(session, row),
                 versions=row.versions_after,
                 sources=list(sources),
             )
+
+    async def _choices(self, session: AsyncSession, row: RoundRow) -> list[Choice]:
+        """As they stood, held against what the files said then."""
+        if not row.choices:
+            return []
+        version = DeliverableVersionRow
+        stored = await session.execute(
+            select(version.deliverable_id, version.number, version.text_sha256).where(
+                version.deliverable_id.in_(row.versions_after), version.text_sha256.is_not(None)
+            )
+        )
+        shas = [sha for id_, number, sha in stored if sha and row.versions_after[id_] == number]
+        texts = [await self._blobs.get_text(sha) for sha in shas]
+        choices = [_row(ChoiceRow, {"id": id_} | each) for id_, each in row.choices.items()]
+        return [as_contract(each, text_says(each, texts)) for each in choices]
 
     async def _changed_files(
         self, before: dict[str, int], after: dict[str, int], texts: _Texts
@@ -134,7 +149,9 @@ class RoundHistory:
         key = (old or "", new)
         if key not in self._compared:
             before = await self._blobs.get_text(old) if old else ""
-            found = await asyncio.to_thread(_compared, before, await self._blobs.get_text(new))
+            found = await asyncio.to_thread(
+                changed_paragraphs, before, await self._blobs.get_text(new)
+            )
             if len(self._compared) >= _REMEMBERED:
                 self._compared.pop(next(iter(self._compared)))
             self._compared[key] = found
@@ -167,7 +184,15 @@ async def _load(session: AsyncSession, job: JobRow) -> _Records:
         if command.kind in _INSTRUCTIONS and command.status != CommandStatus.SUPERSEDED:
             commands[command.round].append(command)
     row = RoundRow
-    states = (row.clauses, row.answers, row.locks, row.facts, row.materials, row.checks)
+    states = (
+        row.clauses,
+        row.answers,
+        row.locks,
+        row.facts,
+        row.materials,
+        row.checks,
+        row.choices,
+    )
     of_job = select(RoundRow).where(RoundRow.job_id == job.id).order_by(RoundRow.number)
     # The page reads this every few seconds. How everything stood is for whoever opens a round.
     rounds = (await session.scalars(of_job.options(*map(defer, states)))).all()
@@ -246,23 +271,3 @@ async def _brief_of(session: AsyncSession, row: RoundRow, ended: datetime) -> Br
 
 def _row[Row: Base](table: type[Row], stored: dict[str, Any]) -> Row:
     return table(**read_back(table, stored))
-
-
-def _compared(before: str, after: str) -> tuple[int, int, list[str]]:
-    """How many paragraphs changed, out of how many, and how the first of them begin."""
-    old, new = paragraphs(before), paragraphs(after)
-    # Lines that occur everywhere, such as those of a table, would take minutes in a long text.
-    matcher = SequenceMatcher(None, old, new, autojunk=len(new) > _MANY)
-    changed, same, first = 0, 0, []
-    for tag, start, end, begin, until in matcher.get_opcodes():
-        if tag == "equal":
-            same += until - begin
-            continue
-        changed += max(end - start, until - begin)
-        first += [_beginning(each) for each in new[begin:until] or old[start:end]]
-    return changed, changed + same, first[:_MOST_NAMED]
-
-
-def _beginning(paragraph: str) -> str:
-    plain = without_markers(paragraph).strip("#>*- ")
-    return plain if len(plain) <= _BEGINNING else f"{plain[: _BEGINNING - 1].rstrip()}…"

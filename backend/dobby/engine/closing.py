@@ -8,6 +8,7 @@ What is left to do is worked out from the records, so the next worker goes on wh
 died.
 """
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 from sqlalchemy import func, select
@@ -32,20 +33,21 @@ from dobby.store.tables import (
 )
 from dobby.tools.base import in_one_line
 from dobby.tools.finishing import Submit, report_of
-from dobby.tools.toolbox import Toolbox
+from dobby.tools.lists import claim_line
 
 from .agents import lead_strand
+from .agreement import WORK, Part
 from .calls import run_calls
-from .compaction import start_from
-from .context import ContextTooSmall, beginning
 from .crew import Crew
 from .ending import NOT_BEGUN, StepSize, size_for
+from .equipment import Equipped, equip
 from .handover import ended_in_round
 from .kit import UNKNOWN_WINDOW, Hold, ModelUnfit
 from .log import open_calls
 from .routing import assistants_at_work, note_seen
 from .silence import TEXT_FILES, keep_text
-from .turn import Equipped, ask, equip, room_for_steps
+from .turn import ask, room_for_steps
+from .view import ContextTooSmall, beginning
 
 _MARGIN = 1.06  # the builder of the view leaves about this much free
 _FOUND_SHARE, _REPORTS_SHARE, _FILES_SHARE = 0.2, 0.2, 0.15  # of the question
@@ -76,8 +78,6 @@ async def close_step(hold: Hold, crew: Crew) -> None:
         return
     await hold.say("Writing down what there is")
     try:
-        if not_begun:
-            await _start(hold, job, lead)
         if await _step(hold, lead):
             await _end(hold)
     except _NO_USE_ASKING:  # nobody is asked at the end: what exists is checked
@@ -92,7 +92,9 @@ async def _step(hold: Hold, lead: StrandRow) -> bool:
             job.step += 1
             job.closing_steps = (job.closing_steps or 1) - 1
             await hold.kit.events.append(session, job.id, "step.started", {"step": job.step})
-    agent = _small(await equip(hold, job, lead, "closing"), await size_for(hold, job))
+    size = await size_for(hold, job)
+    agent = _small(await equip(hold, job, lead, "closing"), size)
+    agent = replace(agent, found=await _found(hold, job, size.question))
     if calls:
         room = await room_for_steps(hold, agent)
     else:
@@ -109,18 +111,11 @@ async def _step(hold: Hold, lead: StrandRow) -> bool:
 
 def _small(agent: Equipped, size: StepSize) -> Equipped:
     """With the tools for writing only, and no more to read than the money that was kept allows."""
-    box = agent.turn.box
-    fewer = Toolbox(
-        {name: tool for name, tool in box.by_name.items() if name in _TOOLS},
-        [spec for spec in box.specs if spec.name in _TOOLS],
-        box.prompts,
-        box.left_out,
-    )
     output = min(agent.model.max_output_tokens or size.answer, size.answer)
     enough = int((size.question + output) * _MARGIN)
     window = min(agent.model.context_tokens or UNKNOWN_WINDOW, enough)
     model = agent.model.model_copy(update={"context_tokens": window, "max_output_tokens": output})
-    return replace(agent, model=model, turn=replace(agent.turn, box=fewer, window=window))
+    return replace(agent, model=model, turn=replace(agent.turn, box=agent.turn.box.only(_TOOLS)))
 
 
 async def _is_missing(hold: Hold) -> bool:
@@ -144,47 +139,48 @@ async def _is_missing(hold: Hold) -> bool:
         return any(at is None or (newest is not None and at < newest) for at in written)
 
 
-async def _start(hold: Hold, job: JobRow, lead: StrandRow) -> None:
-    """A view with what was found and the files as they are, and nothing of the way there. Reports
-    that the lead had before are in it again, because its conversation is not."""
-    tokens = (await size_for(hold, job)).question
-    async with hold.write() as (session, job):
-        claims = await _claims(session, job.id)
+async def _found(hold: Hold, job: JobRow, tokens: int) -> tuple[Part, ...]:
+    """What was found and the files as they are. Reports that the lead had before are there again,
+    because the way to them is not."""
+    async with hold.write() as (session, _):
+        rows = await _claims(session, job.id)
         reports = await ended_in_round(session, job.id, job.round)
     share = int(tokens * _REPORTS_SHARE) // max(1, len(reports))
-    parts = [
-        "The work has been stopped, and this is what there is.",
-        _titled("What was found", shorten("\n".join(claims), int(tokens * _FOUND_SHARE), _MORE)),
-        *(
-            f"Report of {in_one_line(each.title)}:\n" + beginning(report_of(each), share, each.id)
-            for each in reports
-        ),
-        *await _files(hold, int(tokens * _FILES_SHARE)),
+    told = [
+        Part(
+            "reports",
+            f"Report of {in_one_line(each.title)}:\n{beginning(report_of(each), share, each.id)}",
+            each.id,
+            in_one_line(each.title),
+            group=WORK,
+        )
+        for each in reports
     ]
-    await start_from(hold, lead, "\n\n".join(filter(None, parts)), [each.id for each in reports])
+    said = "\n".join(part.text for part in told)
+    claims = [claim_line(row) for row in rows if f"[^c{row.number}]" not in said]
+    text = shorten("\n".join(claims), int(tokens * _FOUND_SHARE), _MORE)
+    found = [Part("found", text, "claims", "what was found", group=WORK)] if text else []
+    return (*found, *told, *await _files(hold, int(tokens * _FILES_SHARE)))
 
 
-async def _files(hold: Hold, tokens: int) -> list[str]:
+async def _files(hold: Hold, tokens: int) -> list[Part]:
     written = [
         each for each in await hold.kit.deliverables.of_job(hold.job_id) if each.current_version
     ]
     share = tokens // max(1, len(written))
-    return [
-        f"{each.filename}, version {each.current_version}:\n"
-        + shorten(await hold.kit.deliverables.text(hold.job_id, each.id), share, _MORE)
-        for each in written
-    ]
+    parts = []
+    for each in written:
+        text = shorten(await hold.kit.deliverables.text(hold.job_id, each.id), share, _MORE)
+        name = f"{each.filename}, version {each.current_version}"
+        parts.append(Part("files", f"{name}:\n{text}", each.filename, name, group=WORK))
+    return parts
 
 
-def _titled(title: str, text: str) -> str:
-    return f"{title}:\n{text}" if text else ""
-
-
-async def _claims(session: AsyncSession, job_id: str) -> list[str]:
+async def _claims(session: AsyncSession, job_id: str) -> Sequence[ClaimRow]:
     rows = await session.scalars(
         select(ClaimRow).where(ClaimRow.job_id == job_id).order_by(ClaimRow.number)
     )
-    return [f"- {row.text} [^c{row.number}]" for row in rows]
+    return rows.all()
 
 
 async def _end(hold: Hold) -> None:
@@ -197,7 +193,7 @@ async def _end(hold: Hold) -> None:
             .limit(1)
         )
     if claims and written is None:
-        await _store(hold, "\n".join([_NOT_WRITTEN_UP, "", *claims]))
+        await _store(hold, "\n".join([_NOT_WRITTEN_UP, "", *map(claim_line, claims)]))
     async with hold.write() as (session, job):
         job.closing_steps = 0
         await hold.enter(session, job, Phase.CHECK)

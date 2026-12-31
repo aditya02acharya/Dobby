@@ -190,7 +190,7 @@ async def test_a_line_is_not_met_by_what_was_judged_with_other_words(world, revi
     assert after.brief.clauses[0].changed_by == []
     assert after.status == JobStatus.PARTIAL
     [gap] = after.outcome.gaps
-    assert "no longer counts" in gap.text
+    assert "no longer counts" in gap.finding
 
 
 async def test_taking_back_and_thinking_better_of_it_costs_a_result_nothing(world, reviewer, clock):

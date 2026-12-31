@@ -37,6 +37,8 @@ class JobRow(Base):
     title: Mapped[str]
     request: Mapped[str]
     mode: Mapped[JobMode] = mapped_column(default=JobMode.SUBSTANTIAL)
+    # Asked to choose, compare or recommend, so options may be weighed.
+    to_choose: Mapped[bool] = mapped_column(default=False)
     phase: Mapped[Phase] = mapped_column(default=Phase.TRIAGE)
     status: Mapped[JobStatus] = mapped_column(default=JobStatus.QUEUED)
     activity: Mapped[str] = mapped_column(default="")

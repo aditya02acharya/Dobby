@@ -329,6 +329,7 @@ def upgrade() -> None:
         sa.Column("title", sa.Text(), nullable=False),
         sa.Column("request", sa.Text(), nullable=False),
         sa.Column("mode", sa.String(40), nullable=False),
+        sa.Column("to_choose", sa.Boolean(), nullable=False),
         sa.Column("phase", sa.String(40), nullable=False),
         sa.Column("status", sa.String(40), nullable=False),
         sa.Column("activity", sa.Text(), nullable=False),
@@ -760,8 +761,10 @@ def upgrade() -> None:
         sa.Column("guesses", postgresql.JSONB(), nullable=False),
         sa.Column("sent", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("disclosures", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("said", sa.Text(), nullable=False),
         sa.Column("shown", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("not_tried", postgresql.ARRAY(sa.Text()), nullable=False),
+        sa.Column("usual", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
@@ -804,6 +807,35 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_questions")),
         sa.UniqueConstraint("job_id", "number", name=op.f("uq_questions_job_id_number")),
     )
+    op.create_table(
+        "choices",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("job_id", sa.Text(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
+        sa.Column("matter", postgresql.JSONB(), nullable=False),
+        sa.Column("claim_number", sa.Integer(), nullable=False),
+        sa.Column("question_id", sa.Text(), nullable=True),
+        sa.Column("changed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["jobs.id"],
+            name=op.f("fk_choices_job_id"),
+            ondelete="CASCADE",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.ForeignKeyConstraint(
+            ["question_id"],
+            ["questions.id"],
+            name=op.f("fk_choices_question_id"),
+            ondelete="SET NULL",
+            initially="DEFERRED",
+            deferrable=True,
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_choices")),
+        sa.UniqueConstraint("job_id", "number", name=op.f("uq_choices_job_id_number")),
+    )
+    op.create_index(op.f("ix_choices_question_id"), "choices", ["question_id"], unique=False)
     op.create_table(
         "reproductions",
         sa.Column("id", sa.Text(), nullable=False),
@@ -860,6 +892,7 @@ def upgrade() -> None:
         sa.Column("answers", postgresql.JSONB(), nullable=False),
         sa.Column("locks", postgresql.JSONB(), nullable=False),
         sa.Column("facts", postgresql.JSONB(), nullable=False),
+        sa.Column("choices", postgresql.JSONB(), nullable=False),
         sa.Column("materials", postgresql.JSONB(), nullable=False),
         sa.Column("checks", postgresql.JSONB(), nullable=False),
         sa.Column("spent_usd", sa.Numeric(precision=20, scale=10), nullable=False),
@@ -1088,6 +1121,8 @@ def upgrade() -> None:
         sa.Column("shows", sa.Text(), nullable=False),
         sa.Column("not_tried", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("resolution", sa.Text(), nullable=False),
+        sa.Column("plain", sa.Text(), nullable=False),
+        sa.Column("to_do", sa.Text(), nullable=False),
         sa.Column("lacks", postgresql.ARRAY(sa.Text()), nullable=False),
         sa.Column("basis", sa.Text(), nullable=False),
         sa.Column("reviewer", sa.Text(), nullable=False),
@@ -1405,7 +1440,6 @@ def upgrade() -> None:
         sa.Column("raw", postgresql.JSON(), nullable=False),
         sa.Column("model", sa.Text(), nullable=False),
         sa.Column("tokens", sa.Integer(), nullable=False),
-        sa.Column("superseded", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
@@ -1669,6 +1703,7 @@ def upgrade() -> None:
         sa.Column("result", sa.Text(), nullable=False),
         sa.Column("data", postgresql.JSONB(), nullable=False),
         sa.Column("error", sa.Text(), nullable=False),
+        sa.Column("about", sa.Text(), nullable=False),
         sa.Column("action_id", sa.Text(), nullable=True),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
@@ -1783,6 +1818,8 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_reproductions_job_id"), table_name="reproductions")
     op.drop_index(op.f("ix_reproductions_file_id"), table_name="reproductions")
     op.drop_table("reproductions")
+    op.drop_index(op.f("ix_choices_question_id"), table_name="choices")
+    op.drop_table("choices")
     op.drop_table("questions")
     op.drop_index(op.f("ix_outcomes_job_id"), table_name="outcomes")
     op.drop_table("outcomes")

@@ -235,19 +235,20 @@ test("a limit is changed where it stands", async ({ page }) => {
   await accessible(page);
 });
 
-test("the head counts the assistants, and leaves out the one that leads them", async ({ page }) => {
+test("the assistants are said, without the one that leads them", async ({ page }) => {
   await open(page, DEPOT);
-  await page.getByRole("button", { name: "1 assistant", exact: true }).click();
-  const list = page.getByRole("dialog", { name: "Assistants" });
+  // On a wide screen they stand beside the sheet, and the head does not count them too.
+  if (isPhone(page)) await page.getByRole("button", { name: "1 assistant", exact: true }).click();
+  const list = page.getByRole("region", { name: "Assistants" });
   await expect(list).toContainText("Workbook repair");
   await expect(list).toContainText("Replacing the typed number in D7");
-  await expect(list, "what the lead wrote for it is not for the person").not.toContainText("check every other input cell");
+  await expect(list, "how to do it is told to the assistant").not.toContainText("check every other input cell");
   await expect(list).not.toContainText("Board paper");
 });
 
 test("a finished job says what is missing, and asks whether it was right", async ({ page }) => {
   await open(page, "/jobs/job_timetable");
-  await expect(page.getByRole("region", { name: "How it came out" })).toContainText("Closes when you add route 14");
+  await expect(page.getByRole("region", { name: "How it came out" })).toContainText("Route 14 has no December figures.");
   await page.getByRole("button", { name: "Partial", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "How it was decided" })).toContainText("Accepted by Mara Lindqvist");
   await accessible(page);
@@ -255,7 +256,7 @@ test("a finished job says what is missing, and asks whether it was right", async
   await accessible(page);
   await page.getByRole("button", { name: "No", exact: true }).click();
   // The next thing is to say what should be different, so the cursor is there already.
-  await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox")).toBeFocused();
+  await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox").first()).toBeFocused();
   await expect(page.getByText(/^About/)).toHaveCount(0);
   await expect(page.getByText("You said this was wrong.").filter({ visible: true }).first()).toBeVisible();
 });
@@ -294,7 +295,7 @@ test("a small question gets a slip with its reason, and can be gone on with", as
   await expect(page.getByText(/^Finished .*\d\d:\d\d for \$\d+\.\d\d\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy with its source" })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "Go on with this job" }).click();
-  await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Go on with this job" }).getByRole("textbox").first()).toBeVisible();
   await expect(page.getByText("Complete", { exact: true })).toHaveCount(0);
   await accessible(page);
   await fits(page);

@@ -2,6 +2,7 @@ import type {
   Action,
   Check,
   CheckStatus,
+  Choice,
   Claim,
   ClaimKind,
   ClaimMark,
@@ -460,6 +461,8 @@ export interface JobFixture {
   projects?: Record<string, Record<string, string>>;
   sites?: Record<string, Record<string, { type: string; body: string }>>;
   questions?: Record<string, PageContent>;
+  /** How a choice comes out after a change, by the criterion and how much it then counts: "price none". */
+  weighed?: Record<string, Choice>;
 }
 
 type Given = Pick<JobDetail, "id" | "title" | "request" | "status" | "spend"> & Partial<JobDetail>;
@@ -547,6 +550,7 @@ export function job(given: Given): JobDetail {
     facts: [],
     checks: [],
     actions: [],
+    choices: [],
     milestones: [],
     decisions: [],
     strands: [],
@@ -598,6 +602,7 @@ export function card(detail: JobDetail): JobCard {
     nothing_new_since: true,
     standing_id: true,
     deliverable_kinds: true,
+    round: true,
   };
   return Object.fromEntries((Object.keys(fields) as (keyof JobCard)[]).map((key) => [key, detail[key]])) as unknown as JobCard;
 }

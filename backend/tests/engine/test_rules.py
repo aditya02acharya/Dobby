@@ -53,7 +53,7 @@ def names_the_supplier(request):
 
 
 def judge(request):
-    if "<rules>" not in request.last_user:
+    if "<rules>" not in request.told:
         return answer(request, verdict="met", seen="There.", quote="Merrin supplies the line.")
     said = {"rule": 1, "seen": "Merrin", "verdict": "kept", "quote": "Merrin supplies the line."}
     return answer(request, judgements=[said])

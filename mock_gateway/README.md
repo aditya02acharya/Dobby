@@ -91,6 +91,7 @@ long as no mail server is set.
 | `mock/plain` | Behaves well. Fills any schema; calls the tools named in the last user message |
 | `mock/documents` | Reads the files of a job to the end and sums them up in their own words, with citations. Keeps the uses of the files: lists the rules of one, cites nothing from a background |
 | `mock/deck` | Makes the slides asked for, such as “eight slides”, from the sentences of a file, in the look of another one that was handed over for its look |
+| `mock/choice` | Weighs the options in a table that was handed over (`Name \| price in € \| delivery in weeks`, one line each) with `weigh_options`, and recommends what comes first. “The price matters a lot” in the request says how much a column counts |
 | `mock/reasoning` | The same, and returns its reasoning |
 | `mock/router` | Publishes a price of `-1`; reports a real cost |
 | `mock/unpriced` | Publishes no price and reports no cost |

@@ -1,7 +1,7 @@
 """The tools an agent has at one step, and how they are described to its model."""
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Container, Iterable
+from dataclasses import dataclass, replace
 
 from dobby.core.tokens import json_tokens
 from dobby.gateway.types import ToolSpec
@@ -13,8 +13,9 @@ from .schema import short_schema
 # What a job can least do without comes first. A model that reads little gets as many as fit.
 _MOST_NEEDED = (
     "submit", "recall", "write_deliverable", "read_file", "search_web", "open_page", "cite",
+    "weigh_options",
     "read_source", "open_point", "edit_deliverable", "list_files", "run_code", "register_file",
-    "reproduce", "propose_email", "record_conflict", "propose_request", "take_note",
+    "reproduce", "propose_email", "record_conflict", "propose_request", "keep_in_view", "take_note",
 )  # fmt: skip
 # And where the result can only come out of a program, such as a workbook or a repaired file.
 _TO_BUILD = ("submit", "recall", "read_file", "run_code", "register_file", "reproduce")
@@ -61,6 +62,11 @@ class Toolbox:
             tuple(prompt for name, prompt in described.items() if name in fitting),
             tuple(name for name in chosen if name not in fitting),
         )
+
+    def only(self, names: Container[str]) -> Toolbox:
+        """The same, with fewer tools."""
+        tools = {name: tool for name, tool in self.by_name.items() if name in names}
+        return replace(self, by_name=tools, specs=[s for s in self.specs if s.name in names])
 
 
 def spec_tokens(spec: ToolSpec) -> int:

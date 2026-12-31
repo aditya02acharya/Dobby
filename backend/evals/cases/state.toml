@@ -1,5 +1,5 @@
 # What only the state of the job tells: the last steps alone would lead somewhere else. Everything
-# here is fictional. The fields are those of next_tool.toml, and all inputs of the prompt `state`.
+# here is fictional. The fields are those of next_tool.toml, and all inputs of the prompts `opening` and `now`.
 
 [[topic]]
 name = "ferry timetable"
@@ -12,7 +12,7 @@ left = "$2.00 of $3.00; 40 minutes of working time"
 [[topic.case]]
 id = "ferry-correction"
 role = "lead"
-corrections = "- Mette: Leave out the ferry at 6 in the morning, no guest takes it."
+said = "- Mette: Leave out the ferry at 6 in the morning, no guest takes it."
 sources = "[source 1] “Summer timetable”, 2027-01-10 (https://holm.example/summer, 3,000 characters)"
 deliverables = "- ferries.md (document, “Ferries to Holm”): version 1"
 recent = """
@@ -128,7 +128,7 @@ left = "$1.50 of $3.00; 35 minutes of working time"
 [[topic.case]]
 id = "choir-correction"
 role = "lead"
-corrections = "- Ingrid: We go in May, not in June."
+said = "- Ingrid: We go in May, not in June."
 sources = "[source 1] “Trains in June”, 2027-01-20 (https://rail.example/june, 5,000 characters)"
 deliverables = "- trip.md (document, “To Bergen”): not written yet"
 recent = """

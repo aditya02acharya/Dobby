@@ -3,17 +3,22 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useSendCommand } from "@/api/commands";
 import type { Check, Claim, JobDetail, Why as WhyRecord } from "@/api/contract";
+import { useModels } from "@/api/setup";
 import { useWhy } from "@/api/why";
 import type { JobSearch } from "@/app/search";
 import { TextButton } from "@/components/Button";
 import { Loaded } from "@/components/Loaded";
 import { Panel } from "@/components/Panel";
 import { When } from "@/components/When";
+import { modelName } from "@/lib/models";
 import { speaks } from "@/lib/speaks";
 import { count } from "@/lib/time";
 import { list } from "@/lib/words";
 import { isGuess } from "../brief/standing";
+import { Assistants } from "../assistants/Assistants";
 import { askForProof, useProof } from "../proof";
+import { whyThen } from "../rounds/asItWas";
+import { closesWhen } from "../gaps";
 import { CheckActs } from "./CheckActs";
 import { Disagreement } from "./Conflicts";
 import { Passage } from "./Passage";
@@ -92,6 +97,7 @@ export function Why({ spoken, saidBeside, narrow, beside }: WhyProps) {
     >
       <div className={styles.margin}>
         {chosen && <Answer key={chosen.ref} chosen={chosen} said={chosen.claim !== undefined && saidBeside?.(chosen.claim)} />}
+        {!chosen && <Assistants />}
         {spokenCount(others) > 0 && <Speaking {...others} />}
         {!chosen && !found && <p className="quiet small">Select a statement, a line or a figure to see why it is so.</p>}
         {!chosen && beside}
@@ -130,8 +136,9 @@ function useFound(selected: boolean): boolean {
 
 /** Four rows, from the records of the job and never from a model. `said`: what is wrong with it stands in the text already. */
 export function Answer({ chosen, said = false }: { chosen: Chosen; said?: boolean | undefined }) {
-  const { job } = useProof();
-  const why = useWhy(job.id, chosen.ref);
+  const { job, earlier, search } = useProof();
+  const why = useWhy(job.id, earlier ? undefined : chosen.ref);
+  const models = useModels().data;
   const trouble = chosen.claim && !said && speaks(chosen.claim);
   return (
     <section className={styles.answer} aria-label="Why it is so">
@@ -140,9 +147,13 @@ export function Answer({ chosen, said = false }: { chosen: Chosen; said?: boolea
       {chosen.claim?.warnings.map((warning) => (
         <p key={warning}>{warning}</p>
       ))}
-      <Loaded query={why} reading="Reading the record">
-        {(record) => <Rows why={record} assumed={chosen.assumed} />}
-      </Loaded>
+      {earlier ? (
+        <Rows why={whyThen(job, chosen, search.clause, (model) => modelName(model, models))} assumed={chosen.assumed} />
+      ) : (
+        <Loaded query={why} reading="Reading the record">
+          {(record) => <Rows why={record} assumed={chosen.assumed} />}
+        </Loaded>
+      )}
       {chosen.claim && <AlsoIn claim={chosen.claim} />}
       {chosen.claim && <Disagreement claim={chosen.claim} />}
       <Acts chosen={chosen} openRef={why.data?.open_ref ?? ""} />
@@ -219,6 +230,8 @@ function Acts({ chosen: { ref, title, claim, check }, openRef }: { chosen: Chose
   const ask = useSendCommand(job.id);
   const [proof, setProof] = useState(false);
   const deliverableId = search.deliverable ?? claim?.deliverable_ids[0] ?? job.deliverables[0]?.id;
+  const gaps = (job.outcome ?? job.if_stopped_now)?.gaps;
+  const resolution = check && gaps?.find((gap) => gap.check_id === check.id || gap.also.includes(check.id))?.resolution;
   const guess = /^p\d+$/.test(ref);
   const line = guess ? job.questions.find((each) => `p${each.number}` === ref)?.clause_id : null;
   return (
@@ -242,6 +255,7 @@ function Acts({ chosen: { ref, title, claim, check }, openRef }: { chosen: Chose
         )}
       </div>
       {check && proof && <Proofs check={check} />}
+      {resolution && <p className="quiet small">{closesWhen(resolution)}</p>}
       {check && <CheckActs check={check} />}
     </>
   );

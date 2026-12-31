@@ -9,6 +9,7 @@
 .about { font-size: var(--t-small); line-height: 1.4; }
 .steps { display: block; max-height: 6em; overflow-y: auto; }
 .place { font-weight: 700; margin-inline-end: var(--s2); }
+.places { display: grid; gap: var(--s1); list-style: decimal; padding-inline-start: 1.4em; overflow-wrap: anywhere; }
 .about q { font-family: var(--text-face); font-size: var(--t-body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 
 .ledger { margin-top: var(--s3); font-size: var(--t-small); line-height: 1.35; }

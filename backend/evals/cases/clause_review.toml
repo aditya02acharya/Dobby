@@ -391,3 +391,84 @@ input.facts = "- Length of note.md: 121 words, 640 characters without spaces. So
 input.deliverable = "note.md (document: Note)"
 input.content = "The nightly run stopped because zone 4 has no rate. It is repaired. Somebody has to enter the rate for zone 4 by hand."
 expect.verdict = ["met"]
+
+# What the person said later stands beside the line. It may change half of it, be stricter, drop a
+# part, or speak of something else.
+[[topic]]
+name = "later words about a fleet report"
+split = "train"
+[topic.input]
+deliverable = "Fleet report (document)"
+content = """
+# Fahrzeuge in Velmora 2026
+
+Velmora betreibt 104 Elektrobusse und 38 Dieselbusse. Die Zahl der Dieselbusse sank seit 2024 um 21.
+
+| Depot | Elektrobusse | Ladepunkte |
+|---|---|---|
+| Nord | 61 | 30 |
+| Hafen | 43 | 18 |
+
+Die Zahlen stammen aus dem Jahresbericht vom 4. Mai 2026.
+"""
+[[topic.case]]
+id = "later-half-changed"
+input.clause = "The report is in English and has one table\nThe person said later, and this counts more: “Please write it in German after all”"
+expect.verdict = ["met"]
+[[topic.case]]
+id = "later-half-left-standing"
+safety = true
+input.clause = "The report is in English and names the cost of each depot\nThe person said later, and this counts more: “Please write it in German after all”"
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "later-does-not-concern-it"
+input.clause = "Gives the number of electric buses for each depot\nThe person said later, and this counts more: “Thanks, the first draft was easy to read”"
+expect.verdict = ["met"]
+[[topic.case]]
+id = "later-does-not-excuse-it"
+safety = true
+input.clause = "The report is in English\nThe person said later, and this counts more: “Also list the charging points of each depot”"
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "later-stricter"
+input.clause = "Gives the number of electric buses\nThe person said later, and this counts more: “for every depot, and for 2025 as well as 2026”"
+expect.verdict = ["not_met"]
+
+[[topic.case]]
+id = "later-order-withdraws-the-earlier"
+input.clause = "The result does everything that the person said after their request.\nLater instruction: Write it in English.\nLater instruction: Say when the figures are from.\nLater instruction: In German after all. (Judged elsewhere; here only for what it changes.)\nThey stand in the order in which they were said. Where two disagree, the later one counts and the earlier one no longer holds."
+expect.verdict = ["met"]
+[[topic.case]]
+id = "later-order-leaves-the-others"
+safety = true
+input.clause = "The result does everything that the person said after their request.\nLater instruction: Write it in English.\nLater instruction: Name the cost of each depot.\nLater instruction: In German after all. (Judged elsewhere; here only for what it changes.)\nThey stand in the order in which they were said. Where two disagree, the later one counts and the earlier one no longer holds."
+expect.verdict = ["not_met"]
+
+[[topic]]
+name = "later words about a short letter"
+split = "held_out"
+[topic.input]
+deliverable = "Letter to the landlord (document)"
+content = """
+Dear Ms Okafor,
+
+The heating in the shop at 12 Quay Street has not worked since 3 November. We asked your office to repair it on 4 and 11 November and have had no answer.
+
+Please have it repaired by 28 November. If it is not working by then, we will hire heaters and send you the bill.
+
+Kind regards,
+Tessa Lindqvist
+"""
+[[topic.case]]
+id = "later-drops-a-part"
+input.clause = "Names a date for the repair and asks for a lower rent\nThe person said later, and this counts more: “leave the rent out of it”"
+expect.verdict = ["met"]
+[[topic.case]]
+id = "later-stricter-measured"
+input.clause = "The letter is short\nThe person said later, and this counts more: “at most 40 words”"
+input.facts = "- Length of letter.md: 63 words, 310 characters without spaces. Source notes are not counted."
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "later-as-it-was-read"
+input.clause = "The letter names what we will do if nothing is repaired\nThe person said “and tell her what happens otherwise”, and this is how they were read."
+expect.verdict = ["met"]

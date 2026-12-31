@@ -107,6 +107,12 @@ class ModelRequest:
         return next((m.text for m in reversed(self.messages) if m.role == "user"), "")
 
     @property
+    def told(self) -> str:
+        """Everything that is no word of the model and no result: a long job is told how things
+        stand once, and later only what has changed."""
+        return "\n\n".join(m.text for m in self.messages if m.role == "user")
+
+    @property
     def turn(self) -> int:
         """How many times the model has already spoken in this conversation."""
         return sum(m.role == "assistant" for m in self.messages)

@@ -52,6 +52,8 @@ async def test_a_lesson_from_the_request_to_the_outcome(
     for checker in (RunsAlone, ControlsRespond, AnswersHold, InteractionsWork):
         assert checks[checker.name].status == CheckStatus.PASSED, about
     said = " ".join([*outcome.shown, *outcome.not_tried])
+    assert "It was not opened in Safari or Firefox." in outcome.usual, "true of every page"
+    assert not set(outcome.usual) & {*outcome.not_tried, *outcome.disclosures}
     assert "Each of its 6 questions was answered in the page" in said
     calls = {each.tool: each for each in await engine.rows(ToolCallRow, job_id)}
     tried = calls["browse_local"]

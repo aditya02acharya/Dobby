@@ -7,6 +7,7 @@ from dobby.checks.context import CannotCheck, CheckContext
 from dobby.checks.given import added, passed_as_given
 from dobby.checks.nature import PROGRAMS
 from dobby.checks.opening import NothingOpensIt, suffix, trouble
+from dobby.checks.pointing import stands_in
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
 from dobby.checks.vouching import vouching_lines
@@ -36,7 +37,11 @@ class FileOpens(Checker):
         deliverable = ctx.deliverable
         version = ctx.records.version(deliverable)
         if version is None:
-            return failed(f"{deliverable.title} was planned and never written.")
+            return failed(
+                f"{deliverable.title} was planned and never written.",
+                plain=f"“{deliverable.title}” was not written.",
+                to_do="Tell Dobby to write it.",
+            )
         data = await ctx.data()
         try:
             problem = await asyncio.to_thread(trouble, deliverable.filename, data, deliverable.kind)
@@ -44,6 +49,7 @@ class FileOpens(Checker):
             raise CannotCheck(
                 f"Nothing here can open {suffix(deliverable.filename) or 'such'} files.",
                 resolution="a person has opened the file, or it is delivered in another format",
+                to_do="Open the file yourself, and accept it if it is right.",
             ) from error
         if problem:
             return failed(problem)
@@ -170,7 +176,8 @@ class LockedWordingKept(Checker):
         said = []
         if lost:
             altered = f" ({len(near)} of them reworded)" if near else ""
-            said.append(f"{count(len(lost), 'passage')} you wrote or approved is gone{altered}")
+            gone = "is" if len(lost) == 1 else "are"
+            said.append(f"{count(len(lost), 'passage')} you wrote or approved {gone} gone{altered}")
         if back:
             said.append(f"{count(len(back), 'passage')} you deleted came back")
         return failed(
@@ -214,12 +221,12 @@ class NothingCutToPass(Checker):
         deliverable = ctx.deliverable
         before = ctx.records.failed_versions[deliverable.id]
         job_id = ctx.records.job.id
-        old = await ctx.bench.deliverables.text(job_id, deliverable.id, before)
-        new = SearchableText(await ctx.text())
+        old = without_markers(await ctx.bench.deliverables.text(job_id, deliverable.id, before))
+        new = SearchableText(without_markers(await ctx.text()))
         gone = [
             plain_words(_as_read(passage.lstrip("# \n")))
             for passage in _PASSAGES.split(old)
-            if len(passage.split()) >= 5 and not locate(new, passage).found
+            if len(passage.split()) >= 5 and not stands_in(new, passage)
         ]
         if not gone:
             return passed(f"Nothing in version {before}, which failed a check, was cut since.")

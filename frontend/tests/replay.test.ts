@@ -16,7 +16,7 @@ const saved = (seq: number, actor: string) => event(seq, "deliverable.version", 
 
 /** Everything `events.append` is called with. A new type belongs here and in story.ts. */
 const TYPES = [
-  "action.decided action.finished action.proposed action.started action.voided brief.changed brief.read changes.ready check.finished check.planned check.started",
+  "action.decided action.finished action.proposed action.started action.voided brief.changed brief.read changes.ready choice.changed choice.weighed check.finished check.planned check.started",
   "claim.added claim.reviewed closing.started command.applied command.covered command.received command.routed command.withdrawn conflict.found decision",
   "deliverable.added deliverable.passages deliverable.promised deliverable.rendered deliverable.stale deliverable.version fact.changed gateway.changed job.created",
   "job.deleted job.phase job.status job.title limits.changed material.added material.changed material.told kept.answered kept.changed kept.dropped kept.suggested milestone model.called model.changed",
@@ -31,7 +31,7 @@ describe("how it went", () => {
     for (const { detail } of jobs) {
       const story = storyOf(traceOf(detail), detail, []);
       const turns = story.filter(({ turning }) => turning);
-      expect(turns.length).toBeLessThanOrEqual(16);
+      expect(turns.length).toBeLessThanOrEqual(15 + detail.round);
       for (const { title } of story) expect(title).not.toMatch(/undefined|null|\[object|NaN/);
       expect(turns[0]!.title).toBe("Mara Lindqvist asked for this.");
     }

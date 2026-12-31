@@ -11,8 +11,10 @@ from typing import Any
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dobby.actions.policy import limits_in
+from dobby.contract import Settings
 from dobby.store.events import EventLog
-from dobby.store.tables import ClauseRow, CommandRow, EventRow, MessageKind, StrandRow
+from dobby.store.tables import ClauseRow, CommandRow, EventRow, JobRow, MessageKind, StrandRow
 
 from . import wording
 from .log import tell
@@ -21,7 +23,8 @@ from .log import tell
 async def send_word(
     session: AsyncSession, events: EventLog, strand: StrandRow, *, sender: str, **word: str | int
 ) -> None:
-    """`word` has a `command_id` or a `text`. `sender` is "person" or "lead"."""
+    """`word` has a `command_id`, a `text`, or `limits_by`: who changed the limits. `sender` is
+    "person" or "lead"."""
     data = {"strand_id": strand.id, "from": sender} | word
     await events.append(session, strand.job_id, "strand.told", data)
 
@@ -31,13 +34,16 @@ async def unread(session: AsyncSession, strand: StrandRow) -> list[EventRow]:
     return await _told(session, strand, EventRow.seq > strand.told_seq)
 
 
-async def read_words(session: AsyncSession, strand: StrandRow, *, step: int, now: datetime) -> bool:
+async def read_words(
+    session: AsyncSession, strand: StrandRow, settings: Settings, *, step: int, now: datetime
+) -> bool:
     """Add what is unread to the conversation. The caller holds the job's row, and no call of this
     agent waits for its result."""
     words = await unread(session, strand)
     if not words:
         return False
-    text = "\n\n".join([await _in_words(session, strand, word) for word in words])
+    said = [await _in_words(session, strand, settings, word) for word in words]
+    text = "\n\n".join(dict.fromkeys(said))  # limits that changed twice are told once
     await tell(session, strand, text, MessageKind.WORD, step=step, at=now)
     strand.told_seq = words[-1].seq
     return True
@@ -89,7 +95,13 @@ def _about(strand: StrandRow, kind: str) -> Any:
     )
 
 
-async def _in_words(session: AsyncSession, strand: StrandRow, word: EventRow) -> str:
+async def _in_words(
+    session: AsyncSession, strand: StrandRow, settings: Settings, word: EventRow
+) -> str:
+    if by := word.data.get("limits_by"):
+        job = await session.get_one(JobRow, strand.job_id)
+        now = wording.limits(await limits_in(session, job, settings), settings.timezone)
+        return f"{by} changed the limits. They are now:\n{now}"
     text = word.data.get("text", "")
     if command_id := word.data.get("command_id"):
         command = await session.get_one(CommandRow, command_id)

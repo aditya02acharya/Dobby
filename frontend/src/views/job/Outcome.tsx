@@ -9,7 +9,8 @@ import { count, durationInFull } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { useNow } from "@/lib/useNow";
 import { numberWord, phrase } from "@/lib/words";
-import { GapList } from "./GapList";
+import { isGuess } from "./brief/standing";
+import { GapList, IdleGaps } from "./GapList";
 import { sortGaps } from "./gaps";
 import styles from "./Outcome.module.css";
 import { FinishButton } from "./limits/Verbs";
@@ -60,34 +61,46 @@ function Outcome() {
   if (!outcome) return null;
   const { found, unmade, idle } = sortGaps(job);
   const contradicted = job.claims.filter((claim) => claim.evidence.some((passage) => passage.support === "contradicted"));
-  // The same guesses come as sentences too, for those who read the outcome elsewhere.
-  const told = outcome.disclosures.filter((each) => outcome.guesses.length === 0 || !each.startsWith("Dobby assumed"));
+  const isComplete = outcome.status === "complete";
   return (
     <section className={styles.outcome} aria-label="How it came out">
       {/* Where nobody found better words, the stamp has said it already. */}
       {outcome.headline !== "Complete" && <h2>{outcome.headline}</h2>}
+      {isComplete && <Told />}
       <Sent actions={job.actions.filter((action) => outcome.sent.includes(action.id))} />
-      {found.length > 0 && <GapList gaps={found} />}
-      {idle.length > 0 && (
-        <details className={styles.idle}>
-          <summary>{`${count(idle.length, "check")} had nothing to look at`}</summary>
-          <GapList gaps={idle} acts={false} />
-        </details>
-      )}
+      {found.length > 0 && <GapList gaps={found} headline={outcome.headline} />}
+      <IdleGaps gaps={idle} />
       {/* Nobody waits for the checks of a job that was stopped, and the server would not make them. */}
       {unmade.length > 0 && job.status !== "cancelled" && <Unmade gaps={unmade} />}
+      {!isComplete && <Told />}
       {contradicted.length > 0 && <Contradicted claims={contradicted} />}
-      {outcome.guesses.length > 0 && <Guesses guesses={outcome.guesses} />}
-      {(told.length > 0 || (!isPhone && outcome.not_tried.length > 0)) && (
-        <ul className={`${styles.facts} quiet small`}>
-          {told.map((each) => (
-            <li key={each}>{each}</li>
-          ))}
-          {/* On a phone it stands behind the stamp, so that the work begins sooner. */}
-          {!isPhone && outcome.not_tried.map((each) => <li key={each}>{each}</li>)}
-        </ul>
-      )}
+      <Assumed hasBrief={!isPhone} />
+      <Particulars />
     </section>
+  );
+}
+
+/** What Dobby said to its result: the cause of a fault that it repaired, or what stood in its way. */
+export function Told() {
+  const { outcome, deliverables } = useProof().job;
+  if (!outcome?.said) return null;
+  // Of a repair the reviewers have read the cause. Nobody has held anything else against the work.
+  return <p>{deliverables.some(({ repairs }) => repairs) ? outcome.said : `Dobby says: ${outcome.said}`}</p>;
+}
+
+/** What holds for this result and not for every one like it. That stands behind *Not tried*. */
+export function Particulars() {
+  const { outcome } = useProof().job;
+  if (!outcome) return null;
+  // The same guesses come as sentences too, for those who read the outcome elsewhere.
+  const told = [...outcome.disclosures.filter((each) => outcome.guesses.length === 0 || !each.startsWith("Dobby assumed")), ...outcome.not_tried];
+  if (told.length === 0) return null;
+  return (
+    <ul className={`${styles.facts} quiet small`}>
+      {told.map((each) => (
+        <li key={each}>{each}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -148,9 +161,22 @@ function Contradicted({ claims }: { claims: readonly Claim[] }) {
   );
 }
 
-/** What the result rests on and nobody has confirmed. Each can be put right by itself. */
-function Guesses({ guesses }: { guesses: readonly Guess[] }) {
-  const { mayAct, instruct } = useProof();
+/**
+ * What the result rests on and nobody has confirmed. Each can be put right by itself. One in a line
+ * of the brief stands there. Where no brief is in view, one that changes something stands here.
+ */
+export function Assumed({ hasBrief }: { hasBrief: boolean }) {
+  const { job, mayAct, instruct, go } = useProof();
+  // How much something counts is put right on the sheet of the choice, at once and for nothing.
+  const correct = (guess: Guess) => {
+    const choice = job.choices.find(({ question_id: asked }) => asked !== null && asked === guess.question_id);
+    if (choice) go({ choice: choice.id });
+    else instruct({ passage: guess.text, ...(guess.clause_id && { clauseId: guess.clause_id }) });
+  };
+  // A later guess about a line has other words than the line, and those stand nowhere else.
+  const isInLine = ({ clause_id: id, text }: Guess) => job.brief.clauses.some((clause) => clause.id === id && clause.active && isGuess(clause) && unended(clause.text) === unended(text));
+  const guesses = job.outcome?.guesses.filter((guess) => !isInLine(guess) || (!hasBrief && guess.changes !== "little")) ?? [];
+  if (guesses.length === 0) return null;
   return (
     <ul className={styles.gaps} aria-label="What Dobby assumed">
       {guesses.map((guess) => (
@@ -159,7 +185,7 @@ function Guesses({ guesses }: { guesses: readonly Guess[] }) {
           <p className="quiet">
             {guess.why}{" "}
             {mayAct && (
-              <TextButton onClick={() => instruct({ passage: guess.text, ...(guess.clause_id && { clauseId: guess.clause_id }) })}>Correct it</TextButton>
+              <TextButton onClick={() => correct(guess)}>Correct it</TextButton>
             )}
           </p>
         </li>
@@ -167,6 +193,8 @@ function Guesses({ guesses }: { guesses: readonly Guess[] }) {
     </ul>
   );
 }
+
+const unended = (words: string): string => words.trim().replace(/\.$/, "");
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (

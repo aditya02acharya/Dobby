@@ -18,7 +18,7 @@ def write_request(
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "model": call.model_ref.partition("/")[2],
-        "input": [item for message in messages for item in _items(message)],
+        "input": [item for message in messages for item in _items(message, plan)],
         "max_output_tokens": plan.max_output,
         "store": False,
         "include": [_SEALED],  # the reasoning itself, because nothing is stored
@@ -67,7 +67,7 @@ def _tool(tool: ToolSpec) -> dict[str, Any]:
     }
 
 
-def _items(message: Message) -> list[dict[str, Any]]:
+def _items(message: Message, plan: Plan) -> list[dict[str, Any]]:
     content = message.get("content")
     match message["role"]:
         case "tool":
@@ -76,13 +76,17 @@ def _items(message: Message) -> list[dict[str, Any]]:
             return [{"type": "function_call_output", "call_id": call_id, "output": output}]
         case "assistant":
             if kept := kept_items(message, "responses"):
-                return kept
+                return [each for each in kept if plan.return_thoughts or not _is_thought(each)]
             said = [{"type": "output_text", "text": text_of(content)}]
             words = [{"type": "message", "role": "assistant", "content": said}] if content else []
             return words + [_written(call) for call in message.get("tool_calls") or []]
         case role:
             parts = _parts(content) if isinstance(content, list) else content
             return [{"type": "message", "role": role, "content": parts}]
+
+
+def _is_thought(item: dict[str, Any]) -> bool:
+    return item.get("type") == "reasoning"
 
 
 def _written(call: dict[str, Any]) -> dict[str, Any]:

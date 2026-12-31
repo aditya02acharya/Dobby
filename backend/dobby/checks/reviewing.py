@@ -117,6 +117,7 @@ async def find_problems(
             f"{quoted(real[0].where, most=80)}: {real[0].problem}{more}",
             *[_problem_proof(problem) for problem in real],
             resolution=_put_right(real[0].fix) or "the reviewer's objections are dealt with",
+            plain=real[0].problem,
         )
     elif serious:
         result = could_not_run(

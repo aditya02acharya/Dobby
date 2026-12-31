@@ -75,8 +75,7 @@ async def test_a_job_works_for_several_steps_and_is_cached(
     if model != SIMPLE:
         assert turns[0].reasoning == THOUGHT
         assert "signature" in json.dumps(imitation.requests[-1].body["messages"])
-    # Newer models drop what no longer fits, because how things stand is new at each step.
-    assert bool(imitation.dropped) is (model == THINKER)
+    assert not imitation.dropped, "newer models drop thinking when anything before it has changed"
 
     first, *later = [turn.usage for turn in turns]
     assert first.cached_tokens == 0
@@ -126,6 +125,27 @@ async def test_thoughts_are_kept_out_where_the_setting_is_not_known(
     assert asked["thinking"]["block_binding"] == {"prefix_mismatch_behavior": "drop_block"}
     assert [block["type"] for block in again["messages"][1]["content"]] == ["tool_use"]
     assert "thinking" not in again
+
+
+async def test_thinking_that_no_longer_fits_is_left_out_whichever_api_says_so(
+    services: Services, job: JobRow
+) -> None:
+    gateway = await scripted_gateway(services, job.id, preset="custom")
+    details = [{"type": "reasoning.encrypted", "data": "sealed"}]
+    raw = {"role": "assistant", "content": "Rain.", "reasoning_details": details}
+    raw["dobby"] = {"author": gateway.call().model_ref}
+    refusal = {"message": "messages.1: this thinking is bound to a different conversation"}
+    fine = {"message": {"role": "assistant", "content": "Fine."}, "finish_reason": "stop"}
+    used = {"usage": {"prompt_tokens": 5, "completion_tokens": 5}}
+    gateway.answers = [
+        httpx2.Response(400, json={"error": refusal}),
+        httpx2.Response(200, json={"choices": [fine]} | used),
+    ]
+    said = [{"role": "user", "content": "Go on"}, raw, {"role": "user", "content": "And now?"}]
+    assert (await gateway.client.complete(gateway.call(messages=said))).text == "Fine."
+    asked, again = gateway.requests
+    assert asked["messages"][-2]["reasoning_details"] == details
+    assert "reasoning_details" not in again["messages"][-2]
 
 
 async def test_what_another_model_said_is_translated(

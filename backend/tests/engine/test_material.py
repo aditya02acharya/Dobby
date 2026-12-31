@@ -139,13 +139,14 @@ def reads_once(request) -> Reply:
     return submits(request)
 
 
-def shows_what_was_read(request, lines: int) -> None:
-    """What the state calls read is what the model has in front of it."""
-    [result] = request.results("read_file")
+async def counts_what_was_shown(engine: Engine, script: Script, job_id: str, lines: int) -> None:
+    """What the job calls read is what the model had in front of it."""
+    [result] = script.work_requests[1].results("read_file")
     last = max(int(number) for number in re.findall(r"^(\d+)\. Route", result.text, re.MULTILINE))
-    told = re.search(rf"Read: about (\d+) of {lines} lines", request.last_user)
-    assert told, request.last_user
-    assert 10 < int(told[1]) <= last < lines
+    [given] = await engine.services.materials.of_job(job_id)
+    read = re.search(rf"(\d+) of {lines} lines", given.covered.words)
+    assert read, given.covered.words
+    assert 10 < int(read[1]) <= last < lines
 
 
 async def test_a_summary_of_a_long_report_that_was_read_in_part_is_partial(
@@ -169,7 +170,7 @@ async def test_a_summary_of_a_long_report_that_was_read_in_part_is_partial(
     assert 50 < last < 312
     assert report.covered.shown == last
     [gap] = outcome.gaps
-    assert f"pages {last + 1} to 312 of A" in gap.text
+    assert gap.text == f"Not read: pages {last + 1} to 312 of report.pdf."
 
 
 # --- code -----------------------------------------------------------------------------------------
@@ -185,13 +186,14 @@ async def test_a_small_model_is_told_how_much_of_a_file_it_was_really_shown(
     job_id = await add_job(engine, "Summarise A.", file, model=f"{engine.gateway_id}/mock/8k")
     engine.start()
     await engine.until_done(job_id)
-    shows_what_was_read(script.work_requests[1], 150)
+    await counts_what_was_shown(engine, script, job_id, 150)
 
 
 async def test_what_was_opened_while_handing_in_was_not_read(
     engine: Engine, script: Script
 ) -> None:
-    """Both in one answer: nobody has seen the file when the work is handed in."""
+    """Both in one answer: nobody has seen the file when the work is handed in, and the check says
+    so. With what it found the agent is shown the text, and from then on it is read."""
     script.triage = substantial(
         deliverables=[{"kind": "document", "title": "Summary", "covers": ["A"]}]
     )
@@ -206,8 +208,10 @@ async def test_what_was_opened_while_handing_in_was_not_read(
     job_id = await add_job(engine, "Summarise A.", file)
     engine.start()
     outcome = await engine.until_done(job_id)
-    assert outcome.status == JobStatus.PARTIAL, await about(engine, job_id, outcome)
-    assert not await engine.rows(MaterialPartRow, job_id)
+    assert outcome.status == JobStatus.COMPLETE, await about(engine, job_id, outcome)
+    assert "this was not read: A" in script.work_requests[2].told
+    assert len(script.work_requests) == 3
+    assert len(await engine.rows(MaterialPartRow, job_id)) == 1
 
 
 async def test_a_pasted_dump_is_one_line_wherever_the_job_is_described(
@@ -242,7 +246,7 @@ async def test_a_pasted_dump_is_one_line_wherever_the_job_is_described(
     assert (promised.base_file_id, promised.repairs) == (file.file_id, True)
     assert promised.filename == "pasted-code.py"
     first, second, *_ = script.work_requests
-    assert "A pasted-code.py, change (guessed), 3,000 lines" in first.last_user
+    assert "A pasted-code.py, change (guessed), 3,000 lines" in first.told
     assert all("step_700" not in m.text for r in script.seen for m in r.messages)
     [result] = second.results("read_file")
     assert " 81  def step_40():" in result.text
@@ -331,7 +335,7 @@ async def test_the_lead_hears_of_a_file_that_is_added_and_the_record_says_when(
         return submits(request)
 
     def respond(request) -> Reply:
-        assert "error 7 has to be explained" in request.last_user
+        assert "error 7 has to be explained" in request.told
         rule = "error 7 has to be explained"
         return answer(request, rules=[{"text": "It explains error 7.", "quote": rule}])
 
@@ -354,7 +358,7 @@ async def test_the_lead_hears_of_a_file_that_is_added_and_the_record_says_when(
     assert event.data["step"] >= 2
     [row] = [r for r in await engine.rows(JobFileRow, job_id) if r.letter == "B"]
     assert [rule["text"] for rule in row.rules] == ["It explains error 7."]
-    assert "Rules that the result is checked against" in script.work_requests[-1].last_user
+    assert "Rules that the result is checked against" in script.work_requests[-1].told
     assert outcome.gaps, "nobody judged the rules in this test"
 
 
@@ -404,7 +408,7 @@ async def test_what_was_answered_for_an_earlier_run_is_not_open_again(
     engine.start()
     await engine.until_done(job_id)
     asked = next(each for each in script.seen if each.wants("mode", "deliverables"))
-    assert "Asked “Which year?”: 2026" in asked.last_user
+    assert "Asked “Which year?”: 2026" in asked.told
     points = {each.number: each.text for each in await engine.questions(job_id)}
     assert points == {1: "Which year?", 2: "In which language?"}
     assert "2025" not in {line.text for line in await engine.rows(ClauseRow, job_id)}
@@ -443,12 +447,10 @@ async def test_what_two_recalls_in_a_row_bring_back_counts_as_read(engine: Engin
             return row
 
         piece = {"source_id": source.id, "range": [0, 1_000], "place": [0, 1_000]}
-        read = await call(1, "read_file", text, {"shown": [piece]})
-        again = await call(2, "recall", outside("it", text[400:]), {"start": 400}, id=read.id)
+        await call(1, "read_file", text, {"shown": [piece]})
+        again = await call(2, "recall", outside("it", text[400:]), {"start": 400}, id="r1")
         mark = again.result.index("\n") + 1
-        last = await call(
-            3, "recall", again.result[mark + 300 :], {"start": mark + 300}, id=again.id
-        )
+        last = await call(3, "recall", again.result[mark + 300 :], {"start": mark + 300}, id="r2")
         await note_shown(session, strand, [(last, last.result)], at=MOMENT)
         [part] = await session.scalars(select(MaterialPartRow))
         assert (part.start, part.end) == (701, 1_000)

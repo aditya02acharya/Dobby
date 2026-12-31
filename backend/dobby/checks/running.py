@@ -34,7 +34,12 @@ async def make(checker: Checker, ctx: CheckContext) -> CheckResult:
         async with asyncio.timeout(_LONGEST) as limit:
             result = await checker.run(ctx)
     except CannotCheck as reason:
-        return could_not_run(reason.message, resolution=reason.resolution)
+        return could_not_run(
+            reason.message,
+            resolution=reason.resolution,
+            plain=reason.plain,
+            to_do=reason.to_do,
+        )
     except DATABASE_AWAY:
         gone = Unavailable("The database could not be reached.")
         return replace(could_not_run(gone.message), needs=gone)

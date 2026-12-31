@@ -72,7 +72,7 @@ async def test_the_agent_gets_the_colours_as_data_and_none_of_the_words(
     engine.start()
     outcome = await engine.until_done(job_id)
 
-    told = script.work_requests[0].last_user
+    told = script.work_requests[0].told
     [said] = [part for part in told.split("<outside") if "accent1 #E4572E" in part]
     assert said.startswith(' from="A">')
     assert "Titles in Georgia, text in Verdana." in said

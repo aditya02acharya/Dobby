@@ -20,7 +20,8 @@ from .shown_data import NotedData, noted_data, strangers
 FACTUAL = frozenset(DeliverableKind) - WITHOUT_WORDS
 _ON_ITS_OWN = frozenset({ClaimKind.FINDING, ClaimKind.ESTIMATE})  # these need a passage
 _FOUND = frozenset({Located.EXACT, Located.NORMALISED})
-_HARD = ("Number differs", "Unit differs", "Date differs", "The working does not add up")
+_WORKING = "The working does not add up"
+_HARD = ("Number differs", "Unit differs", "Date differs", _WORKING)
 
 
 def named(claim: Claim) -> str:
@@ -45,11 +46,12 @@ class CitationsLocated(Checker):
     watches = frozenset({Watch.FILE, Watch.CLAIMS, Watch.SOURCES})
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        claims = await ctx.claims()
+        claims = [c for c in await ctx.claims() if c.number not in ctx.records.weighed]
         barred = ctx.records.barred
         problems = [
             f"{named(claim)}: {why}" for claim in claims if (why := self._why_not(claim, barred))
         ]
+        first = next((claim for claim in claims if self._why_not(claim, barred)), None)
         used = {each.source_id for claim in claims for each in claim.evidence}
         problems += [
             f"Source {source.number} has no link or file to open."
@@ -60,6 +62,7 @@ class CitationsLocated(Checker):
             return failed(
                 f"{count(len(problems), 'citation')} cannot be relied on. First: {problems[0]}",
                 text_proof("Citations", problems),
+                plain=_nowhere(first) if first else problems[0],
             )
         if not claims:
             return passed("It cites nothing, so there is no passage to find.")
@@ -89,6 +92,13 @@ class CitationsLocated(Checker):
         return f"the source does not contain {quoted(worst[0].quote, most=100)}"
 
 
+def _nowhere(claim: Claim) -> str:
+    said = quoted(claim.text, most=100)
+    if not claim.evidence:
+        return f"Nothing shows where this comes from: {said}"
+    return f"The source does not have the words that this rests on: {said}"
+
+
 def _can_be_opened(kind: SourceKind, url: str | None, file_id: str | None) -> bool:
     return bool(url or file_id) or kind in {SourceKind.TOOL, SourceKind.PERSON}
 
@@ -106,7 +116,7 @@ class FiguresMatchSources(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         claims = await ctx.claims()
-        problems = []
+        problems, plain = [], ""
         for claim in claims:
             passages = [warning for each in claim.evidence for warning in each.warnings]
             problems += [
@@ -114,6 +124,8 @@ class FiguresMatchSources(Checker):
                 for warning in dict.fromkeys([*claim.warnings, *passages])
                 if warning.startswith(_HARD)
             ]
+            if problems and not plain:
+                plain = _differs(claim, problems[0])
         by_number = {each.number: each for each in claims}
         text = await ctx.text()
         problems += _text_against_claims(text, by_number)
@@ -121,7 +133,7 @@ class FiguresMatchSources(Checker):
             behind = await self._behind_note(ctx, block, by_number)
             problems += await asyncio.to_thread(strangers, block, behind, text)
         if problems:
-            return failed(problems[0], text_proof("Differences", problems))
+            return failed(problems[0], text_proof("Differences", problems), plain=plain)
         return passed("Every cited figure and date is in the passage it cites.")
 
     @staticmethod
@@ -139,6 +151,13 @@ class FiguresMatchSources(Checker):
                 *[await ctx.source_text(source) for source in sources],
             ]
         )
+
+
+def _differs(claim: Claim, problem: str) -> str:
+    said = quoted(claim.text, most=100)
+    if _WORKING in problem:
+        return f"The sum behind this does not add up: {said}"
+    return f"The source gives another figure or date than this: {said}"
 
 
 def _text_against_claims(text: str, claims: dict[int, Claim]) -> list[str]:
@@ -200,6 +219,7 @@ class QuotationsExact(Checker):
             return failed(
                 ended(f"The cited source does not say {quoted(wrong[0])}"),
                 text_proof("Quotations", wrong),
+                plain=f"These are not the words of the source: {quoted(wrong[0], most=100)}",
             )
         if not cited:
             return passed("It quotes no source word for word.")

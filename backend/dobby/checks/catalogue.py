@@ -1,11 +1,13 @@
 """Every check there is, in the order people see them.
 
-To add one: write its class in `kinds/` and list it here.
+To add one: write its class in `kinds/`, list it here, and say in `gap_words.py` what a person reads
+when it leaves a gap.
 """
 
 from .kinds import (
     across,
     analysis,
+    choices,
     citations,
     confidence,
     cut_text,
@@ -49,6 +51,7 @@ REGISTRY = Registry(
         support.ConflictsDisclosed(),
         quotable.NotQuoted(),
         confidence.ConfidenceHasABasis(),
+        choices.RecommendationMatches(),
         # By kind
         documents.PagesReadWell(),
         documents.HeadingsInOrder(),

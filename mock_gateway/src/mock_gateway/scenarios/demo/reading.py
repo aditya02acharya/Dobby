@@ -18,6 +18,7 @@ _SOURCE = re.compile(r"\bsource (\d+)\b", re.IGNORECASE)
 _MARKER = re.compile(r"\[\^c(\d+)\]")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _NO_ONE = re.compile(r"\b(nobody|no one|no email|none|do not|don.t)\b", re.IGNORECASE)
+_EARLIER_ROUNDS = "\nEarlier rounds, by the numbers"
 _MOST_TRIES = 2  # of one step; then the script goes on without it
 
 
@@ -96,6 +97,11 @@ class Seen:
     @property
     def is_rehearsed(self) -> bool:
         return story.is_rehearsed(story.asked_in(self.everything_told))
+
+    @property
+    def is_later_round(self) -> bool:
+        """The engine no longer shows the steps of the rounds before."""
+        return _EARLIER_ROUNDS in self.everything_told
 
     @cached_property
     def told_since_handing_in(self) -> str:

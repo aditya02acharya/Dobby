@@ -8,25 +8,32 @@ from dobby.checks.context import CheckContext
 from dobby.checks.later import requirement_words
 from dobby.checks.material import (
     HEADLINE,
+    agreed_words,
     brief_text,
     described,
     focus,
     guesses_text,
+    instruction_words,
     later_words,
     measured_facts,
     other_files,
     shown_text,
     told_above,
 )
-from dobby.checks.records import Subject
+from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Stage, Watch
 from dobby.checks.reviewing import MOST_PICTURES, find_problems, judge_requirement
 from dobby.checks.vouching import without_vouching
 from dobby.contract import CheckMethod, CheckStatus, DeliverableKind
 from dobby.core.errors import DobbyError
 from dobby.gateway.errors import ImagesUnsupported
+from dobby.jobs.instructions import for_last_check
 from dobby.prompts.registry import RenderedPrompt
-from dobby.store.tables import DeliverableRow
+from dobby.sources.said import in_force
+from dobby.store.tables import CommandRow, DeliverableRow
+
+_WORST_FIRST = (CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN)
+_ELSEWHERE = " (Judged elsewhere; here only for what it changes.)"
 
 
 async def _requirement(
@@ -108,17 +115,49 @@ class RequestAnswered(Checker):
     watches = frozenset({Watch.EVERY_FILE, Watch.BRIEF, Watch.ACTIONS, Watch.ABOVE})
 
     async def run(self, ctx: CheckContext) -> CheckResult:
+        """In several questions after many instructions: nobody holds a result to sixty at once.
+        Those that lines of the brief stand for are judged with their lines."""
         records = ctx.records
+        first, *more = for_last_check(records.instructions, records.clauses, records.job.round) or [
+            []
+        ]
+        said = [_said_from(records, first, 0), agreed_words(records)]
         clause = (
             f"The result does everything this request asks for.\nRequest: {records.job.request}"
         )
-        if later := later_words(records):
+        if later := "\n".join(filter(None, said)):
             clause += f"\nWhat the person said afterwards, which counts more:\n{later}"
+        clauses = [clause] + [
+            "The result does everything that the person said after their request.\n"
+            f"{_said_from(records, group, group[0].number)}"
+            for group in more
+        ]
         how = (
             "List the parts of the request and look for each. Something that the result openly "
             "says it could not establish, with the reason, is dealt with."
         )
-        return await _requirement(ctx, records.deliverables, clause, how)
+        results = [await _requirement(ctx, records.deliverables, each, how) for each in clauses]
+        return next(
+            (result for status in _WORST_FIRST for result in results if result.status == status),
+            replace(results[0], proofs=[proof for each in results for proof in each.proofs]),
+        )
+
+
+def _said_from(records: JobRecords, group: Sequence[CommandRow], start: int) -> str:
+    """The instructions of one question among all that were said since, because a later one may
+    have changed them, be it that it is judged in another question or with its line."""
+    asked = {each.id for each in group}
+    since = [each for each in in_force(records.instructions) if each.text and each.number >= start]
+    said = [
+        instruction_words(records, [each]) + ("" if each.id in asked else _ELSEWHERE)
+        for each in since
+    ]
+    if len(since) > len(group):
+        said.append(
+            "They stand in the order in which they were said. Where two disagree, the later one "
+            "counts and the earlier one no longer holds."
+        )
+    return "\n".join(said)
 
 
 class ReadsWell(Checker):

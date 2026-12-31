@@ -23,15 +23,15 @@ function draw(children: ReactNode, more: Partial<ProofValue> = {}) {
   const go = vi.fn<(patch: JobSearch) => void>();
   const instruct = vi.fn<ProofValue["instruct"]>();
   const job: JobDetail = depot.detail;
-  const value: ProofValue = { job, search: {}, go, open: () => undefined, mayAct: true, ended: false, about: null, instruct, ...more };
+  const value: ProofValue = { job, search: {}, go, open: () => undefined, mayAct: true, ended: false, about: null, earlier: null, now: { mayAct: true, ended: false }, instruct, ...more };
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   client.setQueryData(keys.settings, settings);
-  const { container } = render(
+  const { container, unmount } = render(
     <QueryClientProvider client={client}>
       <Proof value={value}>{children}</Proof>
     </QueryClientProvider>,
   );
-  return { go, instruct, container };
+  return { go, instruct, container, unmount };
 }
 
 const claim = (number: number) => depot.detail.claims.find((each) => each.number === number)!;
@@ -117,12 +117,24 @@ describe("Brief", () => {
     draw(<Brief />, { job: { ...fares.detail, status: "partial" }, ended: true });
     expect(screen.getByText("Read: Pages 1 to 140 of 312")).toBeTruthy();
   });
+
+  it("says so too of a document that was changed, and not of code that was repaired", () => {
+    const [first] = fares.detail.materials;
+    const [file] = depot.detail.deliverables;
+    const changed = { ...first!, letter: "A", use: "change" as const, replaced_by: null, covered: { words: "", shown: 0, of: 40, by_program: true } };
+    const job = (kind: "document" | "software"): JobDetail => ({ ...fares.detail, status: "partial", materials: [changed], deliverables: [{ ...file!, kind, base: "A" }] });
+    const { unmount } = draw(<Brief />, { job: job("document"), ended: true });
+    expect(screen.getByText("Only a program went through it")).toBeTruthy();
+    unmount();
+    draw(<Brief />, { job: job("software"), ended: true });
+    expect(screen.queryByText("Only a program went through it")).toBeNull();
+  });
 });
 
 describe("OutcomeOrNotice", () => {
   const checks = [check("cost", null, "The total is right", "failed"), check("opens", null, "The file opens", "stale"), check("links", null, "Links lead somewhere", "stale")];
-  const gaps: Gap[] = checks.map((each) => ({ text: `${each.name}: open`, check_id: each.id, clause_id: null, also: [], resolution: "" }));
-  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], shown: [], not_tried: [], ended_by: "handed_in", guesses: [], sent: [], decided_at: "2026-12-30T10:00:00Z" };
+  const gaps: Gap[] = checks.map((each) => ({ text: `${each.name}: open`, to_do: "", finding: "", check_id: each.id, clause_id: null, also: [], resolution: "" }));
+  const outcome: Outcome = { status: "partial", headline: "Partial", summary: "", gaps, disclosures: [], said: "", shown: [], not_tried: [], usual: [], ended_by: "handed_in", guesses: [], sent: [], decided_at: "2026-12-30T10:00:00Z" };
 
   it("makes one thing to do of the checks that a change put out of date", () => {
     draw(<OutcomeOrNotice />, { job: { ...depot.detail, status: "partial", checks, outcome }, ended: true });
@@ -137,9 +149,64 @@ describe("OutcomeOrNotice", () => {
     draw(<OutcomeOrNotice />, { job: { ...depot.detail, status: "complete", checks: [], claims: [], outcome: done }, ended: true });
     expect(screen.queryByText("Complete")).toBeNull();
   });
+
+  const partial = (many: number): JobDetail => {
+    const found = Array.from({ length: many }, (_, index) => check(`k${index}`, null, `Check ${index}`, "failed"));
+    const wrong = found.map(({ id }, index) => ({ text: `Total ${index} is wrong.`, to_do: "Tell Dobby to correct the total, or accept it.", finding: "", check_id: id, clause_id: null, also: [], resolution: "" }));
+    return { ...depot.detail, status: "partial", claims: [], checks: found, outcome: { ...outcome, headline: "Total 0 is wrong, and more is open.", gaps: wrong } };
+  };
+
+  it("shows three gaps and says how many more there are, and never hides a single one", () => {
+    draw(<OutcomeOrNotice />, { job: partial(7), ended: true });
+    expect(screen.queryByText("Total 0 is wrong."), "the headline says it").toBeNull();
+    expect(screen.getByText("Total 2 is wrong.").closest("details")).toBeNull();
+    expect(screen.getByText("4 more")).toBeTruthy();
+    expect(screen.getByText("Total 3 is wrong.").closest("details")?.open).toBe(false);
+    draw(<OutcomeOrNotice />, { job: partial(4), ended: true });
+    expect(screen.queryByText("1 more")).toBeNull();
+  });
+
+  it("does what the sentence of a gap says", () => {
+    const { instruct } = draw(<OutcomeOrNotice />, { job: partial(2), ended: true });
+    fireEvent.click(screen.getByRole("button", { name: "Tell Dobby: Total 1 is wrong." }));
+    expect(instruct).toHaveBeenCalledWith(expect.objectContaining({ passage: "Total 1 is wrong.", words: "Correct the total." }));
+    fireEvent.click(screen.getByRole("button", { name: "accept it: Total 1 is wrong." }));
+    expect(screen.getByRole("textbox", { name: /Why is this acceptable/ })).toBeTruthy();
+  });
+
+  it("leaves an assumption to the line of the brief that holds it, and keeps one that no line holds", () => {
+    const [line] = depot.detail.brief.clauses;
+    const brief = { ...depot.detail.brief, clauses: [{ ...line!, id: "cl_g", text: "In the brief.", origin: "assumed" as const, changed_by: [] }] };
+    const guess = { why: "", changes: "result" as const, question_id: null };
+    const guesses = [
+      { ...guess, ref: "p1", text: "In the brief", clause_id: "cl_g" },
+      { ...guess, ref: "p2", text: "In no line", clause_id: null },
+    ];
+    const job: JobDetail = { ...partial(1), brief };
+    const { unmount } = draw(<OutcomeOrNotice />, { job: { ...job, outcome: { ...job.outcome!, guesses } }, ended: true });
+    expect(screen.queryByText(/In the brief/)).toBeNull();
+    expect(screen.getByText("Dobby assumed: In no line")).toBeTruthy();
+    unmount();
+    const later = draw(<OutcomeOrNotice />, { job: { ...job, outcome: { ...job.outcome!, guesses: [{ ...guesses[0]!, text: "With tax" }] } }, ended: true });
+    expect(screen.getByText("Dobby assumed: With tax"), "a later guess has other words than its line").toBeTruthy();
+    later.unmount();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    draw(<OutcomeOrNotice />, { job: { ...job, outcome: { ...job.outcome!, guesses } }, ended: true });
+    expect(screen.getByText("Dobby assumed: In the brief"), "on a phone the brief is out of sight").toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("gives the cause of a repair as its own words, and attributes what stood in the way of other work", () => {
+    const [file] = depot.detail.deliverables;
+    const said = { ...partial(1).outcome!, said: "The table had no zone 4." };
+    draw(<OutcomeOrNotice />, { job: { ...partial(1), outcome: said, deliverables: [{ ...file!, repairs: true }] }, ended: true });
+    expect(screen.getByText("The table had no zone 4.")).toBeTruthy();
+    draw(<OutcomeOrNotice />, { job: { ...partial(1), outcome: said }, ended: true });
+    expect(screen.getByText("Dobby says: The table had no zone 4.")).toBeTruthy();
+  });
 });
 
-const unreadable = (id: string): Gap => ({ text: `${id} could not be checked. Nothing has been written yet.`, clause_id: null, check_id: `ck_${id}`, also: [], resolution: "" });
+const unreadable = (id: string): Gap => ({ text: `${id} could not be checked. Nothing has been written yet.`, to_do: "", finding: "", clause_id: null, check_id: `ck_${id}`, also: [], resolution: "" });
 
 describe("the gaps of a job in which nothing was written", () => {
   const outcome = { ...depot.detail.if_stopped_now!, headline: "Blocked", gaps: ["file", "one", "two"].map(unreadable) };
@@ -183,6 +250,23 @@ describe("the foot of a job", () => {
   });
 });
 
+describe("a line with several checks that are open", () => {
+  it("asks once to be checked again, as a second question at the same time is refused", async () => {
+    Element.prototype.scrollIntoView = () => undefined; // jsdom has none
+    const asked = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({})));
+    vi.stubGlobal("fetch", asked);
+    const checks = [check("one", 1, "Met", "stale"), check("two", 1, "Is so in the file", "not_run")].map((each) => ({ ...each, clause_id: "cl_x" }));
+    const [line] = depot.detail.brief.clauses;
+    const brief = { ...depot.detail.brief, clauses: [{ ...line!, id: "cl_x" }] };
+    draw(<Brief />, { job: { ...depot.detail, brief, checks }, search: { clause: "cl_x" }, ended: true });
+    fireEvent.click(screen.getByRole("button", { name: "Check it again" }));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    const reruns = asked.mock.calls.filter(([url]) => String(url instanceof Request ? url.url : url).endsWith("/rerun"));
+    vi.unstubAllGlobals();
+    expect(reruns).toHaveLength(1);
+  });
+});
+
 describe("a line of the brief that Dobby assumed", () => {
   const [line] = depot.detail.brief.clauses;
   Element.prototype.scrollIntoView = () => undefined; // jsdom has none
@@ -196,7 +280,17 @@ describe("a line of the brief that Dobby assumed", () => {
     show([{ command_id: "qu_1", words: "Should it cover the cost? No, only the buses", suggestion: "" }]);
     expect(screen.queryByText("Dobby assumed")).toBeNull();
     expect(screen.queryByRole("button", { name: "That is right" })).toBeNull();
-    expect(screen.getByText("Your later words count")).toBeTruthy();
+    expect(screen.getByText("Changed by what you said")).toBeTruthy();
+  });
+
+  it("offers the words of later as the new line, on an ended job through the next round", () => {
+    const later = [{ command_id: "cmd_9", words: "In French", suggestion: "The report is in French." }];
+    show(later);
+    fireEvent.click(screen.getByRole("button", { name: "Reword the line" }));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "In your words" }).value).toBe("The report is in French.");
+    const ended = draw(<Brief />, { ended: true, search: { clause: "cl_y" }, job: { ...depot.detail, status: "complete", checks: [], brief: { ...depot.detail.brief, clauses: [{ ...line!, id: "cl_y", changed_by: later }] } } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Reword the line" }).at(-1)!);
+    expect(ended.instruct).toHaveBeenCalledWith({ clauseId: "cl_y", words: "The report is in French." });
   });
 
   it("asks for a yes until then", () => {
@@ -215,7 +309,7 @@ describe("the line under a source", () => {
 });
 
 describe("the numbers in the margin of the sheet", () => {
-  it("never lie on top of each other", () => {
+  it("are one mark where several lines rest on one passage, and never lie on top of each other", () => {
     vi.stubGlobal("ResizeObserver", class {
       told: () => void;
       constructor(told: () => void) {
@@ -236,7 +330,8 @@ describe("the numbers in the margin of the sheet", () => {
     const places = [0, 1, 2, 12].map((from) => ({ clause: { ...clause!, id: `c${from}`, number: from + 1 }, from, to: from + 1 }));
     draw(<ClauseNumbers sheet={sheet} places={places} />);
     const tops = screen.getAllByRole("button").map((each) => Number.parseInt(each.style.top, 10));
-    expect(tops).toEqual([100, 126, 152, 178]);
+    expect(tops).toEqual([100, 144]);
+    expect(screen.getByRole("button", { name: "This answers lines 1–3 of the brief" }).textContent).toBe("1–3");
     vi.unstubAllGlobals();
   });
 });
@@ -251,18 +346,18 @@ describe("What a finished job lacks", () => {
       ...depot.detail,
       status: "partial" as const,
       checks,
-      outcome: { headline: "", guesses: [], disclosures: [], not_tried: [], sent: [], gaps: [{ text: "The repair was not run.", clause_id: null, check_id: untried.id, also: [], resolution: "" }] } as unknown as Outcome,
+      outcome: { headline: "", guesses: [], disclosures: [], not_tried: [], sent: [], gaps: [{ text: "The repair was not run.", to_do: "", finding: "", clause_id: null, check_id: untried.id, also: [], resolution: "" }] } as unknown as Outcome,
     },
   });
 
   it("leads to the commands that show it, and nowhere where there is nothing to see", () => {
     const { go } = draw(<OutcomeOrNotice />, lacking([untried]));
-    fireEvent.click(screen.getByRole("button", { name: "Why" }));
+    fireEvent.click(screen.getByRole("button", { name: "Why: The repair was not run." }));
     expect(go).toHaveBeenCalledWith(expect.objectContaining({ check: untried.id, claim: undefined }));
   });
 
   it("offers no proof that is not there", () => {
     draw(<OutcomeOrNotice />, lacking([{ ...untried, proofs: [] }]));
-    expect(screen.queryByRole("button", { name: "Why" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Why/ })).toBeNull();
   });
 });

@@ -37,6 +37,7 @@ class RoundRow(Base):
     answers: Mapped[JsonDict] = mapped_column(default_factory=dict)
     locks: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     facts: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {id: value}
+    choices: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {id: how it stood}
     materials: Mapped[JsonDict] = mapped_column(default_factory=dict)  # {letter: what it was for}
     checks: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     spent_usd: Mapped[Usd] = mapped_column(default=Decimal(0))
@@ -60,5 +61,5 @@ class CutRow(Base):
     equipment: Mapped[str]  # hash of the instructions and the descriptions of the tools
     tokens_before: Mapped[int]
     tokens_after: Mapped[int]
-    parts: Mapped[list[JsonDict]]  # contract.ViewPart
+    parts: Mapped[list[JsonDict]]  # agreement.Part, without its text
     created_at: Mapped[datetime]

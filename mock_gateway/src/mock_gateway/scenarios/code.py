@@ -196,9 +196,7 @@ def _change_and_hand_over(request: ModelRequest, target: Item, code: str, said: 
 
 
 def _items(request: ModelRequest) -> list[Item]:
-    found = {
-        letter: Item(letter, name, use_) for letter, name, use_ in _ITEM.findall(request.last_user)
-    }
+    found = {letter: Item(letter, name, use_) for letter, name, use_ in _ITEM.findall(request.told)}
     return list(found.values())
 
 

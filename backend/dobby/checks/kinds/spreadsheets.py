@@ -13,6 +13,7 @@ from dobby.checks.context import CannotCheck, CheckContext
 from dobby.checks.given import added_words, given_data, passed_as_given
 from dobby.checks.nature import WORKBOOKS
 from dobby.checks.opening import suffix
+from dobby.checks.plainly import as_shown, writes_comma
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, failed, passed
 from dobby.checks.words import count, listed
@@ -56,6 +57,7 @@ async def _data(ctx: CheckContext) -> bytes:
         raise CannotCheck(
             f"Formulas in {suffix(ctx.deliverable.filename)} files cannot be read here.",
             resolution="the workbook is delivered as .xlsx, or a person has gone through it",
+            to_do="Go through the workbook yourself, or tell Dobby to make it an Excel file.",
         )
     return await ctx.data()
 
@@ -128,6 +130,7 @@ class NoFormulaErrors(WorkbookChecker):
                 f"{count(result.error_count, 'formula')} ends in an error. First: "
                 f"{wrong[0] if wrong else 'past the first 20,000 formulas'}",
                 text_proof("Cells", wrong),
+                plain=wrong[0].partition(": ")[0] + " instead of a figure." if wrong else "",
             )
         if not result.formula_count:
             return passed("It has no formulas.")
@@ -177,11 +180,13 @@ class InputsDriveResults(WorkbookChecker):
             if totals and not formulas:
                 return failed(
                     f"It has totals and no formulas, so the results were typed in: "
-                    f"{listed(totals)}."
+                    f"{listed(totals)}.",
+                    plain="Its results were typed in, so they stay as they are when a figure "
+                    "changes.",
                 )
             return passed("No formula depends on a typed number, so there is no input to change.")
         data = await ctx.data()
-        moved, dead = [], []
+        moved, dead, stuck = [], [], []
         async with ctx.workspace() as space:
             await space.put(_FILE, data)
             for where in inputs:
@@ -196,10 +201,12 @@ class InputsDriveResults(WorkbookChecker):
                         )
                         break
                 if not changed:
+                    stuck.append(where)
                     dead.append(f"Changing {where} from {before} moves no formula that reads it.")
         proof = text_proof("Inputs changed in a copy", moved + dead)
         if dead:
-            return failed(dead[0], proof)
+            plain = f"No result follows when the figure in {stuck[0]} is changed."
+            return failed(dead[0], proof, plain=plain)
         return passed(
             f"{count(len(moved), 'input')} changed in a copy, and results followed.", proof
         )
@@ -221,7 +228,8 @@ class TotalsReconcile(WorkbookChecker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         formulas, values = await book_of(ctx), (await _recalculated(ctx)).book
-        wrong, right = [], 0
+        wrong: list[_Wrong] = []
+        right, comma = 0, writes_comma(ctx.records)
         for sheet in values.worksheets:
             source = formulas[sheet.title]
             for spot in _labelled_totals(sheet):
@@ -231,12 +239,41 @@ class TotalsReconcile(WorkbookChecker):
                 if difference is None:
                     continue
                 if difference:
-                    wrong.append(difference)
+                    shape = str(source.cell(spot.row, spot.column).number_format)
+                    wrong.append(_Wrong(spot, *difference, shape))
                 else:
                     right += 1
         if wrong:
-            return failed(wrong[0], text_proof("Totals", wrong))
+            return failed(
+                str(wrong[0]),
+                text_proof("Totals", list(map(str, wrong))),
+                plain=wrong[0].plain(comma),
+            )
         return passed(f"{count(right, 'total')} added up again." if right else "It has no totals.")
+
+
+@dataclass(frozen=True)
+class _Wrong:
+    spot: Place
+    total: float
+    parts: float  # what the numbers above it add up to
+    number_format: str
+
+    def __str__(self) -> str:
+        return (
+            f"{self.spot} is labelled a total and shows {self.total:.12g}. The numbers add up to "
+            f"{self.parts:.12g}."
+        )
+
+    def plain(self, comma: bool) -> str:
+        total, parts = (
+            as_shown(each, self.number_format, comma=comma) for each in (self.total, self.parts)
+        )
+        if total == parts:  # the cell hides the digits in which they differ
+            total, parts = (
+                as_shown(each, "General", comma=comma) for each in (self.total, self.parts)
+            )
+        return f"The total in {self.spot} shows {total}, and its figures come to {parts}."
 
 
 def _is_a_sum(value: object) -> bool:
@@ -259,8 +296,9 @@ def _labelled_totals(sheet: Worksheet) -> Iterator[Place]:
                     yield Place(sheet.title, int(cell.row or 0), int(cell.column or 0))
 
 
-def _difference(sheet: Worksheet, spot: Place) -> str | None:
-    """ "" when it adds up, None when there is nothing above to add, otherwise what is wrong."""
+def _difference(sheet: Worksheet, spot: Place) -> tuple[float, float] | tuple[()] | None:
+    """The total and what its numbers add up to, or nothing when that is the same. None when there
+    is nothing above to add."""
     total = _number(sheet, spot.row, spot.column)
     above = [(row, sheet.cell(row, spot.column).value) for row in range(spot.row - 1, 0, -1)]
     block = list(takewhile(lambda each: is_number(each[1]), _skip_gap(above)))
@@ -282,8 +320,8 @@ def _difference(sheet: Worksheet, spot: Place) -> str | None:
     ]
     allowed = max(abs(total) * 1e-6, 0.005 * (len(block) + 1))
     if any(each is not None and abs(each - total) <= allowed for each in candidates):
-        return ""
-    return f"{spot} is labelled a total and shows {total:g}. The numbers add up to {sum(parts):g}."
+        return ()
+    return total, sum(parts)
 
 
 def _is_year(value: object) -> bool:

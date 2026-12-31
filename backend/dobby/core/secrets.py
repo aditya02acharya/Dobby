@@ -87,6 +87,18 @@ _IN_HEADER = re.compile(
 _IN_LOGIN = re.compile(
     r"(?i)\blogin\(\s{0,20}[^,()\n]{1,200},\s{0,20}(?P<quote>[\"'])(?P<value>[^\s\"']{8,200})(?P=quote)"
 )
+# A pair without names, for `requests` in Python and what is like it.
+_IN_AUTH = re.compile(
+    r"(?i)(?:\bauth[\"']?\s{0,3}[:=]\s{0,3}|\bHTTP(?:Basic|Digest)Auth|\bBasicAuth)[(\[]\s{0,20}"
+    r"(?:username\s{0,3}=\s{0,3})?(?:[\"'][^\"'\n]{0,200}[\"']|[\w.]{1,60}),\s{0,20}(?:password\s{0,3}=\s{0,3})?"
+    r"(?P<quote>[\"'])(?P<value>[^\s\"']{8,200})(?P=quote)"
+)
+# curl -u me:..., also on a line of its own behind a backslash
+_FOR_CURL = re.compile(
+    r"(?<![\w-])(?:-[a-zA-Z]{0,6}u\s{0,3}|--(?:proxy-)?user[\s=]\s{0,3})"
+    r"(?P<quote>[\"']?)[^\s:\"']{1,100}:"
+    r"(?P<value>[^\s\"']{8,200})(?P=quote)"
+)
 # A line of an .env file, whose value goes to its end whatever is in it.
 _SETTING = re.compile(
     r"^[+-]?\s{0,8}(?:export\s)?(?!\w*PUBLIC)[A-Z][A-Z0-9_]{0,60}?"
@@ -100,6 +112,8 @@ _WITHIN = (
     (TOKEN, "earer", _IN_HEADER),
     (TOKEN, "uthorization", _IN_HEADER),
     (PASSWORD, "ogin(", _IN_LOGIN),
+    (PASSWORD, "uth", _IN_AUTH),
+    (PASSWORD, "curl", _FOR_CURL),
 )
 _SMALL_LETTERS = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 # NAME=value, name: value, "name": "value", <name>value</name>, in small letters. The name has to
@@ -107,7 +121,7 @@ _SMALL_LETTERS = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 # PASSWORD_LENGTH holds no password.
 _ASSIGNED = re.compile(
     r"(?P<word>passw(?:or)?d|passwort|passphrase|passcode|(?<![a-z])pass|pwd|secret"
-    r"|kennwort|mot_?de_?passe|contrase(?:ñ|n)a"
+    r"|kennwort|mot_?de_?passe|contrase(?:ñ|n)a|(?<![a-zà-ÿ])(?<!palabra )(?<!palabras )clave"
     r"|token|credentials?"
     r"|(?:api|access|secret|private|account|auth|signing|encryption|master|service|shared|storage)"
     r"[_.-]?key)\d{0,2}"
@@ -115,7 +129,7 @@ _ASSIGNED = re.compile(
     r"(?:(?P<escape>\\)?(?P<quote>[\"'`])(?P<quoted>(?:(?!(?P=quote))\S){8,2000})(?P=quote)"
     r"|(?P<plain>[^\s\"'`<>,;]{8,2000}))"
 )
-_PASSWORDS = ("pass", "pwd", "kennwort", "mot", "contrase")
+_PASSWORDS = ("pass", "pwd", "kennwort", "mot", "contrase", "clave")
 _PLACEHOLDER = re.compile(
     # "my-secret-key-1", and not "my_S3cr3t!": only words, with a number at the most behind them.
     r"(?i)(?:your|my|the|some|insert|change|replace|enter|put|add)[-_.][a-z_.-]*\d{0,4}$"

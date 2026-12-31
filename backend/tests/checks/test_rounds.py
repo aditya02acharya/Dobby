@@ -227,9 +227,13 @@ async def test_an_accepted_gap_that_fails_again_is_asked_again(world, reviewer, 
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
     [gap] = [each for each in outcome.gaps if each.clause_id]
-    assert "accepted in round 1" in gap.text
-    assert "It names two." in gap.text
-    assert "It now says: It names nobody." in gap.text
+    assert "accepted in round 1" in gap.finding
+    assert "It names two." in gap.finding
+    assert "It now says: It names nobody." in gap.finding
+    assert gap.text == (
+        "“Names one supplier” is not met: it names nobody. You accepted it in round 1, as it was "
+        "then."
+    )
     assert gap.resolution == "you accept it again"
     check = (await world.now())["requirement_met"]
     assert check.accepted_in == 1

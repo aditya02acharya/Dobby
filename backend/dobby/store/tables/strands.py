@@ -41,12 +41,11 @@ class MessageKind(StrEnum):
 
 class NoteKind(StrEnum):
     RUNNING = "running"  # the agent's own working notes
+    # And what it wrote down of steps that were about to leave its view.
     FOUND = "found"
     FAILED = "failed"
     OPEN = "open"
     NEXT = "next"
-    SUMMARY = "summary"  # stands in for superseded messages
-    HANDOFF = "handoff"  # what a fresh context starts from
 
 
 class StrandRow(Base):
@@ -72,7 +71,7 @@ class StrandRow(Base):
     facts: Mapped[list[str]] = mapped_column(default_factory=list)
     materials: Mapped[list[str]] = mapped_column(default_factory=list)  # letters
     given_at_step: Mapped[int | None] = mapped_column(default=None)  # the lead has its report
-    # What it asked to keep in view: [{"ref", "start", "end", "tokens", "why", "at_step", "cuts"}].
+    # What it asked to keep in view: [{"ref", "tokens", "why", "at_step", "cuts"}].
     kept: Mapped[list[JsonDict]] = mapped_column(default_factory=list)
     let_go: Mapped[list[str]] = mapped_column(default_factory=list)  # refs, until the next cut
     created_at: Mapped[datetime]
@@ -95,7 +94,6 @@ class MessageRow(Base):
     raw: Mapped[JsonDict] = mapped_column(VerbatimJson)
     model: Mapped[str] = mapped_column(default="")  # opaque reasoning replays only to its author
     tokens: Mapped[int] = mapped_column(default=0)  # estimate
-    superseded: Mapped[bool] = mapped_column(default=False)  # left out of the context
     created_at: Mapped[datetime]
 
 
@@ -107,9 +105,9 @@ class ToolCallRow(Base):
         Index("ix_tool_calls_job_id_state", "job_id", "state"),
     )
 
-    id: Mapped[str] = id_column("tcl")  # what `recall` takes to reopen a result
+    id: Mapped[str] = id_column("tcl")
     job_id: Mapped[str] = job_column(index=False)
-    number: Mapped[int]  # in the order the calls were made, over all agents: "r417"
+    number: Mapped[int]  # in the order they were made, over all agents: "r417"
     strand_id: Mapped[str] = mapped_column(owned_by("strands.id"), index=True)
     message_id: Mapped[str] = mapped_column(owned_by("messages.id"))
     call_id: Mapped[str]  # the model's id for the call
@@ -122,6 +120,7 @@ class ToolCallRow(Base):
     result: Mapped[str] = mapped_column(default="")
     data: Mapped[JsonDict] = mapped_column(default_factory=dict)
     error: Mapped[str] = mapped_column(default="")
+    about: Mapped[str] = mapped_column(default="")  # a few words, such as what was searched for
     action_id: Mapped[str | None] = mapped_column(refers_to("actions.id"), index=True, default=None)
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)

@@ -1,7 +1,8 @@
 """Counting which parts of the material a model was really sent.
 
 A tool says which part of a source stands where in its result. What was cut off that result on its
-way into the conversation was not sent, and does not count until `recall` brings it back.
+way into the conversation was not sent, and does not count until `recall` brings it back. Nor does
+anything count before the model has answered the question that it stood in.
 """
 
 import re
@@ -14,11 +15,43 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.sources.coverage import LOOKED, SHOWN
 from dobby.store.tables import JobFileRow, MaterialPartRow, SourceRow, StrandRow, ToolCallRow
-from dobby.tools.keeping import Recall
+from dobby.tools.looking_back import Recall
+from dobby.tools.references import result_number
+
+from . import pictures
+from .view import Stored
 
 _UNTIL = re.compile(r"\n\[Characters \d+ to (\d+) of \d+\. Continue at \d+\.\]")
 _CUT = re.compile(r"\n\[Shortened\. For the rest call recall with id \S+, start (\d+)\.\]$")
+_NUMBER = re.compile(r"\n\[r\d+\]$")
 _MARK = 40  # characters at most before what `recall` brought back
+
+
+async def note_sent(
+    session: AsyncSession, strand: StrandRow, new: Sequence[Stored], *, at: datetime
+) -> list[str]:
+    """`new` is what the agent has now answered, as it was sent. The letters of the material that
+    was in it."""
+    sent = {int(each.ref[1:]): each.raw["content"] for each in new if each.ref}
+    rows = await session.scalars(
+        select(ToolCallRow)
+        .where(ToolCallRow.job_id == strand.job_id, ToolCallRow.number.in_(sent))
+        .order_by(ToolCallRow.number)
+    )
+    calls = rows.all()
+    seen = set[str]().union(*(pictures.shown_in(each.raw) for each in new))
+    looked = [
+        call.id
+        for call in calls
+        # The agent reads what a model saw for it, or it sees the pictures itself.
+        if call.data.get("seen_by")
+        or any(picture.sha256 in seen for picture in pictures.of_call(call.data))
+    ]
+    answers = [(call, sent[call.number]) for call in calls]
+    letters = await note_shown(session, strand, answers, at=at)
+    if looked:
+        letters += await note_looked(session, strand, looked, at=at)
+    return sorted(set(letters))
 
 
 async def note_shown(
@@ -32,7 +65,7 @@ async def note_shown(
     Returns the letters of the material that was in it."""
     ranges: list[tuple[str, int, int]] = []
     for call, sent in answers:
-        if call.tool == Recall.name:
+        if call.tool == Recall.name and "shown" not in call.data:
             ranges += await _recalled(session, call, sent)
         else:
             ranges += _within(call.data, 0, _length(call, sent))
@@ -67,7 +100,8 @@ async def note_shown(
 async def note_looked(
     session: AsyncSession, strand: StrandRow, calls: Sequence[str], *, at: datetime
 ) -> list[str]:
-    """`calls` are those whose pictures a model that sees was sent. The letters of the material that
+    """`calls` are those whose pictures a model that sees was sent, be it the agent's own or the one
+    that looks for it. The letters of the material that
     it had not looked at before."""
     looked = select(ToolCallRow.data["looked"]).where(
         ToolCallRow.id.in_(calls), ToolCallRow.data.has_key("looked")
@@ -108,20 +142,29 @@ async def _recalled(
     session: AsyncSession, call: ToolCallRow, sent: str
 ) -> list[tuple[str, int, int]]:
     """The part of an earlier result that this one brought back."""
-    earlier = await session.get(ToolCallRow, str(call.arguments.get("id", "")).strip())
+    earlier = await _reopened(session, call)
     start = call.data.get("start")
-    if earlier is None or earlier.job_id != call.job_id or start is None:  # it brought nothing
+    if earlier is None or start is None:  # it brought nothing
         return []
     noted = _UNTIL.findall(call.result)
     end = int(noted[-1]) if noted else len(earlier.result)
-    if sent != call.result:
+    if _length(call, sent) != len(call.result):
         end = min(end, start + _length(call, sent) - _MARK)
     while earlier.tool == Recall.name:  # what one brought back was cut off, and is read on here
         start, end = _before_it(earlier, start), _before_it(earlier, end)
-        earlier = await session.get(ToolCallRow, str(earlier.arguments.get("id", "")).strip())
+        earlier = await _reopened(session, earlier)
         if earlier is None:
             return []
     return _within(earlier.data, start, end)
+
+
+async def _reopened(session: AsyncSession, recall: ToolCallRow) -> ToolCallRow | None:
+    number = result_number(str(recall.arguments.get("id", "")))
+    if number is None:
+        return None
+    return await session.scalar(
+        select(ToolCallRow).where(ToolCallRow.job_id == recall.job_id, ToolCallRow.number == number)
+    )
 
 
 def _before_it(recall: ToolCallRow, place: int) -> int:
@@ -134,8 +177,8 @@ def _before_it(recall: ToolCallRow, place: int) -> int:
 
 def _length(call: ToolCallRow, sent: str) -> int:
     """How much of the result, from its start, is in the text that was sent."""
-    if sent == call.result:
-        return len(sent)
+    if _NUMBER.sub("", sent) == call.result or sent == call.result:
+        return len(call.result)
     cut = _CUT.search(sent)
     return int(cut[1]) if cut else 0
 

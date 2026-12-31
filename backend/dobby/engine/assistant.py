@@ -19,14 +19,15 @@ from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import EventRow, StrandRow, StrandStatus, ToolCallRow, ToolCallState
 from dobby.tools.finishing import Submit
 
-from .calls import run_calls
+from .calls import Room, run_calls
+from .equipment import Equipped, equip
 from .forecast import time_left
 from .handover import end_assistant
 from .kit import DatabaseGone, Hold, Suspended, stops_the_job
 from .lease import LeaseLost
 from .log import open_calls
 from .silence import LEAST_TEXT, MOST_SILENT, remind, silent_turns
-from .turn import Equipped, ask, equip, room_for_steps
+from .turn import ask, room_for_steps
 from .words import note_read, read_words, unread
 
 log = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ class CutOff(Exception):
     """A person said "now", so the answer under way is not wanted any more."""
 
 
-class Room(Protocol):
+class Company(Protocol):
     """The crew, as far as one of them needs it."""
 
     @property
@@ -55,11 +56,11 @@ class Room(Protocol):
     def wake(self) -> None: ...
 
 
-async def run(hold: Hold, room: Room, strand: StrandRow) -> bool:
+async def run(hold: Hold, company: Company, strand: StrandRow) -> bool:
     """True when it has ended, and False when it has to rest and stays as it is. Its own faults end
     only itself; what stops the whole job is raised."""
     try:
-        return await _work(hold, room, strand)
+        return await _work(hold, company, strand)
     except LeaseLost, Suspended:
         raise
     except DATABASE_AWAY as error:
@@ -72,9 +73,10 @@ async def run(hold: Hold, room: Room, strand: StrandRow) -> bool:
         return await _end(hold, strand.id, StrandStatus.FAILED, why=why)
 
 
-async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
-    room_left: int | None = None  # tokens, known once it was asked
-    while not room.resting:
+async def _work(hold: Hold, company: Company, strand: StrandRow) -> bool:
+    room: Room | None = None  # known once it was asked
+    while not company.resting:
+        settings = await hold.kit.preferences.get()
         async with hold.write() as (session, job):
             row = await session.get_one(StrandRow, strand.id)
             if row.status != StrandStatus.RUNNING:
@@ -83,24 +85,24 @@ async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
             last = await last_step(session, row)
             calls = await open_calls(session, row.id)
             if not calls:
-                await read_words(session, row, step=job.step, now=hold.kit.clock.now())
+                await read_words(session, row, settings, step=job.step, now=hold.kit.clock.now())
                 if row.steps == last - _CLOSING_STEPS:
                     await remind(hold, session, row, "wrap_up", step=job.step)
         if not calls and row.steps >= last:
             return await _end(hold, row.id, StrandStatus.DONE, why="It had used all of its steps.")
         agent = await equip(hold, job, row, "assistant")
         if calls:
-            if await _carry_out(hold, agent, calls, room_left):
+            if await _carry_out(hold, agent, calls, room):
                 return True
             continue
         if _time_is_up(hold, agent):
-            room.wake()  # the lead decides, or a person allows more, and then it goes on
+            company.wake()  # the lead decides, or a person allows more, and then it goes on
             return False
         try:
-            answered = await room.ask(row.id, ask(hold, agent, SpendPurpose.DELEGATED))
+            answered = await company.ask(row.id, ask(hold, agent, SpendPurpose.DELEGATED))
         except CutOff:
             continue
-        room_left = answered.room
+        room = answered.room
         async with hold.write() as (session, _):
             row = await session.get_one(StrandRow, strand.id)
             row.steps += 1
@@ -114,12 +116,12 @@ async def _work(hold: Hold, room: Room, strand: StrandRow) -> bool:
 
 
 async def _carry_out(
-    hold: Hold, agent: Equipped, calls: list[ToolCallRow], room_left: int | None
+    hold: Hold, agent: Equipped, calls: list[ToolCallRow], room: Room | None
 ) -> bool:
     """True when it has reported with one of them, and there is nothing left for it to read."""
-    if room_left is None:
-        room_left = await room_for_steps(hold, agent)
-    for call in await run_calls(hold, agent.turn, calls, room_left):
+    if room is None:
+        room = await room_for_steps(hold, agent)
+    for call in await run_calls(hold, agent.turn, calls, room):
         if call.tool == Submit.name and call.state == ToolCallState.DONE:
             report = str(call.data.get("report") or "")
             done = StrandStatus.DONE

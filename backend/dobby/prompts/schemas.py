@@ -138,6 +138,11 @@ class Triage(Answer):
     kept: list[int] = Field(
         default=[], description="Numbers of the kept sentences that fit this request."
     )
+    chooses: bool = Field(
+        default=False,
+        description="True when the person has to pick one of several and wants them compared, or "
+        "one recommended: a supplier, a flat, a tool. False for a comparison of years or figures.",
+    )
 
 
 # --- instructions -----------------------------------------------------------------------------
@@ -169,6 +174,11 @@ class Amendment(Answer):
     )
     substantial: bool = Field(
         default=False, description="True when a short answer has become a piece of work."
+    )
+    chooses: bool = Field(
+        default=False,
+        description="True when the instruction asks to compare or recommend things the person has "
+        "to pick one of.",
     )
     deliverables: list[WantedDeliverable] = Field(
         default=[], description="The files asked for. Only when substantial is true."
@@ -207,7 +217,10 @@ class Challenges(Answer):
 
 
 class ClauseJudgement(Answer):
-    seen: str = Field(description="What in the deliverable decides it, quoted or counted.")
+    seen: str = Field(
+        description="One plain sentence on what in the deliverable decides it, quoted or counted, "
+        'for a person who has not read your instructions: "It has four pages."'
+    )
     quote: str = Field(
         default="",
         description="Words copied exactly from the content that show it: where the requirement is "
@@ -261,21 +274,6 @@ class Interactions(Answer):
     steps: list[Interaction] = Field(
         description="At most twelve. Every important action is followed by an expectation."
     )
-
-
-# --- long work --------------------------------------------------------------------------------
-
-
-class Handoff(Answer):
-    """What a fresh context starts from, next to the brief, limits and decisions it gets anyway."""
-
-    established: list[str] = Field(
-        description="Facts found so far, each with its figures and its source or claim number."
-    )
-    finished: list[str] = Field(description="Parts of the work that are done, with file names.")
-    tried: list[str] = Field(description="What was tried and did not work, and why.")
-    remaining: list[str] = Field(description="What is still to do.")
-    next_step: str = Field(description="The first thing to do, different from what failed.")
 
 
 # --- learning ---------------------------------------------------------------------------------

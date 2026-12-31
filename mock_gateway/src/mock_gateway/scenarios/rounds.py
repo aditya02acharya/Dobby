@@ -18,8 +18,10 @@ LETTER, ANSWER = "letter.md", "answer.md"
 _SECONDS = 2.0  # for one step, so that a person can say something meanwhile
 _REQUEST = re.compile(r"<request>\n?(.*?)\n?</request>", re.DOTALL)
 _INSTRUCTION = re.compile(r"<instruction>\n?(.*?)\n?</instruction>", re.DOTALL)
-_SINCE = re.compile(r"What the person has said since, newest last:\n((?:- .*\n?)+)")
-_SAID = re.compile(r"(?m)^- [^:\n]+: (.+)$")
+_SAID = re.compile(r"^- i\d+, [^:\n]+:(?: New\.)? (.+)$")
+_GIVEN = re.compile(r"^(?:New instruction\.|The person read the result and wants it revised\.)")
+_TAKEN_BACK = "This instruction was taken back."
+_WHO = re.compile(r"^[^:\n]+: (.+)$")
 _PROMISED = re.compile(r"(?m)^- (\S+\.md) \(")
 _CONTENT = re.compile(r"<content>\n?(.*?)\n?</content>", re.DOTALL)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
@@ -34,7 +36,7 @@ def respond(request: ModelRequest) -> Reply:
     if request.wants("lines", "substantial"):
         return _read_instruction(request)
     if request.wants("verdict", "quote"):
-        lines = _first(_CONTENT, _told(request)).splitlines()
+        lines = _first(_CONTENT, request.told).splitlines()
         quote = max((line.strip() for line in lines), key=len, default="")
         return answer(request, verdict="met", seen="It is there.", quote=quote)
     if request.wanted_schema is not None or request.output:
@@ -90,15 +92,14 @@ def _work(request: ModelRequest) -> Reply:
     written = request.results("write_deliverable")
     if written and written[-1].arguments.get("text") == text:
         return use(request, "submit", headline="The letter says what was asked for")
-    names = _PROMISED.findall(request.last_user)
+    names = _PROMISED.findall(request.told)
     filename = LETTER if LETTER in names or not names else names[-1]
     return use(request, "write_deliverable", filename=filename, text=text)
 
 
 def _letter(request: ModelRequest) -> str:
-    said = _SAID.findall(_first(_SINCE, request.last_user))
-    paragraphs = ["# What was asked for", _first(_REQUEST, _told(request))]
-    paragraphs += [f"Since then: {each}" for each in said]
+    paragraphs = ["# What was asked for", _first(_REQUEST, request.told)]
+    paragraphs += [f"Since then: {each}" for each in _in_force(request.told)]
     return "\n\n".join(paragraphs) + "\n"
 
 
@@ -106,8 +107,19 @@ def _sentences(text: str) -> list[str]:
     return [each.strip() for each in _SENTENCE.split(" ".join(text.split())) if each.strip()]
 
 
-def _told(request: ModelRequest) -> str:
-    return "\n".join(each.text for each in request.messages if each.role == "user")
+def _in_force(told: str) -> list[str]:
+    """What counted when the view began, and what was said or taken back after it."""
+    found: dict[str, None] = {}
+    lines = told.splitlines()
+    for before, line in zip(["", *lines], lines, strict=False):
+        if said := _SAID.match(line):
+            found[said[1]] = None
+        elif said := _WHO.match(line):
+            if _GIVEN.match(before):
+                found[said[1]] = None
+            elif before.startswith(_TAKEN_BACK):
+                found.pop(said[1], None)
+    return list(found)
 
 
 def _first(pattern: re.Pattern[str], text: str) -> str:

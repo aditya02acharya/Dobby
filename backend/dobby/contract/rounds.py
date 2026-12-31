@@ -1,6 +1,7 @@
 """Rounds: the request, and every later addition to a job that had ended."""
 
 from .base import Contract, Money, Timestamp
+from .choices import Choice
 from .enums import RoundStatus
 from .jobs import Brief, Check, JobDetail, Limits, Outcome
 
@@ -41,6 +42,7 @@ class RoundDetail(Round):
     brief: Brief
     limits: Limits
     checks: list[Check] = []
+    choices: list[Choice] = []
     versions: dict[str, int] = {}  # deliverable id to version
     sources: list[int] = []  # numbers of the sources that existed
 

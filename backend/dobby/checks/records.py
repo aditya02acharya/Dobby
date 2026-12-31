@@ -35,6 +35,7 @@ from dobby.store.tables import (
     Base,
     BriefRow,
     CheckRow,
+    ChoiceRow,
     ClaimRow,
     ClauseRow,
     CommandRow,
@@ -78,6 +79,7 @@ class JobRecords:
     evidence: dict[str, Sequence[EvidenceRow]]  # by claim, without what may not be quoted
     sources: Sequence[SourceRow]
     conflicts: Sequence[ConflictRow]
+    choices: Sequence[ChoiceRow]
     every_action: Sequence[ActionRow]
     material: Sequence[Item]  # what people handed over and did not take away or replace
     looks: Mapping[str, str]  # what a promised look is now, by the id of the file it was given in
@@ -97,8 +99,19 @@ class JobRecords:
     worked_by: frozenset[str]  # models that did the work
 
     @property
+    def weighed(self) -> frozenset[int]:
+        """Numbers of the claims that stand for a choice. Code worked those out, from values that
+        have claims of their own, so nobody has to judge or to find them."""
+        return frozenset(each.claim_number for each in self.choices)
+
+    @property
     def files(self) -> list[FileRow]:
         return sorted((item.file for item in self.material), key=lambda file: file.id)
+
+    @property
+    def opened_at(self) -> datetime:
+        """When this round began."""
+        return self.round.opened_at if self.round else self.job.created_at
 
     @property
     def active_clauses(self) -> list[ClauseRow]:
@@ -322,6 +335,7 @@ async def load(
         claims=claims,
         evidence={claim_id: tuple(rows) for claim_id, rows in evidence.items()},
         sources=sources,
+        choices=await all_of(ChoiceRow, ChoiceRow.number),
         conflicts=await all_of(ConflictRow, ConflictRow.created_at, ConflictRow.id),
         every_action=await all_of(ActionRow, ActionRow.proposed_at, ActionRow.id),
         material=material,

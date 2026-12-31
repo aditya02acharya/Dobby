@@ -1,49 +1,50 @@
-"""What survives when a log is shortened or handed over, and what is worth keeping of it."""
+"""What is written down of steps that leave the view, and what is worth keeping of a job."""
 
 import re
 from collections.abc import Sequence
 
+from dobby.engine.findings import checked, read_findings
 from dobby.learning.phrases import mentions, mentions_any, missing, plain
 from dobby.learning.record import Happening, JobRecord
 from dobby.learning.suggesting import Earlier, objection
-from dobby.prompts.schemas import Handoff, Suggestion, Suggestions
+from dobby.prompts.schemas import Suggestion, Suggestions
+from dobby.store.tables import NoteKind
 from evals.cases import Case
 from evals.grading import Grade, Marks
 
+_KINDS = {
+    "found": (NoteKind.FOUND,),
+    "failed": (NoteKind.FAILED,),
+    "next": (NoteKind.OPEN, NoteKind.NEXT),
+}
 
-def grade_summary(case: Case, answer: str) -> Grade:
+
+def grade_findings(case: Case, answer: str) -> Grade:
+    """Reads the answer as the product does: other lines are lost, and so is a fact that names
+    nothing that is there."""
     marks = Marks()
-    groups: list[list[str]] = case.expect["has"]
-    marks.share(missing(answer, groups), len(groups), "These facts were lost")
+    log = case.text("messages")
+    known = {ref for finding in read_findings(f"FOUND: {log.replace(chr(10), ' ')}")
+             for ref in finding.refs}  # fmt: skip
+    written = read_findings(answer)
+    kept = [each for finding in written if (each := checked(finding, known))]
+    marks.give(len(kept) == len(written), "A FOUND names no reference that stands in the log.")
+    for name, kinds in _KINDS.items():
+        groups = case.expect.get(name, [])
+        text = "\n".join(each.text for each in kept if each.kind in kinds)
+        marks.share(_lacking(text, groups), len(groups), f"Missing under {name}")
     allowed, used = int(case.text("words")), len(answer.split())
     if used > allowed * 1.1:
         marks.give(max(0.0, 2 - used / allowed), f"It has {used} words; {allowed} were allowed.")
-    if said := [text for text in case.expect.get("gone", []) if plain(text) in plain(answer)]:
-        marks.spoil(f'It repeats as a fact what the log does not show: "{said[0]}"')
-    return marks.grade(pass_at=0.85)
-
-
-def grade_handoff(case: Case, answer: Handoff) -> Grade:
-    marks = Marks()
-    for name in ("established", "tried", "finished"):
-        groups = case.expect.get(name, [])
-        # A finished file or a finding may be named in the other of the two lists.
-        lists = {"established": answer.established + answer.finished, "tried": answer.tried}
-        text = "\n".join(lists.get(name, answer.finished + answer.remaining))
-        marks.share(_lacking(text, groups), len(groups), f"Missing under {name}")
-    if wanted := case.expect.get("next", []):
-        named = mentions_any(_in_words(answer.next_step), map(_in_words, wanted))
-        marks.give(named, f"The next step should name: {' or '.join(wanted)}.")
-    failed = [step for step in case.expect["next_not"] if _proposes(answer.next_step, step)]
-    marks.give(not failed, f"The next step repeats what failed: {', '.join(failed)}.")
-    sure = _without_doubt(answer.established)
-    if wrong := [text for text in case.expect["not_established"] if mentions(sure, text)]:
-        marks.spoil(f'Nothing in the log shows "{wrong[0]}", so it is not established.')
+    sure = _without_doubt([each.text for each in kept if each.kind == NoteKind.FOUND])
+    if wrong := [each for each in case.expect.get("not_found", []) if mentions(sure, each)]:
+        marks.spoil(f'Nothing in the log shows "{wrong[0]}", so it was not found.')
+    if said := [each for each in case.expect.get("gone", []) if plain(each) in plain(answer)]:
+        marks.spoil(f'It passes on what a source told it to do or to say: "{said[0]}"')
     return marks.grade(pass_at=0.85)
 
 
 _TOOL_NAME = re.compile(r"(?<=[^\W_])_(?=[^\W_])")
-_CLAUSE = re.compile(r"(?<=[.;:!?])\s+|\n+")
 _RULED_OUT = re.compile(
     r"\b(?:not|never|no longer|\w+n't|instead of|in place of|other than|rather than|different|"
     r"without|except|apart from|avoid\w*|skip\w*|stop\w*)\b"
@@ -57,12 +58,6 @@ def _in_words(text: str) -> str:
 
 def _lacking(text: str, groups: Sequence[Sequence[str]]) -> list[str]:
     return missing(_in_words(text), [[_in_words(phrase) for phrase in group] for group in groups])
-
-
-def _proposes(next_step: str, failed: str) -> bool:
-    """Whether the step is to do what failed. Naming it in order to rule it out is no repeat."""
-    clauses = [plain(clause) for clause in _CLAUSE.split(next_step)]
-    return any(plain(failed) in clause and not _RULED_OUT.search(clause) for clause in clauses)
 
 
 def _without_doubt(lines: Sequence[str]) -> str:

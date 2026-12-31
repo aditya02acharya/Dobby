@@ -40,6 +40,7 @@ class ToolContext:
     limits: EffectiveLimits
     profile: Profile = Profile.LEAN
     step: int = 0
+    round: int = 1
     # The stored call (`tool_calls.id`). It is the same when a call is run again after a crash, so
     # a tool that creates a record can tell that it already has: see `record_id`.
     call_id: str = ""
@@ -51,9 +52,12 @@ class ToolContext:
     to_build: bool = False
     # Something was handed over for its look, so what is written may follow it.
     has_look: bool = False
+    # The person has to pick one of several things, and wants them compared or one recommended.
+    to_choose: bool = False
     # Whether its model may be sent pictures, and which model looks at them for one that may not.
     sees: bool = False
     eyes: str = ""
+    working: int = 0  # tokens that are filled of what its model reads at once
     # There is something to look at: a picture, a document with pages, slides or a web page.
     to_see: bool = False
     # Shows people what is happening now, as an outcome in progress: "Reading the 2025 accounts".

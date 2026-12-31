@@ -17,10 +17,22 @@ from dobby.prompts.files import PromptFile, shipped
 from dobby.prompts.registry import render
 
 from . import next_tool
-from .answers import CorrectedText, NextStep, WorkedOut
+from .answers import CorrectedText, NextStep, SetOut, WorkedOut
 from .cases import Case, Split, load
 from .drawing import data_url
-from .graders import amend, figures, memory, pages, questions, reviews, rules, steps, texts, triage
+from .graders import (
+    amend,
+    choices,
+    figures,
+    memory,
+    pages,
+    questions,
+    reviews,
+    rules,
+    steps,
+    texts,
+    triage,
+)
 from .grading import Grade
 
 
@@ -68,6 +80,12 @@ def _directly(prompt: PromptFile, case: Case) -> Question:
     return Question(rendered.text, rendered.user)
 
 
+def _leaving(prompt: PromptFile, case: Case) -> Question:
+    """The agent is asked at the end of the view it has, with its own instructions."""
+    asked = render(prompt, {"words": case.text("words")}).text
+    return Question(shipped()["lead"].system, f"{case.text('messages')}\n\n{asked}")
+
+
 def _next_tool(name: str, prompt: PromptFile, case: Case) -> Question:
     return Question(*next_tool.ask(shipped() | {name: prompt}, case, name))
 
@@ -105,6 +123,17 @@ def _page(prompt: PromptFile, case: Case) -> Question:
         f"{shipped()['lead'].system}\n\n{render(prompt, {}).text}",
         "\n\n".join(filter(None, parts)),
     )
+
+
+def _weighing(prompt: PromptFile, case: Case) -> Question:
+    """The lead with a request, what it has recorded, and this tool, to use or not."""
+    parts = [
+        f"<request>\n{case.text('request')}\n</request>",
+        f"Recorded claims:\n{case.text('claims')}",
+        f"The tool weigh_options:\n{prompt.system}",
+        "Do you use it now, and with what? Nothing else is on offer.",
+    ]
+    return Question(shipped()["lead"].system, "\n\n".join(parts))
 
 
 def _repair(prompt: PromptFile, case: Case) -> Question:
@@ -156,8 +185,7 @@ SUITES: dict[str, _Entry] = {
     "deliverable_review": ("deliverable_review", schemas.Review, _directly, reviews.grade_review),
     "repair": ("repair", CorrectedText, _repair, steps.grade_correction),
     "closing": ("closing", CorrectedText, _closing, steps.grade_correction),
-    "summarise": ("summarise", None, _directly, memory.grade_summary),
-    "handoff": ("handoff", schemas.Handoff, _directly, memory.grade_handoff),
+    "findings": ("findings", None, _leaving, memory.grade_findings),
     "rules_from_file": (
         "rules_from_file",
         schemas.FoundRules,
@@ -176,5 +204,6 @@ SUITES: dict[str, _Entry] = {
     "recompute": ("recompute", WorkedOut, _recomputing, figures.grade_figures),
     "interactive_page": ("interactive_page", None, _page, pages.grade_page),
     "interactions": ("interactions", schemas.Interactions, _directly, pages.grade_plan),
+    "tool.weigh_options": ("choices", SetOut, _weighing, choices.grade),
     "learn": ("learn", schemas.Suggestions, _directly, memory.grade_suggestions),
 }

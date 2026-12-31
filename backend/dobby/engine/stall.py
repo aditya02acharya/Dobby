@@ -13,6 +13,11 @@ UNWRITTEN = 20  # steps that made nothing, before the agent is told to write dow
 PATIENCE = 6  # steps without anything new before the first reaction
 _REPEATS = 3  # the same calls with the same results
 _LONGEST_CYCLE = 4
+MAKES = (  # the tools whose call leaves something behind
+    "cite", "write_deliverable", "edit_deliverable", "register_file", "record_fact",
+    "record_conflict", "record_progress",
+)  # fmt: skip
+SAYS_ONLY_DONE = (*MAKES, "take_note", "open_point", "keep_in_view")  # it is about the call itself
 _AFTER_REACTION = 3  # steps given to each reaction before the next, firmer one
 
 
@@ -29,7 +34,7 @@ class Level(IntEnum):
 RESPONSES = {
     Level.NUDGE: "Asked the agent to look at what it already has before repeating itself.",
     Level.CHANGE_APPROACH: "Required a different approach.",
-    Level.FRESH_CONTEXT: "Started again from a short handover, without the repeated attempts.",
+    Level.FRESH_CONTEXT: "Started again from what is known, without the repeated attempts.",
     Level.STOP: "Stopped looking. What exists is being checked.",
 }
 

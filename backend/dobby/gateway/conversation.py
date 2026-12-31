@@ -17,7 +17,7 @@ type Message = dict[str, Any]
 
 OWN_KEY = "dobby"
 # Opaque reasoning. Its author may refuse to go on without it, and nobody else can read it.
-_PRIVATE = ("reasoning_details", "reasoning_content", "reasoning")
+PRIVATE = ("reasoning_details", "reasoning_content", "reasoning")
 _COMMON_ID = re.compile(r"[A-Za-z0-9]{9}")
 
 # Google refuses a tool call without the thought it came with. For a call that another model made,
@@ -33,6 +33,24 @@ def sign(
 ) -> Message:
     parts = {"items": items, "wire": wire} if items else {}
     return {**message, OWN_KEY: {"author": author, **parts}}
+
+
+def without_thoughts(message: Message) -> Message:
+    """An answer without its author's thinking, for where other words stand before it now. What a
+    provider refuses a call without stays: Google's seal, and for others the field, if empty."""
+    plain = {key: value for key, value in message.items() if key not in (*PRIVATE, OWN_KEY)}
+    if author := (message.get(OWN_KEY) or {}).get("author"):
+        plain[OWN_KEY] = {"author": author}
+    if "reasoning_details" in message:
+        details = message["reasoning_details"]
+        plain["reasoning_details"] = [each for each in details if _is_sealed_by_google(each)]
+    elif "reasoning_content" in message:
+        plain["reasoning_content"] = ""
+    return plain
+
+
+def _is_sealed_by_google(detail: dict[str, Any]) -> bool:
+    return str(detail.get("format") or "").startswith("google")
 
 
 def kept_items(message: Message, wire: str) -> list[dict[str, Any]] | None:
@@ -79,7 +97,7 @@ def _prepare(
 
 def _private_keys(message: Message) -> tuple[str, ...]:
     if "reasoning_details" in message:  # also when empty: one provider insists on its return
-        return ("reasoning_details", "reasoning") if message.get("reasoning") else _PRIVATE[:1]
+        return ("reasoning_details", "reasoning") if message.get("reasoning") else PRIVATE[:1]
     return ("reasoning_content",) if "reasoning_content" in message else ()
 
 

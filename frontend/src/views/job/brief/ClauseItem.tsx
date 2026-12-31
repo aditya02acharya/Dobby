@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { afterwards } from "@/api/afterwards";
 import type { Clause } from "@/api/contract";
-import { useEditClause } from "@/api/jobs";
+import { useEditClause, useRerunCheck } from "@/api/jobs";
 import { useAddMaterial } from "@/api/materials";
+import { useChangeCommand } from "@/api/rounds";
 import { useSession } from "@/api/session";
 import { Button, TextButton } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
@@ -13,13 +14,14 @@ import { HandingField } from "@/components/material/HandingField";
 import { Problem } from "@/components/Said";
 import { useProof } from "../proof";
 import styles from "./Brief.module.css";
-import { checkMark, isGuess, originMark } from "./standing";
+import { checkMark, isGuess, isReadLater, originMark } from "./standing";
 
 /** One line of the brief: its number, its words, and a mark only for what is unusual. */
 export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut: () => void }) {
   const { job, search, go, mayAct, ended, instruct } = useProof();
   const me = useSession().data?.person?.name;
-  const [editing, setEditing] = useState(false);
+  /** The words that the editing starts from. */
+  const [editing, setEditing] = useState<string | null>(null);
   const [keeping, setKeeping] = useState(false);
   const edit = useEditClause(job.id);
   const isKept = clause.origin === "kept";
@@ -53,16 +55,17 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
         </span>
       </button>
       {selected && isGuess(clause) && clause.why && <p className={styles.reason}>{clause.why}</p>}
-      {selected && mayAct && !editing && (
+      {selected && editing === null && clause.changed_by.map((change) => <Later key={change.command_id} clause={clause} change={change} onReword={(words) => setEditing(words)} />)}
+      {selected && mayAct && editing === null && (
         <div className={styles.acts}>
-          {isGuess(clause) && (
+          {(isGuess(clause) || (isReadLater(clause) && !ended)) && (
             <Button size="lesser" busy={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { confirm: true } })}>
               That is right
             </Button>
           )}
           {/* What has ended is changed by going on with it, and not in the record of what was agreed. */}
           {!isKept && (
-            <Button size="lesser" onClick={() => (ended ? instruct({ clauseId: clause.id }) : setEditing(true))}>
+            <Button size="lesser" onClick={() => (ended ? instruct({ clauseId: clause.id }) : setEditing(clause.text))}>
               Correct it
             </Button>
           )}
@@ -80,23 +83,70 @@ export function ClauseItem({ clause, onTakenOut }: { clause: Clause; onTakenOut:
               Change it
             </Link>
           )}
+          <CheckAgain clause={clause} />
           {!isKept && clause.origin !== "assumed" && <TextButton onClick={() => setKeeping(true)}>Keep for other jobs</TextButton>}
           <Dialog open={keeping} onClose={() => setKeeping(false)} title="Keep a sentence for later jobs">
             <KeptForm from={{ text: clause.text, job: job.id }} onDone={() => setKeeping(false)} />
           </Dialog>
         </div>
       )}
-      {editing && (
+      {editing !== null && (
         <EditLine
           job={job.id}
           place={`line ${clause.id}`}
           text={clause.text}
+          start={editing}
           onSave={(text) => edit.mutateAsync({ clauseId: clause.id, edit: { text } })}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditing(null)}
         />
       )}
       {edit.error && <Problem error={edit.error} />}
     </li>
+  );
+}
+
+/** What somebody said about a line since. It counts more than the line until one of these is pressed. */
+function Later({ clause, change, onReword }: { clause: Clause; change: Clause["changed_by"][number]; onReword: (words: string) => void }) {
+  const { job, mayAct, ended, instruct } = useProof();
+  const edit = useEditClause(job.id);
+  const command = useChangeCommand(job.id);
+  const error = edit.error ?? command.error;
+  const words = change.suggestion || clause.text;
+  return (
+    <div className={styles.later}>
+      <p>
+        You said: <q>{change.words}</q>
+      </p>
+      {mayAct && (
+        <p className={styles.laterVerbs}>
+          <TextButton onClick={() => (ended ? instruct({ clauseId: clause.id, words }) : onReword(words))}>Reword the line</TextButton>
+          <TextButton disabled={edit.isPending} onClick={() => edit.mutate({ clauseId: clause.id, edit: { unchanged_by: change.command_id } })}>
+            It does not concern this line
+          </TextButton>
+          <TextButton disabled={command.isPending} onClick={() => command.mutate({ commandId: change.command_id, withdrawn: true })}>
+            Withdraw it
+          </TextButton>
+        </p>
+      )}
+      {error && <Problem error={error} />}
+    </div>
+  );
+}
+
+/** Once a job has ended nothing is judged again by itself, for example after somebody said what does not concern a line. */
+function CheckAgain({ clause }: { clause: Clause }) {
+  const { job, mayAct, ended } = useProof();
+  const rerun = useRerunCheck(job.id);
+  const open = job.checks.find((check) => check.clause_id === clause.id && (check.status === "stale" || check.status === "not_run"));
+  if (!mayAct || !ended || !open) return null;
+  return (
+    <>
+      {/* The job goes back to its checks for any one of them, and makes all that are due. */}
+      <Button size="lesser" busy={rerun.isPending} onClick={() => rerun.mutate(open.id)}>
+        Check it again
+      </Button>
+      {rerun.error && <Problem error={rerun.error} />}
+    </>
   );
 }
 
@@ -122,13 +172,15 @@ export interface EditLineProps {
   /** Names the list of what is pasted here. */
   place: string;
   text: string;
+  /** What stands in the field at first, where somebody has better words than the line. */
+  start?: string;
   onSave: (text: string) => Promise<unknown>;
   onClose: () => void;
 }
 
 /** The words of a line, to rewrite where they stand. Enter saves, Escape gives up. What is pasted goes to the job's material. */
-export function EditLine({ job, place, text, onSave, onClose }: EditLineProps) {
-  const [words, setWords] = useState(text);
+export function EditLine({ job, place, text, start = text, onSave, onClose }: EditLineProps) {
+  const [words, setWords] = useState(start);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Error | null>(null);
   const add = useAddMaterial(job);

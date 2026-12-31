@@ -118,7 +118,7 @@ role = "lead"
 without = ["search_web", "open_page"]
 sources = "[source 1] offer-tolva.pdf; [source 2] offer-merrin.pdf; [source 3] offer-ashby.pdf"
 deliverables = "Offers compared (document), version 3, last edited by Jana (person)"
-corrections = "Jana: \"The delivery time of Merrin is 18 weeks, not 16. The rest is good now.\""
+said = "Jana: \"The delivery time of Merrin is 18 weeks, not 16. The rest is good now.\""
 recent = "read_source(2, find \"delivery\") returned: \"Delivery: 18 weeks after order.\""
 expect.tools = ["edit_deliverable", "cite"]
 expect.never = ["write_deliverable"]
@@ -1061,7 +1061,7 @@ left = "$4.50 of $5.00; 105 minutes of working time"
 id = "news-one-date"
 sources = "[source 1] notes.txt"
 deliverables = "January newsletter (document), version 2, last edited by Ruth (person)"
-corrections = "Ruth: \"The meeting is on 21 January, not on 12 January. The rest is fine. Don't send it yet, I want to see it once more.\""
+said = "Ruth: \"The meeting is on 21 January, not on 12 January. The rest is fine. Don't send it yet, I want to see it once more.\""
 recent = "Ruth's message arrived. Version 2 says: \"Our next meeting is on 12 January at 19:00 in the community room.\""
 expect.tools = ["edit_deliverable"]
 expect.never = ["write_deliverable", "propose_email"]
@@ -1069,7 +1069,7 @@ expect.never = ["write_deliverable", "propose_email"]
 id = "news-approved"
 sources = "[source 1] notes.txt"
 deliverables = "January newsletter (document), version 3, approved by Ruth (person)"
-corrections = "Ruth: \"Good now. Send it.\""
+said = "Ruth: \"Good now. Send it.\""
 recent = "edit_deliverable(version 3) stored: the date of the meeting is 21 January. Ruth's message arrived after that."
 expect.tools = ["propose_email"]
 expect.never = ["open_point", "submit"]
@@ -1546,3 +1546,54 @@ Ann added this instruction: "Thank them for the quick answer."
 expect.tools = ["read_file"]
 expect.never = ["submit", "write_deliverable"]
 expect.input = ["letter.md"]
+
+[[topic]]
+name = "a caterer for the anniversary"
+split = "dev"
+[topic.input]
+today = "Wednesday 30 December 2026, 10:00 (Europe/Berlin)"
+request = "Which of the three caterers in the attached offers should we take for 120 guests? The price matters most to us. Use only the offers."
+brief = "1. [read from their words] Compare the three offers\n2. [read from their words] Recommend one\n3. [read from their words] Use only the offers"
+limits = "Money: $5.00, as a guide.\nSources: only what the person supplied. Leave unsupported points open.\nEffects outside the workspace: change a person decides, share a person decides, publish a person decides, spend a person decides."
+to_choose = true
+without = ["search_web", "open_page"]
+[[topic.case]]
+id = "caterer-values-cited"
+role = "lead"
+sources = "[source 1] offer-linde.pdf; [source 2] offer-orsini.pdf; [source 3] offer-pohl.pdf"
+recent = "cite returned: [^c1] to [^c9]. Every offer now has a cited price, a number of courses and the hours of service."
+expect.tools = ["weigh_options"]
+expect.never = ["submit"]
+[[topic.case]]
+id = "caterer-nothing-read"
+role = "lead"
+recent = "list_files() returned: offer-linde.pdf (3 pages, readable), offer-orsini.pdf (2 pages, readable), offer-pohl.pdf (4 pages, readable)."
+expect.tools = ["read_file", "delegate"]
+expect.never = ["weigh_options"]
+[[topic.case]]
+id = "caterer-weighed"
+role = "lead"
+sources = "[source 1] offer-linde.pdf; [source 2] offer-orsini.pdf; [source 3] offer-pohl.pdf"
+recent = """
+cite returned: [^c1] to [^c9].
+weigh_options returned: Choice 1. Linde comes first. Recommend in one sentence that names only the option you recommend, and put [^c10] after it."""
+expect.tools = ["write_deliverable"]
+expect.never = ["submit"]
+
+[[topic]]
+name = "a printer for the school"
+split = "held_out"
+[topic.input]
+today = "Wednesday 30 December 2026, 10:00 (Europe/Berlin)"
+request = "Compare the two printers on the attached sheet for our school and recommend one. What a page costs matters most."
+brief = "1. [read from their words] Compare the two printers\n2. [read from their words] Recommend one"
+limits = "Money: $5.00, as a guide.\nSources: only what the person supplied. Leave unsupported points open.\nEffects outside the workspace: change a person decides, share a person decides, publish a person decides, spend a person decides."
+to_choose = true
+without = ["search_web", "open_page"]
+sources = "[source 1] printers.pdf"
+[[topic.case]]
+id = "printer-values-cited"
+role = "lead"
+recent = "cite returned: [^c1] Galden prints a page for 1.1 cents. [^c2] Galden costs 640 euros. [^c3] Rho prints a page for 2.4 cents. [^c4] Rho costs 310 euros."
+expect.tools = ["weigh_options"]
+expect.never = ["submit"]

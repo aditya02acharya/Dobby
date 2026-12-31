@@ -30,7 +30,7 @@ from tests.support.web import Site
 
 from .harness import Engine, python_program
 from .script import Script, answer, is_met, submits, use, writes
-from .test_material import add_job, handed, reads_once, shows_what_was_read
+from .test_material import add_job, counts_what_was_shown, handed, reads_once
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 
@@ -263,7 +263,7 @@ async def test_killed_before_it_opens_a_file(
         victim.die()
     engine.start()
     await engine.until_done(job_id)
-    shows_what_was_read(script.work_requests[1], 150)
+    await counts_what_was_shown(engine, script, job_id, 150)
 
 
 async def test_killed_while_it_repairs(engine: Engine, script: Script, victim: Victim) -> None:

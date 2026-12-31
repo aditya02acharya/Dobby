@@ -61,6 +61,7 @@ class Watch(StrEnum):
     PARTS = "parts"  # how much of the material was read
     PROMISES = "promises"  # what a deliverable promises about the material
     REPRODUCTIONS = "reproductions"
+    CHOICES = "choices"  # what comes first in each, and whether it is close
     RULES = "rules"  # those read from material that has to be followed
     HEADLINE = "headline"  # the sentence with which the lead handed in
     ABOVE = "above"  # all it said then, where a changed copy has no place for it
@@ -79,20 +80,38 @@ class CheckResult:
     shows: str = ""  # what it proved about this result, in one sentence a person cares about
     not_tried: Sequence[str] = ()  # what nobody tried, in the same kind of words
     lacks: Sequence[str] = ()  # packages that are not here, which is why it could not run
+    # For the person who decides about it, where that says more than `gap_words` has for the check:
+    plain: str = ""  # what is wrong in the result
+    to_do: str = ""  # what they can do about it
 
 
 def passed(summary: str, *proofs: Proof) -> CheckResult:
     return CheckResult(CheckStatus.PASSED, summary, proofs)
 
 
-def failed(summary: str, *proofs: Proof, resolution: str = "") -> CheckResult:
-    return CheckResult(CheckStatus.FAILED, summary, proofs, resolution)
+def failed(
+    summary: str, *proofs: Proof, resolution: str = "", plain: str = "", to_do: str = ""
+) -> CheckResult:
+    return CheckResult(CheckStatus.FAILED, summary, proofs, resolution, plain=plain, to_do=to_do)
 
 
 def could_not_run(
-    summary: str, *proofs: Proof, resolution: str = "", lacks: Sequence[str] = ()
+    summary: str,
+    *proofs: Proof,
+    resolution: str = "",
+    lacks: Sequence[str] = (),
+    plain: str = "",
+    to_do: str = "",
 ) -> CheckResult:
-    return CheckResult(CheckStatus.COULD_NOT_RUN, summary, proofs, resolution, lacks=lacks)
+    return CheckResult(
+        CheckStatus.COULD_NOT_RUN,
+        summary,
+        proofs,
+        resolution,
+        lacks=lacks,
+        plain=plain,
+        to_do=to_do,
+    )
 
 
 class Checker(ABC):

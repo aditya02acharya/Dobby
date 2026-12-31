@@ -49,6 +49,8 @@ class ActionsAsApproved(Checker):
         if promised and not done:
             return failed(
                 "Nothing was carried out: no action is confirmed.",
+                plain="Nothing was carried out.",
+                to_do="Tell Dobby to go on, or accept that it was not done.",
                 resolution="the process has been carried out and confirmed",
             )
         if not done:
@@ -112,6 +114,8 @@ class SaysOnlyWhatHappened(Checker):
             return failed(
                 f"It says {quoted(wrong[0])}, and no such action is confirmed.",
                 text_proof("Lines", wrong),
+                plain=f"It says {quoted(wrong[0], most=100)}, and nothing shows that this "
+                "happened.",
             )
         return passed("It claims no effect that the ledger does not confirm.")
 

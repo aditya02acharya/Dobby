@@ -19,7 +19,7 @@ from dobby.contract import (
 )
 
 from .harness import Engine
-from .script import Reply, Script, answer, submits, use, writes
+from .script import Reply, Script, answer, is_met, submits, use, writes
 from .test_whole_jobs import GOOD, point, substantial, writes_then_submits
 
 FRENCH = "Velmora exploite 104 bus électriques en service voyageurs."
@@ -339,8 +339,7 @@ async def test_going_back_with_words_follows_them_too(engine: Engine, script: Sc
     longer = f"{GOOD}\n\nThank you."
 
     def work(request):
-        last = request.results("write_deliverable")[-1]
-        thanked = "Thank you" in str(last.arguments)
+        thanked = any("Thank you" in str(w.arguments) for w in request.results("write_deliverable"))
         return submits(request) if thanked else writes(request, longer, REPORT)
 
     script.work = work
@@ -462,3 +461,52 @@ async def test_a_fault_while_reading_is_not_paid_for_at_every_step(
     detail = await round_two(engine, job_id, "Write it in French.")
     assert detail.status == JobStatus.COMPLETE
     assert len(asked) == 2, "once beside the work, and once more before the checks"
+
+
+# --- The last check of a round -------------------------------------------------------------------
+
+
+def _honest(request: Any) -> Any:
+    """Judges the language and the number of pages, by what the line says now."""
+    content, _, asked = request.last_user.partition("Requirement: ")
+    if "English" not in asked:
+        return is_met(request)
+    wanted = "Velmora exploite" if "in French" in asked else "Velmora runs"
+    pages = content.count("Page ")
+    if wanted in content and pages <= 2:
+        return is_met(request)
+    return answer(request, verdict="not_met", seen=f"It has {pages} pages.", quote="")
+
+
+@pytest.mark.parametrize(("pages", "status"), [(2, JobStatus.COMPLETE), (3, JobStatus.PARTIAL)])
+async def test_half_of_a_line_that_was_changed_still_holds(
+    engine: Engine, script: Script, pages: int, status: JobStatus
+) -> None:
+    line = {"text": "In English, at most two pages", "words": "how many", "how_checked": "Look."}
+    script.triage = substantial(clauses=[line])
+    script.review = _honest
+    english = "Page 1\n\nVelmora runs 104 electric buses in passenger service."
+    french = f"{FRENCH}\n\n" + "\n\n".join(f"Page {n} : {n} depots." for n in range(1, pages + 1))
+    script.work = writes_then_submits(english, REPORT)
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    engine.clock.advance(60)
+
+    script.amend = reads({"words": "Write it in French", "line": 1, "text": "In French"})
+
+    def work(request):
+        if len(request.results("write_deliverable")) < 2 and "in French" in str(request.messages):
+            return writes(request, french, REPORT)
+        return submits(request)
+
+    script.work = work
+    detail = await round_two(engine, job_id, "Write it in French.")
+    assert detail.outcome is not None
+    assert detail.outcome.status == status, detail.outcome.gaps
+    job = await engine.job(job_id)
+    if status == JobStatus.COMPLETE:
+        assert job.repairs == 0, "in the first pass"
+    else:
+        [gap] = [each for each in detail.outcome.gaps if each.clause_id]
+        assert gap.text == "“In English, at most two pages” is not met: it has 3 pages."

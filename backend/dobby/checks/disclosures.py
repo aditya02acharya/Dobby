@@ -83,7 +83,6 @@ def disclosures(
     planned: list[PlannedCheck],
     seen: Looked,
     guesses: Sequence[Guess],
-    report: str,
 ) -> list[str]:
     return [
         *went_back(records),
@@ -92,11 +91,9 @@ def disclosures(
         *_found(planned),
         *_actions(records),
         *_assumptions(guesses),
-        *_reviews(records, planned),
         *_costs(records),
         *_left_out(records, seen.left_out),
         *_not_looked_at(seen),
-        *_reported(report),
     ]
 
 
@@ -191,7 +188,7 @@ def _assumptions(guesses: Sequence[Guess]) -> list[str]:
     return [*sentences, *([f"Dobby assumed {count(more, 'other thing')} besides."] if more else [])]
 
 
-def _reviews(records: JobRecords, planned: list[PlannedCheck]) -> list[str]:
+def judged_alone(records: JobRecords, planned: list[PlannedCheck]) -> list[str]:
     """Only where nothing else speaks for the result: no source, no program, no other model."""
     done = [each.row for each in planned if each.row and each.status == CheckStatus.PASSED]
     # A review that found nothing to judge has no reviewer, and proves nothing.
@@ -253,11 +250,11 @@ def _not_looked_at(seen: Looked) -> list[str]:
     return said
 
 
-def _reported(report: str) -> list[str]:
-    """In the agent's own words and named as such, because nothing here has checked them."""
-    if not report:
-        return []
-    return [f"The agent said when it handed the work in: {quoted(report, most=_LONGEST_REPORT)}"]
+def handed_in_with(report: str) -> str:
+    """In the agent's own words. Nothing here has checked them, so they never stand in a sentence
+    of this module."""
+    words = " ".join(report.split())
+    return words if len(words) <= _LONGEST_REPORT else f"{words[: _LONGEST_REPORT - 1].rstrip()}…"
 
 
 def _some(items: tuple[str, ...]) -> str:

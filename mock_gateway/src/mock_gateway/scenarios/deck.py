@@ -64,7 +64,9 @@ def _read_request(request: ModelRequest) -> Reply:
 
 def _work(request: ModelRequest) -> Reply:
     """Read the files, cite a sentence for each slide after the first, write, and hand in."""
-    letters = [letter for letter, _, use_ in _ITEM.findall(request.last_user) if use_ == "facts"]
+    letters = [
+        letter for letter, _, use_ in dict.fromkeys(_ITEM.findall(request.told)) if use_ == "facts"
+    ]
     opened = {each.arguments.get("name"): each for each in request.results("read_file")}
     for letter in letters:
         if letter not in opened:
@@ -89,8 +91,7 @@ def _work(request: ModelRequest) -> Reply:
 
 
 def _wanted(request: ModelRequest) -> int:
-    told = "\n".join(each.text for each in request.messages if each.role == "user")
-    if found := _WANTED.search(told):
+    if found := _WANTED.search(request.told):
         word = found[1].lower()
         return _NUMBERS.index(word) + 3 if word in _NUMBERS else max(2, int(word))
     return _USUAL

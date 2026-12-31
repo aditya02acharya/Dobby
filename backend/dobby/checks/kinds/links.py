@@ -82,6 +82,8 @@ class LinksLeadSomewhere(Checker):
                 f"First: {unknown[0]}",
                 text_proof("Not tried", unknown),
                 resolution="each address has been opened, or is taken out",
+                plain=f"Nobody could try the link to {unknown[0].partition(': ')[0]}.",
+                to_do="Open it yourself, and accept it if it leads to the right place.",
             )
         shy = [f"{page.url}: {page.message}" for page in pages if page.outcome in _ANSWERED]
         note = f" {count(len(shy), 'site')} answered without showing the page." if shy else ""

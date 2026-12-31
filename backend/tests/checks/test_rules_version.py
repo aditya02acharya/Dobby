@@ -8,6 +8,7 @@ import pytest
 from dobby.checks import Checks, Gate
 from dobby.checks.basis import basis
 from dobby.checks.context import CheckContext
+from dobby.checks.gap_words import FINDING, GAP_WORDS, GapWords
 from dobby.checks.records import Subject, load
 from dobby.checks.registry import Checker, CheckResult, Registry, Scope, Watch
 from dobby.contract import (
@@ -61,8 +62,10 @@ class Retired(Proves):
 
 
 @pytest.fixture(autouse=True)
-def nothing_fails():
+def nothing_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     Proves.fails.clear()
+    for check in (Everywhere, OnPages, OfTheJob, New, Retired):
+        monkeypatch.setitem(GAP_WORDS, check.key, GapWords(FINDING, "it does something"))
 
 
 def with_checks(world: World, checkers: Sequence[Checker]) -> World:

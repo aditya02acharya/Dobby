@@ -18,9 +18,11 @@ import { Instruct } from "../brief/Instruct";
 import { keptWords } from "../brief/standing";
 import { GapList } from "../GapList";
 import { Ended } from "../JobHead";
+import { Assumed, Particulars, Told } from "../Outcome";
 import { DeleteJob } from "../limits/DeleteJob";
 import { Verbs } from "../limits/Verbs";
 import { useProof } from "../proof";
+import { Rounds } from "../rounds/Rounds";
 import { Suggested } from "../Suggested";
 import { Speaking, spokenCount, spokenOf } from "../why/Speaking";
 import { Answer, chosenIn } from "../why/Why";
@@ -73,11 +75,9 @@ export function DirectAnswer({ asked }: { asked: number }) {
         )}
         <Ended />
         {outcome && outcome.gaps.length > 0 && <GapList gaps={outcome.gaps} />}
-        {outcome && [...outcome.not_tried, ...outcome.disclosures].map((each) => (
-          <p key={each} className="quiet small">
-            {each}
-          </p>
-        ))}
+        <Told />
+        <Assumed hasBrief={false} />
+        <Particulars />
         {job.kept_used.length > 0 && <p className="quiet small">{writtenWith(job.kept_used, me)}</p>}
         <div className={styles.acts}>
           {content.data && <Copy text={content.data.text ?? ""} claims={claims} />}
@@ -86,6 +86,7 @@ export function DirectAnswer({ asked }: { asked: number }) {
         <Suggested />
         {mayAct && isPhone && <Button onClick={() => open("instruct")}>Go on with this job</Button>}
         {mayAct && <Instruct asked={asked} />}
+        <Rounds />
         <Popover trigger={<TextButton className="small">More</TextButton>} title="This answer">
           <div className={styles.more}>
             {mayAct && (

@@ -69,7 +69,9 @@ function Row({ item }: { item: Material }) {
   const { letter, path, use, use_origin: origin, covered } = item;
   const set = (more: Omit<Parameters<typeof change.mutate>[0], "letter">) => change.mutate({ letter, ...more });
   const canChange = mayAct && !ended;
-  const partly = ended && use !== "look" && covered.shown < covered.of;
+  // A fault in code is looked for with programs, and trying the repair shows more than reading.
+  const wasRepaired = use === "change" && covered.by_program && job.deliverables.some(({ kind, base }) => kind === "software" && base === letter);
+  const partly = ended && use !== "look" && covered.shown < covered.of && !wasRepaired;
   if (!inPlace(item)) {
     return (
       <li>
@@ -89,7 +91,7 @@ function Row({ item }: { item: Material }) {
         <TextButton className={material.name} aria-expanded={open} aria-label={`${letter}, ${path}`} onClick={() => setOpen(!open)}>
           {path}
         </TextButton>
-        {partly && <strong className={styles.partly}>{covered.words ? `Read: ${covered.words}` : covered.by_program ? "Only programs read it" : "Nobody read it"}</strong>}
+        {partly && <strong className={styles.partly}>{covered.words ? `Read: ${covered.words}` : covered.by_program ? "Only a program went through it" : "Nobody read it"}</strong>}
         {open && (
           <Opened file={item} use={use}>
             {canChange && <UseBlank name={`${letter}, ${path}`} handed={{ file: item, project: isProgram(item) }} use={use} origin={origin} onChoose={(next) => set({ use: next })} />}

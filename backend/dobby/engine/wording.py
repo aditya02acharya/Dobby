@@ -6,10 +6,11 @@ from pathlib import PurePosixPath
 from zoneinfo import ZoneInfo
 
 from dobby.budget.ledger import CHECKING_SHARE
+from dobby.choices.view import as_contract
+from dobby.choices.wording import LEVEL_WORDS
 from dobby.contract import (
     ActionStatus,
     ClauseOrigin,
-    CommandKind,
     Deliverable,
     EffectiveLimits,
     Look,
@@ -20,11 +21,13 @@ from dobby.contract import (
     SpendSummary,
     Verb,
 )
+from dobby.jobs.instructions import lines_of
 from dobby.sources.coverage import Reading
 from dobby.sources.material_rows import Item
 from dobby.store.tables import (
     ActionRow,
     BriefRow,
+    ChoiceRow,
     ClauseRow,
     CommandRow,
     DecisionRow,
@@ -33,7 +36,7 @@ from dobby.store.tables import (
 )
 from dobby.tools.base import in_one_line, outside
 from dobby.tools.files import file_line
-from dobby.tools.keeping import action_line, decision_line
+from dobby.tools.lists import action_line, decision_line
 from dobby.tools.pointed import pointed_at
 from dobby.tools.workspace import LOOKS, SUPPLIED
 
@@ -42,8 +45,6 @@ from .forecast import TimeLeft, in_words
 _WRITTEN_AS_TEXT = (".md", ".txt")  # with write_deliverable
 _MOST_FILES = 40
 _MOST_LAYOUTS = 12
-RECENT_DECISIONS = 12
-RECENT_ACTIONS = 8
 FEWER_TOOLS = "reads too little at once for all tools, so it works without some."
 OPEN_ACTIONS = (
     ActionStatus.PROPOSED,
@@ -62,13 +63,31 @@ _ORIGINS = {
 }
 
 
-def brief(row: BriefRow | None, clauses: Sequence[ClauseRow]) -> str:
+def brief(
+    row: BriefRow | None, clauses: Sequence[ClauseRow], in_force: Iterable[CommandRow] = ()
+) -> str:
+    """Each text once: a line that was read from words `in_force`, which are shown themselves, is
+    only named there, by its number, until a person agrees to it."""
     lines = []
     if row is not None:
         named = (("Purpose", row.purpose), ("For", row.audience), ("Success", row.success))
         lines += [f"{name}: {text}" for name, text in named if text]
-    lines += [clause_line(clause) for clause in clauses if clause.active]
+    shown = {command.id: command.number for command in in_force}
+    for clause in clauses:
+        if clause.active and not (
+            clause.origin == ClauseOrigin.ASSUMED and clause.command_id in shown
+        ):
+            lines += [clause_line(clause), *_later_words(clause, shown)]
     return "\n".join(lines)
+
+
+def _later_words(clause: ClauseRow, shown: Mapping[str, int]) -> list[str]:
+    """What people said about a line since. It counts more than the line."""
+    said = [
+        f"i{shown[each['command_id']]}" if each["command_id"] in shown else f"“{each['words']}”"
+        for each in clause.changed_by
+    ]
+    return [f"   Changed by what was said later: {', '.join(said)}"] if said else []
 
 
 def clause_line(clause: ClauseRow) -> str:
@@ -122,12 +141,15 @@ def left(spend: SpendSummary, time: TimeLeft) -> str:
     return "; ".join(parts)
 
 
-def corrections(commands: Iterable[CommandRow], clauses: Sequence[ClauseRow]) -> str:
-    return "\n".join(
-        f"- {instruction(command, clauses)}"
-        for command in commands
-        if command.kind in (CommandKind.STEER, CommandKind.REVISE)
-    )
+def in_force(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
+    """An instruction word for word, with its number, and the lines of the brief that Dobby read
+    from it or that it changes."""
+    lines = ", ".join(map(str, lines_of(command, clauses)))
+    about = [f"round {command.round}"] if command.round > 1 else []
+    about += [f"see line {lines}"] if lines else []
+    about += [pointed] if (pointed := pointed_at(command, clauses)) else []
+    new = "" if command.seen_at_step is not None else " New."
+    return f"- i{command.number}, {', '.join([command.by, *about])}:{new} {command.text}"
 
 
 def instruction(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
@@ -137,20 +159,29 @@ def instruction(command: CommandRow, clauses: Sequence[ClauseRow]) -> str:
     return f"{command.by}{place}: {command.text}"
 
 
-def decisions(rows: Sequence[DecisionRow]) -> str:
-    """The newest in full. A long job makes hundreds, and the state is shown at every step."""
-    rows = [row for row in rows if not row.text.endswith(FEWER_TOOLS)]  # it is for the person
-    earlier = len(rows) - RECENT_DECISIONS
-    lines = [_earlier(earlier, "decision", "decisions")] if earlier > 0 else []
-    lines += [f"- {decision_line(row)}" for row in rows[-RECENT_DECISIONS:]]
-    return "\n".join(lines)
+def decisions(rows: Sequence[DecisionRow]) -> list[str]:
+    """Without what is for the person."""
+    return [f"- {decision_line(row)}" for row in rows if not row.text.endswith(FEWER_TOOLS)]
 
 
-def _earlier(count: int, what: str, place: str) -> str:
-    return (
-        f"- [{count} earlier {what}{'' if count == 1 else 's'} not shown. Call recall with id "
-        f"{place} to read {'it' if count == 1 else 'them'}.]"
-    )
+def choices(rows: Iterable[ChoiceRow]) -> str:
+    return "\n".join(f"- {choice(row)}" for row in rows)
+
+
+def choice(row: ChoiceRow) -> str:
+    """How a choice stands now: a person may have changed how much something counts."""
+    now = as_contract(row)
+    said = [
+        f"{each.name} {LEVEL_WORDS[each.importance]} (set by {each.set_by}; keep it)"
+        for each in now.criteria
+        if each.set_by
+    ]
+    parts = [
+        f"Choice {now.number}, “{in_one_line(now.question)}”: {now.result} {now.because}".strip(),
+        f"The sentence that recommends is marked [^c{row.claim_number}].",
+        f"{'; '.join(said)}." if said else "",
+    ]
+    return " ".join(filter(None, parts))
 
 
 def material(items: Sequence[Item], read: Mapping[str, Reading], looks: Mapping[str, Look]) -> str:
@@ -220,13 +251,13 @@ def questions(rows: Iterable[QuestionRow], clauses: Sequence[ClauseRow] = ()) ->
     return "\n".join(lines)
 
 
-def sources(rows: Iterable[SourceRow]) -> str:
-    return "\n".join(
+def sources(rows: Iterable[SourceRow]) -> list[str]:
+    return [
         f"[source {row.number}] “{in_one_line(row.title)}”"
         f"{f', {row.published_at:%Y-%m-%d}' if row.published_at else ''}"
         f" ({row.url or row.kind.value}, {row.size_chars:,} characters)"
         for row in rows
-    )
+    ]
 
 
 def deliverables(items: Iterable[Deliverable]) -> str:
@@ -238,11 +269,12 @@ def deliverables(items: Iterable[Deliverable]) -> str:
             lines.append(f"  It is {promised}.")
         if item.stale_reason:
             lines.append(f"  Needs correcting: {item.stale_reason}")
-        lines += [
-            f"  {'Do not bring back' if lock.removed else 'Keep word for word'}: “{lock.text}”"
-            for lock in item.locked
-        ]
+        lines += [f"  {fixed(lock.text, removed=lock.removed)}" for lock in item.locked]
     return "\n".join(lines)
+
+
+def fixed(text: str, *, removed: bool) -> str:
+    return f"{'Do not bring back' if removed else 'Keep word for word'}: “{text}”"
 
 
 def _promised(item: Deliverable) -> str:
@@ -271,13 +303,11 @@ def _state(item: Deliverable) -> str:
     return "not made yet; register_file with a file of this name fills it"
 
 
-def actions(rows: Sequence[ActionRow]) -> str:
-    """Every proposal that is still open, and the newest of those that are settled."""
+def actions(rows: Sequence[ActionRow]) -> list[str]:
+    """Those that are settled first, because the others matter now and must stay in view."""
     settled = [row for row in rows if row.status not in OPEN_ACTIONS]
-    hidden = {row.id for row in settled[:-RECENT_ACTIONS]} if len(settled) > RECENT_ACTIONS else ()
-    lines = [_earlier(len(hidden), "settled proposal", "actions")] if hidden else []
-    lines += [f"- {action_line(row)}" for row in rows if row.id not in hidden]
-    return "\n".join(lines)
+    still_open = [row for row in rows if row.status in OPEN_ACTIONS]
+    return [f"- {action_line(row)}" for row in (*settled, *still_open)]
 
 
 def moment(at: datetime, zone: str) -> str:

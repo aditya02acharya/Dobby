@@ -41,6 +41,16 @@ class Prices:
             + usage.output_tokens * prices.output
         )
 
+    @property
+    def dearer_from(self) -> int | None:
+        """Tokens of a question from which on everything costs more."""
+        steps = [
+            _starts_at(tier)
+            for tier in self.tiers
+            if _starts_at(tier) > 0 and max(_prices(tier, "prompt"), default=0) > self.input
+        ]
+        return min(steps, default=None)
+
     def _for_length(self, input_tokens: int) -> Prices:
         """Many models charge more for everything once the input is long."""
         reached = [tier for tier in self.tiers if 0 < _starts_at(tier) <= input_tokens]

@@ -19,6 +19,8 @@ _WORD = re.compile(r"\[\^c\d+\]|\w+|\s+|[^\w\s]")
 _LETTER = re.compile(r"\w")
 _MANY_UNITS = 2_000  # from here on, units that occur everywhere no longer start a match
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_MOST_NAMED = 5  # changed paragraphs
+_BEGINNING = 80  # characters of one
 _WORDS_WORTH_KEEPING_OUT = 4  # a shorter deletion is a matter of style
 
 
@@ -125,6 +127,31 @@ def compare(before: str, after: str) -> list[DiffPart]:
         gone, come = "".join(old[start:end]), "".join(new[first:last])
         parts += _words(gone, come) if tag == "replace" else [_part(gone, come)]
     return _joined(parts)
+
+
+def changed_paragraphs(before: str, after: str) -> tuple[int, int, list[str]]:
+    """How many paragraphs changed, out of how many, and how the first of them begin."""
+    old, new = paragraphs(before), paragraphs(after)
+    changed, same, first = 0, 0, []
+    for tag, start, end, begin, until in _steps(old, new):
+        if tag == "equal":
+            same += until - begin
+            continue
+        changed += max(end - start, until - begin)
+        first += [_beginning(each) for each in new[begin:until] or old[start:end]]
+    return changed, changed + same, first[:_MOST_NAMED]
+
+
+def _beginning(paragraph: str) -> str:
+    plain = without_markers(paragraph).strip("#>*- ")
+    return plain if len(plain) <= _BEGINNING else f"{plain[: _BEGINNING - 1].rstrip()}…"
+
+
+def missing(text: str, stored: str) -> list[str]:
+    """Sentences that were written and are not in what was stored, because a person had changed
+    the same ones."""
+    there = {each.strip() for each in units(stored)}
+    return [each for unit in units(text) if (each := unit.strip()) and each not in there]
 
 
 def _words(before: str, after: str) -> list[DiffPart]:

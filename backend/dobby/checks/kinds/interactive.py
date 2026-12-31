@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 
 from dobby.checks.context import CheckContext
 from dobby.checks.opening import suffix
+from dobby.checks.proved import NO_OTHER_BROWSER, NO_OTHER_MODEL, NO_READER
 from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, failed, passed
 from dobby.checks.visits import carried_out, finished_page, from_disk, outside, problems, visit
@@ -15,7 +16,7 @@ from dobby.checks.vouching import without_vouching
 from dobby.checks.words import count, listed, quoted
 from dobby.contract import CheckMethod, DeliverableKind, SpendPurpose
 from dobby.core.errors import DobbyError, Invalid
-from dobby.deliverables.content_block import Content, ContentItem, content_of, number_in
+from dobby.deliverables.content_block import Content, ContentItem, content_of, number_in, own_code
 from dobby.gateway.types import ModelCall
 from dobby.prompts.schemas import SolvedQuestion, SolvedQuestions
 from dobby.sandbox.browser_models import ControlTried, Step
@@ -24,6 +25,14 @@ from dobby.sandbox.errors import CouldNotProcess
 from .every_file import text_proof
 
 _ASKS = re.compile(r"\bdata-question\b|\.dataset\.question\b")
+# How a page that was made in another way marks an answer. "correct" alone also stands in a
+# calculator and "Wrong number" in a form, so it counts only as a name or as a message of its own.
+_MARKS = re.compile(
+    r"\b(?:is|in)_?correct\b|correct[_\s]?(?:answer|option|choice|index)|(?:right|wrong)[_\s]?answer|\bquiz"
+    r"|(?<=[\"'`>])[\s✓✔✗✘✅❌]*(?:(?:in)?correct|wrong|richtig|falsch|correcte?|incorrecte?|juste|faux"
+    r"|correct[oa]|incorrect[oa]|goed|fout(?!:))\b(?!\s*=|-\w|\s+\w)",
+    re.IGNORECASE,
+)
 _PAGES = frozenset({".html", ".htm"})
 _MOST_STEPS = 90  # the sandbox takes a hundred in one visit
 _MOST_WRONG = 5  # wrong answers tried for one question
@@ -49,7 +58,8 @@ class RunsAlone(PageChecker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         if (ending := suffix(ctx.deliverable.filename)) not in _PAGES:
-            return failed(f"It is a {ending or 'nameless'} file. A page for use is one .html file.")
+            words = f"It is a {ending or 'nameless'} file. A page for use is one .html file."
+            return failed(words, plain="It is not a page that opens in a browser.")
         try:
             on_disk = await from_disk(ctx)
         except CouldNotProcess as error:  # such as a page that is busy for ever
@@ -69,10 +79,7 @@ class RunsAlone(PageChecker):
         return replace(
             passed(f"No error at {sizes} size, in the preview and from disk."),
             shows="It opened from one file with the internet off, on a desktop and a phone.",
-            not_tried=(
-                "Nobody it is for has tried it.",
-                "It was not opened in Safari or Firefox.",
-            ),
+            not_tried=(NO_READER, NO_OTHER_BROWSER),
         )
 
 
@@ -98,7 +105,8 @@ class ControlsRespond(PageChecker):
             by_control.setdefault((each.name, each.selector), []).append(each)
         broken = [_fault(name, uses) for (name, _), uses in by_control.items()]
         if faults := list(dict.fromkeys(filter(None, broken))):
-            return failed(faults[0], text_proof("What went wrong", faults))
+            plain = f"{faults[0].partition(', used by ')[0]} causes an error when it is used."
+            return failed(faults[0], text_proof("What went wrong", faults), plain=plain)
         idle = [name for (name, _), uses in by_control.items() if not any(u.changed for u in uses)]
         by_mouse = [
             name
@@ -181,12 +189,15 @@ class AnswersHold(PageChecker):
             content = content_of(page)
         except Invalid as error:
             return failed(error.message, resolution="the block holds every question and its answer")
-        if content is None and _ASKS.search(page):
+        if content is None and (_ASKS.search(page) or _MARKS.search(own_code(page))):
             return failed(
                 "It asks questions, and has no block with them and their key, so its answers "
                 "could not be checked.",
                 resolution="every question and its answer stand in the block that the page draws "
                 "itself from",
+                plain="Nobody could check the answers to its questions, because the page does not "
+                "say in one place which are right.",
+                to_do="Try the questions yourself, or tell Dobby to list them with their answers.",
             )
         if content is None:
             unchecked = "Its questions, if it has any, were not checked against a key."
@@ -202,7 +213,8 @@ class AnswersHold(PageChecker):
             solved = _Solving()  # the page has to change in any case
         found = [*marked, *solved.wrong]
         if found:
-            result = failed(found[0], text_proof("What is wrong", found))
+            plain = solved.plain if solved.wrong and not marked else ""
+            result = failed(found[0], text_proof("What is wrong", found), plain=plain)
         else:
             result = _held(ctx, content, solved)
         return replace(
@@ -215,7 +227,7 @@ def _held(ctx: CheckContext, content: Content, solved: _Solving) -> CheckResult:
     agreed = len(questions) - len(solved.unsettled)
     not_tried = list(solved.unsettled)
     if ctx.reviewer.same_model:
-        not_tried.append("No other model checked the answers, only the one that wrote them.")
+        not_tried.append(NO_OTHER_MODEL)
     if not any(each.claims for each in questions):
         not_tried.append("The answers were not compared with a source: the page names none.")
     agrees = "the key" if agreed == len(questions) else f"{agreed} of them"
@@ -364,6 +376,7 @@ def _named(question: ContentItem) -> str:
 class _Solving:
     wrong: list[str] = field(default_factory=list)
     unsettled: list[str] = field(default_factory=list)
+    plain: str = ""  # the first that is wrong, for a person
 
 
 async def _solving(ctx: CheckContext, content: Content, words: str) -> _Solving:
@@ -376,6 +389,10 @@ async def _solving(ctx: CheckContext, content: Content, words: str) -> _Solving:
         one, two = first.get(question.id), again.get(question.id)
         key, name = listed(map(quoted, question.answer)), _named(question)
         if one and two and one.answer and two.answer and _same(question, one.answer, two.answer):
+            found.plain = found.plain or (
+                f"The page takes {key} for the answer to {quoted(question.ask, most=70)}, and "
+                f"worked out twice it is {listed(map(quoted, two.answer))}."
+            )
             found.wrong.append(
                 f"{name}: the key says {key}. Worked out twice without it, the answer was "
                 f"{listed(map(quoted, two.answer))}. {two.working}"

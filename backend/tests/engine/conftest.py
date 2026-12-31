@@ -33,6 +33,8 @@ def gateway_url(script: Script) -> Generator[str]:
     models = [
         model(MODEL),
         model("mock/8k", context_tokens=8_192, max_output_tokens=2_000),
+        model("mock/32k", context_tokens=32_768, max_output_tokens=16_000),
+        model("mock/200k", context_tokens=200_000, max_output_tokens=16_000),
         model("mock/toolless", tools=False),
         model("mock/priceless", price=None),
         model("mock/responses", wires=("responses",)),

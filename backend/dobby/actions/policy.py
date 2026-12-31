@@ -4,6 +4,7 @@ from collections.abc import Collection, Mapping
 from typing import Any, Protocol
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import EffectiveLimits, Limits, Permission, Settings, Verb
 from dobby.core.errors import NotFound
@@ -62,16 +63,19 @@ class Policy:
             job = await session.get(JobRow, job_id)
             if job is None:
                 raise NotFound("There is no such job.")
-            withdrawn = set(
-                await session.scalars(
-                    select(ClauseRow.id).where(ClauseRow.job_id == job_id, ~ClauseRow.active)
-                )
-            )
-        return limits_of(job, settings, withdrawn)
+            return await limits_in(session, job, settings)
 
     async def permission(self, job_id: str, verb: Verb, destination: str = "") -> Permission:
         """Whether the job may do this to `destination` (a URL, a host or email addresses)."""
         return permission(await self.effective(job_id), verb, destination)
+
+
+async def limits_in(session: AsyncSession, job: JobRow, settings: Settings) -> EffectiveLimits:
+    """The same for whoever holds the job's row."""
+    withdrawn = await session.scalars(
+        select(ClauseRow.id).where(ClauseRow.job_id == job.id, ~ClauseRow.active)
+    )
+    return limits_of(job, settings, set(withdrawn))
 
 
 def permission(limits: EffectiveLimits, verb: Verb, destination: str = "") -> Permission:

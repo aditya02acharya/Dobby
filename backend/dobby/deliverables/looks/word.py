@@ -5,11 +5,12 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from dobby.contract import Letters, Look, LookColour
-from dobby.deliverables.exports.packages import Package, read_xml, write_package
+from dobby.deliverables.exports.packages import Package, read_xml, write_package, write_xml
 
 from .colours import SLOTS, theme_colours
 from .names import drop, drop_paths, full, local
 from .parts import Rules, cleaned
+from .running import keep_letterhead
 from .slides import letters
 
 _KEPT_SETTINGS = frozenset(
@@ -73,6 +74,7 @@ _A4 = {"w": "11906", "h": "16838"}  # twentieths of a point
 _MARGINS = dict.fromkeys(("top", "right", "bottom", "left"), "1418") | dict.fromkeys(
     ("header", "footer"), "709"
 )
+_RUNNING = re.compile(r"(?:^|/)(?:header|footer)\d*\.xml$")
 _NEUTRAL = 24  # between the strongest and the weakest part of a grey
 _LONGEST = 120
 
@@ -206,6 +208,12 @@ RULES = Rules(
 
 def read_word(files: Package) -> tuple[Look, bytes]:
     package = cleaned(files, RULES)
+    company = _company(files)
+    for path, content in package.items():
+        if _RUNNING.search(path):
+            root = read_xml(content)
+            keep_letterhead(root, company)
+            package[path] = write_xml(root)
     roots = {path: read_xml(content) for path, content in package.items() if path.endswith(".xml")}
     theme = next((root for root in roots.values() if local(root) == "theme"), None)
     styles = _Styles(next((root for root in roots.values() if local(root) == "styles"), None))
@@ -231,6 +239,13 @@ def read_word(files: Package) -> tuple[Look, bytes]:
         notes=_notes(roots.values()),
     )
     return look, write_package(package)
+
+
+def _company(files: Package) -> str:
+    """As Word keeps it from whoever the program is registered to."""
+    properties = files.get("docProps/app.xml")
+    root = read_xml(properties) if properties else ()
+    return next((node.text or "" for node in root if local(node) == "Company"), "")
 
 
 def _notes(roots: Iterable[Any]) -> list[str]:

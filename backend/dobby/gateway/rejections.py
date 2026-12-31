@@ -31,9 +31,10 @@ _WINDOW = re.compile(
     + r"|context limit: \d+ \+ \d+ > " + _NUMBER
 )  # fmt: skip
 _THOUGHTS = re.compile(
-    r"block_binding|thinking-binding|bound to a different|invalid .?signature.? in .?thinking"
+    r"block_binding|thinking-binding|invalid .?signature.? in .?thinking"
     r"|expected .?thinking.? or .?redacted_thinking|thinking.? blocks? .{0,60}cannot be modified"
 )
+_CHANGED_BEFORE = "bound to a different"  # thinking that came back behind other words
 _LEAST_LIMIT = 100  # tokens; a smaller number was not meant as a limit
 _ANY_PARAMETER = re.compile(r"handle the requested parameters")
 
@@ -101,7 +102,7 @@ def find_rejection(
     if failure.started or failure.status not in (400, 404, 405, 422, 500, 501):
         return None
     used = _features_in(wire, body)
-    if wire == "messages" and _THOUGHTS.search(text):
+    if _CHANGED_BEFORE in text or (wire == "messages" and _THOUGHTS.search(text)):
         # The setting that lets the provider drop such thoughts itself may be what is not known.
         return FeatureRejected(Feature.THOUGHTS, failure, lasting="signature" not in text)
     if _THIS_TOOL.search(text):

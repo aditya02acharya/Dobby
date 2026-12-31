@@ -28,6 +28,8 @@ def grade(case: Case, answer: Triage) -> Grade:
     _uses(marks, answer, expect)
     _limits(marks, case, answer)
     _points(marks, answer, expect)
+    if "chooses" in expect:
+        marks.give(answer.chooses == expect["chooses"], "Whether they have to pick one of several.")
     if "kept" in expect:
         marks.give(
             set(answer.kept) == set(expect["kept"]),

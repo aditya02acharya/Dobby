@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from fastapi.routing import APIRoute
 
-from dobby.api import desk, hooks, jobs, materials, rounds, standing, system, why
+from dobby.api import choices, desk, hooks, jobs, materials, rounds, standing, system, why
 from dobby.contract import (
     ClauseOrigin,
     CommandKind,
@@ -20,6 +20,7 @@ from dobby.contract import (
     TriggerKind,
 )
 from dobby.store.tables import (
+    ChoiceRow,
     ClauseRow,
     CommandRow,
     JobGrantRow,
@@ -27,6 +28,7 @@ from dobby.store.tables import (
     RoundRow,
     StandingWorkRow,
 )
+from tests.support.choosing import SUPPLIERS
 from tests.support.company import MODEL, add_job, become, model, need_sign_in, owner, people
 from tests.support.points import point
 from tests.support.rows import job_file
@@ -42,6 +44,7 @@ SEES, CHANGES, ANYONE, STARTS = (
     {"Olga", "Ann", "Pat", "Pia", "Max"},
 )
 CLAUSE, REQUEST = {"text": "In French"}, {"request": "Compare."}
+COUNTS = {"criterion": "delivery time", "importance": "much"}
 WORK = {"title": "Fares", "request": "Look.", "trigger": {"kind": "webhook"}}
 
 ROUTES: list[tuple[str, str, Any, set[str]]] = [
@@ -56,6 +59,8 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("GET", "/jobs/{ended_id}/rounds/{number}", None, SEES),
     ("POST", "/jobs/{job_id}/clauses", CLAUSE, CHANGES),
     ("PATCH", "/jobs/{job_id}/clauses/{clause_id}", CLAUSE, CHANGES),
+    ("PATCH", "/jobs/{job_id}/choices/{choice_id}", COUNTS, CHANGES),
+    ("GET", "/jobs/{job_id}/choices/{choice_id}/workbook", None, SEES),
     ("PATCH", "/jobs/{job_id}/limits", {"budget_usd": "2"}, CHANGES),
     ("PATCH", "/jobs/{job_id}/model", {"model": MODEL}, CHANGES),
     ("PATCH", "/jobs/{ended_id}/model", {"model": MODEL}, CHANGES),
@@ -109,8 +114,15 @@ async def ids(services, people, model) -> dict[str, str]:
         by=ann.name,
         at=now,
     )
+    choice = ChoiceRow(
+        job_id=job.id,
+        number=1,
+        matter=SUPPLIERS.model_dump(mode="json"),
+        claim_number=1,
+        changed_at=now,
+    )
     async with services.database.session() as session:
-        session.add_all([first, command])
+        session.add_all([first, command, choice])
         session.add_all([*grants, clause, question, outcome, job_file(job.id, file.id)])
     write = StandingWrite(title="Fares", request="Look.", trigger=Trigger(kind=TriggerKind.WEBHOOK))
     work = await services.standing.add(write, ann)
@@ -124,6 +136,7 @@ async def ids(services, people, model) -> dict[str, str]:
         "letter": "A",
         "ended_id": ended.id,
         "clause_id": clause.id,
+        "choice_id": choice.id,
         "command_id": command.id,
         "number": "1",
         "ref": "l1",
@@ -181,7 +194,7 @@ def test_no_route_is_missing_here():
     tried = {(method, path.replace("{ended_id}", "{job_id}")) for method, path in paths}
     offered = {
         (method, route.path)
-        for module in (jobs, materials, rounds, desk, standing, hooks, system, why)
+        for module in (jobs, choices, materials, rounds, desk, standing, hooks, system, why)
         for route in module.router.routes
         if isinstance(route, APIRoute)
         for method in route.methods or ()

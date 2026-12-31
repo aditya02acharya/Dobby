@@ -207,7 +207,8 @@ def _covered(seen: _Seen, words: str, shown: int, of: int) -> Coverage:
 
 
 def _is_partly_read(item: Item) -> bool:
-    return bool(item.receipt.missing or item.file.note)
+    """A formula without a result was read: it is all that the cell holds."""
+    return any(each.act != "calculate" for each in item.receipt.missing)
 
 
 # --- ranges ---------------------------------------------------------------------------------------

@@ -106,6 +106,7 @@ def _card(job: JobRow, tally: _Tally, settings: Settings) -> JobCard:
         deadline_at=limits.deadline_at,
         standing_id=job.standing_id,
         deliverable_kinds=list(dict.fromkeys(tally.kinds)),
+        round=job.round,
     )
 
 

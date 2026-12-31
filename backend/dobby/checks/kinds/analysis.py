@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from dobby.checks.context import CannotCheck, CheckContext
+from dobby.checks.plainly import as_shown, writes_comma
 from dobby.checks.records import Subject
 from dobby.checks.registry import (
     Checker,
@@ -135,28 +136,36 @@ class TotalsRecomputed(Checker):
             return could_not_run(
                 "The analysis records no key figure, so there was nothing to work out again.",
                 resolution="its key figures are recorded as facts or cited calculations",
+                plain="The figures in it were not worked out a second time.",
             )
         answers, script = await self._work_out(ctx, blanks)
         compared = [(blank, answers.get(str(n))) for n, blank in enumerate(blanks, start=1)]
+        differ = [(b, f) for b, f in compared if f is not None and not _same(b.stated, f)]
         wrong = [
             f"{quoted(blank.question)}: the analysis says {blank.stated.text}, "
-            f"separate code gives {found:g}."
-            for blank, found in compared
-            if found is not None and not _same(blank.stated, found)
+            f"separate code gives {found:.12g}."
+            for blank, found in differ
         ]
         done = [blank for blank, found in compared if found is not None]
         proofs = (
             text_proof(
                 "Compared",
                 [
-                    f"{b.question}: {b.stated.text} / {'no result' if f is None else f'{f:g}'}"
+                    f"{b.question}: {b.stated.text} / {'no result' if f is None else f'{f:.12g}'}"
                     for b, f in compared
                 ],
             ),
             Proof(label="The separate program", kind="log", content=script),
         )
         if wrong:
-            result = failed(wrong[0], *proofs)
+            blank, found = differ[0]
+            other = as_shown(found, "#,##0.##", comma=writes_comma(ctx.records))
+            result = failed(
+                wrong[0],
+                *proofs,
+                plain=f"The result says {blank.stated.text}, and worked out a second time from "
+                f"your data it is {other}.",
+            )
         elif 2 * len(done) < len(blanks):  # some may truly not be in the data
             result = could_not_run(
                 f"The separate program worked out {len(done)} of "

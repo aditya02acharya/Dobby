@@ -6,6 +6,7 @@ from pydantic import AfterValidator, Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from .base import Amount, Contract, Money, Timestamp
+from .choices import Choice
 from .enums import (
     ActionStatus,
     CheckMethod,
@@ -352,13 +353,16 @@ class Check(Contract):
 
 
 class Gap(Contract):
-    """Why a job is not complete, in words a reader can act on."""
+    """Why a job is not complete. `text` and `to_do` are what a person reads who decides about it,
+    a plain sentence each; `finding` and `resolution` are exact, for *Why* and for a model."""
 
-    text: str
+    text: str  # what is wrong in the result
+    to_do: str = ""  # what the person can do
+    finding: str = ""  # what was found, with the name of the check
     clause_id: str | None = None
     check_id: str | None = None
     also: list[str] = []  # other checks that the same missing package left open
-    resolution: str = ""  # what would close it
+    resolution: str = ""  # what would close it, after "Closes when"
 
 
 class Outcome(Contract):
@@ -370,8 +374,10 @@ class Outcome(Contract):
     guesses: list[Guess] = []  # that the result rests on, the heaviest first
     sent: list[str] = []  # ids of the actions that have happened
     disclosures: list[str] = []  # waivers, irreversible effects, outstanding costs
+    said: str = ""  # what the agent said to it when it handed it in, such as the cause of a fault
     shown: list[str] = []  # what was proved, the most telling first
-    not_tried: list[str] = []
+    not_tried: list[str] = []  # what nobody tried, particular to this result
+    usual: list[str] = []  # what holds for every result of this kind, or made with these models
     decided_at: Timestamp
 
 
@@ -586,6 +592,7 @@ class JobCard(Contract):
     nothing_new_since: Timestamp | None = None  # it runs, and learns nothing
     standing_id: str | None = None
     deliverable_kinds: list[DeliverableKind] = []
+    round: int = 1
 
 
 class JobDetail(JobCard):
@@ -599,6 +606,7 @@ class JobDetail(JobCard):
     claims: list[Claim] = []
     conflicts: list[Conflict] = []
     facts: list[Fact] = []
+    choices: list[Choice] = []  # which the person can weigh in another way
     checks: list[Check] = []
     actions: list[Action] = []
     milestones: list[Milestone] = []
@@ -619,7 +627,6 @@ class JobDetail(JobCard):
     prompt_versions: dict[str, str] = {}
     viewers: list[str] = []
     approvers: list[str] = []
-    round: int = 1
     rounds: list["Round"] = []
     said_share: float = 0  # what binds the agents, as a share of what the model can read
 

@@ -114,7 +114,7 @@ def _list_rules(request: ModelRequest) -> Reply:
 
 def _work(request: ModelRequest) -> Reply:
     """Read everything to its end, cite one sentence of each file, write, and hand in."""
-    files = [each for each in _files(request.last_user) if each.use != "look"]
+    files = [each for each in _files(request.told) if each.use != "look"]
     for file in files:
         if reply := _read_on(request, file):
             return reply
@@ -167,8 +167,7 @@ def _summary(request: ModelRequest, facts: list[File], missing: list[str]) -> st
 
 def _broken_rules(request: ModelRequest) -> list[str]:
     """Words that a rule wants in the text and that the check did not find."""
-    told = "\n".join(m.text for m in request.messages if m.role == "user")
-    broken = [line for line in told.splitlines() if "is broken" in line]
+    broken = [line for line in request.told.splitlines() if "is broken" in line]
     return list(dict.fromkeys(words for line in broken for words in _wanted(line)))
 
 

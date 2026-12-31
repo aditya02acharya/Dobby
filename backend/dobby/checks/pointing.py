@@ -40,7 +40,7 @@ class Shown:
             around = [each.strip() for each in _HIDDEN.split(pointer)]
             enough = sum(character.isalnum() for character in "".join(around)) >= _FEWEST
             return enough and all(
-                each in self.text or _is_in(self._raw, each) for each in around if each
+                each in self.text or stands_in(self._raw, each) for each in around if each
             )
         letters = sum(character.isalnum() for character in pointer)
         if letters == 0:
@@ -50,7 +50,7 @@ class Shown:
             return re.search(named, self.text, re.IGNORECASE) is not None
         if letters < _FEWEST and letters < sum(c.isalnum() for c in self.text) / 2:
             return self._is_the_one_figure(pointer)
-        return _is_in(self._raw, pointer) or _is_in(self._plain, _plain(pointer))
+        return stands_in(self._raw, pointer) or stands_in(self._plain, _plain(pointer))
 
     def _is_the_one_figure(self, pointer: str) -> bool:
         """A figure such as “8.380 €” in a table is short, and yet it names one place."""
@@ -60,7 +60,7 @@ class Shown:
         return len(re.findall(alone, self.text)) == 1
 
 
-def _is_in(text: SearchableText, pointer: str) -> bool:
+def stands_in(text: SearchableText, pointer: str) -> bool:
     """A word may differ, because models copy imperfectly. A number may not."""
     match = locate(text, pointer)
     if match.located is not Located.NEAR:

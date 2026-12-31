@@ -10,31 +10,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Effect, JobMode, Verb
 from dobby.core.clock import Clock
 from dobby.jobs.asking import LATER, Point, asked, guess_in
-from dobby.sources.coverage import readings
 from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import (
-    ActionRow,
     ClauseRow,
-    DecisionRow,
     JobRow,
     MilestoneRow,
     NoteKind,
     NoteRow,
     QuestionRow,
-    SourceRow,
-    StrandRow,
-    ToolCallRow,
 )
 
 from .base import ToolContext, ToolFailed, ToolResult, in_one_line
 from .builtin import EVERY_AGENT, Arguments, BuiltIn
-from .files import file_line
-from .finishing import report_of
-from .workspace import given_items
-
-_RECALL_LENGTH = 12_000
-_LONGEST_LINE = 500  # characters of one decision or its reason
 
 
 class _Keeper(BuiltIn):
@@ -234,94 +222,8 @@ class TakeNote(_Keeper):
                         strand_id=ctx.strand_id,
                         kind=NoteKind.RUNNING,
                         text=args.text,
+                        round=ctx.round,
                         created_at=self._clock.now(),
                     )
                 )
         return ToolResult("Noted.")
-
-
-def decision_line(row: DecisionRow) -> str:
-    """A decision as the state of a job shows it, and as `recall` gives the older ones."""
-    because = f" Because: {in_one_line(row.rationale, _LONGEST_LINE)}" if row.rationale else ""
-    return f"{in_one_line(row.text, _LONGEST_LINE)}{because} ({row.by})"
-
-
-def action_line(row: ActionRow) -> str:
-    return f"{in_one_line(row.title)} to {in_one_line(row.destination)}: {row.status}"
-
-
-class RecallArguments(Arguments):
-    id: str = Field(description="The id that the pointer gives.")
-    start: int = Field(default=0, ge=0, description="First character.")
-
-
-class Recall(BuiltIn):
-    """Reopens what was shortened: an earlier result, or a part of the state such as the notes."""
-
-    name = "recall"
-    schema = RecallArguments
-    roles = EVERY_AGENT
-
-    def __init__(self, database: Database) -> None:
-        self._database = database
-
-    async def __call__(self, ctx: ToolContext, args: RecallArguments) -> ToolResult:
-        text = await self._stored(ctx, args.id.strip())
-        part = text[args.start : args.start + _RECALL_LENGTH]
-        end = args.start + len(part)
-        if end < len(text):
-            part += f"\n[Characters {args.start} to {end} of {len(text)}. Continue at {end}.]"
-        # What was marked as somebody else's words must be marked in every part of it.
-        origin = "an earlier result" if "<outside from=" in text else ""
-        data = {"id": args.id, "start": args.start}
-        return ToolResult(part or "There is nothing after that point.", data, origin=origin)
-
-    async def _stored(self, ctx: ToolContext, key: str) -> str:
-        async with self._database.session() as session:
-            if key == "request":
-                job = await session.get(JobRow, ctx.job_id)
-                return job.request if job else ""
-            if key == "notes":
-                notes = await session.scalars(
-                    select(NoteRow.text)
-                    .where(NoteRow.strand_id == ctx.strand_id)
-                    .order_by(NoteRow.created_at)
-                )
-                return "\n".join(notes)
-            if key == "sources":
-                sources = await session.scalars(
-                    select(SourceRow)
-                    .where(SourceRow.job_id == ctx.job_id)
-                    .order_by(SourceRow.number)
-                )
-                return "\n".join(
-                    f"[source {row.number}] “{in_one_line(row.title)}”" for row in sources
-                )
-            if key == "files":
-                items = await given_items(session, ctx)
-                read = await readings(session, ctx.job_id, items)
-                return "\n".join(file_line(item, read[item.letter].coverage) for item in items)
-            if key == "decisions":
-                decisions = await session.scalars(
-                    select(DecisionRow)
-                    .where(DecisionRow.job_id == ctx.job_id)
-                    .order_by(DecisionRow.at)
-                )
-                return "\n".join(f"- {decision_line(row)}" for row in decisions)
-            if key == "actions":
-                actions = await session.scalars(
-                    select(ActionRow)
-                    .where(ActionRow.job_id == ctx.job_id)
-                    .order_by(ActionRow.proposed_at)
-                )
-                return "\n".join(f"- {action_line(row)}" for row in actions)
-            assistant = await session.get(StrandRow, key)
-            if assistant is not None and assistant.job_id == ctx.job_id and assistant.result:
-                return report_of(assistant)
-            call = await session.get(ToolCallRow, key)
-        if call is None or call.job_id != ctx.job_id:
-            raise ToolFailed(
-                f"There is no earlier result {key}. Use the id from the pointer. For the text of a "
-                "source use read_source."
-            )
-        return call.result

@@ -81,6 +81,7 @@ def _of_tests(run: TestRun, before: TestRun | None, note: str = "") -> CheckResu
                 f"None of its tests passes here, and on your version none did either: {names}.",
                 *run.logs,
                 resolution="its tests have run where they passed before",
+                plain="Its tests fail here, and they fail on your version too.",
             )
         return passed(f"{said}. {names} failed on your version too.", *run.logs)
     if run.unrecorded:
@@ -88,12 +89,14 @@ def _of_tests(run: TestRun, before: TestRun | None, note: str = "") -> CheckResu
             "The test run ended well, and its runner recorded no test that passed.",
             *run.logs,
             resolution="there are tests that run and pass, and none that is only skipped",
+            plain="None of its tests was really run, so nothing shows that it does its job.",
         )
     if run.left:
         return could_not_run(
             f"{said}. Those in {listed(endings(run.left))} files cannot run here.",
             *run.logs,
             resolution="those tests have run where their language is installed",
+            plain="Some of its tests cannot run here.",
         )
     return passed(f"{said}.", *run.logs)
 
@@ -140,6 +143,7 @@ class TestsPass(_OfPrograms):
                     f"Its tests are {listed(endings(project.test_files))} files, and nothing here "
                     "runs those.",
                     resolution="its tests have run where that language is installed",
+                    plain="Its tests cannot run here.",
                 )
             if original is not None and not suites(original):
                 return replace(
@@ -148,7 +152,8 @@ class TestsPass(_OfPrograms):
                         "It has no tests of its own, so nothing shows that all else still works."
                     ],
                 )
-            return failed("It has no tests, so nothing shows that it does its job.")
+            alone = "It has no tests, so nothing shows that it does its job."
+            return failed(alone, plain=alone, to_do="Tell Dobby to write some, or try it yourself.")
         if stopped := _other_runner(project):
             return stopped
         run = await tests_of(ctx, project)
@@ -161,7 +166,8 @@ def _without_code(ctx: CheckContext, project: Project) -> CheckResult:
         return passed("It is a page without programs beside it. A browser tries that.")
     if ctx.subject.has_words:
         return passed("It is a text, and has no code to test.")
-    return failed("There is no program in it.", resolution="the program is in the file")
+    nothing = "There is no program in it."
+    return failed(nothing, resolution="the program is in the file", plain=nothing)
 
 
 async def _with_tests(ctx: CheckContext, project: Project) -> Project:
@@ -195,6 +201,7 @@ class StartsUp(_OfPrograms):
             return could_not_run(
                 f"Nothing here compiles {listed(endings(others))} files.",
                 resolution="it has been built and started where that language is installed",
+                plain=f"Programs in {listed(endings(others))} files cannot be started here.",
             )
         if len(known) > _MOST_COMPILED:
             raise CannotCheck(
@@ -207,7 +214,9 @@ class StartsUp(_OfPrograms):
             _, already = await _compiled(ctx, original, sorted(broken & original.files.keys()))
             broken -= already
         if broken:
-            return failed(f"{listed(sorted(broken))} does not compile.", *found)
+            names = listed(sorted(broken))
+            plain = f"There is a mistake in {names} that keeps it from starting."
+            return failed(f"{names} does not compile.", *found, plain=plain)
         compiled = f"{count(len(known), 'file')} of code compile"
         compiled += f", {listed(endings(others))} files were not tried" if others else ""
         if not project.entry:
@@ -231,7 +240,11 @@ class StartsUp(_OfPrograms):
                 f"{compiled}. Started alone it ends as your version did: {start.ends[0]}",
                 *start.logs,
             )
-        return failed(f"It stops at once: {start.ends[0]}", *start.logs)
+        return failed(
+            f"It stops at once: {start.ends[0]}",
+            *start.logs,
+            plain="The program stops with an error as soon as it is started.",
+        )
 
 
 async def _compiled(
@@ -315,6 +328,8 @@ class NothingBroken(_OfPrograms):
             return failed(
                 f"Tests that were there when a check failed are gone: {listed(sorted(lost))}.",
                 resolution="those tests are back and pass, or a person agrees to drop them",
+                plain="Tests that failed were taken out instead of put right.",
+                to_do="Tell Dobby to bring them back, or accept it without.",
             )
         original = await original_of(ctx)
         earlier = [original] if original else await self._supplied(ctx)
@@ -396,6 +411,7 @@ class UntestedPartsNamed(Checker):
             return failed(
                 f"No test touches {listed(silent)}, and the notes do not say so.",
                 text_proof("Untested", silent),
+                plain=f"{listed(silent)} was never tested, and the notes do not say so.",
             )
         if apart:
             return passed(f"Untested, and the notes say so: {listed(apart)}.")

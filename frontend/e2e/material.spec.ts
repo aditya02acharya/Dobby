@@ -376,15 +376,15 @@ test("a long paste becomes a file in every other field too", async ({ page }) =>
   const tell = async (path: string, name: string, act: string, kind: string) => {
     await open(page, `${path}${isPhone(page) ? "?panel=instruct" : ""}`);
     const dock = page.getByRole("region", { name });
-    await paste(dock.getByRole("textbox"), `Please look at this new error.\n\n${TRACE}`);
-    await expect(dock.getByRole("textbox")).toHaveValue("Please look at this new error.");
+    await paste(dock.getByRole("textbox").first(), `Please look at this new error.\n\n${TRACE}`);
+    await expect(dock.getByRole("textbox").first()).toHaveValue("Please look at this new error.");
     await expect(dock.getByText("pasted-error.txt")).toBeVisible();
     if (kind === "revise") {
       // An error alone says nothing of what to do. The field says so, beside a button that waits.
-      await dock.getByRole("textbox").fill("");
+      await dock.getByRole("textbox").first().fill("");
       await expect(dock.getByPlaceholder("Say what to do with it, to go on")).toBeVisible();
       await expect(dock.getByRole("button", { name: act, exact: true })).toBeDisabled();
-      await dock.getByRole("textbox").fill("Please look at this new error.");
+      await dock.getByRole("textbox").first().fill("Please look at this new error.");
     }
     const sent = page.waitForRequest((request) => request.url().endsWith("/commands"));
     await dock.getByRole("button", { name: act, exact: true }).click();
@@ -394,7 +394,7 @@ test("a long paste becomes a file in every other field too", async ({ page }) =>
     await expect(dock.getByRole("list", { name: "Material" })).toHaveCount(0);
   };
   await tell("/jobs/job_depot", "Tell Dobby", "Send", "steer");
-  await tell("/jobs/job_timetable", "Go on with this job", "Go on with this", "revise");
+  await tell("/jobs/job_timetable", "Go on with this job", "Start round 2", "revise");
 
   await open(page, "/");
   await page.getByRole("button", { name: "Answer in your own words" }).click();

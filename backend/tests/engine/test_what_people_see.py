@@ -167,7 +167,7 @@ async def test_an_edit_of_a_deliverable_is_passed_on(engine: Engine, script: Scr
     await engine.until_done(job_id)
     said = "\n".join(each.text for each in script.work_requests[-1].messages)
     assert "changed Bus report.md" in said or "edited Bus report.md" in said, said[-3_000:]
-    assert theirs.text in said, "what a person wrote is shown word for word"
+    assert f"Keep word for word: “{theirs.text}”" in said, "and between two cuts as well"
     assert (await engine.text(job_id, "Bus report.md")).strip() == theirs.text
 
 

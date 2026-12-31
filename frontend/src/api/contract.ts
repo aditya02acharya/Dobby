@@ -184,6 +184,58 @@ export interface components {
             /** @default [] */
             also?: string[];
         };
+        /** @description What comes out is computed whenever it is read, never stored and never taken from a model. */
+        Choice: {
+            id: string;
+            number: number;
+            question: string;
+            /** @default false */
+            of_people: boolean;
+            criteria: components["schemas"]["ChoiceCriterion"][];
+            options: components["schemas"]["ChoiceOption"][];
+            /** @default null */
+            winner: string | null;
+            /** @default false */
+            close: boolean;
+            result: string;
+            /** @default  */
+            because: string;
+            /** @default  */
+            would_change: string;
+            /** @default  */
+            instead: string;
+            /** @default  */
+            text_says: string;
+            /** @default null */
+            question_id: string | null;
+            /** Format: date-time */
+            changed_at: string;
+        };
+        ChoiceCriterion: {
+            name: string;
+            /** @default  */
+            limit: string;
+            importance: components["schemas"]["Importance"];
+            /** @default  */
+            said: string;
+            /** @default  */
+            set_by: string;
+        };
+        ChoiceOption: {
+            name: string;
+            values: components["schemas"]["ChoiceValue"][];
+            /** @default  */
+            out: string;
+            /** @default  */
+            beaten_by: string;
+        };
+        ChoiceValue: {
+            text: string;
+            /** @default null */
+            claim: number | null;
+            /** @default  */
+            reason: string;
+        };
         /** @description Referenced from deliverable text as a footnote marker, `[^c12]` for number 12. */
         Claim: {
             id: string;
@@ -679,9 +731,16 @@ export interface components {
             /** @default false */
             partial: boolean;
         };
-        /** @description Why a job is not complete, in words a reader can act on. */
+        /**
+         * @description Why a job is not complete. `text` and `to_do` are what a person reads who decides about it,
+         *     a plain sentence each; `finding` and `resolution` are exact, for *Why* and for a model.
+         */
         Gap: {
             text: string;
+            /** @default  */
+            to_do: string;
+            /** @default  */
+            finding: string;
             /** @default null */
             clause_id: string | null;
             /** @default null */
@@ -867,6 +926,16 @@ export interface components {
             /** @default  */
             detail: string;
         };
+        /**
+         * @description How much a criterion counts for the person. Each step counts twice as much as the one
+         *     before it.
+         * @enum {string}
+         */
+        Importance: "none" | "little" | "some" | "much" | "most";
+        ImportanceChange: {
+            criterion: string;
+            importance: components["schemas"]["Importance"];
+        };
         JobCard: {
             id: string;
             title: string;
@@ -909,6 +978,8 @@ export interface components {
             standing_id: string | null;
             /** @default [] */
             deliverable_kinds: components["schemas"]["DeliverableKind"][];
+            /** @default 1 */
+            round: number;
         };
         JobCreate: {
             request: string;
@@ -969,6 +1040,8 @@ export interface components {
             standing_id: string | null;
             /** @default [] */
             deliverable_kinds: components["schemas"]["DeliverableKind"][];
+            /** @default 1 */
+            round: number;
             brief: components["schemas"]["Brief"];
             limits: components["schemas"]["EffectiveLimits"];
             /** @default [] */
@@ -987,6 +1060,8 @@ export interface components {
             conflicts: components["schemas"]["Conflict"][];
             /** @default [] */
             facts: components["schemas"]["Fact"][];
+            /** @default [] */
+            choices: components["schemas"]["Choice"][];
             /** @default [] */
             checks: components["schemas"]["Check"][];
             /** @default [] */
@@ -1027,8 +1102,6 @@ export interface components {
             viewers: string[];
             /** @default [] */
             approvers: string[];
-            /** @default 1 */
-            round: number;
             /** @default [] */
             rounds: components["schemas"]["Round"][];
             /** @default 0 */
@@ -1518,10 +1591,14 @@ export interface components {
             sent: string[];
             /** @default [] */
             disclosures: string[];
+            /** @default  */
+            said: string;
             /** @default [] */
             shown: string[];
             /** @default [] */
             not_tried: string[];
+            /** @default [] */
+            usual: string[];
             /** Format: date-time */
             decided_at: string;
         };
@@ -1799,6 +1876,8 @@ export interface components {
             limits: components["schemas"]["Limits"];
             /** @default [] */
             checks: components["schemas"]["Check"][];
+            /** @default [] */
+            choices: components["schemas"]["Choice"][];
             /** @default {} */
             versions: {
                 [key: string]: number;
@@ -2291,6 +2370,10 @@ export type Check = components['schemas']['Check'];
 export type CheckMethod = components['schemas']['CheckMethod'];
 export type CheckStatus = components['schemas']['CheckStatus'];
 export type CheckWaiver = components['schemas']['CheckWaiver'];
+export type Choice = components['schemas']['Choice'];
+export type ChoiceCriterion = components['schemas']['ChoiceCriterion'];
+export type ChoiceOption = components['schemas']['ChoiceOption'];
+export type ChoiceValue = components['schemas']['ChoiceValue'];
 export type Claim = components['schemas']['Claim'];
 export type ClaimKind = components['schemas']['ClaimKind'];
 export type ClaimMark = components['schemas']['ClaimMark'];
@@ -2337,6 +2420,8 @@ export type GatewaySignInWrite = components['schemas']['GatewaySignInWrite'];
 export type GatewayWrite = components['schemas']['GatewayWrite'];
 export type Guess = components['schemas']['Guess'];
 export type Health = components['schemas']['Health'];
+export type Importance = components['schemas']['Importance'];
+export type ImportanceChange = components['schemas']['ImportanceChange'];
 export type JobCard = components['schemas']['JobCard'];
 export type JobCreate = components['schemas']['JobCreate'];
 export type JobDetail = components['schemas']['JobDetail'];

@@ -20,6 +20,7 @@ from dobby.budget.ledger import Budget
 from dobby.checks import Checks, Gate
 from dobby.checks.catalogue import REGISTRY
 from dobby.checks.context import Bench
+from dobby.choices.reading import ChoiceReader
 from dobby.connections.client import McpClient
 from dobby.connections.servers import Servers
 from dobby.connections.service import Connections
@@ -29,6 +30,7 @@ from dobby.core.crypto import KeyRing, SecretBox
 from dobby.core.logs import Redactor
 from dobby.deliverables import Changes, Deliverables, Facts, Originals, Sites
 from dobby.deliverables.looks.service import Looks
+from dobby.engine.said import SaidShare
 from dobby.evidence import Conflicts, Evidences
 from dobby.gateway.admission import Admission
 from dobby.gateway.client import ModelClient
@@ -45,6 +47,7 @@ from dobby.gateway.sign_in.tokens import Tokens
 from dobby.gateway.starter import StarterModels
 from dobby.gateway.transport import Transport
 from dobby.jobs.brief import Briefs
+from dobby.jobs.choices import ChoiceChanges
 from dobby.jobs.commands import Commands
 from dobby.jobs.creation import JobCreation
 from dobby.jobs.departure import Departures
@@ -159,6 +162,8 @@ class Services:
     round_history: RoundHistory
     whys: Whys
     briefs: Briefs
+    choices: ChoiceChanges
+    choice_reader: ChoiceReader
     terms: Terms
     verdicts: Verdicts
     workspaces: Workspaces
@@ -277,10 +282,11 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
     )
     gate = Gate(database, events, preferences, REGISTRY, clock, blobs)
     checks = Checks(database, events, preferences, REGISTRY, gate, bench)
-    choices = ModelChoices(models)
+    model_choices = ModelChoices(models)
+    choice_reader = ChoiceReader(database, blobs)
     materials = Materials(database, events, clock)
-    creation = JobCreation(database, events, clock, preferences, choices, materials)
-    rounds = Rounds(database, events, clock, blobs, preferences, policy, choices)
+    creation = JobCreation(database, events, clock, preferences, model_choices, materials)
+    rounds = Rounds(database, events, clock, blobs, preferences, policy, model_choices)
     round_history = RoundHistory(database, clock, blobs)
     job_reader = JobReader(
         database=database,
@@ -297,6 +303,8 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         facts=facts,
         materials=materials,
         rounds=round_history,
+        choices=choice_reader,
+        said=SaidShare(models),
     )
     commands = Commands(database, events, clock, materials, rounds, actions, checks)
     removal = Removal(database, events, clock, preferences, files, budget, commands)
@@ -364,12 +372,14 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         round_history=round_history,
         whys=Whys(database, preferences, REGISTRY),
         briefs=Briefs(database, events, clock, checks, materials, gate),
-        terms=Terms(database, events, clock, preferences, policy, actions, checks, choices),
+        choices=ChoiceChanges(database, events, clock, checks, gate, choice_reader),
+        choice_reader=choice_reader,
+        terms=Terms(database, events, clock, preferences, policy, actions, checks, model_choices),
         verdicts=Verdicts(database, events, clock),
         workspaces=Workspaces(database, clock, sandbox),
         desks=Desks(database, clock, preferences),
         standing=StandingWorks(
-            database, events, clock, secrets, preferences, choices, standing_reader, runs
+            database, events, clock, secrets, preferences, model_choices, standing_reader, runs
         ),
         scheduler=Scheduler(database, clock, runs, watch, run_reports, endings),
         hooks=Hooks(database, clock),

@@ -1,10 +1,10 @@
 """The conversation of one agent, exactly as it was sent and received."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.core.tokens import message_tokens
@@ -93,10 +93,3 @@ async def answer_calls(
     for call, text in answers:
         raw = {"role": "tool", "tool_call_id": call.call_id, "content": text}
         await add_message(session, strand, raw, MessageKind.RESULT, step=step, at=at)
-
-
-async def supersede(session: AsyncSession, message_ids: Sequence[str]) -> None:
-    """Leave these out of the context from now on. They stay stored."""
-    await session.execute(
-        update(MessageRow).where(MessageRow.id.in_(message_ids)).values(superseded=True)
-    )

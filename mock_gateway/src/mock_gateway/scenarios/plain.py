@@ -77,7 +77,7 @@ def models(settings: Settings) -> list[Model]:
         Model(
             id="mock/small-context",
             name="Mock: Small context",
-            description="Rejects anything over 8,192 tokens. For testing compaction.",
+            description="Rejects anything over 8,192 tokens. For testing small windows.",
             respond=plain,
             context_tokens=8_192,
             max_output_tokens=2_048,

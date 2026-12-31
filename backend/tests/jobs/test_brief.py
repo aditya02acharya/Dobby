@@ -97,6 +97,20 @@ async def test_a_brief_that_a_result_was_checked_against_is_fixed(services, peop
         await services.briefs.edit(job_id, first, ClauseEdit(text="Cover 2026"), people["Ann"])
 
 
+async def test_a_yes_to_a_line_made_from_later_words_makes_it_the_persons_own(
+    services, people, agreed
+):
+    """The lines of the request itself need none: whoever wrote it reads them first."""
+    job_id, [_, second] = agreed
+    say_yes = ClauseEdit(confirm=True)
+    brief = await services.briefs.edit(job_id, second, say_yes, people["Ann"])
+    assert brief.clauses[1].origin == ClauseOrigin.READ
+    async with services.database.session() as session:
+        (await session.get_one(ClauseRow, second)).command_id = "cmd_later"
+    brief = await services.briefs.edit(job_id, second, say_yes, people["Ann"])
+    assert brief.clauses[1].origin == ClauseOrigin.CONFIRMED
+
+
 async def test_edits_that_make_no_sense_are_refused(services, people, agreed):
     job_id, [first, _] = agreed
     with pytest.raises(Invalid, match="needs words"):

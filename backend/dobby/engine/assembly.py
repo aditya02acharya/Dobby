@@ -4,6 +4,7 @@ import os
 import socket
 
 from dobby.actions.tools import ProposeEmail, ProposeRequest
+from dobby.choices.setting_out import Choices
 from dobby.core.ids import new_id
 from dobby.services import Services
 from dobby.tools.base import Tool
@@ -11,12 +12,16 @@ from dobby.tools.browsing import BrowseLocal
 from dobby.tools.evidence import Cite, RecordConflict, RecordFact
 from dobby.tools.files import ListFiles, ReadFile
 from dobby.tools.finishing import Submit
-from dobby.tools.keeping import OpenPoint, Recall, RecordProgress, TakeNote
+from dobby.tools.keeping import OpenPoint, RecordProgress, TakeNote
 from dobby.tools.looking import LookAt
+from dobby.tools.looking_back import Recall
 from dobby.tools.reading import OpenPage, ReadSource, SearchWeb
+from dobby.tools.references import References
 from dobby.tools.registering import RegisterFile
 from dobby.tools.repairing import Reproduce
 from dobby.tools.running import RunCode
+from dobby.tools.viewing import KeepInView
+from dobby.tools.weighing import WeighOptions
 from dobby.tools.workcopy import WorkCopies
 from dobby.tools.workspace import Workspace
 from dobby.tools.writing import EditDeliverable, WriteDeliverable, WriteInALook
@@ -65,6 +70,7 @@ def built_in_tools(services: Services) -> tuple[Tool, ...]:
         looks=services.looks,
         copies=copies,
     )
+    references = References(database, services.sources, services.deliverables)
     return (
         SearchWeb(services.search, services.sources),
         OpenPage(services.sources, services.actions),
@@ -91,10 +97,12 @@ def built_in_tools(services: Services) -> tuple[Tool, ...]:
         Cite(database, services.evidences),
         RecordFact(services.facts),
         RecordConflict(database, services.conflicts),
+        WeighOptions(Choices(database, events, clock, services.evidences)),
         OpenPoint(database, events, clock),
         RecordProgress(database, events, clock),
         TakeNote(database, events, clock),
-        Recall(database),
+        Recall(database, references),
+        KeepInView(database, references),
         ProposeEmail(services.actions, services.mailer),
         ProposeRequest(services.actions),
         Submit(database),

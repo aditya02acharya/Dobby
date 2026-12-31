@@ -39,6 +39,8 @@ _INTERACTIVE = re.compile(
 )
 _ACTS = frozenset({"click", "check", "fill", "select", "press", "hover"})
 _LONGEST_PAGE = 60_000
+# What `visits.problems` says without the words of the browser.
+_PLAIN_TROUBLE = ("the page is wider than the screen.", "the page is empty.")
 
 
 class WebChecker(Checker):
@@ -82,7 +84,8 @@ class OpensInBrowser(WebChecker):
         if result is None:
             return _no_page(ctx)
         if found := problems(result.visits):
-            return failed(found[0], text_proof("What the browser reported", found))
+            plain = found[0] if found[0].endswith(_PLAIN_TROUBLE) else ""
+            return failed(found[0], text_proof("What the browser reported", found), plain=plain)
         offline = outside(result.visits)
         note = (
             f" {count(len(offline), 'file')} from the internet could not be tried here."
@@ -170,6 +173,7 @@ class InteractionsWork(WebChecker):
                 "Not every planned step could be carried out, so using it was not shown to work.",
                 proof,
                 resolution="the steps of a user have been carried out with the expected result",
+                to_do="Try it yourself, and accept it if it works.",
             )
         else:
             outcome = passed(f"{count(len(proven), 'expected result')} came true.", proof)
@@ -258,6 +262,7 @@ m.onerror=()=>s.textContent='error '+m.error.code;</script>"""
         return could_not_run(
             "The browser here could not play this format, so nobody has seen it play.",
             resolution="a person has played it, or it is delivered as WebM or OGG",
+            to_do="Play it yourself, and accept it if it is right.",
         )
 
 

@@ -239,6 +239,7 @@ async def _store(
         job.mode = JobMode.SUBSTANTIAL
         await _promise(hold, session, job, found.deliverables)
     if job.mode == JobMode.SUBSTANTIAL:
+        job.to_choose |= found.chooses
         _read(lines, found)
         if grew and not any(each.active and each.required for each in lines.rows):
             text = " ".join(command.text.split())[:_LONGEST_LINE]

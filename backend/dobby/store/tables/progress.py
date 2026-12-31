@@ -1,12 +1,13 @@
-"""What a job reached, decided and ended as."""
+"""What a job reached, weighed, decided and ended as."""
 
 from datetime import datetime
 
+from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dobby.contract import EndedBy, JobStatus
 
-from .base import Base, JsonDict, id_column, job_column, owned_by
+from .base import Base, JsonDict, id_column, job_column, owned_by, refers_to
 
 
 class MilestoneRow(Base):
@@ -29,6 +30,24 @@ class DecisionRow(Base):
     at: Mapped[datetime]
 
 
+class ChoiceRow(Base):
+    """Options that the agent set out for a person to choose from. What comes first is computed."""
+
+    __tablename__ = "choices"
+    __table_args__ = (UniqueConstraint("job_id", "number"),)
+
+    id: Mapped[str] = id_column("cho")
+    job_id: Mapped[str] = job_column(index=False)
+    number: Mapped[int]
+    matter: Mapped[JsonDict]  # choices.Matter
+    claim_number: Mapped[int]  # marks the sentence that recommends
+    # Asked because one step more or less of an assumed importance changes the result.
+    question_id: Mapped[str | None] = mapped_column(
+        refers_to("questions.id"), index=True, default=None
+    )
+    changed_at: Mapped[datetime]
+
+
 class OutcomeRow(Base):
     """What the completion gate decided. A revised job has one for each round; the newest counts."""
 
@@ -45,8 +64,10 @@ class OutcomeRow(Base):
     guesses: Mapped[list[JsonDict]] = mapped_column(default_factory=list)  # contract.Guess
     sent: Mapped[list[str]] = mapped_column(default_factory=list)  # ids of actions
     disclosures: Mapped[list[str]] = mapped_column(default_factory=list)
+    said: Mapped[str] = mapped_column(default="")
     shown: Mapped[list[str]] = mapped_column(default_factory=list)
     not_tried: Mapped[list[str]] = mapped_column(default_factory=list)
+    usual: Mapped[list[str]] = mapped_column(default_factory=list)
     decided_at: Mapped[datetime]
 
 

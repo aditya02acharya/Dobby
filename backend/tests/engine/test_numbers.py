@@ -1,6 +1,7 @@
 """What agents are given numbers for, and who is told what."""
 
 import re
+from datetime import timedelta
 
 import pytest
 from mock_gateway.reply import Reply
@@ -12,8 +13,9 @@ from dobby.engine.assembly import build_kit
 from dobby.engine.crew import Crew
 from dobby.engine.inbox import apply
 from dobby.engine.kit import Hold
+from dobby.engine.log import tell
 from dobby.engine.records import load_strand
-from dobby.store.tables import CommandRow, MessageRow, StrandRow, ToolCallRow
+from dobby.store.tables import CommandRow, MessageKind, MessageRow, StrandRow, ToolCallRow
 from dobby.tools.finishing import Assignment
 
 from .harness import Engine
@@ -89,14 +91,19 @@ async def test_a_word_to_one_assistant_is_not_shown_to_the_lead(engine: Engine) 
                     status=CommandStatus.APPLIED,
                     by="Ann",
                     at=now,
+                    applied_at=now - timedelta(minutes=1) if to is None else now,
                 )
             )
+        await tell(session, birch, "Ann said: To Birch", MessageKind.WORD, step=1, at=now)
         await session.flush()
         told = {}
         for each in (lead, birch):
             records = await load_strand(session, job, each)
-            told[each.title] = [command.text for command in records.commands]
-    assert told == {lead.title: ["To all", "To the lead"], "Birch": ["To all", "To Birch"]}
+            told[each.title] = [*(command.text for command in records.commands), *records.told]
+    assert told == {
+        lead.title: ["To all", "To the lead"],
+        "Birch": ["To all", "Ann said: To Birch"],
+    }
 
 
 async def test_instructions_that_reopen_a_job_together_are_of_the_round_they_open(

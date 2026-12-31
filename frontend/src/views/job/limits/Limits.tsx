@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { EffectiveLimits, JobDetail, Limits as LimitFields, Verb } from "@/api/contract";
-import { useLimitsProblem } from "@/api/jobs";
-import { useModels, useSettings } from "@/api/setup";
+import { useChangeModel, useLimitsProblem } from "@/api/jobs";
+import { useGateways, useModels, useSettings } from "@/api/setup";
 import { TextButton } from "@/components/Button";
+import { ModelPicker } from "@/components/ModelPicker";
 import { Panel } from "@/components/Panel";
 import { Problem } from "@/components/Said";
 import { modelName } from "@/lib/models";
@@ -53,19 +54,22 @@ export function Limits() {
 }
 
 function Money() {
-  const { spend } = useProof().job;
+  const { spend, round } = useProof().job;
+  // Each round has the limits to itself.
+  const inRound = round > 1;
   return (
     <>
-      <strong>{formatMoney(spend.spent_usd)}</strong> of <MoneyLimit />
+      <strong>{formatMoney(inRound ? spend.round_usd : spend.spent_usd)}</strong> of <MoneyLimit />
+      {inRound && ` in round ${round}`}
     </>
   );
 }
 
 function Time() {
-  const { time, limits } = useProof().job;
+  const { time, limits, round } = useProof().job;
   return (
     <>
-      <strong>{duration(time.working_seconds)}</strong> of <WorkingLimit />
+      <strong>{duration(round > 1 ? time.round_working_seconds : time.working_seconds)}</strong> of <WorkingLimit />
       {limits.deadline_at !== null && (
         <>
           , due <Deadline />
@@ -113,7 +117,6 @@ function useOwnVerbs(): Verb[] {
 function Details() {
   const { job, ended } = useProof();
   const { limits, spend, time } = job;
-  const models = useModels().data;
   const own = useOwnVerbs();
   const verbs = ended ? own : VERBS;
   const setter = (field: keyof LimitFields) => (isDefault(field, limits) ? undefined : setBy(field, job));
@@ -175,13 +178,41 @@ function Details() {
           </Row>
           {limits.freshness_days !== null && <Row term="No older than">{count(limits.freshness_days, "day")}</Row>}
           {limits.blocked_domains.length > 0 && <Row term="Never">{limits.blocked_domains.join(", ")}</Row>}
-          <Row term="Written by">{modelName(job.model, models)}</Row>
-          <Row term="Judged by">{job.review_model === job.model ? "The same model" : modelName(job.review_model, models)}</Row>
+          <Models />
         </dl>
         {limits.require_no_training && <p className="quiet">Only providers that do not train on what they are sent.</p>}
       </section>
       <ThisJob />
     </div>
+  );
+}
+
+/** Which models work here. While the job works, another can take over from the next step. */
+function Models() {
+  const { job, ended, mayAct } = useProof();
+  const models = useModels().data;
+  const gateways = useGateways().data;
+  const settings = useSettings().data;
+  const change = useChangeModel(job.id);
+  if (ended || !mayAct || !models || !gateways || !settings) {
+    return (
+      <>
+        <Row term="Written by">{modelName(job.model, models)}</Row>
+        <Row term="Judged by">{job.review_model === job.model ? "The same model" : modelName(job.review_model, models)}</Row>
+      </>
+    );
+  }
+  const offered = { models, gateways, organisation: settings.organisation, limits: job.limits };
+  return (
+    <>
+      <Row term="Written by">
+        <ModelPicker {...offered} label="Model that does the work" value={job.model} usual={null} onChange={(model) => model && change.mutate({ model })} />
+      </Row>
+      <Row term="Judged by">
+        <ModelPicker {...offered} label="Model that checks it" value={job.review_model || job.model} usual={null} onChange={(model) => model && change.mutate({ review_model: model })} />
+      </Row>
+      {change.error && <Problem error={change.error} />}
+    </>
   );
 }
 

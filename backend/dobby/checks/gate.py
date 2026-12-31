@@ -36,14 +36,15 @@ from dobby.store.events import EventLog
 from dobby.store.session import Database
 from dobby.store.tables import CommandRow, JobRow, OutcomeRow
 
-from .disclosures import Looked, disclosures, looked, went_back
+from .disclosures import Looked, disclosures, handed_in_with, judged_alone, looked, went_back
+from .gaps import gap
 from .grouping import together
 from .matters import open_matters
 from .plan import PlannedCheck, planned_checks
-from .proved import not_tried, shown
+from .proved import not_tried, shown, usual
 from .records import JobRecords, load
 from .registry import Registry
-from .words import ended, gap, headline, summary, worst_first
+from .words import ended, headline, summary, worst_first
 
 _ALL_SEEN = Looked()
 _NOT_MADE = frozenset({CheckStatus.NOT_RUN, CheckStatus.STALE})
@@ -214,7 +215,8 @@ class Gate:
         row.ended_by, row.sent = outcome.ended_by, outcome.sent
         row.gaps, row.guesses = values["gaps"], values["guesses"]
         row.disclosures = outcome.disclosures
-        row.shown, row.not_tried = outcome.shown, outcome.not_tried
+        row.said, row.shown = outcome.said, outcome.shown
+        row.not_tried, row.usual = outcome.not_tried, outcome.usual
         row.decided_at = outcome.decided_at
 
         job.headline, job.activity = outcome.headline, ""
@@ -291,6 +293,8 @@ def judge(
         status = JobStatus.PARTIAL if _useful(records, planned) else JobStatus.BLOCKED
     report = records.report
     is_alone = status == JobStatus.BLOCKED or records.told_above(records.deliverables)
+    if status != JobStatus.COMPLETE:
+        headline_said = ""  # what is open comes first
     if is_alone and ended_by == EndedBy.HANDED_IN and records.headline and not headline_said:
         # What stood in its way, or what was wrong with a person's file, stands nowhere else.
         report = f"{ended(records.headline)} {report}".strip()
@@ -298,18 +302,21 @@ def judge(
     guesses = open_guesses(
         records.clauses, records.questions, records.claims, records.evidence, records.material
     )
+    gaps = [*matters, *(gap(each) for each in together(open_checks))]
     waived = len(together(each for each in planned if each.status == CheckStatus.WAIVED))
     return Outcome(
         status=status,
-        headline=headline(status, open_checks, len(matters), waived, headline_said),
+        headline=headline(status, open_checks, matters, gaps, waived, headline_said),
         ended_by=ended_by,
         summary=summary(records, planned, proved),
-        gaps=[*matters, *(gap(each) for each in together(open_checks))],
+        gaps=gaps,
         guesses=guesses,
         sent=_sent(records),
-        disclosures=disclosures(records, planned, seen, guesses, report),
+        disclosures=disclosures(records, planned, seen, guesses),
+        said=handed_in_with(report),
         shown=proved,
         not_tried=not_tried(planned),
+        usual=[*usual(planned), *judged_alone(records, planned)],
         decided_at=at,
     )
 

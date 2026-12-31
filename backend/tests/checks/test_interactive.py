@@ -71,6 +71,33 @@ async def test_a_lesson_that_works(lesson: Any, reviewer: ScriptedReviewer) -> N
     assert "starts from a higher price" in judged  # nobody can judge a page without its questions
 
 
+OWN_MARKING = """<!DOCTYPE html><html lang="en"><head><title>Percent</title></head><body>
+<h1>Percent</h1><p>What is 10% of 50?</p><button onclick="tell(5)">5</button>
+<button onclick="tell(10)">10</button><p id="said"></p>
+<script>function tell(given) {
+document.getElementById('said').textContent = given === 10 ? 'Correct!' : 'Try again'; }</script>
+</body></html>"""
+
+
+@pytest.mark.parametrize("said", ["Correct!", "✓ Correct", "Richtig: 5 ist ein Zehntel", "Juste"])
+async def test_a_lesson_that_marks_answers_in_a_way_of_its_own_does_not_pass(
+    lesson: Any, said: str
+) -> None:
+    found = (await lesson(OWN_MARKING.replace("Correct!", said)))["answers_hold"]
+    assert found.status == FAILED
+    assert "has no block with them and their key" in found.summary
+
+
+@pytest.mark.parametrize(
+    "said", ["Ten: correct to two decimals", "Wrong input: a number is needed", "Fout: geen getal"]
+)
+async def test_a_page_without_questions_needs_no_key(lesson: Any, said: str) -> None:
+    other = OWN_MARKING.replace("Correct!", said)
+    found = (await lesson(other))["answers_hold"]
+    assert found.status == PASSED
+    assert found.summary == "Its questions, if it has any, were not checked against a key."
+
+
 async def test_a_wrong_key_is_found_by_the_second_model(lesson: Any) -> None:
     checks = await lesson(page(_changed(1, answer=["$50"])))
     found = checks["answers_hold"]
@@ -255,12 +282,10 @@ async def test_a_page_without_a_list_of_its_questions(lesson: Any) -> None:
         .replace('id="content"', 'id="other"')
         .replace("getElementById('content')", "getElementById('other')")
     )
-    found = (await lesson(plain))["answers_hold"]
-    assert found.status == FAILED
-    assert "its answers could not be checked" in found.summary
-    found = (await lesson(plain.replace("data-question", "data-part")))["answers_hold"]
-    assert found.status == PASSED
-    assert found.summary == "Its questions, if it has any, were not checked against a key."
+    for each in (plain, plain.replace("data-question", "data-part")):
+        found = (await lesson(each))["answers_hold"]
+        assert found.status == FAILED
+        assert "its answers could not be checked" in found.summary
 
 
 async def test_a_library_inside_the_page_is_not_shown_to_reviewers(

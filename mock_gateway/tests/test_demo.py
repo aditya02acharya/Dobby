@@ -158,6 +158,12 @@ def test_a_tool_that_keeps_failing_is_given_up_and_nothing_is_made_up(
     assert "nothing was looked up" in text and "104" not in text
 
 
+def test_in_a_later_round_the_script_does_not_begin_again(client: Client) -> None:
+    world = World(client)
+    world.play(f"{JOB}\n\nEarlier rounds, by the numbers of what was said:\n- Round 1: i1")
+    assert world.names() == ["submit"]
+
+
 def test_a_question_gets_a_short_cited_answer(client: Client) -> None:
     world = World(client, files=("answer.md",))
     world.play(QUESTION)

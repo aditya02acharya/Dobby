@@ -1,11 +1,15 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JobDetail } from "@/api/contract";
+import { useRound } from "@/api/rounds";
 import { useSession } from "@/api/session";
 import type { JobPanel, JobSearch } from "@/app/search";
 import { useTitle } from "@/app/title";
+import { Loaded } from "@/components/Loaded";
 import { LoadedJob } from "@/components/LoadedJob";
+import { Page } from "@/components/Page";
 import { PanelBar } from "@/components/Panel";
+import { Problem } from "@/components/Said";
 import { formatMoney } from "@/lib/money";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { DirectAnswer } from "./answer/DirectAnswer";
@@ -18,6 +22,8 @@ import { Limits } from "./limits/Limits";
 import { Verbs } from "./limits/Verbs";
 import type { About, ProofValue } from "./proof";
 import { Proof, useProof } from "./proof";
+import { asItWas } from "./rounds/asItWas";
+import { EarlierActs } from "./rounds/Earlier";
 import { SourceReader } from "./why/SourceReader";
 import { spokenCount, spokenOf } from "./why/Speaking";
 
@@ -33,9 +39,13 @@ export function JobView() {
   );
 }
 
-function Job({ job }: { job: JobDetail }) {
-  useTitle(job.title);
+function Job({ job: newest }: { job: JobDetail }) {
+  useTitle(newest.title);
   const search = route.useSearch();
+  const wanted = newest.rounds.find((round) => round.number === search.round && round.number < newest.round && round.closed_at)?.number;
+  const opened = useRound(newest.id, wanted);
+  const earlier = (wanted !== undefined && opened.data) || null;
+  const job = useMemo(() => (earlier ? asItWas(newest, earlier) : newest), [newest, earlier]);
   const navigate = route.useNavigate();
   const me = useSession().data?.person;
   const isPhone = useIsPhone();
@@ -66,14 +76,26 @@ function Job({ job }: { job: JobDetail }) {
     if (covered && head && head.bottom > 0) scrollBy({ top: head.bottom });
   }, [covered]);
 
-  const mayAct = !me || me.role === "owner" || (me.role !== "viewer" && me.name === job.requested_by);
-  const ended = ENDED.has(job.status);
+  const mayChange = !me || me.role === "owner" || (me.role !== "viewer" && me.name === job.requested_by);
+  const hasEnded = ENDED.has(newest.status);
+  const mayAct = mayChange && earlier === null;
+  const ended = hasEnded || earlier !== null;
   const value = useMemo<ProofValue>(
-    () => ({ job, search, go, open, mayAct, ended, about, instruct }),
-    [job, search, go, open, mayAct, ended, about, instruct],
+    () => ({ job, earlier, now: { mayAct: mayChange, ended: hasEnded }, search, go, open, mayAct, ended, about, instruct }),
+    [job, earlier, mayChange, hasEnded, search, go, open, mayAct, ended, about, instruct],
   );
 
-  if (job.mode === "direct" && ended && job.deliverables.some((each) => each.current_version > 0)) {
+  // The job of now in its place would be taken for that round, and could be changed by a quick hand.
+  if (wanted !== undefined && opened.isPending) {
+    return (
+      <Page>
+        <Loaded query={opened} reading={`Reading round ${wanted}`}>
+          {() => null}
+        </Loaded>
+      </Page>
+    );
+  }
+  if (job.mode === "direct" && ended && !earlier && job.deliverables.some((each) => each.current_version > 0)) {
     return (
       <Proof value={value}>
         <DirectAnswer asked={asked} />
@@ -85,10 +107,12 @@ function Job({ job }: { job: JobDetail }) {
     <Proof value={value}>
       <div className={styles.view} data-covered={covered || undefined}>
         <JobHead />
+        {opened.error && <Problem error={opened.error} onRetry={() => void opened.refetch()} />}
         {isPhone && (
           <div ref={controls} className={styles.controls}>
             <Stamped />
             {!ended && <Verbs />}
+            <EarlierActs />
           </div>
         )}
         <div className={styles.body}>
@@ -129,7 +153,7 @@ function Bar() {
       items={[
         { id: "brief", label: "Brief" },
         { id: "evidence", label: "Why", note: looks > 0 ? `${looks} to look at` : undefined },
-        { id: "limits", label: ended ? "Details" : formatMoney(job.spend.spent_usd) },
+        { id: "limits", label: ended ? "Details" : formatMoney(job.round > 1 ? job.spend.round_usd : job.spend.spent_usd) },
         ...(mayAct ? [{ id: "instruct" as const, label: ended ? "Go on" : "Tell Dobby", ink: true }] : []),
       ]}
     />

@@ -22,15 +22,16 @@ from .agents import lead_strand
 from .calls import run_calls
 from .crew import Crew
 from .ending import keep_money
+from .equipment import Equipped, equip
 from .handover import mark_given, not_given
 from .kit import UNKNOWN_WINDOW, Hold
 from .log import open_calls, tell
 from .progress import anything_made, anything_new, moving_again, react
 from .routing import has_news, note_seen
-from .silence import LEAST_TEXT, MOST_SILENT, keep_text, remind, silent_turns
+from .silence import LEAST_TEXT, MOST_SILENT, keep_better_text, keep_text, remind, silent_turns
 from .team import Team
 from .timekeeping import time_allows
-from .turn import Equipped, ask, equip, room_for_steps
+from .turn import ask, room_for_steps
 from .waiting import carry_out_what_was_approved, wait_for_decisions
 
 _MOST_CUT_OFF = 3
@@ -64,16 +65,16 @@ async def work(hold: Hold, crew: Crew) -> None:
     await keep_money(hold, job)
     if agent.turn.box.left_out:
         await _note_missing_tools(hold, agent)
-    said = None
+    said, turn = None, agent.turn
     if unfinished:
         room = await room_for_steps(hold, agent)
     else:
         answered = await ask(hold, agent, SpendPurpose.WORK)
         async with hold.write() as (session, job):
             await note_seen(session, job, strand.id)
-        said, unfinished, room = answered.said, answered.calls, answered.room
+        said, turn, unfinished, room = answered.said, answered.turn, answered.calls, answered.room
     if unfinished:
-        done = await run_calls(hold, agent.turn, unfinished, room)
+        done = await run_calls(hold, turn, unfinished, room)
         submitted = any(
             call.tool == Submit.name and call.state == ToolCallState.DONE for call in done
         )
@@ -117,7 +118,7 @@ async def _end_step(
     else:
         if progressed:
             await moving_again(hold)
-        await react(hold, agent.strand, progressed=progressed)
+        await react(hold, agent, progressed=progressed)
 
 
 async def _beside_assistants(hold: Hold, crew: Crew, strand: StrandRow) -> None:
@@ -173,7 +174,7 @@ async def _only_text(hold: Hold, crew: Crew, agent: Equipped, said: ModelTurn) -
     if await crew.is_busy():
         return True  # "I am waiting for my assistants" is no answer, and it need not say it twice
     answers = agent.job.mode == JobMode.DIRECT and said.finish == Finish.STOP and said.text.strip()
-    if answers and await keep_text(hold, said.text):
+    if answers and (await keep_text(hold, said.text) or await keep_better_text(hold, said.text)):
         return True  # a small model often just answers, and that is checked like any other answer
     if silent < MOST_SILENT:
         await _remind(hold, agent, "nudge")

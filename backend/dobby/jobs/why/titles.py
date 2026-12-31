@@ -234,6 +234,10 @@ _TITLES: dict[str, Callable[[Moment], str]] = {
         at, "gave up" if at.text("status") == "failed" else "ended"
     ),
     "closing.started": lambda _: "Dobby began to finish with what there was.",
+    "choice.weighed": lambda at: ended(f"Dobby weighed the options: {at.text('result')}"),
+    "choice.changed": lambda at: (
+        f"{at.who} said how much {at.text('criterion')} counts. {ended(at.text('result'))}"
+    ),
     "milestone": lambda at: ended(at.text("text") or "Dobby got somewhere"),
     "decision": lambda at: ended(at.text("text") or "Dobby decided something"),
     "notice": lambda at: ended(at.text("text") or "Dobby sent a notice"),

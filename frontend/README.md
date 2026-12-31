@@ -76,11 +76,14 @@ export function JobView() {
   `<LoadedJob>`, which shows an ordinary page when the job is not there.
 - Any event about a job refreshes everything about that job and the desk. Views never poll and never refetch by hand.
   Only the desk is read again every 30 seconds, because a worker that has stopped cannot send an event.
-  A request that is on its way is not cancelled by the next event: it finishes, and is then sent once more.
+  A request that is on its way is not cancelled by the next event: it finishes, and is then sent once more, at most
+  every two seconds.
 - `useTrace(id)` is the whole record of a job. When it is read again, only what happened since is asked for.
 - After an outage of the event stream everything on the page is read again, and after the database was replaced
   everything starts anew.
 - A file that may still be in the making is offered with `<DownloadLink>`, which waits for it and says why there is none.
+- An earlier round (`?round=2`) is a `JobDetail` too, put together by `asItWas()`, so every part of the view draws it as it
+  draws the job of now. `earlier` in `useProof()` says that it is one, and `mayAct` is false there.
 - `useLiveText(jobId)` is the text being written now. It is unsaved and unchecked, so it is drawn in pencil:
   `<Manuscript text={live.text} drafting />`. `useLive` has the rest.
 - Commands go through `useSendCommand(jobId)`, and `useLedger(jobId, job.commands)` lists them with those still on
@@ -137,6 +140,8 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 | `job_letters` | An approval that replaces an earlier one |
 | `job_fire_doors` | An action that may or may not have happened |
 | `job_stocktake` | A limit that is nearly spent |
+| `job_tickets` | Finished after 41 rounds, with too much said and a wording that a person fixed |
+| `job_roof` | Partial, with seven gaps, in German |
 | `job_timetable` | Partial, with two gaps and a waived check |
 | `job_lease` | A direct answer, complete |
 | `job_slides`, `job_website` | Slides, and a website to preview |
@@ -148,6 +153,7 @@ which tests use with a fixed clock in the browser. Changes work: decide on an ac
 | `job_board` | Slides after the look of an example, with a file read in part |
 | `job_shelters` | Complete, with everything a finished job may have to say |
 | `job_permits` | Partial: a changed Word file, and one missing package that leaves three checks open |
+| `job_flat` | A choice of four flats: change how much the way to work counts, and the text no longer agrees |
 | `job_blocked`, `job_cancelled` | The other ways to end |
 
 To add a state, write a job with the builders in `fixtures/build.ts` and list it in `fixtures/jobs/index.ts`. Counts on

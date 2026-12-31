@@ -260,6 +260,10 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       };
     case "notice":
       return { title: sentence(text("text")) || "Dobby sent a notice." };
+    case "choice.weighed":
+      return { title: sentence(`Dobby weighed the options: ${text("result")}`), turning: true };
+    case "choice.changed":
+      return { title: `${who} said how much ${text("criterion")} counts.`, detail: text("result"), turning: true };
     case "stall.entered":
       return { title: `${count(number("steps"), "step")} brought nothing new.`, detail: text("obstacle"), turning: true };
     case "stall.left":

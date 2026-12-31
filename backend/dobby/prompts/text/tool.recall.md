@@ -1,7 +1,7 @@
 ---
 name: tool.recall
-version: 1
-purpose: Describes the tool that reopens an old result.
+version: 2
+purpose: Describes the tool that finds something again that is no longer in view.
 inputs:
 ---
-Reopen an earlier result that has been replaced by a short pointer. Use it instead of repeating the call. For the text of a source, use read_source.
+Open anything again by its id, or find it by words such as a name or a figure. Do so before you repeat a call.

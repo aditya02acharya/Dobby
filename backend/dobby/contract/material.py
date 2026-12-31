@@ -15,6 +15,7 @@ class Missing(Contract):
 
     text: str  # "Pages 40 to 55 are scans."
     act: str = ""  # what would help: "" | "look" | "transcript" | "setup" | "unlock" | "packages"
+    # | "calculate": a formula was read, and its result is not in the file
 
 
 class Secret(Contract):

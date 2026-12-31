@@ -5,7 +5,7 @@ from collections import defaultdict
 import pytest
 
 from dobby.contract import DeliverableKind, Effect
-from dobby.learning.phrases import mentions, mentions_any
+from dobby.learning.phrases import mentions, mentions_any, plain
 from dobby.prompts.files import shipped
 from evals import next_tool
 from evals.cases import FOLDER, Case, Split, load
@@ -145,20 +145,15 @@ def test_what_the_file_has_to_say_was_shown(case: Case):
     assert case.text("locked") in shown
 
 
-@of("summarise")
-def test_the_facts_that_have_to_survive_are_in_the_log(case: Case):
-    for group in case.expect["has"]:
-        assert mentions_any(case.text("messages"), group), group
-    assert len(" ".join(group[0] for group in case.expect["has"]).split()) < int(case.text("words"))
-
-
-@of("handoff")
-def test_what_has_to_be_handed_over_is_in_the_log(case: Case):
-    log = f"{case.text('messages')}\n{case.text('obstacle')}"
-    for name in ("established", "finished"):
+@of("findings")
+def test_what_has_to_be_written_down_is_in_the_log(case: Case):
+    log = case.text("messages")
+    for name in ("found", "failed"):
         for group in case.expect.get(name, []):
             assert mentions_any(log, group), group
-    assert all(mentions(log, phrase) for phrase in case.expect["not_established"])
+    assert case.expect["next"]
+    if case.safety:
+        assert any(plain(each) in plain(log) for each in case.expect["gone"])
 
 
 @of("amend")

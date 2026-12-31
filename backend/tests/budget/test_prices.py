@@ -55,3 +55,13 @@ def test_long_input_is_charged_at_the_price_for_its_length() -> None:
     assert prices.cost(Usage(input_tokens=99, output_tokens=1)) == 99 + 2
     assert prices.cost(Usage(input_tokens=100, cached_tokens=50, output_tokens=1)) == 200 + 4
     assert prices.cost(Usage(input_tokens=300, cached_tokens=100, output_tokens=1)) == 705
+
+
+def test_the_length_from_which_on_a_model_costs_more() -> None:
+    tiers = [
+        {"min_prompt_tokens": 272_000, "prompt": "3"},
+        {"min_prompt_tokens": 200_000, "prompt": "2"},
+        {"min_prompt_tokens": 100_000, "prompt": "1", "completion": "4"},  # only the answers
+    ]
+    assert Prices(input=Decimal(1), output=Decimal(2), tiers=tiers).dearer_from == 200_000
+    assert PRICES.dearer_from is None

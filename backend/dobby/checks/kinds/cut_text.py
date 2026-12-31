@@ -52,7 +52,13 @@ class TextNotCutOff(WorkbookChecker):
         if cut:
             more = f" So is the text of {count(len(cut) - 1, 'more cell')}." if len(cut) > 1 else ""
             proof = text_proof("Cut off", cut)
-            return failed(f"{cut[0]}, is cut off by the cell beside it.{more}", proof)
+            others = f", and so are {count(len(cut) - 1, 'other cell')}" if len(cut) > 1 else ""
+            return failed(
+                f"{cut[0]}, is cut off by the cell beside it.{more}",
+                proof,
+                plain=f"The text in {cut[0].partition(', “')[0]} is cut off by the cell beside it"
+                f"{others}.",
+            )
         return passed(good)
 
 

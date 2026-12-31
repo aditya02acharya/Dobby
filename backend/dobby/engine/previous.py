@@ -73,7 +73,7 @@ def _heading(earlier: JobRow, outcome: OutcomeRow | None) -> str:
         "be out of date now: look again before you repeat a statement, and cite what you open."
     ]
     if outcome is not None:
-        gaps = [in_one_line(str(gap.get("text", "")), 300) for gap in outcome.gaps[:_MOST_GAPS]]
+        gaps = [in_one_line(str(gap.get("finding", "")), 300) for gap in outcome.gaps[:_MOST_GAPS]]
         lines += [f"Open then: {gap}" for gap in gaps if gap]
     return "\n".join(lines)
 

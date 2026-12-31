@@ -3,6 +3,7 @@
 import re
 from base64 import b64encode
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 from sqlalchemy import select
 
@@ -19,9 +20,10 @@ from dobby.checks.registry import (
 )
 from dobby.checks.reviewing import MOST_PICTURES, Ask, judge_requirement
 from dobby.checks.vouching import without_vouching
-from dobby.checks.words import count, every
+from dobby.checks.words import count, every, quoted
 from dobby.contract import (
     CheckMethod,
+    CheckStatus,
     Claim,
     ClaimKind,
     Conflict,
@@ -43,6 +45,7 @@ from .documents import headings
 from .every_file import text_proof
 from .stating import stems
 
+_NUMBERED = re.compile(r"(?<=“)Conclusion \d+ \(\w+\): ")  # as `_with_basis` writes it
 _MOST_PRINTED = 6_000  # characters of what programs printed about one file
 
 
@@ -73,9 +76,11 @@ class CitationsSupport(Checker):
         own = own or (bool(judged) and ctx.reviewer.same_model)
         if wrong:
             lines = [f"{named(c)}: {wrong[c.number]}" for c in judged if c.number in wrong]
+            first = next(claim for claim in judged if claim.number in wrong)
             result = failed(
                 f"{count(len(wrong), 'claim')} of {len(judged)} not supported. First: {lines[0]}",
                 text_proof("Claims", lines),
+                plain=f"This is not what its source says: {quoted(first.text, most=120)}",
             )
         elif unjudged:
             why = review.stopped_by or "The reviewer gave no usable answer."
@@ -102,6 +107,7 @@ class CitationsSupport(Checker):
             result.proofs,
             reviewer=", ".join(sorted(reviewers)),
             same_model_review=own,
+            plain=result.plain,
         )
 
 
@@ -150,11 +156,17 @@ class ConclusionsFollow(Checker):
     async def run(self, ctx: CheckContext) -> CheckResult:
         claims = await ctx.claims()
         by_number = {claim.number: claim for claim in claims}
-        own = [claim for claim in claims if not claim.evidence and claim.kind != ClaimKind.UNKNOWN]
+        own = [
+            claim
+            for claim in claims
+            if not claim.evidence
+            and claim.kind != ClaimKind.UNKNOWN
+            and claim.number not in ctx.records.weighed
+        ]
         if not own:
             return passed("Every claim here rests on a passage of its own.")
         given = _guesses(ctx.records) | await _printed(ctx, own)
-        return await judge_requirement(
+        result = await judge_requirement(
             ctx,
             without_vouching("\n\n".join(_with_basis(each, by_number, given) for each in own)),
             lambda part: ctx.bench.prompts.render(
@@ -169,6 +181,8 @@ class ConclusionsFollow(Checker):
                 facts="",
             ),
         )
+        plain = _quote(result, "This does not follow from what it rests on:")
+        return replace(result, plain=_NUMBERED.sub("", plain))
 
 
 async def _printed(ctx: CheckContext, claims: Sequence[Claim]) -> dict[str, str]:
@@ -294,7 +308,15 @@ class FactsAreCited(Checker):
             "" if result.status == "failed" else result.resolution,
             result.reviewer,
             result.same_model_review,
+            plain=_quote(result, "Nothing shows where this comes from:"),
         )
+
+
+def _quote(result: CheckResult, about: str) -> str:
+    """The sentence that a reviewer pointed to, behind words that say what is wrong with it."""
+    where = next((each.content for each in result.proofs if each.label == "Where"), "")
+    failed_there = result.status == CheckStatus.FAILED and where
+    return f"{about} {quoted(where.lstrip('- '), most=120)}" if failed_there else ""
 
 
 async def _looked_at(ctx: CheckContext) -> list[str]:

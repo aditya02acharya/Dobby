@@ -75,6 +75,10 @@ async def _judge(ctx: CheckContext, item: Item) -> CheckResult:
         why = _NONE if item.row.rules_read_at else _NOT_READ
         return could_not_run(
             why.format(letter=item.letter),
+            plain=f"No rule was found in {item.name}, so nothing was held against it."
+            if item.row.rules_read_at
+            else f"The rules in {item.name} could not be read, so nothing was held against them.",
+            to_do="Tell Dobby the rules that matter, or accept it as it is.",
             resolution="its rules are named in an instruction, or somebody accepts it as it is",
         )
     deliverables = ctx.records.deliverables
@@ -112,6 +116,7 @@ def _result(item: Item, rules: Sequence[Rule], verdicts: dict[int, RuleVerdict])
             f"{verdicts[first].said.seen}{more}",
             table,
             resolution=f"the result keeps {_numbered(broken)} of {item.letter}",
+            plain=f"It breaks a rule of {item.name}: {quoted(rules[first - 1].quote, most=100)}",
         )
     if unclear:
         return could_not_run(
@@ -119,6 +124,8 @@ def _result(item: Item, rules: Sequence[Rule], verdicts: dict[int, RuleVerdict])
             f"{'is' if len(unclear) == 1 else 'are'} kept: {quoted(rules[unclear[0] - 1].quote)}",
             table,
             resolution="somebody has looked at it and accepts it, or the rule is made clearer",
+            plain=f"Nobody could tell whether it keeps this rule of {item.name}: "
+            f"{quoted(rules[unclear[0] - 1].quote, most=100)}",
         )
     every = {1: "the rule", 2: "both rules"}.get(len(rules), f"all {len(rules)} rules")
     if len(rules) >= MOST_RULES:

@@ -13,7 +13,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 from openpyxl.worksheet.formula import ArrayFormula
 
-from dobby.contract import Receipt
+from dobby.contract import Missing, Receipt
 
 from .document import Extracted, lacking
 from .kinds import Given
@@ -23,8 +23,8 @@ from .writer import TextFull, Writer, row, tidy
 _ROWS_IN_A_PART = 200
 _MOST_COLUMNS = 200
 _UNCALCULATED = (
-    "Some formulas have never been calculated and are shown as formulas. Recalculate the workbook "
-    "to see their results."
+    "Some formulas have never been calculated, so Dobby sees them and not their results. If the "
+    "results matter, open the workbook in Excel, save it and add it again."
 )
 _TOO_WIDE = f"Cells to the right of column {get_column_letter(_MOST_COLUMNS)} were not read."
 
@@ -35,6 +35,7 @@ class _Seen:
 
     rows: int = 0
     formulas: int = 0
+    uncalculated: bool = False  # a formula without a result
     flaws: set[str] = field(default_factory=set)
     empty: list[str] = field(default_factory=list)  # names of sheets
 
@@ -70,6 +71,9 @@ def _read(file: BinaryIO, again: BinaryIO, until: float, has_macros: bool) -> Ex
     except TextFull:
         notes.append("The workbook is very large, and its end was not read.")
     notes += sorted(seen.flaws)
+    missing = lacking(*notes)
+    if seen.uncalculated:
+        missing.append(Missing(text=_UNCALCULATED, act="calculate"))
     what = _what(values, seen, has_macros)
     if not writer.text:
         return Extracted.unreadable("This workbook has no filled cells.", what=what)
@@ -78,7 +82,7 @@ def _read(file: BinaryIO, again: BinaryIO, until: float, has_macros: bool) -> Ex
         outline=writer.sections,
         title=tidy(str(values.properties.title or "")),
         author=tidy(str(values.properties.creator or "")).replace("openpyxl", ""),
-        receipt=Receipt(what=what, unit="row", total=seen.rows, missing=lacking(*notes)),
+        receipt=Receipt(what=what, unit="row", total=seen.rows, missing=missing),
     )
 
 
@@ -141,7 +145,7 @@ def _rows(
             formula = "" if result is not None else _formula(source)
             cells.append(formula or _write(result))
             if formula:
-                seen.flaws.add(_UNCALCULATED)
+                seen.uncalculated = True
         if any(value is not None for value in results[_MOST_COLUMNS:]):
             seen.flaws.add(_TOO_WIDE)
         while cells and not cells[-1]:

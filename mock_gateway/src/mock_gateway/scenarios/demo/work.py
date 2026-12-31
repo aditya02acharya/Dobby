@@ -24,6 +24,8 @@ _WORKBOOK_PURPOSE = "Building the workbook"
 def lead(request: ModelRequest) -> Reply:
     seen = Seen(request)
     steps = _DIRECT if _is_direct(seen) else _SUBSTANTIAL
+    if seen.is_later_round:  # the script has nothing more to say
+        steps = (_hands_in_again,)
     for step in steps:
         if reply := step(seen):
             return reply

@@ -3,7 +3,7 @@
 from typing import Any
 
 from .answer import Answer, RawCall, as_object, as_text, objects, read_usage
-from .conversation import OWN_KEY, Message, text_of
+from .conversation import OWN_KEY, PRIVATE, Message, text_of
 from .json_schema import is_json_object, parameters_of
 from .plan import Plan, Rung, Shape
 from .preset import Preset
@@ -17,7 +17,8 @@ def write_request(
     call: ModelCall, plan: Plan, preset: Preset, system: str, messages: list[Message]
 ) -> dict[str, Any]:
     opening = [{"role": "system", "content": system}] if system else []
-    rest = [{key: v for key, v in m.items() if key != OWN_KEY} for m in messages]
+    left_out = (OWN_KEY,) if plan.return_thoughts else (OWN_KEY, *PRIVATE)
+    rest = [{key: v for key, v in m.items() if key not in left_out} for m in messages]
     body: dict[str, Any] = {
         "model": call.model_ref.partition("/")[2],
         "messages": opening + rest,

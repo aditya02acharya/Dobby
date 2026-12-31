@@ -32,6 +32,9 @@ class CheckRow(Base):
     shows: Mapped[str] = mapped_column(default="")  # what it proved, in one sentence
     not_tried: Mapped[list[str]] = mapped_column(default_factory=list)
     resolution: Mapped[str] = mapped_column(default="")  # completes "Closes when …"
+    # What is wrong and what to do about it, for the person; empty: as `checks.gap_words` has it.
+    plain: Mapped[str] = mapped_column(default="")
+    to_do: Mapped[str] = mapped_column(default="")
     # Packages for want of which it could not run. Those that lack the same leave one gap.
     lacks: Mapped[list[str]] = mapped_column(default_factory=list)
     basis: Mapped[str] = mapped_column(default="")  # hash of everything the result rests on

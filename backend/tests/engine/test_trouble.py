@@ -10,7 +10,7 @@ from mock_gateway.request import ToolCall
 from sqlalchemy.exc import OperationalError
 
 from dobby.contract import FINAL_STATUSES, ActionStatus, JobStatus, Limits
-from dobby.store.tables import DecisionRow, JobRow, NoteKind, NoteRow, SourceRow, ToolCallRow
+from dobby.store.tables import CutRow, DecisionRow, JobRow, NoteRow, SourceRow, ToolCallRow
 from tests.support.smtp import MailServer
 from tests.support.web import Site
 
@@ -224,11 +224,11 @@ async def test_a_long_job_in_a_small_window(engine: Engine, script: Script, site
     assert (await engine.job(job_id)).failures == 0
     assert len(await engine.rows(SourceRow, job_id)) == 12
     for request in script.work_requests:
-        assert "State how many buses are electric" in request.messages[-1].text
+        assert "State how many buses are electric" in request.told
     decisions = [each.text for each in await engine.rows(DecisionRow, job_id)]
     assert sum("reads too little at once" in text for text in decisions) == 1
-    summaries = [n for n in await engine.rows(NoteRow, job_id) if n.kind == NoteKind.SUMMARY]
-    assert len(summaries) in (1, 2), "each of them costs money"
+    assert {each.reason for each in await engine.rows(CutRow, job_id)} == {"start", "size"}
+    assert not await engine.rows(NoteRow, job_id), "a question more would not fit"
 
 
 async def test_no_call_costs_more_than_is_left(engine: Engine, script: Script) -> None:

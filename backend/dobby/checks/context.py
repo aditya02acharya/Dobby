@@ -31,13 +31,17 @@ from .records import JobRecords, Subject
 
 
 class CannotCheck(DobbyError):
-    """The check could not be made. The message says why, and `resolution` what would help."""
+    """The check could not be made. The message says why, and `resolution` what would help. `plain`
+    and `to_do` are for the person, as in `CheckResult`."""
 
     code = "cannot_check"
 
-    def __init__(self, message: str, *, resolution: str = "") -> None:
+    def __init__(
+        self, message: str, *, resolution: str = "", plain: str = "", to_do: str = ""
+    ) -> None:
         super().__init__(message)
         self.resolution = resolution
+        self.plain, self.to_do = plain, to_do
 
 
 @dataclass(frozen=True)
@@ -114,6 +118,8 @@ class CheckContext:
             raise CannotCheck(
                 f"“{deliverable.title}” has not been written yet.",
                 resolution="it has been written",
+                plain=f"“{deliverable.title}” was not written.",
+                to_do="Tell Dobby to write it.",
             )
         return version
 

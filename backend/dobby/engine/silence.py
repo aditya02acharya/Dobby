@@ -1,12 +1,16 @@
 """An agent that answers in words and calls no tool, though only tools change anything."""
 
+import re
 from itertools import takewhile
 from pathlib import PurePosixPath
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.store.tables import MessageKind, MessageRow, StrandRow
+from dobby.contract import Deliverable
+from dobby.deliverables.locks import LockedPassageMissing
+from dobby.store.tables import MessageKind, MessageRow, StrandRow, ToolCallRow, ToolCallState
+from dobby.tools.writing import EditDeliverable, WriteDeliverable
 
 from .kit import Hold
 from .log import tell
@@ -14,6 +18,8 @@ from .log import tell
 LEAST_TEXT = 200  # characters; a shorter text is a remark and not a result
 MOST_SILENT = 2  # turns without a tool call before the work is taken as handed in
 TEXT_FILES = (".md", ".txt")
+_TELLING = re.compile(r"\w{5,}|\d+")
+_WRITING = (WriteDeliverable.name, EditDeliverable.name)
 
 
 async def silent_turns(session: AsyncSession, strand_id: str, after_step: int = 0) -> int:
@@ -41,12 +47,49 @@ async def remind(
 
 async def keep_text(hold: Hold, text: str) -> bool:
     """Store what the agent wrote as the one text file that is still empty."""
-    empty = [
-        each
-        for each in await hold.kit.deliverables.of_job(hold.job_id)
-        if not each.current_version and PurePosixPath(each.filename).suffix in TEXT_FILES
-    ]
+    empty = [each for each in await _texts(hold) if not each.current_version]
     if len(empty) != 1:
         return False
     await hold.kit.deliverables.write(hold.job_id, empty[0].id, text.strip().encode())
     return True
+
+
+async def keep_better_text(hold: Hold, text: str) -> bool:
+    """The next version of an answer that the agent gave in plain text, as it does again when it is
+    sent back to correct it. Whoever has used a tool to write only talks about the work here."""
+    texts, text = await _texts(hold), text.strip()
+    async with hold.kit.database.session() as session:
+        with_a_tool = await session.scalar(
+            select(ToolCallRow.id)
+            .where(
+                ToolCallRow.job_id == hold.job_id,
+                ToolCallRow.tool.in_(_WRITING),
+                ToolCallRow.state == ToolCallState.DONE,
+            )
+            .limit(1)
+        )
+    if len(texts) != 1 or with_a_tool or not texts[0].current_version:
+        return False
+    [answer] = texts
+    before = await hold.kit.deliverables.text(hold.job_id, answer.id, answer.current_version)
+    if text == before.strip() or not _is_same_answer(before, text):
+        return False  # such as "I have looked at it again, and it is right as it stands"
+    try:
+        await hold.kit.deliverables.write(hold.job_id, answer.id, text.encode())
+    except LockedPassageMissing:
+        return False  # the reminder follows, and the passages stand in what sent it back
+    return True
+
+
+def _is_same_answer(before: str, after: str) -> bool:
+    """Whether half of the longer words and figures of the first are in the second too."""
+    then, now = (set(_TELLING.findall(each.casefold())) for each in (before, after))
+    return 2 * len(then & now) >= len(then)
+
+
+async def _texts(hold: Hold) -> list[Deliverable]:
+    return [
+        each
+        for each in await hold.kit.deliverables.of_job(hold.job_id)
+        if PurePosixPath(each.filename).suffix in TEXT_FILES
+    ]

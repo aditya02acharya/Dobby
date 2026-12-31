@@ -74,6 +74,7 @@ class PatchFits(Checker):
             raise CannotCheck(
                 "There is no patch, because the two versions could not be compared.",
                 resolution="your file and this version can be compared",
+                plain="Your file and this version could not be compared.",
             )
         async with ctx.workspace() as space:
             for side, content in ((BEFORE, original.sha256), (AFTER, version.sha256)):
@@ -228,6 +229,8 @@ class FailsThenPasses(Checker):
             raise CannotCheck(
                 "The version that was repaired is no longer part of the material.",
                 resolution="this is a repair of what is in the material now",
+                plain="The file that was repaired was taken away since.",
+                to_do="Add the file again, or accept it as it is.",
             )
         ctx.version_of(ctx.deliverable)  # there is one
         every = _reproductions(records, base)
@@ -240,6 +243,9 @@ class FailsThenPasses(Checker):
                     "after this version was made, and nothing was changed or tried since.",
                     resolution="what it shows was seen on your version and does not show on a new "
                     "one",
+                    plain=f"{again.name.partition(', ')[2]} shows an error that came after this "
+                    "version, and nothing was changed since.",
+                    to_do="Tell Dobby to repair that one too.",
                 )
             return result
         if needs := _needed(every, item):
@@ -249,12 +255,16 @@ class FailsThenPasses(Checker):
                 could_not_run(
                     "The fault never showed on your version here, so nothing proves the repair.",
                     resolution="what goes wrong has been seen on your version, and not on this one",
+                    plain="The fault did not show here, so nothing proves the repair.",
+                    to_do="Try it where it failed, and accept it if it works.",
                 ),
                 shows="The fault did not show here, so nothing proves the repair.",
             )
         return failed(
             "Nobody saw the fault before repairing it, so nothing shows that it is gone.",
             resolution="the fault has been seen on your version and does not show on this one",
+            plain="Nobody made the fault happen before repairing it, so nothing shows it is gone.",
+            to_do="Try it where it failed, and accept it if it works.",
         )
 
     @staticmethod
@@ -358,6 +368,7 @@ def _verdict(tried: Sequence[_Tried], item: Item) -> CheckResult:
             f"It still fails, with {still.words()}: {still.message or 'see the log'}",
             *proofs,
             resolution="the same command runs without that failure",
+            plain=f"The repaired version still fails with {still.words()}.",
         )
     if hidden := next((each for each in tried if each.own_remaining), None):
         return failed(
@@ -365,6 +376,9 @@ def _verdict(tried: Sequence[_Tried], item: Item) -> CheckResult:
             f"it still fails: {hidden.own_remaining.words() if hidden.own_remaining else ''}.",
             *proofs,
             resolution="it passes with your own tests, or you agree that those were wrong",
+            plain="It passes only because your own tests were changed, and with yours it still "
+            "fails.",
+            to_do="Tell Dobby to keep your tests, or accept it if they were wrong.",
         )
     if needs := next((each.needs for each in tried if each.needs), ""):
         return _not_run([needs], [each.row for each in tried], "")
@@ -373,6 +387,8 @@ def _verdict(tried: Sequence[_Tried], item: Item) -> CheckResult:
             "What showed the fault on your version did not show it when it was run once more.",
             *proofs,
             resolution="the fault shows on your version every time",
+            plain="The fault shows only sometimes, so nobody knows whether it is gone.",
+            to_do="Try it where it failed, and accept it if it works.",
         )
     # What the person saw says more than a test that was written for it, and the last of it most.
     best = next((each for each in reversed(tried) if each.as_reported), None)

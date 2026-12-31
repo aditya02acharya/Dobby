@@ -71,7 +71,7 @@ export function LimitsSentence({ value, onChange, defaults, organisation, repeat
 
 // --- The blanks --------------------------------------------------------------------------------
 
-function MoneyBlank(props: {
+export function MoneyBlank(props: {
   value: string | number | null;
   set: boolean;
   ceiling: string | null;
@@ -99,7 +99,7 @@ function MoneyBlank(props: {
 
 const WORKING_TIMES = [30, 60, 180, 480];
 
-function WorkingTimeBlank(props: {
+export function WorkingTimeBlank(props: {
   value: number | null;
   fallback: number | null;
   set: boolean;
@@ -128,7 +128,7 @@ function atHour(now: number, days: number, hour: number): Date {
   return date;
 }
 
-function DeadlineBlank(props: { value: string | null; set: boolean; onChange: (moment: string | null) => void }) {
+export function DeadlineBlank(props: { value: string | null; set: boolean; onChange: (moment: string | null) => void }) {
   const now = useNow();
   const [choosing, setChoosing] = useState(false);
   const offered = [atHour(now, 0, 17), atHour(now, 1, 9), atHour(now, 7, 12)]

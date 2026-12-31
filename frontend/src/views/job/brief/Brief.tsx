@@ -3,13 +3,15 @@ import { TextButton } from "@/components/Button";
 import { Panel } from "@/components/Panel";
 import { Popover } from "@/components/Popover";
 import { useProof } from "../proof";
+import { AskedThen } from "../rounds/Earlier";
+import { Rounds } from "../rounds/Rounds";
 import styles from "./Brief.module.css";
 import { ClauseItem, TakenOut } from "./ClauseItem";
 import { MaterialPart, NotRead, WaysOfWorking } from "./MaterialPart";
 
 /** The left margin: what was agreed, and what was handed over. */
 export function Brief() {
-  const { job, search, open } = useProof();
+  const { job, search, open, earlier } = useProof();
   const list = useRef<HTMLOListElement>(null);
   /** Lines taken out on this visit, so that a slip can be undone where it happened. */
   const [takenOut, setTakenOut] = useState<ReadonlySet<string>>(new Set());
@@ -17,6 +19,7 @@ export function Brief() {
 
   return (
     <Panel title={<Title />} open={search.panel === "brief"} onClose={() => open(undefined)} className={styles.brief}>
+      <AskedThen />
       <NotRead />
       {lines.length === 0 ? (
         <AsAsked />
@@ -34,6 +37,7 @@ export function Brief() {
       )}
       <MaterialPart />
       <WaysOfWorking />
+      {!earlier && <Rounds />}
     </Panel>
   );
 }

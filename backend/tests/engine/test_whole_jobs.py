@@ -116,6 +116,53 @@ async def test_an_answer_in_plain_text_is_kept_and_checked(engine: Engine, scrip
     assert await engine.text(job_id) == GOOD
 
 
+async def test_an_answer_in_plain_text_is_corrected_in_plain_text(
+    engine: Engine, script: Script
+) -> None:
+    """It used to be taken for talk, and a round of repairs went by with nothing repaired."""
+    faulty = f"{GOOD.strip()} [TODO: say where this is from]"
+    said = iter([faulty])
+    script.work = lambda _: Reply(text=next(said, GOOD))
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.COMPLETE
+    assert await engine.text(job_id) == GOOD
+    assert (await engine.job(job_id)).repairs == 1
+    assert len(script.work_requests) == 2, "nobody had to remind it"
+
+
+async def test_talk_about_an_answer_in_plain_text_does_not_replace_it(
+    engine: Engine, script: Script
+) -> None:
+    """A person would get the remark as the answer."""
+    faulty = f"{GOOD.strip()} [TODO: say where this is from]"
+    talk = "I have looked at it once more, and everything you asked for is there as it should be. "
+    said = iter([faulty])
+    script.work = lambda _: Reply(text=next(said, talk * 3))
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.PARTIAL
+    assert await engine.text(job_id) == faulty
+
+
+async def test_talk_about_an_answer_that_was_written_does_not_replace_it(
+    engine: Engine, script: Script
+) -> None:
+    faulty = f"{GOOD.strip()} [TODO: say where this is from]"
+    talk = "I have corrected the answer as you asked, and it now says where the figure is from. "
+
+    def work(request):
+        if not request.results("write_deliverable"):
+            return writes(request, faulty)
+        return submits(request) if len(script.work_requests) < 3 else Reply(text=talk * 3)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job()
+    assert (await engine.until_done(job_id)).status == JobStatus.PARTIAL
+    assert await engine.text(job_id) == faulty
+
+
 def researches(request):
     if not (found := request.results("search_web")):
         return use(request, "search_web", query="Velmora electric buses in service")
@@ -176,7 +223,7 @@ async def test_a_question_without_a_guess_stops_only_the_end(
     assert job.waiting_for == "question"
     [report] = await engine.services.deliverables.of_job(job_id)
     assert report.current_version == 1, "what could be done was done"
-    assert "without it" in script.work_requests[0].last_user
+    assert "without it" in script.work_requests[0].told
     (question,) = await engine.questions(job_id)
     assert question.asked
     assert question.clause_id is None
@@ -321,7 +368,7 @@ async def test_the_agent_is_told_what_was_attached(engine: Engine, script: Scrip
         session.add(job_file(job_id, file.id, file.name))
     engine.start()
     await engine.until_done(job_id)
-    first = script.work_requests[0].last_user
+    first = script.work_requests[0].told
     assert "A lease.txt, facts, 1 line." in first
     assert "read_file opens each by its letter. Programs find them in supplied/." in first
 

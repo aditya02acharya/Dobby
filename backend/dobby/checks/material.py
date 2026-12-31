@@ -1,7 +1,7 @@
 """What reviewers are shown: the deliverables themselves, and what code measured about them."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from dobby.contract import Check, CheckStatus, ClauseOrigin, DeliverableKind, Effect
 from dobby.core.errors import DobbyError
@@ -9,7 +9,7 @@ from dobby.deliverables.content_block import own_code
 from dobby.evidence.marks import without_markers
 from dobby.jobs.guesses import open_guesses
 from dobby.sources.said import answered, in_force, own_lines
-from dobby.store.tables import ClauseRow, DeliverableRow
+from dobby.store.tables import ClauseRow, CommandRow, DeliverableRow
 from dobby.tools.pointed import pointed_at
 
 from .context import CannotCheck, CheckContext
@@ -200,12 +200,21 @@ def _mark(clause: ClauseRow) -> str:
 
 def later_words(records: JobRecords) -> str:
     """What the person said after the request, which takes precedence over it."""
+    said = [each for each in in_force(records.instructions) if each.text]
+    return "\n".join(filter(None, [instruction_words(records, said), agreed_words(records)]))
+
+
+def instruction_words(records: JobRecords, said: Iterable[CommandRow]) -> str:
     lines = []
-    for each in in_force(records.instructions):
-        if each.text:
-            about = pointed_at(each, records.clauses)
-            lines.append(f"Later instruction{f' ({about})' if about else ''}: {each.text}")
-    lines += [
+    for each in said:
+        about = pointed_at(each, records.clauses)
+        lines.append(f"Later instruction{f' ({about})' if about else ''}: {each.text}")
+    return "\n".join(lines)
+
+
+def agreed_words(records: JobRecords) -> str:
+    """Answers, lines of their own, and what they no longer want."""
+    lines = [
         f"Asked “{each.text}”, the person answered: {each.answer}"
         for each in answered(records.questions)
     ]

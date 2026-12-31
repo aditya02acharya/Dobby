@@ -63,4 +63,5 @@ class ConfidenceHasABasis(Checker):
             f"{count(len(lines), 'sentence')} put a percentage on how sure something is, and "
             f"nothing is cited for it. First: {quoted(lines[0])}",
             text_proof("Sentences", lines),
+            plain=f"Nothing shows how it knows this: {quoted(lines[0], most=120)}",
         )

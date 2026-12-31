@@ -13,10 +13,10 @@ from dobby.sandbox.errors import SandboxUnavailable
 from dobby.store.session import DATABASE_AWAY
 from dobby.store.tables import JobRow
 
-from .context import ContextTooSmall
 from .forecast import in_words, next_day
 from .kit import NEEDS_ANOTHER_MODEL, DatabaseGone, Hold, Suspended
 from .timekeeping import wait_for_person
+from .view import ContextTooSmall
 
 log = logging.getLogger(__name__)
 
@@ -43,9 +43,8 @@ async def handle(hold: Hold, error: Exception) -> None:
         case BudgetExceeded():
             await wait_for_person(hold, "limit", error.message)
         case ContextTooSmall():
-            shorter = ", or shorten the brief" if error.largest == "brief" else ""
-            text = f"{error} Choose a model that can read more{shorter}."
-            await wait_for_person(hold, "model", text)
+            model = await hold.model((await hold.read()).model)
+            await wait_for_person(hold, "model", _too_much(error, model.name))
         case DobbyError() if isinstance(error, NEEDS_ANOTHER_MODEL):
             await wait_for_person(hold, "model", error.message)
         case Unavailable():
@@ -53,6 +52,19 @@ async def handle(hold: Hold, error: Exception) -> None:
         case _:
             log.error("Job %s hit an unexpected error", hold.job_id, exc_info=error)
             await _unexpected(hold, error)
+
+
+def _too_much(error: ContextTooSmall, model: str) -> str:
+    if error.said:
+        return (
+            f"What you have said takes {error.said:.0%} of what {model} can read at once. "
+            "Withdraw what no longer counts, let the brief cover it, or choose a model that reads "
+            "more."
+        )
+    return (
+        f"{model} reads too little at once to work with its instructions and tools. Choose a model "
+        "that reads more."
+    )
 
 
 async def _tomorrow(hold: Hold) -> datetime:

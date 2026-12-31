@@ -1,5 +1,5 @@
-"""Which tool comes next: measures the agents' prompts, the state, the notices and every
-tool text.
+"""Which tool comes next: measures the agents' prompts, what they start from, the notices and
+every tool text.
 
 The real agent is offered its tools through the gateway. Here they are listed in the message, so
 that the same question can also be given to a person or an agent without that machinery.
@@ -22,10 +22,13 @@ from dobby.tools import (
     finishing,
     keeping,
     looking,
+    looking_back,
     reading,
     registering,
     repairing,
     running,
+    viewing,
+    weighing,
     writing,
 )
 from dobby.tools.builtin import LEAD
@@ -33,13 +36,15 @@ from dobby.tools.builtin import LEAD
 from .cases import Case, load
 
 _MODULES: tuple[ModuleType, ...] = (
-    assistants, browsing, effects, evidence, files, finishing, keeping, looking, reading,
-    registering, repairing, running, writing,
+    assistants, browsing, effects, evidence, files, finishing, keeping, looking,
+    looking_back, reading, registering, repairing, running, viewing, weighing, writing,
 )  # fmt: skip
 CASES = (
-    "next_tool", "repair_first_step", "looks_first_step", "assistant", "state", "kept", "notices",
+    "next_tool", "repair_first_step", "looks_first_step", "assistant", "state", "kept", "view",
+    "notices",
 )  # fmt: skip
-STATES = ("state", "kept")  # what they expect hangs on a fact that only the state has
+OPENINGS = ("state", "kept", "view")  # what they expect hangs on what only the opening has
+STANDS = ("opening", "now")
 NOTICES = ("cut_off", "nudge", "wrap_up", "write_down")  # one is named by `notice` in a case
 _ROLES = {
     "lead": StrandRole.LEAD,
@@ -49,6 +54,9 @@ _ROLES = {
 _AGENTS = {"lead": "lead", "lead.guided": "lead", "direct_answer": "direct_answer"} | {
     "assistant": "assistant"
 }
+
+
+_LACKS = {"lead.guided": {"keep_in_view"}}  # a tool that such a model is not given
 
 
 @cache
@@ -70,9 +78,11 @@ def cases_for(prompt: str) -> tuple[Case, ...]:
     """The cases that say something about this prompt. Empty when none do."""
     cases = tuple(case for file in CASES for case in load(file))
     if role := _AGENTS.get(prompt):
-        return tuple(case for case in cases if case.input["role"] == role)
-    if prompt == "state":
-        return tuple(case for file in STATES for case in load(file))
+        own = [case for case in cases if case.input["role"] == role]
+        lacks = _LACKS.get(prompt, set())
+        return tuple(case for case in own if not lacks.issuperset(case.expect["tools"]))
+    if prompt in STANDS:
+        return tuple(case for file in OPENINGS for case in load(file))
     if prompt == "stall":
         return tuple(case for case in cases if "stall" in case.input)
     if prompt in NOTICES:
@@ -93,6 +103,8 @@ def offered(case: Case) -> list[str]:
         and name not in without
         # It is only there when something was handed over to be changed.
         and (name != "reproduce" or ", change (" in case.text("material"))
+        # It is only there when the person has to choose.
+        and (name != "weigh_options" or case.input.get("to_choose", False))
         # It is only there for a model that sees, or that has one that sees beside it.
         and (name != "look_at" or case.input.get("sees", False))
     ]
@@ -101,12 +113,19 @@ def offered(case: Case) -> list[str]:
 def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[str, str]:
     """The system and the user message. `prompts` has the words that are being tried."""
     agent = "lead.guided" if measured == "lead.guided" else case.text("role")
-    state = prompts["state"]
-    shown = render(state, {name: case.text(name) for name in state.inputs}).text
+    tools = [name for name in offered(case) if name not in _LACKS.get(measured, ())]
+    given = case.input | {"request": _request(case)}
+    opening, now = (
+        render(
+            prompts[name], {each: str(given.get(each, "")) for each in prompts[name].inputs}
+        ).text
+        for name in STANDS
+    )
     parts = [
-        "Your tools:\n" + "\n".join(_described(prompts, name, case) for name in offered(case)),
+        "Your tools:\n" + "\n".join(_described(prompts, name, case) for name in tools),
+        opening,
         f"The last steps:\n{case.text('recent')}",
-        shown,
+        now,
     ]
     if stall := case.input.get("stall"):
         parts.append(render(prompts["stall"], stall).text)
@@ -117,6 +136,11 @@ def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[s
     if "(interactive" in case.text("deliverables"):
         system += f"\n\n{prompts['interactive_page'].system}"
     return system, "\n\n".join(parts)
+
+
+def _request(case: Case) -> str:
+    what = "assignment" if case.text("role") == "assistant" else "request"
+    return f"<{what}>\n{case.text(what)}\n</{what}>"
 
 
 def _described(prompts: Mapping[str, PromptFile], name: str, case: Case) -> str:

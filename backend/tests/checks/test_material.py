@@ -61,6 +61,21 @@ async def show(world: World, file_id: str, *ranges: tuple[int, int]) -> None:
         )  # fmt: skip
 
 
+async def test_a_formula_that_was_never_calculated_was_read(world: World) -> None:
+    """The formula is all that its cell holds, so nothing of the workbook is missing."""
+    await world.job(clauses=["Compares the costs"])
+    costs = await give(world, "A", "costs.xlsx", workbook({"A1": "Bus", "B1": 3, "C1": "=B1*2"}))
+    await world.deliver("The bus costs 3 euros, and twice that for two of them.\n")
+    [report] = await world.services.deliverables.of_job(world.job_id)
+    await world.change(DeliverableRow, report.id, covers_file_ids=[costs])
+    check = (await world.run())["material_covered"]
+    assert check.status == FAILED
+    await show(world, costs, (0, 10_000))
+    check = (await world.run())["material_covered"]
+    assert check.status == PASSED, check.summary
+    assert "by sight" not in " ".join(check.not_tried)
+
+
 async def test_a_cell_that_names_your_file_says_where_it_has_it_from(
     world: World, reviewer: ScriptedReviewer
 ) -> None:
@@ -205,11 +220,26 @@ async def test_a_file_given_for_its_facts_has_to_be_opened(world: World) -> None
     check = (await world.run())["material_covered"]
     assert (check.status, check.summary) == (PASSED, "1 of 2 files opened.")
     assert "A program opened it" in check.proofs[0].content
-    assert check.not_tried == ["Only programs read first.txt.", "Not read: terms.txt."]
+    program = "Only a program went through first.txt, so something there may have been missed."
+    assert check.not_tried == [program, "Not read: terms.txt."]
     assert "deck.txt" not in check.proofs[0].content, "nobody missed reading a look"
 
 
-async def test_a_table_that_a_program_used_is_read_and_a_workbook_says_what_is_open(
+async def test_only_code_may_be_changed_without_being_read(world: World) -> None:
+    await world.job(clauses=["Corrects them"])
+    await world.deliver("Nothing much to say about the changes.\n")
+    to_change = {"use": MaterialUse.CHANGE, "use_origin": UseOrigin.CHOSEN}
+    await give(world, "A", "contract.txt", OFFER, **to_change)
+    await give(world, "B", "fares.py", "print(1)\n", **to_change)
+    for name in ("contract.txt", "fares.py"):
+        code = f"print(open('supplied/{name}').read())"
+        await world.tool_call("run_code", {"code": code}, {"exit_code": 0})
+    assert (await world.run())["material_covered"].not_tried == [
+        "Only a program went through contract.txt, so something there may have been missed."
+    ]
+
+
+async def test_a_table_that_a_program_used_and_a_workbook_never_calculated_are_read(
     world: World,
 ) -> None:
     await world.job(clauses=["Names the largest"])
@@ -220,8 +250,8 @@ async def test_a_table_that_a_program_used_is_read_and_a_workbook_says_what_is_o
     await world.tool_call("run_code", read, {"exit_code": 0})
     await show(world, table, (0, 40))  # the first lines, to see how it is built
     await show(world, book, (0, 10_000))
-    (said,) = (await world.run())["material_covered"].not_tried
-    assert said.startswith("offer.xlsx: Some formulas have never been calculated")
+    check = (await world.run())["material_covered"]
+    assert (check.status, check.not_tried) == (PASSED, [])
 
 
 async def test_a_look_alone_leaves_nothing_to_read(world: World) -> None:

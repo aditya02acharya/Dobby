@@ -1,7 +1,7 @@
 """Telling the agent exactly what people changed since it last looked.
 
-The state of the job always shows how things stand. This says what is different, so that an agent
-in the middle of its work notices. Each event is told once: the agent's `told_seq` moves on in the
+What an agent starts from shows how things stood then. This says what is different since, so that it
+notices in the middle of its work. Each event is told once: the agent's `told_seq` moves on in the
 same transaction that adds the message.
 """
 
@@ -12,16 +12,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import ActionStatus, CheckStatus, ClauseOrigin, CommandKind, TraceEvent
-from dobby.sources.material_rows import items_of
+from dobby.deliverables.locks import released_locks
+from dobby.learning.using import used_in
+from dobby.sources.material_rows import Item, items_of
 from dobby.sources.quotable import why_gone, why_not_quoted
 from dobby.store.tables import (
     ActionRow,
     BriefRow,
     CheckRow,
+    ChoiceRow,
     ClauseRow,
     CommandRow,
     DeliverableRow,
     JobRow,
+    LockedPassageRow,
     MessageKind,
     QuestionRow,
     StrandRow,
@@ -34,7 +38,12 @@ from .log import tell
 from .rules import read_rules
 
 _OWN = frozenset({"engine", "agent"})
-_NO_NEW_WORK = frozenset({"limits.changed", "check.finished", "brief.changed", "round.restored"})
+_NO_NEW_WORK = frozenset(
+    {
+        "limits.changed", "check.finished", "brief.changed", "round.restored",
+        "deliverable.passages", "kept.dropped",
+    }
+)  # fmt: skip
 
 
 async def pass_on(hold: Hold, strand_id: str) -> bool:
@@ -46,9 +55,11 @@ async def pass_on(hold: Hold, strand_id: str) -> bool:
         return False
     if any(event.type.startswith("material.") for event in events):
         await read_rules(hold)  # before the agent hears of them
+    zone = (await hold.kit.preferences.get()).timezone
+    limits = wording.limits(await hold.kit.policy.effective(hold.job_id), zone)
     async with hold.write() as (session, job):
         strand = await session.get_one(StrandRow, strand_id)
-        news = _News(session, job, strand)
+        news = _News(session, job, strand, limits)
         texts = await news.of(events)
         strand.told_seq = events[-1].seq
         if texts:
@@ -84,11 +95,13 @@ async def latest_brief(session: AsyncSession, job_id: str) -> int:
 
 
 class _News:
-    def __init__(self, session: AsyncSession, job: JobRow, strand: StrandRow) -> None:
+    def __init__(self, session: AsyncSession, job: JobRow, strand: StrandRow, limits: str) -> None:
         self._session = session
         self._job = job
         self._strand = strand
+        self._limits = limits  # in words
         self.changes_work = False
+        self._asks_for_nothing = set[str]()  # subjects
         self.letters = set[str]()  # of the material that the agent now hears of
 
     async def of(self, events: Sequence[TraceEvent]) -> list[str]:
@@ -103,45 +116,41 @@ class _News:
                 rewritten = True  # a yes to an assumed line asks for nothing
             if text:
                 told[subject] = text
-                self.changes_work |= event.type not in _NO_NEW_WORK
+                self.changes_work |= (
+                    event.type not in _NO_NEW_WORK and subject not in self._asks_for_nothing
+                )
         self.changes_work |= rewritten and "brief" in told
         return list(told.values())
 
     async def _one(self, event: TraceEvent) -> tuple[str, str]:
         data = event.data
         match event.type:
-            case "command.applied":
-                return data["command_id"], await self._instruction(data["command_id"])
-            case "command.withdrawn":
-                return data["command_id"], await self._withdrawn(data)
-            case "round.restored":
-                number = data["number"]
-                return event.type, (
-                    f"{event.actor} went back to what round {number} ended with. The brief, the "
-                    "material, the fixed wording and the files are as they were then, and what "
-                    "was said or taken back since no longer counts. Read a file again before you "
-                    "change it."
-                )
+            case "command.applied" | "command.withdrawn":
+                return data["command_id"], await self._said(event)
+            case "limits.changed" | "kept.dropped" | "round.restored":
+                return event.type, await self._for_all_of_it(event)
             case "strand.returned":
                 return f"returned {data}", await self._returned(data)
             case "question.answered":
                 return data["question_id"], await self._answer(data["question_id"])
+            case "choice.changed":
+                return data["id"], await self._choice(data["id"], event.actor)
             case "brief.changed":
                 return "brief", await self._brief()
-            case "limits.changed":
-                return (
-                    "limits",
-                    "The person changed the limits. They are listed below as they are now.",
-                )
             case "action.decided" | "action.finished" | "action.voided":
                 return data["action_id"], await self._action(data["action_id"])
             case "material.added" | "material.changed":
                 return await self._material(event)
-            case "deliverable.version":
-                return data["deliverable_id"], await self._edit(data["deliverable_id"], event.actor)
+            case "deliverable.version" | "deliverable.passages":
+                return f"{event.type} {data['deliverable_id']}", await self._edited(event)
             case "check.finished" if data.get("status") == CheckStatus.WAIVED:
                 return data["check_id"], await self._waived(data["check_id"], event.actor)
         return event.type, ""
+
+    async def _said(self, event: TraceEvent) -> str:
+        if event.type == "command.withdrawn":
+            return await self._withdrawn(event.data)
+        return await self._instruction(event.data["command_id"])
 
     async def _instruction(self, command_id: str) -> str:
         command = await self._session.get(CommandRow, command_id)
@@ -182,8 +191,16 @@ class _News:
 
     async def _answer(self, question_id: str) -> str:
         question = await self._session.get(QuestionRow, question_id)
-        if question is None or question.answer is None or question.agreed:
+        if question is None or question.answer is None:
             return ""
+        if question.agreed:
+            if question.clause_id:
+                return ""  # its line of the brief says so
+            self._asks_for_nothing.add(question_id)
+            return (
+                f"{question.answered_by} confirmed what you assumed about “{question.text}”: "
+                f"{question.assumption} It is no assumption any more."
+            )
         assumed = question.assumption and (
             f"\nYou had assumed: {question.assumption} Correct whatever rests on that if the "
             "answer differs."
@@ -191,6 +208,29 @@ class _News:
         return (
             f"{question.answered_by} answered your question “{question.text}”: "
             f"{question.answer}{assumed}"
+        )
+
+    async def _for_all_of_it(self, event: TraceEvent) -> str:
+        if event.type == "limits.changed":
+            return f"The person changed the limits. They are now:\n{self._limits}"
+        if event.type == "round.restored":
+            return (
+                f"{event.actor} went back to what round {event.data['number']} ended with. The "
+                "brief, the material, the fixed wording and the files are as they were then, and "
+                "what was said or taken back since no longer counts. Read a file again before you "
+                "change it."
+            )
+        left = [f"- {each.text}" for each in await used_in(self._session, self._job.id)]
+        rest = ["Only this still counts of it:", *left] if left else ["Nothing of it counts now."]
+        return "\n".join([f"{event.actor} left out something kept from earlier work.", *rest])
+
+    async def _choice(self, choice_id: str, by: str) -> str:
+        row = await self._session.get(ChoiceRow, choice_id)
+        if row is None:
+            return ""
+        return (
+            f"{by} has said on the page how much something counts for them.\n"
+            f"{wording.choice(row)}\nBring the text in line with it."
         )
 
     async def _brief(self) -> str:
@@ -251,7 +291,7 @@ class _News:
             if old.row.replaced_by in {item.letter for item in new}
         ]
         lines.append("Look at it before you go on, and correct what it changes.")
-        return "\n".join(lines)
+        return "\n".join([*lines, *_to_follow(new)])
 
     async def _changed(self, data: dict[str, Any], by: str) -> str:
         items = await items_of(self._session, self._job.id, also_replaced=True)
@@ -265,16 +305,34 @@ class _News:
         self.letters.add(letter)
         why = why_not_quoted(item.row)
         rest = f"{why}, so claims that rest on it are not supported any more." if why else ""
-        return f"{by} changed what this is for:\n{file_line(item)}\n{rest}".strip()
+        lines = [f"{by} changed what this is for:", file_line(item), rest, *_to_follow([item])]
+        return "\n".join(filter(None, lines))
 
-    async def _edit(self, deliverable_id: str, by: str) -> str:
-        deliverable = await self._session.get(DeliverableRow, deliverable_id)
+    async def _edited(self, event: TraceEvent) -> str:
+        deliverable = await self._session.get(DeliverableRow, event.data["deliverable_id"])
         if deliverable is None:
             return ""
-        return (
-            f"{by} edited {deliverable.filename}. Version {deliverable.current_version} is now the "
-            "current one. Read it before you change it, and keep their wording."
+        fixed = await self._passages(deliverable.id)
+        if event.type == "deliverable.passages":
+            lines = fixed or ["Nothing in it is fixed any more."]
+            what = f"{event.actor} changed what stays as it is in {deliverable.filename}. Now:"
+            return "\n".join([what, *lines])
+        what = (
+            f"{event.actor} edited {deliverable.filename}. Version {deliverable.current_version} "
+            "is now the current one. Read it before you change it, and keep their wording."
         )
+        return "\n".join([what, *fixed])
+
+    async def _passages(self, deliverable_id: str) -> list[str]:
+        rows = await self._session.scalars(
+            select(LockedPassageRow)
+            .where(
+                LockedPassageRow.deliverable_id == deliverable_id,
+                LockedPassageRow.id.not_in(await released_locks(self._session, self._job.id)),
+            )
+            .order_by(LockedPassageRow.created_at, LockedPassageRow.id)
+        )
+        return [wording.fixed(row.text, removed=row.removed) for row in rows]
 
     async def _waived(self, check_id: str, by: str) -> str:
         check = await self._session.get(CheckRow, check_id)
@@ -285,6 +343,11 @@ class _News:
             select(ClauseRow).where(ClauseRow.job_id == self._job.id).order_by(ClauseRow.number)
         )
         return rows.all()
+
+
+def _to_follow(items: Sequence[Item]) -> list[str]:
+    rules = wording.rules(items)
+    return [f"Rules that the result is checked against:\n{rules}"] if rules else []
 
 
 def _difference(before: dict | None, now: ClauseRow) -> str:

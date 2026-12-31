@@ -133,9 +133,10 @@ async def test_an_objection_with_a_place_fails(world: World, reviewer: ScriptedR
     await world.deliver("We like the first supplier best of all.\n", filename="letter.txt")
     assert (await world.run())["reader_review"].status == CheckStatus.FAILED
     outcome = await world.gate.preview(world.job_id)
-    assert outcome.headline == "Partial: 1 check failed", "there is none that it is another of"
     gap = outcome.gaps[0]
-    assert "“the first supplier best”: Nothing says why." in gap.text
+    assert outcome.headline == gap.text, "one thing is open, and it is said"
+    assert "“the first supplier best”: Nothing says why." in gap.finding
+    assert gap.text == "Nothing says why."
     assert gap.resolution == "this is put right: Give the reason."
 
 
@@ -231,7 +232,7 @@ async def test_a_reviewer_out_of_order_is_not_a_pass(
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
     assert (await world.now())["requirement_met"].status == CheckStatus.COULD_NOT_RUN
-    assert any("could not be checked" in gap.text for gap in outcome.gaps)
+    assert any("could not be checked" in gap.finding for gap in outcome.gaps)
     reviewer.failure = None
     assert (await world.decide()).status == JobStatus.COMPLETE
 

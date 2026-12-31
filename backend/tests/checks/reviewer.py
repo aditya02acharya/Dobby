@@ -35,7 +35,7 @@ class ScriptedReviewer:
         text = "\n".join(message.text for message in request.messages if message.role == "user")
         if {"quote", "seen"} <= fields:
             return answer(
-                request, **self.clause(_between(text, "Requirement: ", "\n"), shown(text))
+                request, **self.clause(_between(f"{text}\n", "Requirement: ", "\n"), shown(text))
             )
         if "problems" in fields:
             return answer(request, problems=self.problems(shown(text)))

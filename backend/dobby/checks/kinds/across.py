@@ -13,6 +13,7 @@ from dobby.checks.words import count, ended, listed, quoted
 from dobby.contract import MaterialUse, SourceKind, SourceMode
 from dobby.organisation.access import Authority
 from dobby.sources.domains import refusal
+from dobby.sources.languages import language_of
 from dobby.sources.material_rows import Item
 from dobby.store.tables import FactRow, SourceRow
 
@@ -37,11 +38,9 @@ class FactsAgree(Checker):
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         records = ctx.records
-        problems = [
-            f"{each.title} was not updated: {each.stale_reason}"
-            for each in records.deliverables
-            if each.stale_reason
-        ]
+        late = [each for each in records.deliverables if each.stale_reason]
+        problems = [f"{each.title} was not updated: {each.stale_reason}" for each in late]
+        plain = [f"“{each.title}” is behind the other files." for each in late]
         places = 0
         for deliverable in records.deliverables:
             facts = [fact for fact in records.facts if deliverable.id in fact.deliverable_ids]
@@ -50,13 +49,15 @@ class FactsAgree(Checker):
             text = await ctx.text(deliverable)
             workbook = suffix(deliverable.filename) in WORKBOOKS
             places += len(facts)
-            problems += [
-                f"{deliverable.title} {why}"
-                for fact in facts
-                if (why := _difference(text, fact, workbook=workbook))
-            ]
+            for fact in facts:
+                if why := _difference(text, fact, workbook=workbook):
+                    problems.append(f"{deliverable.title} {why}")
+                    plain.append(
+                        f"“{deliverable.title}” does not have the figure for {quoted(fact.key)} "
+                        "that was agreed for all files."
+                    )
         if problems:
-            return failed(problems[0], text_proof("Differences", problems))
+            return failed(problems[0], text_proof("Differences", problems), plain=plain[0])
         return passed(f"{count(len(records.facts), 'shared figure')} compared in {places} places.")
 
 
@@ -88,13 +89,22 @@ class SourcesAllowed(Checker):
     async def run(self, ctx: CheckContext) -> CheckResult:
         records = ctx.records
         cited = {each.source_id for rows in records.evidence.values() for each in rows}
-        problems = [
-            f"Source {source.number}, {quoted(source.title, most=80)}: {why}"
-            for source in records.sources
-            if (why := _against_limits(records, source, cited=source.id in cited))
+        against = [
+            (source, why) for source in records.sources if (why := _against_limits(records, source))
         ]
-        if problems:
-            return failed(problems[0], text_proof("Sources", problems))
+        used = [(source, why) for source, why in against if source.id in cited]
+        if used:
+            problems = [
+                f"Source {source.number}, {quoted(source.title, most=80)}: {why}"
+                for source, why in used
+            ]
+            return failed(
+                problems[0],
+                text_proof("Sources", problems),
+                plain=f"It rests on {quoted(used[0][0].title, most=80)}, which your limits do not "
+                "allow.",
+            )
+        unused = _ruled_out_later([source for source, _ in against])
         undated = [
             source
             for source in records.sources
@@ -103,13 +113,27 @@ class SourcesAllowed(Checker):
         if undated and (records.limits.as_of or records.limits.freshness_days):
             return passed(
                 f"{count(len(undated), 'cited page')} states no date, so nobody can tell whether "
-                "your limit on dates was kept there.",
+                f"your limit on dates was kept there.{unused}",
                 text_proof("Without a date", [f"{s.number}. {s.title}" for s in undated]),
             )
-        return passed(f"{count(len(records.sources), 'source')} looked at, all within your limits.")
+        looked_at = count(len(records.sources), "source")
+        return passed(unused.strip() or f"{looked_at} looked at, all within your limits.")
 
 
-def _against_limits(records: JobRecords, source: SourceRow, *, cited: bool) -> str:
+def _ruled_out_later(sources: Sequence[SourceRow]) -> str:
+    """Nobody can unread a page, and what no statement rests on does no harm."""
+    if not sources:
+        return ""
+    noun = "page" if all(each.kind == SourceKind.WEB for each in sources) else "source"
+    were = "was" if len(sources) == 1 else "were"
+    them = "it" if len(sources) == 1 else "them"
+    return (
+        f" {count(len(sources), noun)} {were} opened before you ruled {them} out. "
+        f"Nothing rests on {them}."
+    )
+
+
+def _against_limits(records: JobRecords, source: SourceRow) -> str:
     limits, published = records.limits, source.published_at
     if limits.source_mode == SourceMode.SUPPLIED_ONLY and source.kind in _FROM_OUTSIDE:
         return f"it is from {_FROM_OUTSIDE[source.kind]}, and only supplied documents were allowed."
@@ -119,8 +143,8 @@ def _against_limits(records: JobRecords, source: SourceRow, *, cited: bool) -> s
         return ""
     if limits.as_of and published > limits.as_of:
         return f"it was published on {_day(published)}, after {_day(limits.as_of)}."
-    if limits.freshness_days and cited and source.kind == SourceKind.WEB:
-        oldest = records.job.created_at - timedelta(days=limits.freshness_days)
+    if limits.freshness_days and source.kind == SourceKind.WEB:
+        oldest = records.opened_at - timedelta(days=limits.freshness_days)
         if published < oldest:
             return f"it is from {_day(published)}, older than {limits.freshness_days} days."
     return ""
@@ -189,17 +213,28 @@ class MaterialCovered(Checker):
             ended(_unread(records, item))
             for item in material
             # Of those two the result of the check itself says it.
-            if item not in [*unopened, *half_read] and not records.read[item.letter].is_complete
+            if item not in [*unopened, *half_read]
+            and not records.read[item.letter].is_complete
+            and not _was_repaired(records, item)
         )
         rest += tuple(  # what Dobby could not read itself is complete once a model looked at it
             f"{item.name} was read by sight, which no program can check. "
             "Compare what matters to you with it."
             for item in material
-            if item.file.note and records.read[item.letter].is_complete
+            if _is_seen_only(item) and records.read[item.letter].is_complete
         )
         proof = text_proof("What was read", [_how_much(records, item) for item in material])
         if half_read or unopened:
-            result = failed(_what_is_missing(records, half_read, unopened), proof)
+            damaged = [item for item in unopened if not item.file.readable]
+            parts = {item.letter: _part_of(records, item) for item in [*unopened, *half_read]}
+            result = failed(
+                _what_is_missing(records, half_read, unopened),
+                proof,
+                plain=f"Dobby cannot read {listed(item.name for item in damaged)}."
+                if damaged
+                else f"Not read: {listed(parts.values())}.",
+                to_do="Add a copy that opens, or accept it without." if damaged else "",
+            )
         else:
             opened = sum(item.file.id in records.opened for item in material)
             result = passed(f"{opened} of {count(len(material), 'file')} opened.", proof)
@@ -214,6 +249,11 @@ class MaterialCovered(Checker):
 def _to_be_read(records: JobRecords) -> list[Item]:
     """Without what is there for its look: nobody reads that, so it is not missing either."""
     return [item for item in records.material if item.use != MaterialUse.LOOK]
+
+
+def _is_seen_only(item: Item) -> bool:
+    lacks = [each.act for each in item.receipt.missing]
+    return not item.file.readable if not lacks else any(act != "calculate" for act in lacks)
 
 
 def _what_is_missing(
@@ -250,8 +290,23 @@ def _unread(records: JobRecords, item: Item) -> str:
     reading = records.read[item.letter]
     if item.file.note and reading.unread.startswith("What could not be read"):
         return f"{item.name}: {item.file.note}"
-    how = "Only programs read" if reading.coverage.by_program else "Not read:"
-    return f"{how} {_lowered(reading.unread).removesuffix(item.letter)}{item.name}"
+    unread = _part_of(records, item)
+    if reading.coverage.by_program:
+        return f"Only a program went through {unread}, so something there may have been missed"
+    return f"Not read: {unread}"
+
+
+def _part_of(records: JobRecords, item: Item) -> str:
+    """What of it was not read, as in "pages 40 to 312 of report.pdf"."""
+    return f"{_lowered(records.read[item.letter].unread).removesuffix(item.letter)}{item.name}"
+
+
+def _was_repaired(records: JobRecords, item: Item) -> bool:
+    """A fault in code is looked for with programs, and trying the repair shows more than reading.
+    Nobody has tried the rest of a contract or a workbook."""
+    is_code = item.is_archive or language_of(item.name) != ""
+    by_program = records.read[item.letter].coverage.by_program
+    return item.use == MaterialUse.CHANGE and is_code and by_program
 
 
 def _share(records: JobRecords, item: Item) -> str:

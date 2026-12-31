@@ -71,6 +71,7 @@ class SecretsStayedHidden(Checker):
                 f"{listed(found)} {'holds' if len(found) == 1 else 'hold'} something that was "
                 "hidden from the models.",
                 text_proof("Where, without the value", lines),
+                plain=f"A password or key that you kept from Dobby stands in {listed(found)}.",
             )
         if blanks:
             return failed(
@@ -78,6 +79,8 @@ class SecretsStayedHidden(Checker):
                 f"“{next(iter(blanks.values()))}” where a hidden value belongs.",
                 resolution="the value is there again, copied by a program from the file that was "
                 "handed over, or words say what belongs there",
+                plain=f"A password or key is missing in {listed(blanks)}, so it will not run.",
+                to_do="Put it in yourself, or tell Dobby to copy it from your file.",
             )
         result = passed(
             f"{count(len(values), 'value')} from your material looked for, exactly as written "

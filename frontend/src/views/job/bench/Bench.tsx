@@ -14,8 +14,10 @@ import { JobNeeds } from "../JobNeeds";
 import { OutcomeOrNotice } from "../Outcome";
 import { Suggested } from "../Suggested";
 import { useProof } from "../proof";
+import { ChangedThen } from "../rounds/Earlier";
 import { ChangesSheet } from "../sheet/ChangesSheet";
 import { CodeSheet } from "../sheet/CodeSheet";
+import { Decision } from "../sheet/decision/Decision";
 import { DiffSheet } from "../sheet/DiffSheet";
 import { EditSheet } from "../sheet/EditSheet";
 import { ManuscriptSheet } from "../sheet/ManuscriptSheet";
@@ -39,19 +41,29 @@ export function Bench() {
     job.deliverables.find((each) => each.current_version > 0) ??
     job.deliverables[0];
   if (!deliverable) return <NothingWritten />;
+  const choice = job.choices.find((each) => each.id === search.choice);
   const failed = (id: string) => job.checks.some((check) => check.deliverable_id === id && check.status === "failed");
   return (
     <Tabs
       label="Files"
-      tabs={job.deliverables.map((each) => ({ id: each.id, label: each.title, mark: failed(each.id) ? <PatchFor status="failed" /> : null }))}
-      current={deliverable.id}
+      tabs={[
+        ...job.deliverables.map((each) => ({ id: each.id, label: each.title, mark: failed(each.id) ? <PatchFor status="failed" /> : null })),
+        ...job.choices.map((each) => ({
+          id: each.id,
+          label: job.choices.length > 1 ? `Choice ${each.number}` : "The choice",
+          mark: each.text_says ? <PatchFor status="failed" /> : null,
+        })),
+      ]}
+      current={choice?.id ?? deliverable.id}
       onChange={(id) =>
-        go({ deliverable: id, version: undefined, compare: undefined, claim: undefined, check: undefined, page: undefined, view: undefined, file: undefined })
+        go({ ...(job.choices.some((each) => each.id === id) ? { choice: id } : { choice: undefined, deliverable: id }), version: undefined, compare: undefined, claim: undefined, check: undefined, page: undefined, view: undefined, file: undefined })
       }
     >
       {(bar, panel) =>
-        deliverable.current_version > 0 ? (
-          <Written key={deliverable.id} deliverable={deliverable} bar={bar} panel={panel} />
+        choice ? (
+          <Decision choice={choice} bar={bar} panel={panel} />
+        ) : deliverable.current_version > 0 ? (
+          <Written key={`${deliverable.id} ${job.round}`} deliverable={deliverable} bar={bar} panel={panel} />
         ) : (
           <NothingWritten bar={bar} deliverable={deliverable} />
         )
@@ -127,6 +139,7 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
     >
       <JobNeeds />
       <OutcomeOrNotice />
+      <ChangedThen deliverable={deliverable.id} />
       {deliverable.stale_reason && <p className={styles.stale}>{`This no longer agrees with the rest: ${deliverable.stale_reason}`}</p>}
       {!editing && !waits && version.number < newest && (
         <p className={styles.older}>

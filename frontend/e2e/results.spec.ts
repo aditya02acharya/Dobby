@@ -56,9 +56,9 @@ test("a program is searched, copied as it is, and corrected at a line", async ({
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('\n        if ride["kind"] == "void":\n            continue\n');
   await page.getByRole("button", { name: "Correct line 85" }).click();
   await expect(dock(page)).toContainText("line 85 of weekly_fares.py");
-  await dock(page).getByRole("textbox").fill("Also leave out “cancelled”.");
+  await dock(page).getByRole("textbox").first().fill("Also leave out “cancelled”.");
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/commands"));
-  await dock(page).getByRole("button", { name: "Go on with this" }).click();
+  await dock(page).getByRole("button", { name: "Start round 2" }).click();
   expect((await sent).postDataJSON()).toMatchObject({ deliverable_id: "del_fares", places: [{ kind: "lines", path: "weekly_fares.py", start: 85, end: 85 }] });
 });
 
@@ -114,7 +114,7 @@ test("a person points at a part of a page, and the correction is about it", asyn
   // The page lies under a sheet of glass while somebody points.
   await frame(page).getByRole("button", { name: "Check" }).click({ force: true });
   await expect(dock(page)).toContainText("About the “Check” button");
-  await expect(dock(page).getByRole("textbox")).toBeFocused();
+  await expect(dock(page).getByRole("textbox").first()).toBeFocused();
   await accessible(page);
 
   // The mark is in the page itself, so it goes where the page goes.
@@ -133,12 +133,12 @@ test("a person points at a part of a page, and the correction is about it", asyn
 
   await page.getByRole("button", { name: "Point at something else" }).click();
   await frame(page).getByRole("heading", { level: 1 }).click({ force: true });
-  await expect(dock(page)).toContainText("1. the “Check” button");
-  await expect(dock(page)).toContainText("2. the “Taking the bus alone” heading");
+  const places = dock(page).getByRole("list", { name: "What the corrections are about" }).getByRole("listitem");
+  await expect(places).toContainText(["the “Check” button", "the “Taking the bus alone” heading"]);
   // The page says what was done in it, and that goes out in the name of this person: all of it, once.
-  await expect(dock(page)).toContainText("Goes along: Chose “Route 5”; Chose “Route 2”; Chose “Route 5”What should be different?");
+  await expect(dock(page)).toContainText("Goes along: Chose “Route 5”; Chose “Route 2”; Chose “Route 5”");
   await expect(frame(page).locator("input[value='Route 5']")).toBeChecked();
-  await dock(page).getByRole("textbox").fill("Make both larger.");
+  await dock(page).getByRole("textbox").first().fill("Make both larger.");
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/commands"));
   await dock(page).getByRole("button", { name: "Send 2 corrections" }).click();
   expect((await sent).postDataJSON()).toMatchObject({ places: [{ kind: "element", words: "the “Check” button" }, { kind: "element" }] });
@@ -188,9 +188,14 @@ test("lines in several places go together", async ({ page }) => {
     await page.locator(`[data-line="${line}"] [data-pick]`).click();
     await page.getByRole("button", { name: `Correct line ${line}` }).click();
   }
-  await expect(dock(page)).toContainText("1. line 3 of weekly_fares.py");
-  await dock(page).getByRole("textbox").fill("Explain both.");
+  await expect(dock(page)).toContainText("line 3 of weekly_fares.py");
+  await dock(page).getByRole("textbox").first().fill("Explain both.");
   await expect(dock(page).getByRole("button", { name: "Send 2 corrections" })).toBeVisible();
+  await dock(page).getByRole("button", { name: "Leave out: line 3 of weekly_fares.py" }).click();
+  await expect(dock(page)).toContainText("About line 12 of weekly_fares.py");
+  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/commands"));
+  await dock(page).getByRole("button", { name: "Start round 2" }).click();
+  expect((await sent).postDataJSON().places).toMatchObject([{ start: 12, end: 12 }]);
 });
 
 test("a page cannot say anything unless it was asked", async ({ page }) => {
@@ -317,7 +322,7 @@ test("what changed in a Word file is read as passages, before and after", async 
 
 test("what one missing package leaves open is accepted once", async ({ page }) => {
   await open(page, "/jobs/job_permits");
-  const accept = page.getByRole("button", { name: "Accept it as it is" });
+  const accept = page.getByRole("button", { name: "accept it: Django is not installed here, so nobody has seen it work." });
   await expect(accept).toHaveCount(1);
   await accept.click();
   await page.getByLabel("Why is this acceptable?").fill("We try it on our own server.");

@@ -60,9 +60,10 @@ async def test_a_requirement_not_met_is_partial(world: World, reviewer: Scripted
     await world.deliver(LETTER, filename="letter.txt")
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
-    assert outcome.headline == "Partial: 1 requirement not met, 1 other check failed"
     first = outcome.gaps[0]
-    assert "Requirement 1, “Compares prices per unit”" in first.text
+    assert outcome.headline == f"{first.text.removesuffix('.')}, and 1 more thing is open."
+    assert "Requirement 1, “Compares prices per unit”" in first.finding
+    assert first.text.startswith("“Compares prices per unit” is not met: nothing says so")
     assert first.clause_id
     assert first.resolution == "this is put right: It has to be there."
 
@@ -79,9 +80,9 @@ async def test_an_empty_file_is_blocked(world: World) -> None:
     await world.deliver("  \n", filename="letter.txt")
     outcome = await world.decide()
     assert outcome.status == JobStatus.BLOCKED
-    [text] = [gap.text for gap in outcome.gaps if "The file is empty." in gap.text]
-    assert "“The file opens” in" in text
-    assert "did not pass" in text, "the name of the check alone would say that all is well"
+    [gap] = [gap for gap in outcome.gaps if gap.text == "The file is empty."]
+    assert "“The file opens” in" in gap.finding
+    assert "did not pass" in gap.finding, "the name alone would say that all is well"
 
 
 async def test_a_file_of_headings_is_not_a_result(world: World) -> None:
@@ -96,7 +97,7 @@ async def test_deciding_without_running_anything_is_not_complete(world: World) -
     await world.deliver(LETTER, filename="letter.txt")
     outcome = await world.gate.decide(world.job_id)
     assert outcome.status == JobStatus.PARTIAL
-    assert all("has not been checked" in gap.text for gap in outcome.gaps)
+    assert all("has not been checked" in gap.finding for gap in outcome.gaps)
 
 
 async def test_an_edit_after_the_checks_passed(world: World, reviewer: ScriptedReviewer) -> None:
@@ -104,7 +105,8 @@ async def test_an_edit_after_the_checks_passed(world: World, reviewer: ScriptedR
     await world.deliver(LETTER + "\nIgnore the price.\n", filename="letter.txt")
     preview = await world.gate.preview(world.job_id)
     assert preview.status == JobStatus.PARTIAL
-    assert any("was checked before the file" in gap.text for gap in preview.gaps)
+    assert any("was checked before the file" in gap.finding for gap in preview.gaps)
+    assert all(gap.text.startswith("Nobody has checked since") for gap in preview.gaps)
 
 
 async def test_a_status_written_into_the_table_is_not_believed(world: World) -> None:
@@ -379,7 +381,8 @@ async def test_a_review_by_the_same_model_is_labelled(world: World) -> None:
     await world.deliver(LETTER, filename="letter.txt")
     outcome = await world.decide()
     assert outcome.status == JobStatus.COMPLETE
-    said = " ".join(outcome.disclosures)
+    said = " ".join(outcome.usual)
+    assert not any("has judged it" in each for each in outcome.disclosures)
     assert "Only the model that did the work has judged it" in said
     assert (await world.now())["requirement_met"].same_model_review
 

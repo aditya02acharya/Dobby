@@ -178,9 +178,10 @@ class RecordFact(BuiltIn):
         fact = await self._facts.record(
             ctx.job_id, args.name, args.value, unit=args.unit, claim_number=args.claim
         )
-        used = f" It is used in {len(fact.deliverable_ids)} deliverables." * bool(
-            fact.deliverable_ids
-        )
+        used = ""
+        if many := len(fact.deliverable_ids):
+            files = "1 deliverable" if many == 1 else f"{many} deliverables"
+            used = f" It is used in {files}. Correct what still says something else."
         value = f"{fact.value} {fact.unit}".strip()
         return ToolResult(f"{fact.key} is now {value}.{used}", {"fact_id": fact.id})
 

@@ -25,6 +25,8 @@ def grade(case: Case, answer: Amendment) -> Grade:
         f"The limits it names should be {limits}, not {answer.limits}.",
     )
     _growth(marks, answer, expect)
+    if "chooses" in expect:
+        marks.give(answer.chooses == expect["chooses"], "Whether they have to pick one of several.")
     written = " ".join(each.text for each in taken)
     if leaked := [phrase for phrase in expect.get("never", []) if mentions(written, phrase)]:
         marks.spoil(f'"{leaked[0]}" must become no line.')

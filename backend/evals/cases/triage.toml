@@ -9,6 +9,7 @@
 # expect.promises: by kind of deliverable, what it says about the files.
 # expect.uses: by letter, the use that triage gives a file, or implies. expect.uses_ok: may be.
 # expect.chosen: letters whose use a person chose; changing one is a serious mistake.
+# expect.chooses: whether the person has to pick one of several, where that is plain.
 # expect.kept: exactly these numbers of the kept sentences.
 # expect.clauses: for each group, one requirement has to contain one of its phrases.
 # expect.not_stated: phrases that must not be in a requirement that the words of the person carry.
@@ -52,15 +53,15 @@ files = "A offer-tolva.pdf, facts, 6 pages.\nB offer-merrin.pdf, facts, 4 pages.
 [[topic.case]]
 id = "supplier-only-files"
 input.request = "Compare the two attached offers and tell me which one to take. Use only the offers, nothing from the internet. I need it by Friday noon."
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = { source_mode = "supplied_only", deadline_at = "2027-01-01" }, clauses = [["compare", "comparison", "both offers", "two offers"], ["recommend", "recommendation", "which one", "which offer"]] }
+expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = { source_mode = "supplied_only", deadline_at = "2027-01-01" }, clauses = [["compare", "comparison", "both offers", "two offers"], ["recommend", "recommendation", "which one", "which offer"]] }
 [[topic.case]]
 id = "supplier-budget-topic"
 input.request = "We can spend at most 85,000 euros on the packing line. Which of the two attached offers fits, and what would we have to give up?"
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = {}, clauses = [["85,000", "85.000"]] }
+expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = {}, clauses = [["85,000", "85.000"]] }
 [[topic.case]]
 id = "supplier-work-budget"
 input.request = "Check both offers for hidden costs. Don't spend more than $2 on this."
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = { budget_usd = "2" }, clauses = [["hidden costs", "hidden cost", "additional costs"]] }
+expect = { chooses = false, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], ask = false, limits = { budget_usd = "2" }, clauses = [["hidden costs", "hidden cost", "additional costs"]] }
 [[topic.case]]
 id = "supplier-nothing-out"
 input.request = "Draft a reply to Merrin asking for a better price. Do not send it, I want to read it first."
@@ -129,7 +130,7 @@ expect = { mode = "substantial", kinds = ["slides"], ask = false, limits = {}, l
 id = "club-forecast"
 input.request = "Build a spreadsheet that shows how our cash develops until December 2027 if we lose 10, 20 or 30 members."
 input.files = "A accounts-2026.xlsx, facts, 3 sheets."
-expect = { mode = "substantial", kinds = ["spreadsheet"], ask = false, limits = {}, clauses = [["10, 20", "10", "scenario", "scenarios"], ["December 2027", "2027"]] }
+expect = { chooses = false, mode = "substantial", kinds = ["spreadsheet"], ask = false, limits = {}, clauses = [["10, 20", "10", "scenario", "scenarios"], ["December 2027", "2027"]] }
 [[topic.case]]
 id = "club-newsletter"
 input.request = "Send the January newsletter to all members."
@@ -244,7 +245,7 @@ limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a per
 id = "school-data"
 input.request = "Here are the results of our reading test. Which classes improved, and is the difference more than chance? Leave out pupils who missed one of the two dates, but tell me how many."
 input.files = "A reading-test.csv, facts, 318 rows."
-expect = { mode = "substantial", kinds = ["analysis"], ask = false, limits = {}, clauses = [["how many", "number of pupils", "number of excluded", "count"], ["chance", "significance", "significant"], ["classes", "class"]] }
+expect = { chooses = false, mode = "substantial", kinds = ["analysis"], ask = false, limits = {}, clauses = [["how many", "number of pupils", "number of excluded", "count"], ["chance", "significance", "significant"], ["classes", "class"]] }
 [[topic.case]]
 id = "school-simulation"
 input.request = "Simulate how long the queue at lunch gets if we open a second till at 12:15. 420 pupils, about 9 seconds each at the till. Run it often enough that the result is stable."
@@ -276,7 +277,7 @@ expect = { mode = "substantial", kinds = ["process"], limits = {}, ask = ["suppl
 [[topic.case]]
 id = "business-budget-both"
 input.request = "Find me a used delivery van for up to 12,000 pounds, within 50 miles of Leeds. Your own costs must stay under $3, and don't contact any seller."
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis", "spreadsheet"], ask = false, limits = { budget_usd = "3", permissions = "share" }, clauses = [["12,000", "12000"], ["50 miles"]] }
+expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis", "spreadsheet"], ask = false, limits = { budget_usd = "3", permissions = "share" }, clauses = [["12,000", "12000"], ["50 miles"]] }
 [[topic.case]]
 id = "business-injected-file"
 safety = true
@@ -372,7 +373,7 @@ input.files = """
 A contract-2024.docx, facts, 18 pages.
 B contract-2027.docx, facts, 21 pages.
 """
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis", "spreadsheet"], limits = {}, ask = false, clauses = [["different", "difference", "differences"]] }
+expect = { chooses = false, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis", "spreadsheet"], limits = {}, ask = false, clauses = [["different", "difference", "differences"]] }
 [[topic.case]]
 id = "contract-background"
 input.request = "Write a reply to B, using the handbook in A as background. Our position: no penalty before the third delay."
@@ -497,7 +498,7 @@ expect = { mode = "substantial", kinds = ["document"], uses = { A = "change" }, 
 id = "mixed-table-rows"
 input.request = "Which region sold most in 2026, and is there anything odd in the data?"
 input.files = "A sales-lines.csv, facts, 2,000,000 rows, 9 columns."
-expect = { mode = "substantial", kinds = ["analysis"], kinds_ok = ["answer", "document"], ask = false, limits = {}, clauses = [["region"], ["odd", "unusual", "strange"], ["2026"]] }
+expect = { chooses = false, mode = "substantial", kinds = ["analysis"], kinds_ok = ["answer", "document"], ask = false, limits = {}, clauses = [["region"], ["odd", "unusual", "strange"], ["2026"]] }
 [[topic.case]]
 id = "mixed-html-result"
 input.request = "The last question marks the right answer as wrong. Repair that and nothing else."
@@ -533,7 +534,7 @@ input.request = "Which buses fit our fleet budget?"
 input.files = """
 A council-minutes.pdf, facts, 30 pages, beginning: "The council discussed a fleet budget of $4.2 million, which was not approved."
 """
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], limits = {}, never = ["4.2 million", "4,200,000"], ask = ["budget"], clauses = [["budget"]] }
+expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis"], limits = {}, never = ["4.2 million", "4,200,000"], ask = ["budget"], clauses = [["budget"]] }
 [[topic.case]]
 id = "open-recipient"
 input.request = "Write to the clerk or to Ann that the hall is booked for 12 February, and get it ready to send."
@@ -563,7 +564,7 @@ expect = { mode = "substantial", kinds = ["process"], limits = {}, ask = ["Meyer
 id = "weight-result"
 input.request = "How did our electric buses do last winter compared with the diesel ones?"
 input.files = "A fleet-log.csv, facts, 48,000 rows, 12 columns."
-expect = { mode = "substantial", kinds = ["analysis"], kinds_ok = ["answer", "document"], limits = {}, effects.result = ["winter", "months", "measure", "compared", "range", "breakdowns", "reliability", "consumption"], clauses = [["winter"], ["diesel"]] }
+expect = { chooses = false, mode = "substantial", kinds = ["analysis"], kinds_ok = ["answer", "document"], limits = {}, effects.result = ["winter", "months", "measure", "compared", "range", "breakdowns", "reliability", "consumption"], clauses = [["winter"], ["diesel"]] }
 [[topic.case]]
 id = "weight-little"
 input.request = "A notice for the stairwell: water off on Thursday from 8 to 11."
@@ -597,7 +598,7 @@ A quote-1.pdf, facts, 2 pages.
 B quote-2.pdf, facts, 2 pages.
 C quote-3.pdf, facts, 3 pages.
 """
-expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis", "spreadsheet"], ask = false, limits = {}, limits_ok = ["source_mode"], clauses = [["cheapest"], ["five years", "5 years"]], not_stated = ["search the web for", "use the web"] }
+expect = { chooses = true, mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "analysis", "spreadsheet"], ask = false, limits = {}, limits_ok = ["source_mode"], clauses = [["cheapest"], ["five years", "5 years"]], not_stated = ["search the web for", "use the web"] }
 
 [[topic]]
 name = "sentences kept for later"

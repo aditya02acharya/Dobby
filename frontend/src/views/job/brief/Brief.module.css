@@ -41,6 +41,11 @@
 .letter { font-weight: 700; color: var(--ink); }
 .partly { display: block; font-weight: 600; }
 .rules { display: grid; gap: var(--s1); padding-inline-start: 1.2em; list-style: decimal; }
+.rounds { display: grid; gap: var(--s1); overflow-wrap: anywhere; }
+.part summary { cursor: pointer; padding-top: var(--s2); }
+.later { margin: var(--s1) 0 0 26px; font-size: var(--t-small); line-height: 1.4; display: grid; gap: var(--s2); }
+.laterVerbs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+.later q { color: var(--ink); font-weight: 600; }
 .ways { display: grid; gap: 6px; overflow-wrap: anywhere; }
 
 @media (max-width: 960px) {
@@ -50,3 +55,5 @@
   .takenOut { padding-inline: 42px var(--s4); }
   .title { min-height: 44px; }
 }
+
+@media (max-width: 960px) { .laterVerbs button, .rounds button { min-height: 44px; } }

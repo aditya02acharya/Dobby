@@ -33,7 +33,7 @@ def write_request(
     call: ModelCall, plan: Plan, preset: Preset, system: str, messages: list[Message]
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """The body, and the headers it needs."""
-    turns, moving = _turns(messages, plan)
+    turns = _turns(messages, plan)
     body: dict[str, Any] = {
         "model": call.model_ref.partition("/")[2],
         "max_tokens": plan.max_output,
@@ -42,7 +42,8 @@ def write_request(
     if system.strip():
         # Stands for the tools too, which come before it.
         body["system"] = [{"type": "text", "text": system, "cache_control": _EPHEMERAL}]
-    _mark(turns, moving)
+    if len(turns) > 1 or call.tools:  # a single question is not asked again
+        _mark(turns)
     body |= _tools(call, plan, preset)
     if plan.shape and plan.rung == Rung.STRICT:
         body["output_config"] = {"format": {"type": "json_schema", "schema": plan.shape.strict}}
@@ -66,22 +67,16 @@ def _thinking(plan: Plan, body: dict[str, Any]) -> dict[str, Any] | None:
     if plan.thinking == "adaptive" or (plan.thinking is None and earlier):
         thinking: dict[str, Any] = {"type": "adaptive", "display": "summarized"}
         if earlier:
-            # Newer models refuse earlier thinking when anything before it has changed since. Here
-            # something always has: the state of the job, which is last and new at each step.
-            # So the provider may leave out what does not fit any more.
+            # Newer models refuse earlier thinking when anything before it has changed since. In a
+            # job nothing does until its view is cut, and then the thinking goes too. Should it not
+            # fit all the same, the provider may leave it out.
             thinking["block_binding"] = {"prefix_mismatch_behavior": "drop_block"}
         return thinking
     return None
 
 
-def _turns(messages: list[Message], plan: Plan) -> tuple[list[Block], int]:
-    """The conversation, and how many blocks at its end will not be there the next time.
-
-    That is the last thing said to the model, when it was not a tool result: in a job, how things
-    stand now.
-    """
+def _turns(messages: list[Message], plan: Plan) -> list[Block]:
     turns: list[Block] = []
-    blocks: list[Block] = []
     for message in messages:
         blocks = _blocks(message, plan)
         if not blocks:
@@ -91,8 +86,7 @@ def _turns(messages: list[Message], plan: Plan) -> tuple[list[Block], int]:
             turns[-1]["content"] += blocks
         else:
             turns.append({"role": role, "content": blocks[:]})
-    moves = bool(messages) and messages[-1]["role"] not in ("tool", "assistant")
-    return turns, len(blocks) if moves else 0
+    return turns
 
 
 def _blocks(message: Message, plan: Plan) -> list[Block]:
@@ -135,22 +129,16 @@ def _image(url: str) -> Block:
     return {"type": "url", "url": url}
 
 
-def _mark(turns: list[Block], moving: int) -> None:
+def _mark(turns: list[Block]) -> None:
     """Say up to where the conversation will be the same the next time, so that it is kept.
 
-    Two marks: at the end of what stays, and at the end of what stayed the last time, which is
-    where the previous request left its mark. After many tool results the provider would not look
-    back that far by itself.
+    Two marks: at the end, and at the end of the question before, which is where the previous
+    request left its mark. After many tool results the provider would not look back that far by
+    itself.
     """
-    if len(turns) == 1 and moving:
-        return  # a single question
-    last = len(turns) - 1
-    before = max((i for i in range(last) if turns[i]["role"] == "user"), default=None)
-    ends = [(last, len(turns[last]["content"]) - moving)] if turns else []
-    if before is not None:
-        ends.append((before, len(turns[before]["content"])))
-    for index, end in ends:
-        for block in reversed(turns[index]["content"][:end]):
+    asked = [turn for turn in turns[:-1] if turn["role"] == "user"]
+    for turn in (*turns[-1:], *asked[-1:]):
+        for block in reversed(turn["content"]):
             if block["type"] in _MARKABLE:
                 block["cache_control"] = _EPHEMERAL
                 break

@@ -1,5 +1,6 @@
 /* The brief, the sheet with its evidence, and the limits along the foot. Each part scrolls by itself. */
 .view { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.view:has(> [role="alert"]) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .body { display: grid; grid-template-columns: 336px minmax(0, 1fr); min-height: 0; }
 .margin { position: relative; container-type: size; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-inline-end: var(--hair); }
 .margin > :first-child { overflow-y: auto; scrollbar-width: thin; }

@@ -427,7 +427,8 @@ async def test_a_figure_that_only_stands_somewhere_else(world: World) -> None:
 )
 async def test_a_source_beyond_the_limits(world: World, limits: dict, words: str) -> None:
     await world.job(clauses=["Gives the price"], limits={"budget_usd": "5"} | limits)
-    await world.source("The price is 140 euros.", published_at=MOMENT)
+    source = await world.source("The price is 140 euros.", published_at=MOMENT)
+    await world.claim("It costs 140 euros.", source, "The price is 140 euros")
     await world.deliver("The price was looked up for you.\n")
     check = (await world.run())["sources_allowed"]
     assert check.status == FAILED
@@ -436,7 +437,8 @@ async def test_a_source_beyond_the_limits(world: World, limits: dict, words: str
 
 async def test_limits_that_change_later_count_too(world: World) -> None:
     await world.job(clauses=["Gives the price"])
-    await world.source("The price is 140 euros.")
+    source = await world.source("The price is 140 euros.")
+    await world.claim("It costs 140 euros.", source, "The price is 140 euros")
     await world.deliver("The price was looked up for you.\n")
     assert (await world.run())["sources_allowed"].status == PASSED
     await world.change(JobRow, world.job_id, limits={"source_mode": "supplied_only"})
@@ -445,7 +447,8 @@ async def test_limits_that_change_later_count_too(world: World) -> None:
 
 async def test_answers_of_a_connected_system_are_not_supplied_documents(world: World) -> None:
     await world.job(clauses=["Gives the price"])
-    await world.source("The price is 140 euros.", kind=SourceKind.TOOL, url=None)
+    source = await world.source("The price is 140 euros.", kind=SourceKind.TOOL, url=None)
+    await world.claim("It costs 140 euros.", source, "The price is 140 euros")
     await world.deliver("The price was looked up for you.\n")
     assert (await world.run())["sources_allowed"].status == PASSED
     await world.change(JobRow, world.job_id, limits={"source_mode": "supplied_only"})
@@ -527,6 +530,21 @@ async def test_a_row_that_a_repair_cut_is_told_without_the_marks_of_a_table(worl
     await world.deliver("We found that nobody pays a grant for this.\n")
     check = (await world.run())["cut_in_repair"]
     assert "“Grant; none; 8,380 euros”" in check.proofs[0].content
+
+
+async def test_a_row_in_which_only_a_number_changed_is_told(world: World) -> None:
+    await world.job(clauses=["Gives the grant"])
+    source = await world.source("The price is 140 euros per unit.")
+    for text in ("A unit costs 140 euros.", "One costs 140 euros."):
+        await world.claim(text, source, "The price is 140 euros per unit")
+    table = "| | First | Second |\n|---|---|---|\n| Grant for the hall | none | {} euros |\n"
+    same = "\nWe liked the blue hall best of all.[^c{}]\n"
+    await world.deliver(table.format("8,380") + same.format(1) + "\n[TODO]\n")
+    await world.run()
+    await world.deliver(table.format("9,380") + same.format(2))
+    check = (await world.run())["cut_in_repair"]
+    assert "“Grant for the hall; none; 8,380 euros”" in check.summary
+    assert "blue hall" not in check.proofs[0].content, "it only has another marker"
 
 
 async def test_a_repair_of_one_cell_or_item_did_not_cut_the_others(world: World) -> None:
@@ -641,15 +659,16 @@ async def test_open_points_named_at_hand_in_are_passed_on_as_the_agents_words(wo
     await world.job(clauses=["Gives the price"])
     await world.deliver("The price is not known.\n")
     before = await world.decide()
-    assert not any("handed the work in" in each for each in before.disclosures)
+    assert before.said == ""
     report = "The price is missing; a quote from the maker would settle it."
     await world.tool_call("submit", {"report": report}, {"report": report})
     after = await world.decide()
-    assert f"The agent said when it handed the work in: “{report}”" in after.disclosures
+    assert after.said == report
+    assert not any(report in each for each in after.disclosures)
     assert after.status == before.status  # what an agent says decides nothing
     # Handing in again after a repair without a word does not settle what was open.
     await world.tool_call("submit", {}, {"report": ""})
-    assert (await world.decide()).disclosures == after.disclosures
+    assert (await world.decide()).said == report
 
 
 async def test_open_points_of_an_earlier_round_are_not_told_again(world: World) -> None:
@@ -657,9 +676,9 @@ async def test_open_points_of_an_earlier_round_are_not_told_again(world: World) 
     await world.deliver("The price is not known.\n")
     report = {"report": "The price is missing."}
     await world.tool_call("submit", report, report, finished_at=MOMENT)
-    assert any("The price is missing" in each for each in (await world.decide()).disclosures)
+    assert (await world.decide()).said == "The price is missing."
     await world.change(JobRow, world.job_id, round=2)
-    assert not any("The price is missing" in e for e in (await world.decide()).disclosures)
+    assert (await world.decide()).said == ""
 
 
 async def test_a_search_that_failed_is_not_one_that_found_nothing(world: World) -> None:

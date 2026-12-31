@@ -22,20 +22,27 @@ from dobby.store.tables import (
     ToolCallState,
 )
 
-from .compaction import start_afresh
 from .ending import begin
+from .equipment import Equipped
 from .kit import Hold
 from .log import tell
 from .silence import remind
-from .stall import PATIENCE, RESPONSES, UNWRITTEN, Level, Position, next_level, obstacle, repetition
+from .stall import (
+    MAKES,
+    PATIENCE,
+    RESPONSES,
+    SAYS_ONLY_DONE,
+    UNWRITTEN,
+    Level,
+    Position,
+    next_level,
+    obstacle,
+    repetition,
+)
+from .turn import start_afresh
 from .waiting import wait_for_decisions
 
 _LOOK_BACK = 12  # steps
-_MAKES = (
-    "cite", "write_deliverable", "edit_deliverable", "register_file", "record_fact",
-    "record_conflict", "record_progress",
-)  # fmt: skip
-_SAYS_ONLY_DONE = (*_MAKES, "take_note", "open_point")  # what they return is about the call itself
 
 
 async def anything_made(session: AsyncSession, job_id: str) -> int:
@@ -63,7 +70,7 @@ async def anything_new(session: AsyncSession, strand_id: str, step: int) -> bool
             ToolCallRow.strand_id == strand_id,
             ToolCallRow.step == step,
             ToolCallRow.state == ToolCallState.DONE,
-            ToolCallRow.tool.not_in(_SAYS_ONLY_DONE),
+            ToolCallRow.tool.not_in(SAYS_ONLY_DONE),
         )
     )
     for call in calls.all():
@@ -87,9 +94,10 @@ async def moving_again(hold: Hold) -> None:
             await hold.kit.events.append(session, job.id, "stall.left", {"step": job.step})
 
 
-async def react(hold: Hold, strand: StrandRow, *, progressed: bool) -> None:
+async def react(hold: Hold, agent: Equipped, *, progressed: bool) -> None:
     """After a step. One that brought nothing new is answered, more firmly each time. Many that
     brought something, of which nothing was written down, get one sentence."""
+    strand = agent.strand
     if progressed:
         await _ask_to_write(hold, strand)
         return
@@ -107,7 +115,7 @@ async def react(hold: Hold, strand: StrandRow, *, progressed: bool) -> None:
     concerned = repetition(position.steps) or position.since_progress
     why = obstacle(position, [call.tool for call in calls if call.step > job.step - concerned])
     if level == Level.FRESH_CONTEXT:
-        await start_afresh(hold, strand, why)
+        await start_afresh(hold, agent, why)
     async with hold.write() as (session, job):
         now = hold.kit.clock.now()
         job.stall_level, job.stall_step = level, job.step
@@ -141,7 +149,7 @@ async def _ask_to_write(hold: Hold, strand: StrandRow) -> None:
             select(func.max(ToolCallRow.step)).where(
                 ToolCallRow.strand_id == strand.id,
                 ToolCallRow.state == ToolCallState.DONE,
-                ToolCallRow.tool.in_(_MAKES),
+                ToolCallRow.tool.in_(MAKES),
             )
         )
         told = await session.scalar(

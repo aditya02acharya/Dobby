@@ -6,7 +6,9 @@ import { keys } from "./keys";
 /** One line of the ledger under the brief: something the person told Dobby, and what became of it. */
 export interface LedgerEntry {
   id: string;
-  command: Pick<CommandCreate, "kind" | "timing" | "text" | "clause_id" | "deliverable_id" | "passage" | "places">;
+  command: Pick<CommandCreate, "kind" | "timing" | "text" | "clause_id" | "deliverable_id" | "passage" | "places" | "strand_id">;
+  /** What the server says of it. Null while it is on its way. */
+  stored: Command | null;
   /** Letters of what came with it. Empty while it is on its way. */
   materials: readonly string[];
   /** `sending` and `not_sent` are this page's own; the others are the server's. */
@@ -61,6 +63,7 @@ export function useLedger(job: string, stored: readonly Command[]): LedgerEntry[
     .filter(({ result }) => !result || !known.has(result.id))
     .map(({ command, result, failed, at }): LedgerEntry => ({
       id: result?.id ?? `local-${at}`,
+      stored: result ?? null,
       command,
       state: result?.status ?? (failed === null ? "sending" : "not_sent"),
       at,
@@ -70,6 +73,7 @@ export function useLedger(job: string, stored: readonly Command[]): LedgerEntry[
     }));
   const settled = stored.map((command): LedgerEntry => ({
     id: command.id,
+    stored: command,
     command,
     state: command.status,
     at: command.at,

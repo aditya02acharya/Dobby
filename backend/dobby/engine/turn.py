@@ -1,276 +1,261 @@
 """One question to the model of an agent: what it is shown, and keeping what it answers."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from sqlalchemy import func, select
 
-from dobby.contract import (
-    Capability,
-    DeliverableKind,
-    EffectiveLimits,
-    MaterialUse,
-    ModelInfo,
-    Profile,
-    SpendPurpose,
-    StrandRole,
-)
+from dobby.contract import SpendPurpose, StrandRole
+from dobby.core.tokens import message_tokens
 from dobby.gateway.errors import ContextOverflow, ImagesUnsupported
-from dobby.gateway.types import ModelCall, ModelTurn
+from dobby.gateway.types import ModelTurn
 from dobby.jobs.state import worked_in_round
-from dobby.prompts.registry import RenderedPrompt
-from dobby.sources.material_rows import Item, items_of
-from dobby.store.tables import DeliverableRow, JobRow, MessageKind, StrandRow, ToolCallRow
+from dobby.store.tables import MessageKind, RoundRow, ToolCallRow
 from dobby.store.tables.base import storable_json
-from dobby.tools.base import Tool, ToolContext
-from dobby.tools.looking import worth_seeing
-from dobby.tools.toolbox import Toolbox, spec_tokens
+from dobby.tools.base import in_one_line
+from dobby.tools.viewing import KeepInView
 
 from . import wording
-from .calls import Turn
-from .compaction import summarise
-from .context import Context, Records, Window, build_context
+from .agreement import agreement
+from .calls import Room, Turn
+from .cutting import ViewState, cut, reason_to_cut
 from .drafting import Draft
+from .equipment import Equipped, without_sight
+from .findings import note_findings
 from .forecast import time_left, unlikely_to_fit
-from .kit import UNKNOWN_WINDOW, Hold, ModelUnfit
-from .log import add_message
-from .pictures import attached
-from .previous import previous_result
-from .records import StrandRecords, conversation, load_strand, state_of
-from .shown import note_looked
+from .kit import UNKNOWN_WINDOW, Hold
+from .log import add_message, tell
+from .opening import opening_text, writer
+from .planning import FULL, names_in
+from .records import View, latest_message, load_agreed, load_view
+from .routing import assistants_at_work
+from .shown import note_sent
+from .view import WIDE, Context, Message, Stored, build, unanswered
 
-_BUILT = frozenset(  # by a program, unlike a text
-    {
-        DeliverableKind.SPREADSHEET, DeliverableKind.ANALYSIS, DeliverableKind.SOFTWARE,
-        DeliverableKind.DESIGN,
-    }
-)  # fmt: skip
-_MAKING = ("lead", "lead.guided", "direct_answer")  # prompts of whoever writes deliverables
-_OUTPUT = 16_000  # tokens; enough for a long chapter in one call
-_OUTPUT_SHARE = 0.25  # of the window at most
 _SHRINK = 0.75
 _ATTEMPTS = 4
-
-
-@dataclass(frozen=True)
-class Equipped:
-    """An agent with its instructions and tools for this step."""
-
-    job: JobRow
-    strand: StrandRow
-    model: ModelInfo
-    prompt: RenderedPrompt
-    turn: Turn
+_AGAIN = 0.25  # of what is filled: once so much was added, what binds the agent is said again
+_LONGEST_TITLE = 40  # characters of an assistant's title, in the line at each step
 
 
 @dataclass(frozen=True)
 class Answered:
     said: ModelTurn
+    turn: Turn  # as it was asked in the end
     calls: list[ToolCallRow]
-    room: int  # tokens that all steps together may take in the next question
-
-
-async def equip(
-    hold: Hold, job: JobRow, strand: StrandRow, prompt: str, *own_tools: Tool
-) -> Equipped:
-    kit = hold.kit
-    # A model without tool calling still works: the gateway writes the tools into its text.
-    model = await hold.model(strand.model)
-    limits = await kit.policy.effective(job.id)
-    material, kinds = await _at_hand(hold, job.id)
-    to_see, sees = worth_seeing((item.name for item in material), kinds), _may(model.vision)
-    to_change = any(item.use == MaterialUse.CHANGE for item in material)
-    ctx = ToolContext(
-        job_id=job.id,
-        strand_id=strand.id,
-        role=strand.role,
-        limits=limits,
-        profile=model.profile,
-        step=job.step,
-        epoch=hold.lease.epoch,
-        to_change=to_change,
-        to_build=to_change or bool(_BUILT & kinds),
-        has_look=any(item.use == MaterialUse.LOOK for item in material),
-        sees=sees,
-        eyes=await _eyes(hold, job, limits) if to_see and not sees else "",
-        to_see=to_see,
-        say=hold.say if strand.role == StrandRole.LEAD else hold.speaker(strand.id),
-    )
-    tools = [*kit.tools, *own_tools]
-    if strand.role == StrandRole.LEAD:  # which answers for what other systems are asked to do
-        tools += await kit.connections.tools(job.id, taken={tool.name for tool in tools})
-    window = model.context_tokens or UNKNOWN_WINDOW
-    box = Toolbox.for_agent(tools, ctx, kit.prompts, strand.model, window)
-    if prompt == "lead" and model.profile == Profile.GUIDED:
-        prompt = "lead.guided"
-    rendered = kit.prompts.render(prompt, model=strand.model)
-    guides = list[RenderedPrompt]()
-    if DeliverableKind.INTERACTIVE in kinds and prompt in _MAKING:
-        guides.append(kit.prompts.render("interactive_page", model=strand.model))
-    await kit.prompts.record(job.id, rendered, *guides, *box.prompts)
-    rendered = replace(rendered, text="\n\n".join(each.text for each in (rendered, *guides)))
-    return Equipped(job, strand, model, rendered, Turn(strand, job.step, box, ctx, window))
-
-
-async def _at_hand(hold: Hold, job_id: str) -> tuple[Sequence[Item], set[DeliverableKind]]:
-    """What the person gave, and the kinds of what is promised or written. They seldom change from
-    step to step, and so the tools do not either."""
-    kinds = select(DeliverableRow.kind).where(DeliverableRow.job_id == job_id)
-    async with hold.kit.database.session() as session:
-        material, promised = await items_of(session, job_id), set(await session.scalars(kinds))
-    for item in material:
-        if item.use == MaterialUse.LOOK:
-            await hold.kit.looks.of_file(item.file)  # read once; from then on the agent is told
-    return material, promised
-
-
-async def _eyes(hold: Hold, job: JobRow, limits: EffectiveLimits) -> str:
-    """The review model, if it sees and the limits permit it. The agent's own does not."""
-    ref = job.review_model or (await hold.kit.preferences.get()).review_model
-    if not ref or ref == job.model or (limits.allowed_models and ref not in limits.allowed_models):
-        return ""
-    try:
-        return ref if _may((await hold.model(ref)).vision) else ""
-    except ModelUnfit:
-        return ""
+    room: Room
 
 
 async def ask(hold: Hold, agent: Equipped, purpose: SpendPurpose) -> Answered:
     """One answer of the model, stored together with the tool calls in it."""
-    window, sees = _window(agent.model), agent.turn.ctx.sees
-    attempt = 1
+    forced = ""
+    refused = 0
     while True:
-        context = await _context(hold, agent, window, sees=sees)
+        context = await _prepared(hold, agent, forced)
         try:
-            said = await _send(hold, agent, context, window, purpose)
+            said = await _send(hold, agent, context, purpose)
         except ImagesUnsupported:
-            if not sees:
+            if not agent.turn.ctx.sees:
                 raise
-            sees = False  # nobody knew. The gateway has noted it, and the words have to do
+            # Nobody knew. The gateway has noted it, and the words have to do.
+            agent, forced = await without_sight(hold, agent), "equipment"
             continue
         except ContextOverflow:
-            if attempt == _ATTEMPTS:
+            if (refused := refused + 1) == _ATTEMPTS:
                 raise
             # Our count of tokens, or what we know about the model, was too kind.
-            window = replace(window, tokens=int(window.tokens * _SHRINK))
-            attempt += 1
+            tokens = int((agent.model.context_tokens or UNKNOWN_WINDOW) * _SHRINK)
+            model = agent.model.model_copy(update={"context_tokens": tokens})
+            agent, forced = replace(agent, model=model), "size"
             continue
-        await _note_looked(hold, agent, context.seen)
-        return Answered(said, await _keep(hold, agent, said), context.for_steps)
+        calls = await _keep(hold, agent, said, context.new)
+        return Answered(said, agent.turn, calls, Room(context.for_steps, agent.working))
 
 
-async def room_for_steps(hold: Hold, agent: Equipped) -> int:
+async def room_for_steps(hold: Hold, agent: Equipped) -> Room:
     """The same as `Answered.room`, when a restart came between the question and its calls."""
-    context = await _build(hold, agent, _window(agent.model), agent.turn.ctx.sees)
-    return context.for_steps
+    async with hold.kit.database.session() as session:
+        view = await load_view(session, agent.strand.id)
+    taken = view.opening.tokens if view.opening else 0
+    return Room(max(0, agent.window.room - agent.fixed - taken), agent.working)
 
 
-def _window(model: ModelInfo) -> Window:
-    tokens = model.context_tokens or UNKNOWN_WINDOW
-    output = min(model.max_output_tokens or _OUTPUT, _OUTPUT, int(tokens * _OUTPUT_SHARE))
-    return Window(tokens, output)
+async def start_afresh(hold: Hold, agent: Equipped, obstacle: str) -> None:
+    """A view without the steps that led nowhere."""
+    async with hold.kit.database.session() as session:
+        view = await load_view(session, agent.strand.id)
+    if view.cut is not None:
+        await _cut(hold, agent, view, "stall", obstacle=obstacle)
 
 
-async def _context(hold: Hold, agent: Equipped, window: Window, *, sees: bool) -> Context:
-    context = await _build(hold, agent, window, sees)
-    if context.summarise and await summarise(hold, agent.strand):
-        context = await _build(hold, agent, window, sees)
-    return context
+# --- the view -----------------------------------------------------------------------------------
 
 
-async def _build(hold: Hold, agent: Equipped, window: Window, sees: bool) -> Context:
-    kit, limits = hold.kit, agent.turn.ctx.limits
+async def _prepared(hold: Hold, agent: Equipped, forced: str) -> Context:
+    async with hold.kit.database.session() as session:
+        view = await load_view(session, agent.strand.id)
+        round_row = await session.get(RoundRow, (hold.job_id, agent.job.round))
+    line = await _what_is_left(hold, agent)
+    size = message_tokens(_line(hold, agent, line, agent.window.room))
+    reason = forced or reason_to_cut(_state(agent, view, round_row, size))
+    if reason:
+        view = await _cut(hold, agent, view, reason, line=size)
+    elif _to_say_again(agent, view):
+        await _say_what_binds(hold, agent)
+    await _add_line(hold, agent, _line(hold, agent, line, _tokens(view)))
+    async with hold.kit.database.session() as session:
+        return _context(agent, await load_view(session, agent.strand.id))
+
+
+async def _cut(
+    hold: Hold, agent: Equipped, view: View, reason: str, *, obstacle: str = "", line: int = 0
+) -> View:
+    tokens = agent.fixed + _tokens(view)
+    if view.cut and view.cut.equipment == agent.fingerprint and tokens <= agent.window.room:
+        await note_findings(hold, agent, view, _context(agent, view), reason)
+    await cut(hold, agent, view, reason, tokens, obstacle=obstacle, line=line)
+    async with hold.kit.database.session() as session:
+        return await load_view(session, agent.strand.id)
+
+
+def _context(agent: Equipped, view: View) -> Context:
+    if view.cut is None or view.opening is None:
+        raise AssertionError("a view begins with a cut")
+    return build(
+        agent.fixed,
+        view.opening,
+        view.messages,
+        agent.window,
+        result_limit=view.cut.result_limit,
+        model=agent.strand.model,
+        sees=agent.turn.ctx.sees,
+    )
+
+
+def _tokens(view: View) -> int:
+    """Of all messages in it. Those from before the cut are counted as they are shown."""
+    if view.cut is None or view.opening is None:
+        return sum(each.tokens for each in view.messages)
+    since = sum(each.tokens for each in view.messages if each.position > view.opening.position)
+    return view.cut.tokens_after + since
+
+
+def _state(agent: Equipped, view: View, round_row: RoundRow | None, line: int) -> ViewState:
+    cut_row, messages = view.cut, view.messages
+    new = {each.position for each in unanswered(messages)}
+    writers = [each.model for each in messages if each.is_turn and each.model]
+    let_go = [each for each in messages if names_in([each]) & set(agent.strand.let_go)]
+    is_lead = agent.strand.role == StrandRole.LEAD
+    begun = is_lead and cut_row is not None and round_row is not None
+    return ViewState(
+        was_cut=cut_row is not None,
+        new_round=begun and round_row.first_step > cut_row.at_step,
+        same_equipment=cut_row is None or cut_row.equipment == agent.fingerprint,
+        same_model=not writers or writers[-1] == agent.strand.model,
+        tokens=_tokens(view) + line + (0 if cut_row else agent.fixed),
+        older=sum(each.tokens for each in messages if each.position not in new),
+        let_go=sum(each.tokens for each in let_go if each.position not in new),
+        room=agent.window.room,
+        working=agent.working,
+    )
+
+
+def _to_say_again(agent: Equipped, view: View) -> bool:
+    """In a long view the beginning is far away. In a small one the next cut comes soon anyway."""
+    if agent.working < WIDE:
+        return False
+    said = (MessageKind.OPENING, MessageKind.BINDING)
+    last = max((each.position for each in view.messages if each.kind in said), default=0)
+    if view.opening is not None:
+        last = max(last, view.opening.position)
+    since = sum(each.tokens for each in view.messages if each.position > last)
+    return since > agent.working * _AGAIN
+
+
+async def _say_what_binds(hold: Hold, agent: Equipped) -> None:
     async with hold.write() as (session, job):
-        records = await load_strand(session, job, agent.strand)
-    deliverables = await kit.deliverables.for_the_agent(job.id)
-    state = state_of(
+        records = await load_agreed(session, job, agent.strand)
+    parts = agreement(
         records,
-        limits,
-        deliverables,
-        now=kit.clock.now(),
-        zone=(await kit.preferences.get()).timezone,
-        kept=await kit.kept.beside(job.id) if agent.strand.role == StrandRole.LEAD else [],
+        agent.turn.ctx.limits,
+        agent.window.room,
+        zone=(await hold.kit.preferences.get()).timezone,
+        deliverables=await hold.kit.deliverables.for_the_agent(job.id),
     )
-
-    def render(values: Mapping[str, str]) -> str:
-        return kit.prompts.render("state", model=agent.strand.model, **values).text
-
-    return build_context(
-        Records(
-            system=agent.prompt.text,
-            tool_tokens=sum(map(spec_tokens, agent.turn.box.specs)),
-            request=_request(records),
-            background=await _background(hold, records),
-            state=state,
-            render_state=render,
-            messages=conversation(records),
-            left=await _left(hold, agent, has_draft=any(d.current_version for d in deliverables)),
-            model=agent.strand.model,
-            sees=sees,
-        ),
-        window,
-    )
+    again = [part for part in parts if part.section != "request"]
+    text = opening_text(again, {}, writer(hold.kit.prompts, agent.strand.model))
+    async with hold.kit.database.session() as session:
+        tokens = _tokens(await load_view(session, agent.strand.id))
+    size = message_tokens({"role": "user", "content": text})
+    if tokens + size > min(agent.window.room, agent.working) * FULL:
+        return  # a cut comes sooner than it would help
+    async with hold.write() as (session, job):
+        now = hold.kit.clock.now()
+        await tell(session, agent.strand, text, MessageKind.BINDING, step=job.step, at=now)
 
 
-def _request(records: StrandRecords) -> str:
-    if records.strand.role != StrandRole.LEAD:
-        return f"<assignment>\n{records.strand.assignment}\n</assignment>"
-    return f"<request>\n{records.job.request}\n</request>"
+async def _what_is_left(hold: Hold, agent: Equipped) -> dict[str, str]:
+    kit = hold.kit
+    async with hold.write() as (session, job):
+        is_lead = agent.strand.role == StrandRole.LEAD
+        at_work = await assistants_at_work(session, job.id) if is_lead else []
+    titles = [f"{in_one_line(each.title, _LONGEST_TITLE)} (step {each.steps})" for each in at_work]
+    return {
+        "today": wording.moment(kit.clock.now(), (await kit.preferences.get()).timezone),
+        "left": await _left(hold, agent),
+        "at_work": ", ".join(titles),
+    }
 
 
-async def _background(hold: Hold, records: StrandRecords) -> str:
-    if records.strand.role != StrandRole.LEAD:
-        return ""  # the lead says in each assignment what an assistant needs
-    return await previous_result(hold, records.job)
+def _line(hold: Hold, agent: Equipped, left: dict[str, str], tokens: int) -> Message:
+    """What stands at the end of a question of so many `tokens`."""
+    in_view = ""
+    if KeepInView.name in agent.turn.box.by_name:
+        full = min(agent.window.room, agent.working)
+        in_view = f"{tokens // 1_000}k of {full // 1_000}k"
+    text = hold.kit.prompts.render("now", model=agent.strand.model, view=in_view, **left).text
+    return {"role": "user", "content": text}
 
 
-async def _left(hold: Hold, agent: Equipped, *, has_draft: bool) -> str:
+async def _add_line(hold: Hold, agent: Equipped, raw: Message) -> None:
+    """One that nobody has answered is written anew."""
+    async with hold.write() as (session, job):
+        now = hold.kit.clock.now()
+        last = await latest_message(session, agent.strand.id)
+        if last is not None and last.kind == MessageKind.LINE:
+            last.raw, last.tokens, last.created_at = raw, message_tokens(raw), now
+        else:
+            await add_message(session, agent.strand, raw, MessageKind.LINE, step=job.step, at=now)
+
+
+async def _left(hold: Hold, agent: Equipped) -> str:
     job, limits = agent.job, agent.turn.ctx.limits
     now = hold.kit.clock.now()
     worked = worked_in_round(job, now)
     time = time_left(limits, worked, now)
+    drafts = await hold.kit.deliverables.for_the_agent(job.id)
+    has_draft = any(each.current_version for each in drafts)
     warning = unlikely_to_fit(time, job.phase, worked, has_draft=has_draft)
     spend = await hold.kit.budget.summary(job.id)
     return ". ".join(filter(None, [wording.left(spend, time), warning]))
 
 
-async def _send(
-    hold: Hold, agent: Equipped, context: Context, window: Window, purpose: SpendPurpose
-) -> ModelTurn:
-    strand = agent.strand
+# --- the question -------------------------------------------------------------------------------
+
+
+async def _send(hold: Hold, agent: Equipped, context: Context, purpose: SpendPurpose) -> ModelTurn:
     draft = Draft(hold, agent.turn.ctx)
-    call = ModelCall(
-        model_ref=strand.model,
-        system=agent.prompt.text,
-        messages=await attached(hold.kit.blobs, context.messages),
-        tools=agent.turn.box.specs,
-        parallel_tools=agent.model.profile != Profile.GUIDED and _may(agent.model.parallel_tools),
-        purpose=purpose,
-        job_id=hold.job_id,
-        strand_id=strand.id,
-        max_output=window.output,
-    )
-    return await hold.kit.models.complete(call, draft.on_text, draft.on_call)
+    question = await agent.question(hold, context.messages, purpose)
+    return await hold.kit.models.complete(question, draft.on_text, draft.on_call)
 
 
-def _may(capability: Capability) -> bool:
-    return capability.value is not False
-
-
-async def _note_looked(hold: Hold, agent: Equipped, calls: Sequence[str]) -> None:
-    """Pages count as looked at once a model that sees has really been sent them."""
-    if not calls:
-        return
+async def _keep(
+    hold: Hold, agent: Equipped, said: ModelTurn, new: Sequence[Stored]
+) -> list[ToolCallRow]:
+    """`new`: what it has answered, and so has been shown."""
     async with hold.write() as (session, _):
         now = hold.kit.clock.now()
-        letters = await note_looked(session, agent.strand, calls, at=now)
-    if letters:
-        await hold.kit.events.live(hold.job_id, "material.covered", {"letters": letters})
-
-
-async def _keep(hold: Hold, agent: Equipped, said: ModelTurn) -> list[ToolCallRow]:
-    async with hold.write() as (session, _):
-        now = hold.kit.clock.now()
+        letters = await note_sent(session, agent.strand, new, at=now)
         message = await add_message(
             session,
             agent.strand,
@@ -302,4 +287,6 @@ async def _keep(hold: Hold, agent: Equipped, said: ModelTurn) -> list[ToolCallRo
             session.add(row)
             calls.append(row)
         await session.flush()
+    if letters:
+        await hold.kit.events.live(hold.job_id, "material.covered", {"letters": letters})
     return calls

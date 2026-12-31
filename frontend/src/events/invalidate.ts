@@ -4,6 +4,9 @@ import { keys } from "@/api/keys";
 
 /** Several events often arrive together, so refetching waits until they have. */
 const GATHER = 120;
+/** Nobody reads faster than this, and a long job is large and has an event every moment. */
+const AT_MOST_EVERY = 2_000;
+const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /** What to read again after an event that belongs to no job, by the first part of its type. */
 const byTopic: Record<string, readonly QueryKey[]> = {
@@ -35,17 +38,19 @@ export function createInvalidator(client: QueryClient) {
   /** What is being read now, and whether an event has overtaken it. */
   const reading = new Map<string, "current" | "overtaken">();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let isClosed = false;
 
   // Reading again cancels a request that is on its way. A busy job has events faster than an answer
   // comes, and its page would then never change, so the next request waits for the last one.
+  // The first event after a rest is on the page at once.
   const read = async (name: string, queryKey: QueryKey): Promise<void> => {
     if (reading.has(name)) {
       reading.set(name, "overtaken");
       return;
     }
     reading.set(name, "current");
-    await client.invalidateQueries({ queryKey });
-    const again = reading.get(name) === "overtaken";
+    await Promise.all([client.invalidateQueries({ queryKey }), pause(AT_MOST_EVERY)]);
+    const again = reading.get(name) === "overtaken" && !isClosed;
     reading.delete(name);
     if (again) void read(name, queryKey);
   };
@@ -68,6 +73,7 @@ export function createInvalidator(client: QueryClient) {
       void client.resetQueries();
     },
     close(): void {
+      isClosed = true;
       clearTimeout(timer);
       waiting.clear();
     },

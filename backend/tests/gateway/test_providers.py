@@ -83,7 +83,8 @@ async def test_gemini_gets_its_thoughts_back(
     assert (model.model_id, model.name, model.family) == (google.MODEL, "Gemini Mock", "google")
     assert model.input_usd_per_million == 1
     await works(services, make_call, model.ref)
-    said = gemini[0].service.requests[-1].body["messages"][2]
+    sent = gemini[0].service.requests[-1].body["messages"]
+    said = next(each for each in sent if each["role"] == "assistant")
     assert "extra_content" in said["tool_calls"][0]
     assert "extra_content" not in said["tool_calls"][1]
 

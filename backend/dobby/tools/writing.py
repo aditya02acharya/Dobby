@@ -1,6 +1,7 @@
 """Writing and changing deliverables that are text. A version never changes; each edit stores
 another one."""
 
+import asyncio
 from dataclasses import replace
 from pathlib import PurePosixPath
 
@@ -10,16 +11,18 @@ from dobby.contract import Deliverable, DeliverableKind, MaterialUse, Verb
 from dobby.deliverables import Deliverables
 from dobby.deliverables.formats import WEB_PAGES, ending
 from dobby.deliverables.looks.service import Looks
+from dobby.deliverables.passages import changed_paragraphs, missing
 from dobby.sources.material_rows import Item
 from dobby.store.session import Database
 
-from .base import ToolContext, ToolFailed, ToolResult
+from .base import ToolContext, ToolFailed, ToolResult, in_one_line
 from .builtin import Arguments, BuiltIn
 from .delivering import NOTE, find_deliverable, last_own, promised, stored
 from .workspace import given_items
 
 _NAME = Field(min_length=1, max_length=200, description="File name, such as report.md.")
 _USUAL = DeliverableKind.DOCUMENT
+_MOST_NAMED = 5  # sentences or paragraphs
 _DECKS = frozenset({".pptx", ".potx", ".pptm"})
 
 
@@ -79,6 +82,9 @@ class WriteDeliverable(BuiltIn):
         filename: str,
     ) -> ToolResult:
         await ctx.say(f"Writing {deliverable.title}")
+        before = ""
+        if ctx.round > 1 and deliverable.current_version:
+            before = (await self._deliverables.content(ctx.job_id, deliverable.id)).text or ""
         version = await self._deliverables.write(
             ctx.job_id,
             deliverable.id,
@@ -87,7 +93,38 @@ class WriteDeliverable(BuiltIn):
             base_version=last_own(deliverable),
             filename=filename,
         )
-        return await stored(self._deliverables, ctx.job_id, deliverable, version)
+        result = await stored(self._deliverables, ctx.job_id, deliverable, version)
+        content = await self._deliverables.content(ctx.job_id, deliverable.id)
+        said = [result.text]
+        if content.text is not None and content.text != args.text:
+            said += _not_taken(missing(args.text, content.text))
+        if before and content.text:
+            said += _changed(*await asyncio.to_thread(changed_paragraphs, before, content.text))
+        return replace(result, text=" ".join(said))
+
+
+def _not_taken(sentences: list[str]) -> list[str]:
+    if not sentences:
+        return []
+    return [
+        "A person had changed the same sentences since your last version, and theirs stand. Left "
+        f"out of yours: {_named(sentences)}. If the instruction asks for one of these, make that "
+        "change in their sentence."
+    ]
+
+
+def _changed(count: int, of: int, first: list[str]) -> list[str]:
+    """In a later round, so that it notices what it wrote anew without having been asked to."""
+    if not count:
+        return []
+    return [
+        f"This changed {count} of {of} paragraphs, among them {_named(first)}. Put back what the "
+        "instruction does not concern."
+    ]
+
+
+def _named(texts: list[str]) -> str:
+    return ", ".join(f"“{in_one_line(each)}”" for each in texts[:_MOST_NAMED])
 
 
 class WriteInALookArguments(WriteDeliverableArguments):

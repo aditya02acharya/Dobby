@@ -150,7 +150,7 @@ function Version({ deliverable, version, shape, shapes, compare, canEdit, onEdit
 }
 
 /** A blank sheet for a new job, with this result on it and nothing else. */
-function GoOn({ deliverable, version }: { deliverable: Deliverable; version: number }) {
+export function GoOn({ deliverable, version, words = "Go on from this in a new job" }: { deliverable: Deliverable; version: number; words?: string }) {
   const { job, mayAct } = useProof();
   const navigate = useNavigate();
   const take = useTakeResult();
@@ -169,7 +169,7 @@ function GoOn({ deliverable, version }: { deliverable: Deliverable; version: num
   return (
     <>
       <TextButton aria-disabled={take.isPending || undefined} onClick={() => !take.isPending && start()}>
-        Go on from this in a new job
+        {words}
       </TextButton>
       {take.error && <Problem error={take.error} />}
     </>
