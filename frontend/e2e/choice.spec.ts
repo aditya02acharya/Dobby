@@ -12,13 +12,36 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, FLAT, { theme });
     await page.getByRole("tab", { name: "Comparison" }).click();
     await expect(sheet(page).getByRole("status")).toContainText("Harbour Row 12 comes first.");
-    await expect(sheet(page).getByRole("row", { name: /Mill Lane 7/ })).toContainText("1,420 € is over your limit of 1,300 €");
-    await expect(sheet(page).getByRole("row", { name: /Mill Lane 7/ })).toContainText("Not known");
+    await expect(sheet(page)).toContainText("1,420 € is over your limit of 1,300 €");
+    await expect(sheet(page).getByRole("row", { name: /Mill Lane 7/ }).filter({ hasText: "Not known" })).toHaveCount(1);
     await expect(sheet(page)).toContainText("Noise at night of Elm Street 4 is Dobby’s judgement");
     await fits(page);
     await accessible(page);
   });
 }
+
+test("every value has its place in the column, and the limit runs between those that keep to it and those that do not", async ({ page }) => {
+  await open(page, CHOICE);
+  const rent = (flat: string) => sheet(page).getByRole("row", { name: new RegExp(flat) }).filter({ hasText: "€" }).first().getByRole("cell").first();
+  const place = async (flat: string) => (await rent(flat).locator("i").boundingBox())!;
+  const limit = (await rent("Harbour Row 12").locator(":scope > span").last().boundingBox())!;
+  const [least, less, first, most] = [await place("Elm Street 4"), await place("Station Road 31"), await place("Harbour Row 12"), await place("Mill Lane 7")];
+  expect([least.x < less.x, less.x < first.x, first.x + first.width < limit.x, limit.x < most.x]).toEqual([true, true, true, true]);
+  await expect(sheet(page).getByText("at most 1,300 €")).toHaveCount(1);
+  await expect(sheet(page).getByText("less is better")).toHaveCount(2);
+});
+
+test("a long word breaks, and moves neither the page nor a column out of sight", async ({ page }) => {
+  const word = "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft";
+  await page.route("**/api/jobs/job_flat", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll("Elm Street 4", word).replaceAll("noise at night", word) });
+  });
+  await open(page, CHOICE);
+  await expect(sheet(page).getByRole("table").first()).toBeVisible();
+  await fits(page);
+  expect(await sheet(page).getByRole("table").first().evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth)).toBe(true);
+});
 
 test("the choice can be seen beside a file with a long name", async ({ page }) => {
   await page.route("**/api/jobs/job_flat", async (route) => {
@@ -58,7 +81,7 @@ test("while Dobby brings the text in line nobody is asked to", async ({ page }) 
   await open(page, CHOICE);
   await sheet(page).getByRole("combobox", { name: "How much way to work counts" }).selectOption("not at all");
   await sheet(page).getByRole("button", { name: "Bring the text in line" }).click();
-  await expect(page.getByText("Dobby is at work again.")).toBeVisible();
+  await expect(page.getByText(/Dobby is working on a new version\./)).toBeVisible();
   await expect(sheet(page).getByRole("button", { name: "Bring the text in line" })).toBeHidden();
 });
 

@@ -77,7 +77,7 @@ test("sources that disagree", async ({ page }) => {
     job["conflicts"] = [{ id: "cf", summary: "Two dates for the roadworks", effect: "", claim_ids: [], source_ids: [], positions: [], resolved: false, resolution: "", settled_by: "" }];
   });
   await open(page, PARTIAL);
-  if (isPhone(page)) await page.getByRole("button", { name: "Why", exact: true }).click();
+  if (isPhone(page)) await page.getByRole("button", { name: "What it found" }).click();
   await page.getByText(/smaller things?, nothing to do/).click();
   await said(page, "Two dates for the roadworks");
 });

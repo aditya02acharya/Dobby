@@ -1,4 +1,4 @@
-.sheet { padding: 44px 48px 40px; display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); }
+.sheet { padding: 44px 48px 40px; display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .sheet h2 { font-size: var(--t-body); font-weight: 400; color: var(--text-2); }
 .result { display: grid; gap: var(--s2); max-width: 62ch; margin-top: calc(-1 * var(--s5)); }
 .first { font-size: var(--t-head); font-weight: 700; line-height: var(--lh-tight); margin-bottom: var(--s1); }
@@ -13,14 +13,28 @@
 .options { width: 100%; border-collapse: separate; border-spacing: 0; }
 .options :is(th, td) { padding: 9px var(--s4) 9px 0; border-bottom: var(--hair); text-align: start; vertical-align: top; }
 .options tr > :last-child { padding-inline-end: 0; }
+.options thead th { min-width: 4em; }
+.options td { overflow-wrap: break-word; }
 .options thead :is(th, td) { font-size: var(--t-small); font-weight: 400; color: var(--text-2); border-bottom: 1px solid var(--text); padding-top: 0; }
 .options tbody th { font-weight: 400; min-width: 9em; }
 .options tbody th > span { display: block; font-size: var(--t-small); color: var(--text-2); font-weight: 400; }
 .options [data-first] > * { font-weight: 700; }
 .options [data-out] > * { color: var(--text-2); }
+/* `--end` is the space after the words of a cell. Marks are drawn up to it. */
+.options tbody td { position: relative; --end: var(--s4); }
+.options tbody td:last-child { --end: 0px; }
+.options tbody td[data-placed] { min-width: 112px; }
+/* The limit runs behind the words. */
+.options tbody td > :first-child { position: relative; z-index: 1; background: var(--sheet); }
+.options thead b { display: block; font-size: var(--t-body); color: var(--text); }
+.options .limit { color: var(--ink); }
 .options button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .options button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .options button[aria-pressed="true"] { background: var(--select-now); }
+.byCriterion { display: grid; gap: var(--s6); }
+.byCriterion .options { table-layout: fixed; }
+.byCriterion caption { padding-bottom: 6px; border-bottom: 1px solid var(--text); text-align: end; font-size: var(--t-small); }
+.byCriterion caption b { float: inline-start; font-size: var(--t-body); }
 .guess { color: var(--pencil-text); }
 .judged { display: grid; gap: var(--s1); margin-top: calc(-1 * var(--s3)); font-size: var(--t-small); color: var(--pencil-text); max-width: 66ch; }
 .save { font-size: var(--t-small); }
@@ -32,9 +46,8 @@
   .counts ul { display: grid; gap: 0; }
   .counts li { padding-block: 5px; }
   .options :is(th, td) { padding-inline-end: var(--s3); }
-  .options tbody th { min-width: 7em; position: sticky; left: 0; background: var(--sheet); }
-  .options thead td { position: sticky; left: 0; background: var(--sheet); }
   .options tbody :is(th, td), .options button { padding-block: 11px; }
-  .options tbody td:has(button) { padding-block: 0; }
+  .options tbody td:is(:has(button), [data-placed]) { padding-block: 0; }
+  .options tbody td[data-placed] > span:first-child { display: inline-block; padding-block: 11px; }
   .save a { display: inline-block; padding-block: 12px; }
 }

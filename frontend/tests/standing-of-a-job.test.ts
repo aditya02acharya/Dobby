@@ -6,7 +6,7 @@ import type { HeadFacts } from "@/views/job/headline";
 import { headlineOf, isAwayLong, obstacleWords, stepOf } from "@/views/job/headline";
 import { ownFailures, readsLater, standingOf, tallyOf, unreadOf } from "@/views/job/brief/standing";
 import { foundIn, reachedOf } from "@/views/job/bench/FoundSoFar";
-import { saidAbout } from "@/views/job/sheet/notes";
+import { faultsIn, saidAbout } from "@/views/job/sheet/notes";
 import { askOf } from "@/views/desk/needs/QuestionNeed";
 import { STORY_NOW } from "../fixtures/clock.ts";
 import { ME, question } from "../fixtures/build.ts";
@@ -48,24 +48,24 @@ describe("how each line stands", () => {
     ["corrected", "written open written written written you open"],
     ["given", ""],
     ["asks", "open open open open you"],
-    ["second", "met met now again again"],
+    ["second", "met met now written written"],
     ["picture", "now now now none"],
     ["paused", "written written written"],
-    ["away", "again again again written"],
+    ["away", "written written written written"],
   ])("%s", (name, expected) => expect(states(moments[name].detail)).toBe(expected));
 
-  it("keeps what had held in sight after a change", () => {
+  it("has one mark for whatever the present version was not checked for", () => {
     const { codeRepair } = moments;
     const edited = but(codeRepair, { checks: codeRepair.detail.checks.map((check) => ({ ...check, status: "stale", was: check.status })) }).detail;
-    expect(states(edited)).toBe("again again written");
+    expect(states(edited)).toBe("written written written");
     expect(says(edited)).toEqual([[], [], ["Not met before the last change"]]);
-    expect(states(allChecks(codeRepair, { status: "stale", was: null }).detail)).toBe("written written written");
   });
 
   it("says what a mark cannot say", () => {
     const { codeRepair, corrected, research, picture } = moments;
     expect(states(allChecks(codeRepair, { status: "waived", waived_by: "Mara Lindqvist" }).detail)).toBe("met met met");
-    expect(says(allChecks(codeRepair, { status: "waived", waived_by: "Mara Lindqvist" }).detail)[0]).toEqual(["Accepted by Mara Lindqvist"]);
+    expect(says(allChecks(codeRepair, { status: "waived", waived_by: "Mara Lindqvist" }).detail)[0]).toEqual(["Accepted by you"]);
+    expect(says(allChecks(codeRepair, { status: "waived", waived_by: "Jun" }).detail)[0]).toEqual(["Accepted by Jun"]);
     const unmade = allChecks(codeRepair, { status: "could_not_run", summary: "The sandbox was away." }).detail;
     expect(states(unmade)).toBe("written written written");
     expect(says(unmade)[0]).toEqual(["Could not be checked. The sandbox was away. Dobby tries it again."]);
@@ -76,7 +76,7 @@ describe("how each line stands", () => {
     expect(says(corrected.detail)[6]).toEqual(["You added this. It is not in the work yet."]);
     expect(says(research.detail)[2]).toEqual([]);
     expect(says(research.detail)[1]).toEqual(["Looked into, not used yet"]);
-    expect(sum(picture.detail)).toContain("1 without a check");
+    expect(sum(picture.detail)).toContain("1 needs no check");
   });
 
   it("names whoever changed it, when that is somebody else", () => {
@@ -133,7 +133,7 @@ describe("no mark says more than the record knows", () => {
   it("takes what is to be sent as made, where no file was promised, and only there", () => {
     const letter = but(moments.letter, { deliverables: [] });
     expect(states(letter.detail)).toBe("written written written you");
-    expect(line(letter)).toBe("Made, and not checked yet. Two things need you. Nothing goes on until you answer.");
+    expect(line(letter)).toBe("Two things need you. Nothing goes on until you answer.");
     const withdrawn = but(letter, { actions: letter.detail.actions.map((action) => ({ ...action, status: "denied" as const })) });
     expect(states(withdrawn.detail)).toBe("open open open you");
     const promised = but(letter, { deliverables: moments.letter.detail.deliverables.map((file) => ({ ...file, current_version: 0, versions: [] })) });
@@ -144,7 +144,7 @@ describe("no mark says more than the record knows", () => {
     const { detail } = moments.codeRepair;
     const unplanned = { ...detail, checks: detail.checks.filter(({ clause_id: id }) => id !== detail.brief.clauses[0]!.id) };
     expect(states(unplanned)).toBe("written met wrong");
-    expect(sum(unplanned).join()).not.toContain("without a check");
+    expect(sum(unplanned).join()).not.toMatch(/needs? no check/);
   });
 
   it("promises a repair only of what the engine repairs", () => {
@@ -161,7 +161,13 @@ describe("the sum", () => {
   it("has a word for every mark", () => {
     expect(sum(moments.fourteen.detail)).toEqual(["1 not met", "4 being checked", "6 met", "3 not checked yet"]);
     expect(sum(moments.research.detail)).toEqual(["1 with a question", "3 being looked into", "2 still to come"]);
-    expect(sum(moments.away.detail)).toEqual(["3 met before a change", "1 not checked yet"]);
+    expect(sum(moments.away.detail)).toEqual(["4 not checked yet"]);
+  });
+
+  it("counts words that nobody has read yet as still to come", () => {
+    const lines = linesOf(moments.corrected.detail);
+    expect(tallyOf(lines, false, 1).at(-1)?.words).toBe(`${lines.filter(({ state }) => state === "open").length + 1} still to come`);
+    expect(tallyOf([], false, 1)).toEqual([{ state: "open", words: "1 still to come" }]);
   });
 
   it("adds up to the marks in the list, whatever the record holds", () => {
@@ -191,19 +197,19 @@ describe("the line under the title", () => {
     ["writing the next version", made.pictureAgain, "A new version is being made now. Nothing for you to do."],
     ["answering", moments.oneLine, "The answer is being written now. Nothing for you to do."],
     ["with two questions", moments.asks, "The first version is being made now. Two questions for you. Dobby goes on meanwhile."],
-    ["checking", moments.fourteen, "Made, and being checked now. Dobby tries to repair what is not met. Nothing for you to do."],
+    ["checking", moments.fourteen, "The draft is being checked now. After that Dobby tries to repair what is not met. Nothing for you to do."],
     ["repairing", moments.codeRepair, "Dobby is working on what is not met. Nothing for you to do."],
-    ["a later round", moments.later, "Dobby is at work again. What you see is from before. Nothing for you to do."],
+    ["a later round", moments.later, "Dobby is working on a new version. What you see is the one before it. Nothing for you to do."],
     ["a first version", moments.corrected, "There is a first version, not checked yet. One question for you. Dobby goes on meanwhile."],
     ["stuck", moments.stuck, "Dobby is stuck: nothing new for 7 minutes. Nothing is made yet. You can help."],
     ["without a model", moments.away, "The model does not answer. Dobby tries again at 10:42. Nothing for you to do."],
     ["without a model for long", made.awayLong, "The model does not answer. Dobby tries again at 10:49. You can help."],
     ["without a sandbox", made.sandboxShort, "The place where Dobby runs programs does not answer. Dobby tries again at 10:42. Dobby tries to repair what is not met. Nothing for you to do."],
     ["waiting for its turn", but(moments.stuck, { status: "queued", stall: null }), "It waits for its turn. Nothing is made yet. Nothing for you to do."],
-    ["waiting for a yes", moments.letter, "Made, and not checked yet. Two things need you. Nothing goes on until you answer."],
+    ["waiting for a yes", moments.letter, "Two things need you. Nothing goes on until you answer."],
     ["waiting for a day", made.day, "Nothing is made yet. It goes on by itself tomorrow. You can help."],
     ["paused", moments.paused, "Jun paused it at 17:31 on 29 December. It stays paused until somebody presses Go on."],
-    ["paused, with a question", but(moments.asks, { status: "paused", commands: moments.paused.detail.commands }), "Jun paused it at 17:31 on 29 December. Nothing is made yet. Two questions for you. It stays paused until somebody presses Go on."],
+    ["paused, with a question", but(moments.asks, { status: "paused", commands: moments.paused.detail.commands }), "Jun paused it at 17:31 on 29 December. Nothing is made yet. Two questions for you. Answer them, then press Go on."],
     ["after faults", made.faults, "Dobby stopped this job after five faults. Nothing is made yet. One thing needs you. Nothing goes on until you answer."],
   ])("of a job %s", (_, job, expected) => {
     // The story of the paused one is moved to another day with it.
@@ -215,7 +221,20 @@ describe("the line under the title", () => {
     const { later } = moments;
     const [one, ...others] = later.detail.checks;
     const failed = but(later, { checks: [{ ...one!, status: "failed", required: true, accepted_in: null, judged_again: false }, ...others] });
-    expect(line(failed)).toBe("Dobby is at work again. What you see is from before. Dobby tries to repair what is not met. Nothing for you to do.");
+    expect(line(failed)).toBe("Dobby is working on a new version. What you see is the one before it. Nothing for you to do.");
+  });
+
+  it("says that a change is why it is checked again", () => {
+    const { fourteen } = moments;
+    const [first, ...others] = fourteen.detail.checks.filter(({ clause_id: id }) => id !== null);
+    const changed = but(fourteen, { checks: [{ ...first!, status: "stale", was: "passed" }, ...others] });
+    expect(line(changed)).toMatch(/^The draft is being checked again after a change\. After that Dobby tries/);
+  });
+
+  it("asks whoever may answer to do so before going on, and nobody else", () => {
+    const paused = but(moments.asks, { status: "paused", commands: moments.paused.detail.commands });
+    const items = attentionOf(paused.detail).map((item) => ({ ...item, may_answer: false }));
+    expect(line(paused, { items, mayAct: false })).toContain("It stays paused until somebody presses Go on.");
   });
 
   it("goes on saying what is away while Dobby tries it again", () => {
@@ -232,7 +251,7 @@ describe("the line under the title", () => {
   });
 
   it("does not ask somebody who may change the job, and not approve what it sends", () => {
-    expect(line(but(moments.letter, { questions: [] }), { items: [] })).toBe("Made, and not checked yet. It waits for somebody who may decide.");
+    expect(line(but(moments.letter, { questions: [] }), { items: [] })).toBe("There is a draft, not checked yet. It waits for somebody who may decide.");
   });
 
   it("does not call made what is only checked", () => {
@@ -268,7 +287,7 @@ describe("the line under the title", () => {
 
   it("names who decides, for somebody who may not", () => {
     const { letter } = moments;
-    expect(line(but(letter, { may_answer: ["Mara Lindqvist", "Jun"] }), { mayAct: false, items: [] })).toBe("Made, and not checked yet. It waits for Mara Lindqvist or Jun.");
+    expect(line(but(letter, { may_answer: ["Mara Lindqvist", "Jun"] }), { mayAct: false, items: [] })).toBe("There is a draft, not checked yet. It waits for Mara Lindqvist or Jun.");
     expect(line(moments.stuck, { mayAct: false })).toBe("Dobby is stuck: nothing new for 7 minutes. Nothing is made yet.");
   });
 });
@@ -325,12 +344,34 @@ it("puts what was said at the words that still stand, until a newer version come
   expect(saidAbout(detail, file!.id, file!.versions[0]!, "10:00 to **13:00**[^c1] canoe tour.").spots).toHaveLength(1);
 });
 
+const where = (content: string, label = "Where"): Check["proofs"] => [{ label, kind: "text", content, deliverable_id: null, version: null, page: null }];
+
+it("marks the words that a check quoted, with the line they fail, and nothing that was accepted", () => {
+  const { detail, contents } = moments.corrected;
+  const [file] = detail.deliverables;
+  const text = contents[0]!.text!;
+  const clause = detail.brief.clauses[2]!;
+  const failed: Check = { ...detail.checks[0]!, id: "chk_f", clause_id: clause.id, deliverable_id: null, required: true, status: "failed", accepted_in: null, proofs: where("10:00 to 13:00 canoe tour.") };
+  const at = (check: Partial<Check>) => faultsIn({ brief: detail.brief, checks: [{ ...failed, ...check }] }, file!.id, text);
+  const { spots, looks } = at({});
+  expect(spots.map(({ start, end }) => text.slice(start, end))).toEqual(["10:00 to 13:00 canoe tour."]);
+  expect(looks.get(spots[0]!.key)).toEqual({ wrong: true, note: `Line ${clause.number} is not met.`, by: "check" });
+  const own = at({ clause_id: null, proofs: where("It is too long.", "“10:00 to 13:00 canoe tour.”") });
+  expect(own.spots).toHaveLength(1);
+  expect([...own.looks.values()][0]?.note).toBe("Not right yet.");
+  for (const none of [{ accepted_in: 1 }, { status: "passed" as const }, { required: false }, { deliverable_id: "dlv_other" }, { proofs: where("Not in the text at all.") }]) expect(at(none).spots).toEqual([]);
+});
+
 const labels = (assumption: string, options: string[]) => askOf({ ...question(1, "From when?"), assumption, options }).answers.map(({ label }) => label);
 
 describe("the answers to a question", () => {
   it("leave out the one that says no more than the assumption", () => {
     expect(labels("Covers the last ten years", ["The last ten years", "The last five years"])).toEqual(["Covers the last ten years", "The last five years"]);
     expect(labels("Yes.", ["Yes", "No"])).toEqual(["Yes", "No"]);
+  });
+  it("are a yes to the assumption where there is nothing else to choose", () => {
+    const { answers } = askOf({ ...question(1, "Who gets it?"), assumption: "Goes to J. Okafor", options: [] });
+    expect(answers.map(({ label, follows }) => [label, follows])).toEqual([["That is right", "Goes to J. Okafor"]]);
   });
   it("keep every one that says something else", () => {
     expect(labels("Edinburgh and Glasgow", ["Edinburgh", "Glasgow"])).toEqual(["Edinburgh and Glasgow", "Edinburgh", "Glasgow"]);

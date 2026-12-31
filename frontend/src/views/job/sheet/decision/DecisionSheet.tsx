@@ -88,7 +88,6 @@ function WhatCounts({ choice }: { choice: Choice }) {
               disabled={!mayAct}
               onChange={(importance) => set.mutate({ criterion: criterion.name, importance })}
             />
-            {criterion.limit && <span className="quiet">{`, ${criterion.limit}`}</span>}
           </li>
         ))}
       </ul>

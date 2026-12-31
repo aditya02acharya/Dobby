@@ -4,8 +4,6 @@
 .mark path { fill: none; stroke: var(--text); stroke-width: 2.2; }
 .mark[data-state="met"] rect { fill: var(--text); stroke: var(--text); }
 .mark[data-state="met"] path { stroke: var(--booth); }
-.mark[data-state="again"] rect { fill: var(--sheet); stroke: var(--text); }
-.mark[data-state="again"] path { stroke-width: 1.8; }
 .mark[data-state="wrong"] rect { fill: var(--fail); stroke: var(--fail); }
 .mark[data-state="wrong"] path { stroke: var(--on-fail); }
 .mark[data-state="now"] rect { stroke: var(--text); }

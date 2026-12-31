@@ -37,7 +37,8 @@
 .says[data-tone="assumed"] { color: var(--pencil-text); }
 .says[data-tone="yours"] { color: var(--ink); font-weight: 600; }
 .says[data-tone="dobby"] { font-weight: 600; }
-.unread { padding: 10px var(--s5) 10px 87px; border-top: var(--hair); }
+.unread { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 37px; padding: 10px var(--s5) 10px var(--s8); border-top: var(--hair); }
+.unread > svg { margin-top: 2px; }
 .unread:first-child { border-top: 0; }
 .unread p + p { margin-top: 3px; font-size: var(--t-small); }
 .own li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; }
@@ -68,8 +69,8 @@
 @media (max-width: 960px) {
   .brief { padding-inline: 0; }
   .brief > :first-child { padding-inline: var(--s4); }
-  .asked, .clause, .part, .notRead, .tally { padding-inline: var(--s4); }
-  .takenOut, .unread { padding-inline: 71px var(--s4); }
+  .asked, .clause, .unread, .part, .notRead, .tally { padding-inline: var(--s4); }
+  .takenOut { padding-inline: 71px var(--s4); }
   .pick { min-height: 36px; }
   .unread button { min-height: 44px; }
 

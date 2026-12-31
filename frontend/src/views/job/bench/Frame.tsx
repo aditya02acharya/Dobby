@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { TextButton } from "@/components/Button";
 import { useIsNarrow, useIsPhone } from "@/lib/useMediaQuery";
-import { count } from "@/lib/time";
-import { useBeside } from "../digest/Looks";
+import { useBeside, useBesideName } from "../digest/Looks";
 import { useProof } from "../proof";
 import { chosenIn, Why } from "../why/Why";
 import styles from "./Bench.module.css";
@@ -26,8 +25,7 @@ export function Frame({ shape, bar, beside, children }: FrameProps) {
   const isPhone = useIsPhone();
   const hasMore = looks + minor > 0 || found;
   const shown = isPhone || search.panel === "evidence" || chosenIn(job, search) !== null || (!isNarrow && (hasMore || Boolean(beside)));
-  const sources = job.sources.length;
-  const opens = looks > 0 ? "Look at" : hasMore ? "What it found" : sources > 0 ? count(sources, "source") : "";
+  const opens = useBesideName();
   return (
     <div className={styles.bench} data-shape={shape} data-why={shown || undefined}>
       <div className={styles.scroll}>

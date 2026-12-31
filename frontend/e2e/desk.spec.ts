@@ -34,6 +34,7 @@ test("a question is answered on the desk, and its answer stays there", async ({ 
 test("an email that may have been lost is asked about in plain words, with what it was under them", async ({ page }) => {
   await open(page, "/");
   const lost = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Did this email arrive?" }) });
+  await expect(lost, "who cannot find out may leave it").toContainText("If nobody knows, leave it open. Dobby does not do it again by itself.");
   await expect(lost).toContainText("Email “Fire door inspection summary” to repairs@kestrel.example. The mail server dropped the connection");
   await lost.getByRole("button", { name: /^It did not/ }).click();
   await expect(page.getByText("You said that it did not happen.")).toBeVisible();
@@ -66,7 +67,7 @@ test("ending the job is not offered as an answer to its question", async ({ page
   await open(page, "/");
   const answers = page.getByRole("list").filter({ has: page.getByRole("button", { name: "Yes", exact: true }) }).last();
   await expect(answers.getByRole("button")).toHaveText(["Yes", "No"]);
-  await page.getByRole("button", { name: "Finish without an answer" }).click();
+  await page.getByRole("button", { name: "Finish and leave this open" }).click();
   await expect(page.getByText("It finishes with what it has, and says what is missing.")).toBeVisible();
 });
 

@@ -52,7 +52,9 @@ export function Bench() {
       ? digest.still_to_do.flatMap(({ unchecked, spots }) => (unchecked ? [] : spots.map((spot) => spot.deliverable_id)))
       : job.checks.flatMap((check) => (check.status === "failed" ? check.deliverable_id : null)),
   );
-  const stateOf = ({ id, current_version: newest }: Deliverable) => (id === drafted ? "being made" : newest > 0 ? (ended ? undefined : "draft") : ended ? "not made" : "not begun");
+  // As long as nothing is made, the line under the title says it for all of them.
+  const hasWork = files.some((each) => each.current_version > 0);
+  const stateOf = ({ id, current_version: newest }: Deliverable) => (id === drafted ? "being made" : newest > 0 ? (ended ? undefined : "draft") : ended ? "not made" : hasWork ? "not begun" : undefined);
   const isWrong = (file: Deliverable) => job.deliverables.some((each) => wrong.has(each.id) && (each === file || each.same_as === file.id));
   return (
     <Tabs
@@ -191,7 +193,7 @@ function Drawn({ shape, deliverable, content, claims, answers, onNew }: DrawnPro
     case "workbook":
       return <WorkbookSheet key={content.version} content={content} />;
     case "site":
-      return <SiteSheet deliverable={deliverable} version={content.version} onNew={onNew} />;
+      return <SiteSheet deliverable={deliverable} claims={claims} version={content.version} onNew={onNew} />;
     case "code":
       return <CodeSheet key={content.version} deliverable={deliverable} content={content} />;
     case "pages":

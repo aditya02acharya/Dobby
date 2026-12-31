@@ -22,9 +22,6 @@
 .acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s4); }
 .acts:empty { display: none; }
 
-.sources { display: grid; gap: var(--s3); }
-.sources li > * { display: block; }
-
 .proofs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); font-size: var(--t-small); line-height: 1.4; }
 .proofs figcaption { margin-bottom: 4px; }
 .log { margin: 0; padding: var(--s2) var(--s3); background: var(--booth-deep); overflow-x: auto; font-family: var(--code-face); font-size: 0.8125rem; }

@@ -18,8 +18,9 @@ import { DirectAnswer } from "./answer/DirectAnswer";
 import { Bench } from "./bench/Bench";
 import { Brief, useLines } from "./brief/Brief";
 import { Instruct } from "./brief/Instruct";
+import { unreadOf } from "./brief/standing";
 import { DecidingProvider, useDeciding } from "./digest/deciding";
-import { useBeside } from "./digest/Looks";
+import { useBeside, useBesideName } from "./digest/Looks";
 import { JobHead, StandsAt } from "./JobHead";
 import styles from "./JobView.module.css";
 import { Limits } from "./limits/Limits";
@@ -156,14 +157,13 @@ function alone({ claim, check, clause }: JobSearch): JobSearch {
 function Bar() {
   const { job, search, open, ended, mayAct } = useProof();
   const { digest, open: asks, hasList } = useDeciding();
-  const { looks, found, minor } = useBeside();
+  const { looks } = useBeside();
+  const beside = useBesideName();
   const lines = useLines();
   const [first] = digest.look_at.flatMap(({ act_by: by }) => by ?? []).toSorted();
   const isChosen = chosenIn(job, search) !== null;
-  const isWhy = !ended || looks === 0 || isChosen;
   // What a page that runs says stands there too.
   const hasPage = job.deliverables.some(({ media_type: type }) => type === "text/html" || type === "application/zip");
-  const isBare = looks + minor + job.sources.length === 0 && !found && !isChosen && !hasPage;
   // While something is open, the step that moves the work on stands above it.
   const counted = lines.filter(({ state }) => state !== "none");
   const isOpen = ended && (asks.length > 0 || hasList);
@@ -173,9 +173,9 @@ function Bar() {
       open={search.panel ?? null}
       onOpen={(panel) => open(panel ?? undefined)}
       items={[
-        { id: "brief", label: "Asked for", note: ended && counted.length > 0 ? `${counted.filter(({ state }) => state === "met").length} of ${counted.length} met` : undefined },
-        ...(isBare ? [] : [{ id: "evidence" as const, label: isWhy ? "Why" : "Look at", note: isWhy ? undefined : first ? `by ${day(first, first)}` : count(looks, "thing") }]),
-        { id: "limits", label: ended ? "Details" : formatMoney(job.round > 1 ? job.spend.round_usd : job.spend.spent_usd) },
+        { id: "brief", label: "Asked for", note: counted.length === 0 ? undefined : ended ? `${counted.filter(({ state }) => state === "met").length} of ${counted.length} met` : count(lines.length + unreadOf(job).length, "line") },
+        ...(!isChosen && !beside && !hasPage ? [] : [{ id: "evidence" as const, label: isChosen ? "Why" : beside || "Why", note: isChosen || !ended || looks === 0 ? undefined : first ? `by ${day(first, first)}` : count(looks, "thing") }]),
+        { id: "limits", label: ended ? "Details" : formatMoney(job.round > 1 ? job.spend.round_usd : job.spend.spent_usd), note: ended ? undefined : "spent" },
         ...(mayAct ? [{ id: "instruct" as const, label: "Tell Dobby", ink: !isOpen }] : []),
       ]}
     />

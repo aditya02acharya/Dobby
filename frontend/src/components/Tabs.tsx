@@ -42,7 +42,8 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, childre
   useLayoutEffect(() => {
     const list = line.current;
     if (!list) return undefined;
-    const measure = () => setIsCut(list.scrollWidth > list.clientWidth + 1);
+    const isCutOff = (part: Element) => part.scrollWidth > part.clientWidth + 1;
+    const measure = () => setIsCut(isCutOff(list) || (tabs.length > 1 && [...list.querySelectorAll("[data-name]")].some(isCutOff)));
     const watching = new ResizeObserver(measure);
     watching.observe(list);
     measure();
@@ -97,7 +98,7 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, childre
 function Name({ tab: { label, isWrong, state } }: { tab: Tab<string> }) {
   return (
     <>
-      <span className={`${styles.name} ${isWrong ? styles.wrong : ""}`} dir="auto">
+      <span className={`${styles.name} ${isWrong ? styles.wrong : ""}`} data-name dir="auto">
         {label}
       </span>
       {isWrong && <span className="visually-hidden">, something in it is wrong</span>}

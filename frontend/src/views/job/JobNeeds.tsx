@@ -33,7 +33,7 @@ export function JobNeeds() {
 function Next({ item, onNext }: { item: Attention; onNext: () => void }) {
   return (
     <TextButton className={styles.next} onClick={onNext}>
-      Next: <bdi>{titleOf(item)}</bdi>
+      Or first: <bdi>{titleOf(item)}</bdi>
     </TextButton>
   );
 }

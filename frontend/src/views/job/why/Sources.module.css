@@ -1,0 +1,14 @@
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); overflow-wrap: anywhere; }
+.groups h4, .groups > details > summary { font-size: var(--t-small); font-weight: 400; color: var(--text-2); margin-bottom: var(--s2); }
+.groups summary { cursor: pointer; }
+.list { display: grid; gap: var(--s3); }
+.list li > * { display: block; }
+.used li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px var(--s4); padding-block: var(--s2); border-top: var(--hair); }
+.used details { flex: 1; }
+.conflicts { display: grid; gap: var(--s4); line-height: 1.4; }
+.conflicts ul { display: grid; gap: var(--s3); margin-block: var(--s2); }
+/* What stands side by side here is held against one another. */
+.conflicts ul li { padding-inline-start: var(--s3); border-inline-start: 3px solid var(--text-2); }
+.conflicts ul li > * { display: block; }
+
+@media (max-width: 960px) { .groups :is(button, summary) { min-height: 44px; } }

@@ -271,6 +271,10 @@ export interface components {
             said: string;
             /** @default  */
             set_by: string;
+            /** @default null */
+            limit_at: number | null;
+            /** @default null */
+            less_is_better: boolean | null;
         };
         ChoiceOption: {
             name: string;
@@ -286,6 +290,8 @@ export interface components {
             claim: number | null;
             /** @default  */
             reason: string;
+            /** @default [] */
+            at: number[];
         };
         /** @description Referenced from deliverable text as a footnote marker, `[^c12]` for number 12. */
         Claim: {

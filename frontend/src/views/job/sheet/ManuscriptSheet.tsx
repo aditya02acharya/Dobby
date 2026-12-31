@@ -10,7 +10,7 @@ import { useIsPhone } from "@/lib/useMediaQuery";
 import { useProof } from "../proof";
 import { useDeciding } from "../digest/deciding";
 import { placesIn } from "../digest/spots";
-import { saidAbout } from "./notes";
+import { faultsIn, saidAbout } from "./notes";
 import { ClauseNumbers } from "./ClauseNumbers";
 import { SelectionVerbs } from "./SelectionVerbs";
 import styles from "./Sheet.module.css";
@@ -41,8 +41,10 @@ export function ManuscriptSheet({ deliverable, content, claims, answers }: Manus
   );
   const version = deliverable.versions.find(({ number }) => number === content.version);
   const drawn = useMemo(() => {
-    const said = version && isNewest && !ended ? saidAbout(job, deliverable.id, version, content.text ?? "") : null;
-    return said && said.spots.length > 0 ? { spots: [...spots, ...said.spots], looks: new Map([...looks, ...said.looks]) } : { spots, looks };
+    if (!version || !isNewest || ended) return { spots, looks };
+    const text = content.text ?? "";
+    const [faults, said] = [faultsIn(job, deliverable.id, text), saidAbout(job, deliverable.id, version, text)];
+    return { spots: [...spots, ...faults.spots, ...said.spots], looks: new Map([...looks, ...faults.looks, ...said.looks]) };
   }, [job, deliverable.id, version, isNewest, ended, content.text, spots, looks]);
   const isPhone = useIsPhone();
   const current = search.check === undefined ? search.claim : undefined;

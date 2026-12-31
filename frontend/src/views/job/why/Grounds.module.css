@@ -1,0 +1,20 @@
+.grounds { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); overflow-wrap: anywhere; }
+.grounds h4 { font-size: var(--t-small); font-weight: 400; color: var(--text-2); }
+/* One line runs down and has an arm to each of them: they hold the statement above. */
+.grounds li { position: relative; padding: 0 0 var(--s4) var(--s5); border-inline-start: 1.5px solid var(--text-2); }
+.grounds li:last-child { padding-bottom: 0; border-color: transparent; }
+.grounds li::before { content: ""; position: absolute; inset-inline-start: -1.5px; top: 0; width: 14px; height: 0.8em; border-block-end: 1.5px solid var(--text-2); }
+.grounds li:last-child::before { border-inline-start: 1.5px solid var(--text-2); }
+.grounds li button { font-weight: 600; line-height: 1.35; }
+.grounds li > span { display: block; font-size: var(--t-small); line-height: 1.4; }
+.grounds li[data-guess] { color: var(--pencil-text); }
+.grounds li[data-guess]::before { border-block-end-color: var(--pencil-line); }
+.grounds li[data-guess] button { color: inherit; }
+.grounds summary { cursor: pointer; }
+.grounds details ul { margin-top: var(--s3); }
+
+@media (max-width: 960px) {
+  .grounds li { padding-bottom: var(--s2); }
+  .grounds :is(li button, summary) { padding-block: 11px 9px; }
+  .grounds li::before { height: calc(11px + 0.8em); }
+}

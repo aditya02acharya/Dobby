@@ -164,7 +164,7 @@ test("With the keyboard alone, an answer leads to the next question, and the las
   await expect(heading).toHaveText("Can the governors decide without a price for a cold meal?");
   await answers(page).first().click();
   await block(page).getByRole("button", { name: "Go on" }).click();
-  await expect(page.getByText("Dobby is at work again.")).toBeVisible();
+  await expect(page.getByText(/Dobby is working on a new version\./)).toBeVisible();
   await expect(block(page)).toHaveCount(0);
 });
 
@@ -223,7 +223,7 @@ test("Whether something arrived is told of the letter itself, and no other words
 
 test("A column with nothing in it has no heading, and a phone no button for it", async ({ page }) => {
   await show(page, "orders");
-  await expect(page.getByRole("button", { name: /^Why/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Why|What it found|\d+ source)/ })).toHaveCount(0);
   if (!isPhone(page)) await expect(page.getByRole("heading", { name: "Why", exact: true }), "the work has its room").toHaveCount(0);
 });
 
@@ -299,6 +299,8 @@ test("No cell is named that nobody chose, and the other sheets stand above the g
   await show(page, "sales");
   await expect(page.locator("[data-lit]").first()).toBeAttached();
   await expect(page.getByRole("gridcell", { name: "O-1187" })).toHaveAttribute("aria-selected", "false");
+  await expect(page.locator('[role="gridcell"][aria-selected="true"], [role="grid"] td[aria-selected="true"]')).toHaveCount(0);
+  await expect(page.getByText(/^Press a cell to see its formula/)).toBeVisible();
   const [sheets, grid] = [await page.getByRole("navigation", { name: "Sheets" }).boundingBox(), await page.getByRole("grid").boundingBox()];
   expect(sheets!.y).toBeLessThan(grid!.y);
   await block(page).getByRole("button", { name: "Show where" }).click();

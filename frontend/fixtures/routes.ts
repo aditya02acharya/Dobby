@@ -564,6 +564,8 @@ export const routes: Record<string, Answer> = {
     return { path, text, size_bytes: text?.length ?? 1_840_000 };
   },
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/content-block": (request) => found(jobIn(request).questions?.[request.params["deliverable"] ?? ""], "page"),
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version/links": (request) =>
+    Object.values(jobIn(request).sites?.[request.params["deliverable"] ?? ""] ?? {}).flatMap(({ body }) => Array.from(body.matchAll(/<a href="((?:https|tel|mailto):[^"]*)"/g), ([, address]) => address)),
   "GET /jobs/:job/why/:ref": (request) => whyOf(jobIn(request).detail, request.params["ref"] ?? ""),
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/site/*": (request): Raw => {
     const { params } = request;

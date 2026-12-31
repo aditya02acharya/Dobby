@@ -1,4 +1,4 @@
-import type { Attention, Command, JobDetail } from "@/api/contract";
+import type { Attention, Check, Command, JobDetail } from "@/api/contract";
 import type { LiveText } from "@/events/live";
 import { fileOfDraft } from "@/events/live";
 import { clock, durationInFull, pastAfterVerb } from "@/lib/time";
@@ -54,7 +54,10 @@ export function headlineOf(facts: HeadFacts): Headline {
   const asked = items.filter(({ kind }) => ASKS.has(kind));
   if (!goesOn(job)) {
     // An answer alone does not start it again.
-    if (pauseOf(job)) return { how, needs: asked.length > 0 ? questionsFor(asked, names) : "", rest: "It stays paused until somebody presses Go on." };
+    if (pauseOf(job)) {
+      const mine = asked.filter((item) => item.may_answer).length;
+      return { how, needs: asked.length > 0 ? questionsFor(asked, names) : "", rest: mine > 0 ? `Answer ${mine === 1 ? "it" : "them"}, then press Go on.` : "It stays paused until somebody presses Go on." };
+    }
     // The limit of the day for all jobs is the one wait that ends without anybody.
     if (items.length > 0 && items.every(({ kind }) => kind === "day_limit")) return { how, needs: "", rest: `It goes on by itself tomorrow.${mayAct ? " You can help." : ""}` };
     // Whoever asked for a job may not be the one who approves what it sends.
@@ -65,10 +68,11 @@ export function headlineOf(facts: HeadFacts): Headline {
   if (asked.length > 0) return { how, needs: questionsFor(asked, names), rest: "Dobby goes on meanwhile." };
   if (job.stall || isAwayLong(job, now) || awayOn(items)) return { how, needs: "", rest: mayAct ? "You can help." : "" };
   // A red mark beside "Nothing for you to do" would leave open who puts it right. Not every repair succeeds.
-  return { how, needs: "", rest: `${how !== REPAIRS && job.checks.some(isRepaired) ? "Dobby tries to repair what is not met. " : ""}Nothing for you to do.` };
+  return { how, needs: "", rest: `${how !== REPAIRS && how !== NEXT && job.checks.some(isRepaired) ? `${job.phase === "check" && !job.away ? "After that Dobby" : "Dobby"} tries to repair what is not met. ` : ""}Nothing for you to do.` };
 }
 
 const REPAIRS = "Dobby is working on what is not met.";
+const NEXT = "Dobby is working on a new version. What you see is the one before it.";
 
 const questionsFor = (asked: HeadFacts["items"], names: string): string =>
   `${numberWord(asked.length)} question${asked.length === 1 ? "" : "s"} for ${asked.some((item) => item.may_answer) ? "you" : names}.`;
@@ -90,14 +94,18 @@ function howOf({ job, live, now, stoppedSince, items }: HeadFacts): string {
     return `${fault ?? (pause ? `${pause.by} paused it ${pastAfterVerb(pause.at, now)}.` : job.activity)}${nothing}`;
   }
   // Once something was checked, what is wrong or only unchecked stands here by name.
-  if (job.status === "waiting") return nothing ? nothing.trim() : isUntouched(job) ? "Made, and not checked yet." : "";
+  if (job.status === "waiting") {
+    if (nothing) return nothing.trim();
+    // What waits for a yes says it itself, with what follows from it.
+    return isUntouched(job) && !items.some((item) => item.kind === "approval" && item.may_answer) ? "There is a draft, not checked yet." : "";
+  }
   if (job.away) return `${AWAY[job.away.with]} Dobby tries again at ${clock(job.away.tries_again_at)}.${nothing}`;
   if (job.status === "queued") return `It waits for its turn.${nothing}`;
   if (job.phase === "triage") return "Dobby is reading what you asked for, and makes numbered lines of it.";
   if (job.stall) return `Dobby is stuck: nothing new for ${durationInFull(minutesSince(job.stall.since, now))}.${nothing}`;
   const away = awayOn(items);
   if (away) return `${away.text}${nothing}`;
-  if (job.phase === "check") return `${nothing ? "Being" : "Made, and being"} checked now.${nothing}`;
+  if (job.phase === "check") return nothing ? `Being checked now.${nothing}` : `The draft is being checked ${job.checks.some(isOutdated) ? "again after a change" : "now"}.`;
   const drafted = live && fileOfDraft(job, live);
   if (drafted) {
     if (job.mode === "direct") return "The answer is being written now.";
@@ -109,11 +117,14 @@ function howOf({ job, live, now, stoppedSince, items }: HeadFacts): string {
     return `${busy === 0 ? "Dobby is" : `${numberWord(busy)} assistant${busy === 1 ? " is" : "s are"}`} at work.${nothing}`;
   }
   const round = job.rounds.at(-1);
-  if (round && job.round > 1 && newest.created_at < round.opened_at) return "Dobby is at work again. What you see is from before.";
+  if (round && job.round > 1 && newest.created_at < round.opened_at) return NEXT;
   if (job.checks.some(isRepaired)) return REPAIRS;
-  if (job.checks.some((check) => check.clause_id !== null && check.status === "stale")) return "Changed since it was checked. Dobby checks it again when it has finished.";
+  if (job.checks.some(isOutdated)) return "Changed since it was checked. Dobby checks it again when it has finished.";
   return newest.number === 1 ? "There is a first version, not checked yet." : "Dobby is still at it. This version is not checked yet.";
 }
+
+/** A line was checked, and the work has changed since. */
+const isOutdated = ({ clause_id: line, status }: Check): boolean => line !== null && status === "stale";
 
 /** No check has looked at what there is now. */
 export const isUntouched = ({ checks }: Pick<JobDetail, "checks">): boolean => checks.every(({ status }) => status === "not_run" || status === "stale");

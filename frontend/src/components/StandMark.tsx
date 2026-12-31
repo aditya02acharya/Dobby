@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
 import styles from "./StandMark.module.css";
 
-/** `none` is a line that Dobby does not check. */
-export type State = "wrong" | "you" | "now" | "met" | "again" | "written" | "open" | "none";
-
-const TICK = <path d="M4.4 9.4 7.7 12.7 13.7 5.6" />;
+/** `none` is a line that needs no check. */
+export type State = "wrong" | "you" | "now" | "met" | "written" | "open" | "none";
 
 const drawn: Record<State, ReactNode> = {
-  met: TICK,
-  again: TICK,
+  met: <path d="M4.4 9.4 7.7 12.7 13.7 5.6" />,
   wrong: <path d="M5 5 13 13M13 5 5 13" />,
   now: <path d="M1 1H17L1 17Z" />,
   you: (
@@ -24,13 +21,12 @@ const drawn: Record<State, ReactNode> = {
 /** For those who cannot see the mark. Beside the sum its words stand already. */
 const words: Record<State, string> = {
   met: "Met",
-  again: "Met before a change",
   wrong: "Not met",
   now: "Being worked on",
   you: "With a question",
   written: "Not checked yet",
   open: "Still to come",
-  none: "Without a check",
+  none: "Needs no check",
 };
 
 /** How one line of what was asked for stands. */

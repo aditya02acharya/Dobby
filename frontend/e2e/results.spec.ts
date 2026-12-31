@@ -107,7 +107,6 @@ test("a line that is too long to draw shows how it begins", async ({ page }) => 
 
 test("a person points at a part of a page, and the correction is about it", async ({ page }) => {
   await open(page, LESSON);
-  if (isPhone(page)) await page.getByRole("button", { name: "Open the page" }).click();
   for (const route of ["Route 5", "Route 2", "Route 5"]) await frame(page).getByRole("radio", { name: route }).check();
   // The button tells the page inside, which takes a moment. A tap before that is a tap on the page.
   const pointing = () => expect(frame(page).locator("dobby-pins")).toHaveCSS("pointer-events", "auto");
@@ -121,10 +120,7 @@ test("a person points at a part of a page, and the correction is about it", asyn
   await accessible(page);
 
   // The mark is in the page itself, so it goes where the page goes.
-  if (isPhone(page)) {
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Open the page" }).click();
-  }
+  if (isPhone(page)) await page.keyboard.press("Escape");
   const pin = frame(page).locator("[data-pin]");
   const button = frame(page).getByRole("button", { name: "Check" });
   // Both at one moment: the mark is drawn for every frame, so two questions can see two pages.
@@ -178,9 +174,7 @@ test("a fault of one version is not said of the next", async ({ page }) => {
   }
   await page.route("**/versions/2/site/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>The second</h1>" }));
   await open(page, `${LESSON}?version=1`);
-  if (isPhone(page)) await page.getByRole("button", { name: "Open the page" }).click();
   await frame(page).locator("h1").evaluate(() => dispatchEvent(new ErrorEvent("error", { message: "quiz is not defined" })));
-  if (isPhone(page)) await page.getByRole("button", { name: "Back to the job" }).click();
   const fault = page.getByText("The page reports a fault: quiz is not defined");
   await expect(fault).toBeVisible();
   await page.getByRole("button", { name: "Show the newest, version 2" }).click();
@@ -229,11 +223,9 @@ test("a page cannot say anything unless it was asked", async ({ page }) => {
 
 test("the full window is the same page and no tab, and Escape leaves it", async ({ page, context }) => {
   await open(page, LESSON);
-  if (!isPhone(page)) {
-    await frame(page).getByRole("radio", { name: "Route 5" }).check();
-    await page.getByRole("button", { name: "Full window" }).click();
-    await expect(frame(page).getByRole("radio", { name: "Route 5" })).toBeChecked();
-  } else await page.getByRole("button", { name: "Open the page" }).click();
+  await frame(page).getByRole("radio", { name: "Route 5" }).check();
+  await page.getByRole("button", { name: "Full window" }).click();
+  await expect(frame(page).getByRole("radio", { name: "Route 5" })).toBeChecked();
   const whole = page.getByRole("region", { name: /in the full window/ });
   expect((await whole.boundingBox())!.width).toBe(page.viewportSize()!.width);
   expect((await whole.boundingBox())!.height).toBe(page.viewportSize()!.height);
@@ -340,7 +332,6 @@ test("what one missing package leaves open is accepted once", async ({ page }) =
 
 test("a page that somebody uses stays as they left it until they ask for the new version", async ({ page }) => {
   await open(page, LESSON);
-  if (isPhone(page)) await page.getByRole("button", { name: "Open the page" }).click();
   await frame(page).getByLabel("Route 9").check();
   await page.route("**/api/jobs/job_lesson", async (route) => {
     const response = await route.fetch();
@@ -363,13 +354,9 @@ test("a page that somebody uses stays as they left it until they ask for the new
   const offer = page.getByRole("button", { name: "Show the new version" });
   await expect(offer).toBeVisible();
   await expect(frame(page).getByLabel("Route 9")).toBeChecked();
-  if (isPhone(page)) {
-    // Once it is closed, its download is the newest too.
-    await page.getByRole("button", { name: "Back to the job" }).click();
-    await expect(page.getByRole("button", { name: "Version 2" })).toBeVisible();
-    await page.getByRole("button", { name: "Open the page" }).click();
-  } else await offer.click();
+  await offer.click();
   await expect(frame(page).getByRole("heading", { name: "The second" })).toBeVisible();
+  if (isPhone(page)) expect((await page.locator("iframe").boundingBox())!.height, "not as high as the one before").toBeLessThan(844);
   await expect(offer).toHaveCount(0);
 });
 

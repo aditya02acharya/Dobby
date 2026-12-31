@@ -82,7 +82,7 @@ test("an earlier round shows the disagreement it had", async ({ page }) => {
     await route.fulfill({ response, json: { ...(await response.json()), conflicts: [conflict] } });
   });
   await open(page, "/jobs/job_chargers?round=2");
-  await inPanel(page, "Why");
+  await inPanel(page, "What it found");
   await page.getByText("1 smaller thing, nothing to do").click();
   await page.getByText("Two dates for the connection").click();
   await expect(page.getByText("Second quarter")).toBeVisible();
@@ -120,7 +120,7 @@ test("a job of forty-one rounds shows five of them, and goes on from any", async
   await expect(page.getByText("From the result of round 7.")).toBeVisible();
   const body = await sent(page, () => page.getByRole("button", { name: "Start round 42" }).click());
   expect(body).toMatchObject({ kind: "revise", from_round: 7, text: "" });
-  await expect(page.getByText(/^Dobby is at work again\./)).toBeAttached();
+  await expect(page.getByText(/^Dobby is working on a new version\./)).toBeAttached();
 });
 
 test("a new round has terms of its own", async ({ page }) => {
@@ -185,7 +185,7 @@ test("after the end, a line judged with words that do not concern it is checked 
 test("one assistant is corrected or stopped by itself", async ({ page }) => {
   await open(page, "/jobs/job_chargers");
   const assistants = page.getByRole("region", { name: "Assistants" });
-  await inPanel(page, "Why");
+  await inPanel(page, "What it found");
   await expect(assistants.getByRole("heading", { name: "Birch" })).toBeVisible();
   await accessible(page);
   await assistants.getByRole("button", { name: "Birch" }).click();
@@ -193,7 +193,7 @@ test("one assistant is corrected or stopped by itself", async ({ page }) => {
   await expect(page.getByText(/Only to Birch\./)).toBeVisible();
   await field(page).fill("Birch Town, please.");
   expect(await sent(page, () => page.getByRole("button", { name: "Send", exact: true }).click())).toMatchObject({ strand_id: "st_birch" });
-  await inPanel(page, "Why");
+  await inPanel(page, "What it found");
   await assistants.getByRole("button", { name: "Cedar" }).click();
   await assistants.getByRole("button", { name: "Stop it" }).last().click();
   await expect(assistants.getByRole("button", { name: "Cedar" })).toHaveCount(0);

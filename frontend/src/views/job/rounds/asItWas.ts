@@ -24,6 +24,7 @@ export function asItWas(job: JobDetail, round: RoundDetail): JobDetail {
     checks: round.checks,
     choices: round.choices,
     outcome: round.outcome,
+    guesses: round.outcome?.guesses ?? [],
     sources,
     claims: job.claims.flatMap((claim) => claimThen(claim, known)),
     deliverables: job.deliverables.flatMap((file) => {

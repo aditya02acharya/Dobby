@@ -31,7 +31,7 @@ import styles from "./specimen.module.css";
 const report = partial.contents[0]!;
 const paper = depot.contents.find((each) => each.deliverable_id === "del_paper" && each.version === 6)!;
 
-const STATES: readonly State[] = ["wrong", "you", "now", "met", "again", "written", "open"];
+const STATES: readonly State[] = ["wrong", "you", "now", "met", "written", "open"];
 
 function Specimen() {
   const [claim, setClaim] = useState<number | null>(3);

@@ -18,13 +18,15 @@
 .widths { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s5); width: 100%; font-size: var(--t-small); }
 .widths button[aria-pressed="true"] { font-weight: 700; text-decoration-color: currentColor; }
 .pointing { display: flex; gap: var(--s4); margin-inline-start: auto; align-items: baseline; }
-.frame { margin-inline: auto; width: 100%; height: min(78dvh, 900px); background: #fff; border: 1px solid var(--sheet-edge); }
-.frame[hidden] { display: none; }
+/* Its edge takes no room, so that a frame as high as its page has nothing to scroll. */
+.frame { margin-inline: auto; width: 100%; height: min(78dvh, 900px); background: #fff; box-shadow: 0 0 0 1px var(--sheet-edge); }
 .frame[data-narrow] { width: 390px; max-width: 100%; }
 .frame iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: light; }
+/* The page can be longer than the window, and somebody has just pressed in the middle of it. */
+.refused { position: sticky; bottom: 0; width: 100%; padding: var(--s3) 0; background: var(--booth); overflow-wrap: anywhere; }
 .site[data-full] { position: fixed; inset: 0; z-index: 45; background: var(--booth); grid-template-rows: auto minmax(0, 1fr); gap: 0; }
 .site[data-full] .widths { padding: var(--s2) var(--s4); font-size: var(--t-body); }
-.site[data-full] .frame { height: 100%; border: 0; border-top: var(--hair); }
+.site[data-full] .frame { height: 100%; }
 
 .questions { font-size: var(--t-small); line-height: 1.4; }
 .questions summary { font-size: var(--t-body); font-weight: 700; }
@@ -33,4 +35,4 @@
 .questions li { padding: var(--s2) 0; border-top: var(--hair); display: grid; gap: 2px; }
 .answer { font-weight: 700; }
 
-@media (max-width: 960px) { .picture > :first-child { padding: var(--s3); } .widths button { min-height: 40px; } .questions { padding-top: var(--s6); } }
+@media (max-width: 960px) { .refused { bottom: 60px; } .site[data-full] .refused { padding-inline: var(--s4); } .picture > :first-child { padding: var(--s3); } .widths button { min-height: 40px; } .questions { padding-top: var(--s6); } }

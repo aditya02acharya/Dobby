@@ -52,8 +52,21 @@ const layerWords: Record<string, string> = {
   job: "The limits of this job say",
 };
 
+/** What the server says when it asks despite a permission, the one that weighs most first. A repeat is asked about whatever was read. */
+const DESPITE: readonly (readonly [RegExp, string])[] = [
+  [/^(?:Exactly this was already done|This job has already sent exactly this|The same was done after)\b/, "This repeats something it has already done, so it has to ask all the same."],
+  [/^This may repeat an earlier action\b/, "This may repeat something it has already done, so it has to ask all the same."],
+  [/^With this action it could send private material out\b/, "What it has read means that it has to ask all the same."],
+  [/^Dobby assumed\b/, "This may rest on something that nobody has confirmed, so it has to ask all the same."],
+];
+
+/** Why it asks although it may do such things. No cause is told that the server does not name. */
+function despite({ exposure }: Pick<Action, "exposure">): string {
+  return DESPITE.find(([says]) => exposure.some((line) => says.test(line)))?.[1] ?? "This one has to ask all the same.";
+}
+
 /** The permission that applies, and who set it. */
-function ruleWords(action: Action, job: JobDetail): string | null {
+export function ruleWords(action: Action, job: JobDetail): string | null {
   const permission = job.limits.permissions[action.verb];
   if (permission === undefined) return null;
   const source = job.limits.sources.find((each) => each.field === `permissions.${action.verb}` || each.field === "permissions");
@@ -61,7 +74,7 @@ function ruleWords(action: Action, job: JobDetail): string | null {
   const says = line ? `Line ${line.number} of the brief says` : (layerWords[source?.layer ?? ""] ?? "The limits say");
   const rule = {
     ask: `that a person decides before this job may ${verbWords[action.verb]} anything.`,
-    allow: `that it may ${verbWords[action.verb]} without asking. What it has read means that it has to ask all the same.`,
+    allow: `that it may ${verbWords[action.verb]} without asking. ${despite(action)}`,
     deny: `that this job may not ${verbWords[action.verb]}.`,
   }[permission];
   return `${says} ${rule}`;

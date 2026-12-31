@@ -36,7 +36,9 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
 
   // Cells that are only asked about may be far down, and one that nobody chose would be named over other rows.
   const brought = first?.sheet === index && !("look" in first && first.look.lit && first.key !== went) ? first : null;
-  const chosen = at?.sheet === index && !(brought && at.went !== went) ? at : (brought ?? { row: 0, column: 0 });
+  const picked = at?.sheet === index && !(brought && at.went !== went) ? at : brought;
+  /** Where the keyboard comes in. Nothing is said about a cell that nobody picked. */
+  const chosen = picked ?? { row: 0, column: 0 };
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
@@ -84,13 +86,19 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
         </nav>
       )}
       <div className={styles.head}>
-      <p className={styles.formula} aria-live="polite">
-        <b>{named}</b>
-        <CellWords content={content} index={index} row={chosen.row} column={chosen.column} failed={checkAt(chosen.row, chosen.column) !== undefined || marksAt(chosen.row, chosen.column).some(({ look }) => look.wrong)} />
+      <p className={picked ? styles.formula : styles.hint} aria-live="polite">
+        {picked ? (
+          <>
+            <b>{named}</b>
+            <CellWords content={content} index={index} row={chosen.row} column={chosen.column} failed={checkAt(chosen.row, chosen.column) !== undefined || marksAt(chosen.row, chosen.column).some(({ look }) => look.wrong)} />
+          </>
+        ) : (
+          `Press a cell to see its formula${mayAct ? ", or to correct it" : ""}.`
+        )}
       </p>
-      {mayAct && <TextButton onClick={correct}>Correct it</TextButton>}
+      {picked && mayAct && <TextButton onClick={correct}>Correct it</TextButton>}
       </div>
-      {marksAt(chosen.row, chosen.column).map(
+      {picked && marksAt(chosen.row, chosen.column).map(
         ({ key, look }) =>
           look.note && (
             <div key={key} className={styles.note}>
@@ -123,18 +131,19 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
                     const marks = marksAt(rowIndex, column);
                     const drawnAs = marks.find(({ look }) => look.becomes || look.adds)?.look;
                     const isWrong = check !== undefined || marks.some(({ look }) => look.wrong);
-                    const isChosen = chosen.row === rowIndex && chosen.column === column;
+                    const isHere = chosen.row === rowIndex && chosen.column === column;
                     return (
                       // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the grid listens for keys
                       <td
                         key={columnName(column)}
-                        tabIndex={isChosen ? 0 : -1}
-                        aria-selected={isChosen}
+                        tabIndex={isHere ? 0 : -1}
+                        aria-selected={isHere && picked !== null}
                         data-bad={isWrong ? "" : undefined}
                         data-lit={marks.some(({ look }) => look.lit) || undefined}
                         data-spot={marks.map(({ key }) => key).join(" ") || undefined}
                         data-number={looksLikeNumber(row[column]) || undefined}
                         colSpan={column === drawn - 1 ? columns - column : undefined}
+                        onFocus={() => !picked && setAt({ sheet: index, row: rowIndex, column, went })}
                         onClick={() => choose(rowIndex, column)}
                       >
                         {drawnAs?.becomes ? <del>{row[column] ?? ""}</del> : (row[column] ?? "")}

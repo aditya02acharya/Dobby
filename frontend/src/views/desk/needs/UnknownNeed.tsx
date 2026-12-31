@@ -3,7 +3,7 @@ import { afterwards } from "@/api/afterwards";
 import { useResolveAction } from "@/api/jobs";
 import { phrase } from "@/lib/words";
 import { Ask } from "@/views/job/digest/Ask";
-import { itHappened } from "@/views/job/digest/answers";
+import { itHappened, leaveItOpen } from "@/views/job/digest/answers";
 import type { NeedProps } from "./Needs";
 
 /** Something was done and nobody can say whether it arrived. Doing it again could do it twice. */
@@ -23,9 +23,12 @@ export function UnknownNeed({ item, onSettled }: NeedProps) {
         )
       }
       under={
-        <Link to="/jobs/$id/approve/$actionId" params={{ id: job, actionId: action.id }}>
-          {action.tool === "email" ? "See the email" : "See what it was"}
-        </Link>
+        <>
+          <Link to="/jobs/$id/approve/$actionId" params={{ id: job, actionId: action.id }}>
+            {action.tool === "email" ? "See the email" : "See what it was"}
+          </Link>
+          <span className="quiet">{leaveItOpen}</span>
+        </>
       }
     />
   );

@@ -26,11 +26,12 @@ export function Brief() {
   /** Lines taken out on this visit, so that a slip can be undone where it happened. */
   const [takenOut, setTakenOut] = useState<ReadonlySet<string>>(new Set());
   const lines = useLines();
+  const unread = unreadOf(job).length;
   const gone = job.brief.clauses.filter((clause) => !clause.active && takenOut.has(clause.id));
 
   return (
     <Panel title={<Title />} open={search.panel === "brief"} onClose={() => open(undefined)} className={styles.brief}>
-      {lines.length > 0 && <Tally lines={lines} isOver={ended} />}
+      {lines.length > 0 && <Tally lines={lines} isOver={ended} unread={unread} />}
       <AskedThen />
       <NotRead />
       {lines.length + gone.length === 0 ? (
@@ -63,6 +64,7 @@ export function BriefInWork() {
   const { job, search, open } = useProof();
   const seesWork = isMade(job);
   const lines = useLines();
+  const unread = unreadOf(job).length;
   const asks = useItems().length > 0;
   if (lines.length === 0) {
     return (
@@ -85,10 +87,10 @@ export function BriefInWork() {
         <h2>
           <Asked />
         </h2>
-        <TextButton onClick={() => open("brief")}>{`All ${count(lines.length, "line")}`}</TextButton>
+        <TextButton onClick={() => open("brief")}>{`All ${count(lines.length + unread, "line")}`}</TextButton>
       </div>
-      <Tally lines={lines} />
-      {seen.length + unreadOf(job).length > 0 && (
+      <Tally lines={lines} unread={unread} />
+      {seen.length + unread > 0 && (
         <ol className={styles.clauses} aria-label="Lines with news">
           {seen.map((line) => (
             <ClauseItem key={line.clause.id} line={line} onTakenOut={() => open("brief")} />
@@ -112,10 +114,10 @@ export function useLines(): LineStanding[] {
 }
 
 /** The sum of the marks, which is the key to them too. It stays in sight while the list moves under it. */
-function Tally({ lines, isOver = false }: { lines: readonly LineStanding[]; isOver?: boolean }) {
+function Tally({ lines, isOver = false, unread }: { lines: readonly LineStanding[]; isOver?: boolean; unread: number }) {
   return (
     <ul className={styles.tally} aria-label="How the lines stand">
-      {tallyOf(lines, isOver).map(({ state, words }) => (
+      {tallyOf(lines, isOver, unread).map(({ state, words }) => (
         <li key={state}>
           <StandMark state={state} quiet />
           {words}
@@ -134,19 +136,22 @@ function Unread() {
     <>
       {unreadOf(job).map((command) => (
         <li key={command.id} className={styles.unread}>
-          <p className={`${styles.cut} ink`} dir="auto">
-            {command.text || "What you added"}
-            {about(command, job)}
-          </p>
-          <p>
-            {`${whose(command, me)} added this. ${readsLater(job)}`}{" "}
-            {mayAct && (
-              <TextButton aria-label={`Take it back: ${command.text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: command.id, withdrawn: true })}>
-                Take it back
-              </TextButton>
-            )}
-          </p>
-          {change.error && <Problem error={change.error} />}
+          <StandMark state="open" />
+          <div>
+            <p className={`${styles.cut} ink`} dir="auto">
+              {command.text || "What you added"}
+              {about(command, job)}
+            </p>
+            <p>
+              {`${whose(command, me)} added this. ${readsLater(job)}`}{" "}
+              {mayAct && (
+                <TextButton aria-label={`Take it back: ${command.text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: command.id, withdrawn: true })}>
+                  Take it back
+                </TextButton>
+              )}
+            </p>
+            {change.error && <Problem error={change.error} />}
+          </div>
         </li>
       ))}
     </>

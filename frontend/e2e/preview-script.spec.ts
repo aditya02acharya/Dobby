@@ -22,7 +22,8 @@ async function show(page: Page, html = LESSON) {
   }, html);
   const frame = page.frameLocator("iframe");
   await frame.getByRole("button", { name: "Check" }).waitFor();
-  const said = () => page.evaluate(() => (window as unknown as { said: unknown[] }).said);
+  /** Without what it tells of itself: that it is there, each press, and how high it is. */
+  const said = () => page.evaluate(() => (window as unknown as { said: { kind: string }[] }).said.filter(({ kind }) => !["opened", "pressed", "height"].includes(kind)));
   const tell = (on: boolean, pins: string[] = []) =>
     page.evaluate(
       ([wanted, marks]) => document.querySelector("iframe")!.contentWindow!.postMessage({ dobby: 1, kind: "point", on: wanted, pins: marks }, "*"),

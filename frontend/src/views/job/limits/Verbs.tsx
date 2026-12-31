@@ -43,11 +43,12 @@ function Controls() {
   );
 }
 
-export function GoOnButton() {
+/** `isFirst`: nothing has to be answered before. */
+export function GoOnButton({ isFirst }: { isFirst: boolean }) {
   const resume = useControl("resume");
   return (
     <>
-      <Button look="ink" busy={resume.busy} onClick={() => resume.press()}>
+      <Button look={isFirst ? "ink" : "plain"} busy={resume.busy} onClick={() => resume.press()}>
         Go on
       </Button>
       {resume.error && <Problem error={resume.error} />}

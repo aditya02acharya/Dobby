@@ -2,6 +2,7 @@
 .head { display: flex; align-items: center; border-bottom: 1px solid var(--text); padding-inline-end: var(--s3); font-size: var(--t-small); }
 .head > button { flex: none; }
 .formula { flex: 1; display: grid; grid-template-columns: 60px minmax(0, 1fr); font-size: var(--t-body); }
+.hint { flex: 1; padding: 8px 12px; color: var(--text-2); }
 .formula > * { padding: 8px 12px; overflow-wrap: anywhere; }
 .formula b { border-inline-end: var(--hair); }
 .formula em { color: var(--fail); font-style: normal; font-weight: 600; margin-inline-start: var(--s2); }

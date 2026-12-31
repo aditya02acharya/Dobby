@@ -90,7 +90,7 @@ function Need({ item, here, aside, after, askedAt, onSettled }: NeedProps & { he
         <h3 dir="auto">{titleOf(item)}</h3>
         {aside}
       </div>
-      {item.may_answer ? <Decision item={item} onSettled={onSettled} /> : <Waits item={item} />}
+      {item.may_answer ? <Decision item={item} here={here} onSettled={onSettled} /> : <Waits item={item} />}
       {after}
     </li>
   );
@@ -125,7 +125,7 @@ function Waits({ item }: { item: Attention }) {
   return <Ask ask={{ id: item.id, look_for: reasonOf(item), ...(item.question && askOf(item.question)) }} waitsFor={names} onAnswer={() => undefined} />;
 }
 
-function Decision({ item, onSettled }: NeedProps) {
+function Decision({ item, here, onSettled }: NeedProps & { here: boolean }) {
   switch (item.kind) {
     case "question":
       return <QuestionNeed item={item} onSettled={onSettled} />;
@@ -144,7 +144,7 @@ function Decision({ item, onSettled }: NeedProps) {
     case "away":
       return <AwayNeed item={item} onSettled={onSettled} />;
     default:
-      return <Elsewhere item={item} />;
+      return <Elsewhere item={item} here={here} />;
   }
 }
 
@@ -170,11 +170,11 @@ function Unseen({ item, action }: { item: Attention; action: Action }) {
   const { done } = effectOf(action);
   const isUnseen = job !== undefined && isUntouched(job);
   if (!outside && !isUnseen) return null;
-  return <p>{[outside && `It goes ${outside.replace(/^O/, "o")}.`, isUnseen && `After your yes it is ${done}, and only then checked.`].filter(Boolean).join(" ")}</p>;
+  return <p>{[outside && `It goes ${outside.replace(/^O/, "o")}.`, isUnseen && `After your yes it is ${done} as it stands, before any check.`].filter(Boolean).join(" ")}</p>;
 }
 
 /** A decision that needs more than a line to make, so it is made on a page of its own. */
-function Elsewhere({ item }: { item: Attention }) {
+function Elsewhere({ item, here }: { item: Attention; here: boolean }) {
   return (
     <>
       {reasonOf(item) && <p>{reasonOf(item)}</p>}
@@ -182,7 +182,8 @@ function Elsewhere({ item }: { item: Attention }) {
       <p className={styles.acts}>
         {item.action && item.job_id !== null ? (
           <ButtonLink look="ink" to="/jobs/$id/approve/$actionId" params={{ id: item.job_id, actionId: item.action.id }}>
-            Read it and decide
+            {/* On the page of the job its words stand below already. */}
+            {here ? "Say yes or no" : "Read it and decide"}
           </ButtonLink>
         ) : item.kind === "tool_change" ? (
           <ButtonLink to="/setup" search={{ part: "connections" }}>

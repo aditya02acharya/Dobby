@@ -25,9 +25,9 @@ const statements = [
   "Station Road 31 has no balcony.",
 ];
 
-const value = (text: string, from: number | null, reason = ""): ChoiceValue => ({ text, claim: from, reason });
+const value = (text: string, from: number | null, reason = ""): ChoiceValue => ({ text, claim: from, reason, at: [] });
 const option = (name: string, values: ChoiceValue[], more: Partial<ChoiceOption> = {}): ChoiceOption => ({ name, values, out: "", beaten_by: "", ...more });
-const criterion = (name: string, importance: ChoiceCriterion["importance"], said = "", limit = ""): ChoiceCriterion => ({ name, importance, said, limit, set_by: "" });
+const criterion = (name: string, importance: ChoiceCriterion["importance"], said = "", limit = ""): ChoiceCriterion => ({ name, importance, said, limit, set_by: "", limit_at: null, less_is_better: null });
 
 const harbour = option("Harbour Row 12", [value("1,160 €", 4), value("20 to 25 minutes", 5), value("38 dB", 6), value("Yes", 7)]);
 const elm = option("Elm Street 4", [
@@ -41,7 +41,21 @@ const rest = [
   option("Mill Lane 7", [value("1,420 €", 8), value("10 minutes", 9), value("", null), value("Yes", 10)], { out: "1,420 € is over your limit of 1,300 €" }),
 ];
 
-const choice: Choice = {
+/** As the server places them. Yes and no have no place. */
+const ENDS: Record<string, [number, number]> = { rent: [980, 1420], "way to work": [10, 40], "noise at night": [38, 55] };
+function scale(name: string, text: string): number[] {
+  const ends = ENDS[name];
+  return ends ? (text.replace(",", "").match(/\d+/g) ?? []).map((each) => (Number(each) - ends[0]) / (ends[1] - ends[0])) : [];
+}
+function placed(from: Choice): Choice {
+  return {
+    ...from,
+    criteria: from.criteria.map((each) => ({ ...each, limit_at: scale(each.name, each.limit)[0] ?? null, less_is_better: each.name in ENDS ? true : null })),
+    options: from.options.map((one) => ({ ...one, values: one.values.map((each, index) => ({ ...each, at: scale(from.criteria[index]!.name, each.text) })) })),
+  };
+}
+
+const choice: Choice = placed({
   id: "cho_flat",
   number: 1,
   question: "Which of the four flats should we take?",
@@ -63,7 +77,7 @@ const choice: Choice = {
   text_says: "",
   question_id: null,
   changed_at: at("2026-12-28 10:21"),
-};
+});
 
 const paper = `# Which flat
 
@@ -129,7 +143,7 @@ export const flat: JobFixture = {
   weighed: {
     "way to work none": {
       ...choice,
-      options: [elm, harbour, ...rest],
+      options: placed({ ...choice, options: [elm, harbour, ...rest] }).options,
       winner: "Elm Street 4",
       close: true,
       result: "Elm Street 4 comes first, but it is close.",

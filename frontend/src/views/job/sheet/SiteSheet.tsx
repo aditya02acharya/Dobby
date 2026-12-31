@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Deliverable } from "@/api/contract";
+import type { Claim, Deliverable } from "@/api/contract";
 import { siteUrl, useHasSite } from "@/api/deliverables";
-import { Button, TextButton } from "@/components/Button";
+import { TextButton } from "@/components/Button";
 import { readMessage, toPage } from "@/lib/pointing";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { useProof } from "../proof";
 import { NoPreview } from "./NoPreview";
 import styles from "./Pages.module.css";
+import { useWaysOut } from "./useWaysOut";
 
 export interface SiteSheetProps {
   deliverable: Deliverable;
+  claims: readonly Claim[];
   version: number;
   /** There is a newer version. It would begin the page anew, so somebody has to ask for it. */
   onNew?: (() => void) | undefined;
@@ -18,21 +20,23 @@ export interface SiteSheetProps {
 const none: readonly never[] = [];
 
 /**
- * A page, running. The frame has no access to Dobby, to the network or to this page. A person can
- * point at a part of it, and the instruction they write is then about that part.
+ * A page, running. The frame has no access to Dobby, to the network or to this page. A
+ * person can point at a part of it, and the instruction they write is then about that part. On a phone
+ * it is as high as the page in it and scrolls with the job.
  */
-export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
+export function SiteSheet({ deliverable, claims, version, onNew }: SiteSheetProps) {
   const { job, mayAct, about, instruct } = useProof();
   const isPhone = useIsPhone();
   const [narrow, setNarrow] = useState(false);
   const [full, setFull] = useState(false);
   const [pointing, setPointing] = useState(false);
   const [failed, setFailed] = useState<{ version: number; text: string } | null>(null);
-  /** On a phone the page is loaded when somebody opens it, and then stays as they left it. */
-  const [opened, setOpened] = useState(false);
+  /** On a phone. None for a page that is made for a window. */
+  const [high, setHigh] = useState<{ version: number; height: number | null } | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const hasSite = useHasSite(job.id, deliverable.id, version, true);
+  const { hear, refused } = useWaysOut(deliverable.id, version, claims, full);
   const places = (about?.deliverableId === deliverable.id && about.places) || none;
 
   const tell = useCallback(() => {
@@ -50,10 +54,13 @@ export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
     const listen = (event: MessageEvent) => {
       if (event.source === null || event.source !== frame.current?.contentWindow) return;
       const message = readMessage(event.data);
-      if (message?.kind === "escape") leave();
-      if (message?.kind === "failed") setFailed({ version, text: message.text });
+      if (!message) return;
+      hear(message, frame.current.contentWindow);
+      if (message.kind === "escape") leave();
+      if (message.kind === "failed") setFailed((first) => (first?.version === version ? first : { version, text: message.text }));
+      if (message.kind === "height") setHigh({ version, height: message.height });
       // One that was not asked for is only a page trying to put words into the field.
-      if (message?.kind !== "pointed" || !pointing) return;
+      if (message.kind !== "pointed" || !pointing) return;
       setPointing(false);
       setFull(false);
       const others = places.filter(({ selector }) => selector !== message.place.selector);
@@ -61,13 +68,7 @@ export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
     };
     addEventListener("message", listen);
     return () => removeEventListener("message", listen);
-  }, [pointing, places, instruct, leave, deliverable.id, version]);
-
-  // On a phone nobody looks at a page that is closed, and one that is out of date is not to be downloaded.
-  const closed = isPhone && !full;
-  useEffect(() => {
-    if (closed) onNew?.();
-  }, [closed, onNew]);
+  }, [pointing, places, instruct, leave, hear, deliverable.id, version]);
 
   useEffect(() => {
     if (!full) return undefined;
@@ -83,6 +84,7 @@ export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
   }, [full]);
 
   if (hasSite.data === false || hasSite.error) return <NoPreview filename={deliverable.filename} />;
+  const height = isPhone && !full && high?.version === version ? high.height : null;
   const address = siteUrl(job.id, deliverable.id, version, "");
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape leaves the full window from anywhere in it
@@ -96,42 +98,32 @@ export function SiteSheet({ deliverable, version, onNew }: SiteSheetProps) {
         if (event.key === "Escape") leave();
       }}
     >
-      {isPhone && !full ? (
-        <Button
-          onClick={() => {
-            setOpened(true);
-            setFull(true);
-          }}
-        >Open the page</Button>
-      ) : (
-        <div className={styles.widths}>
-          {!full && (
-            <>
-              <TextButton aria-pressed={!narrow} onClick={() => setNarrow(false)}>
-                Full width
-              </TextButton>
-              <TextButton aria-pressed={narrow} onClick={() => setNarrow(true)}>
-                As on a phone
-              </TextButton>
-            </>
-          )}
-          {onNew && <TextButton onClick={onNew}>Show the new version</TextButton>}
-          <TextButton onClick={() => setFull(!full)}>{full ? "Back to the job" : "Full window"}</TextButton>
-          {mayAct && (
-            <span className={styles.pointing}>
-              {pointing && <span role="status">Tap the part you mean</span>}
-              <TextButton aria-pressed={pointing} onClick={() => setPointing(!pointing)}>
-                {pointing ? "Stop pointing" : places.length > 0 ? "Point at something else" : "Point at something"}
-              </TextButton>
-            </span>
-          )}
-        </div>
-      )}
-      {(!isPhone || opened) && (
-        <div className={styles.frame} hidden={isPhone && !full} data-narrow={(narrow && !full) || undefined}>
-          <iframe ref={frame} title={`${deliverable.title}, running`} src={address} sandbox="allow-scripts allow-forms allow-modals" onLoad={tell} />
-        </div>
-      )}
+      <div className={styles.widths}>
+        {!full && !isPhone && (
+          <>
+            <TextButton aria-pressed={!narrow} onClick={() => setNarrow(false)}>
+              Full width
+            </TextButton>
+            <TextButton aria-pressed={narrow} onClick={() => setNarrow(true)}>
+              As on a phone
+            </TextButton>
+          </>
+        )}
+        {onNew && <TextButton onClick={onNew}>Show the new version</TextButton>}
+        <TextButton onClick={() => setFull(!full)}>{full ? "Back to the job" : "Full window"}</TextButton>
+        {mayAct && (
+          <span className={styles.pointing}>
+            {pointing && <span role="status">Tap the part you mean</span>}
+            <TextButton aria-pressed={pointing} onClick={() => setPointing(!pointing)}>
+              {pointing ? "Stop pointing" : places.length > 0 ? "Point at something else" : "Point at something"}
+            </TextButton>
+          </span>
+        )}
+      </div>
+      <div className={styles.frame} style={height === null ? undefined : { height }} data-narrow={(narrow && !full) || undefined}>
+        <iframe key={version} ref={frame} title={`${deliverable.title}, running`} src={address} sandbox="allow-scripts allow-forms allow-modals" onLoad={tell} />
+      </div>
+      {refused && <p role="status" className={styles.refused}>{refused}</p>}
       {failed?.version === version && <p role="status">{`The page reports a fault: ${failed.text}`}</p>}
     </section>
   );

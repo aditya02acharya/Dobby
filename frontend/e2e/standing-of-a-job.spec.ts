@@ -108,16 +108,16 @@ test("two things come one after the other, and an answer leads to the next", asy
   const first = await block(page).getByRole("heading").innerText();
   await expect(block(page)).toContainText("1 of 2");
   // What comes after is named, because the list of lines need not have it.
-  const next = block(page).getByRole("button", { name: /^Next: / });
-  const second = (await next.innerText()).replace("Next: ", "");
+  const next = block(page).getByRole("button", { name: /^Or first: / });
+  const second = (await next.innerText()).replace("Or first: ", "");
   expect(second).not.toBe(first);
   await next.click();
   await expect(block(page)).toContainText("2 of 2");
   await expect(block(page).getByRole("heading")).toHaveText(second);
-  await expect(block(page)).toContainText(/After your yes it is sent, and only then checked|The lease names/);
-  if (await block(page).getByRole("link", { name: "Read it and decide" }).isVisible()) await block(page).getByRole("button", { name: /^Next: / }).click();
+  await expect(block(page)).toContainText(/After your yes it is sent as it stands, before any check|The lease names/);
+  if (await block(page).getByRole("link", { name: "Say yes or no" }).isVisible()) await block(page).getByRole("button", { name: /^Or first: / }).click();
   const sent = page.waitForRequest((request) => request.url().endsWith("/answer"));
-  await block(page).getByRole("button", { name: /^Goes to J\. Okafor/ }).click();
+  await block(page).getByRole("button", { name: /^That is right/ }).click();
   expect((await sent).postDataJSON()).toMatchObject({ answer: "Goes to J. Okafor, who signed the lease for Holmbridge" });
   await expect(block(page).getByRole("heading")).toHaveText(/^Email “End of the lease/);
   await expect(block(page)).not.toContainText("of 2");
@@ -155,11 +155,10 @@ test("what somebody is answering stays under their hands when another thing come
 test("a job that only sends something shows it while it waits for a yes, and not only at the end", async ({ page }) => {
   await changed(page, "letterwaits", (job) => (job.deliverables = []));
   await show(page, "letterwaits");
-  await expect(head(page)).toContainText("Made, and not checked yet.");
   await expect(page.getByText("Subject", { exact: true })).toBeVisible();
   // It goes out before it is checked, and why Dobby wants to send it is told where it is decided.
-  if (await block(page).getByRole("heading", { name: /^Who/ }).isVisible()) await block(page).getByRole("button", { name: /^Next: / }).click();
-  await expect(block(page)).toContainText("After your yes it is sent, and only then checked.");
+  if (await block(page).getByRole("heading", { name: /^Who/ }).isVisible()) await block(page).getByRole("button", { name: /^Or first: / }).click();
+  await expect(block(page)).toContainText("After your yes it is sent as it stands, before any check.");
   await expect(block(page)).not.toContainText("You asked for it to be sent");
   await fits(page);
 });
@@ -215,7 +214,7 @@ test("somebody without rights reads for whom a job waits, and nowhere that it is
   await expect(head(page)).toContainText("It waits for Mara Lindqvist.");
   await expect(page.getByText("Waiting", { exact: true })).toBeVisible();
   await expect(page.getByText(/for you$/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^(Pause|Stop|Tell Dobby|Read it and decide)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Pause|Stop|Tell Dobby|Say yes or no)/ })).toHaveCount(0);
 });
 
 test("a sentence in Arabic begins beside its question", async ({ page }) => {
@@ -289,6 +288,57 @@ test("a file is a draft until the job has ended", async ({ page }) => {
   await open(page, "/jobs/job_roof");
   await expect(page.getByRole("tab").first()).toBeVisible();
   await expect(page.getByRole("tab", { name: /draft/ })).toHaveCount(0);
+});
+
+test("the words that a check found wrong are marked in the work, with the line they fail", async ({ page }) => {
+  await changed(page, "justcorrected", (job) => {
+    const line = job.brief.clauses[0]!;
+    const check = job.checks.find((each) => each.clause_id === line.id)!;
+    Object.assign(check, { status: "failed", required: true, accepted_in: null, summary: "The boat is too early.", proofs: [{ label: "Where", kind: "text", content: "10:00 to 13:00 canoe tour.", deliverable_id: null, version: null, page: null }] });
+  });
+  await show(page, "justcorrected");
+  await expect(work(page).locator("[data-wrong]").first()).toContainText("canoe tour");
+  await expect(work(page).getByText("Line 1 is not met.")).toBeVisible();
+  await expect(work(page), "what is wrong stands beside the line").not.toContainText("The boat is too early.");
+});
+
+test("two long names of files share the line, and each says that it is cut", async ({ page }) => {
+  await changed(page, "usecondrepair", (job) => {
+    const [file] = job.deliverables;
+    job.deliverables = [{ ...file!, title: "Leistungsbeschreibung mit Baubeschreibung" }, { ...file!, id: "dlv_second", title: "Massenermittlung und Kostenrahmen nach DIN 276" }];
+  });
+  await show(page, "usecondrepair");
+  const line = page.getByRole("tablist", { name: "Files" });
+  await expect(line.getByRole("tab")).toHaveCount(2);
+  expect(await line.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBeLessThanOrEqual(1);
+  if (!isPhone(page)) {
+    await page.getByRole("button", { name: "All 2 files" }).click();
+    await expect(page.getByRole("dialog").getByText("Massenermittlung und Kostenrahmen nach DIN 276")).toBeVisible();
+  }
+});
+
+test("a file is only called not begun where another one is made", async ({ page }) => {
+  for (const made of [1, 0]) {
+    await changed(page, "usecondrepair", (job) => {
+      const [file] = job.deliverables;
+      job.deliverables = [{ ...file!, title: "Comparison", current_version: made }, { ...file!, id: "dlv_second", title: "Letter", current_version: 0 }];
+    });
+    await show(page, "usecondrepair");
+    await expect(page.getByRole("tab", { name: /Letter/ })).toHaveText(made ? /not begun/ : /^Letter$/);
+  }
+});
+
+test("a question is answered before a paused job goes on, and only one step is filled", async ({ page }) => {
+  const paused: { commands: JobDetail["commands"] } = { commands: [] };
+  await changed(page, "upaused", (job) => (paused.commands = job.commands));
+  await show(page, "upaused");
+  await expect(page.getByRole("button", { name: "Go on", exact: true })).toBeVisible();
+  const filled = () => page.getByRole("button", { name: "Go on", exact: true }).evaluate((button) => getComputedStyle(button).backgroundColor);
+  const alone = await filled();
+  await changed(page, "uaskswhileitworks", (job) => Object.assign(job, { status: "paused", commands: paused.commands }));
+  await show(page, "uaskswhileitworks");
+  await expect(head(page)).toContainText("Answer them, then press Go on.");
+  expect(await filled()).not.toBe(alone);
 });
 
 test("a paused job goes on from beside the word that says so", async ({ page }) => {
@@ -366,7 +416,7 @@ test("from the work to its end nothing moves sideways", async ({ page }) => {
   if (isPhone(page)) {
     expect(await top(page.locator("[data-from]").first())).toBeLessThanOrEqual(580);
     await expect(page.getByRole("button", { name: /^Asked for/ })).toContainText("3 of 3 met");
-  } else await expect(asked(page).getByRole("list", { name: "How the lines stand" }).getByRole("listitem")).toHaveText(["3 met", "1 without a check"]);
+  } else await expect(asked(page).getByRole("list", { name: "How the lines stand" }).getByRole("listitem")).toHaveText(["3 met", "1 needs no check"]);
 });
 
 test("every check stands behind Details, with who judged it, and leads to its reason", async ({ page }) => {

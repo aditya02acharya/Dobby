@@ -64,6 +64,14 @@ export function useHasSite(job: string, deliverable: string, version: number, en
   });
 }
 
+/** The addresses outside that stand in the pages of a site. Nothing else is opened for it. */
+export function useSiteLinks(job: string, deliverable: string, version: number) {
+  return useQuery({
+    queryKey: [...keys.content(job, deliverable, version), "links"],
+    queryFn: ({ signal }) => api.get<string[]>([...base(job, deliverable, version), "links"], { signal }),
+  });
+}
+
 const ASK_AGAIN = 3_000;
 const MOST_TRIES = 60;
 

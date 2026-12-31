@@ -10,6 +10,8 @@
 /* The box that is cut has the direction of the name, so that its end is lost and not its beginning. */
 .name { max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 .names .name { max-width: none; }
+/* Two long names share the room, so that neither ends in the middle of a word. More of them are cut by the line. */
+.line[role="tablist"] > .tab:is(:first-child:nth-last-child(2), :nth-child(2):last-child) { min-width: 0; overflow: hidden; }
 .state { font-size: var(--t-small); font-weight: 400; color: var(--text-2); }
 .names .state { margin-inline-start: var(--s2); }
 .wrong { text-decoration: underline wavy var(--fail) 1.5px; text-underline-offset: 5px; text-decoration-skip-ink: none; }

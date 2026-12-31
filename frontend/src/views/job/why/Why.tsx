@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSendCommand } from "@/api/commands";
 import type { Check, Claim, JobDetail, Why as WhyRecord } from "@/api/contract";
 import { useModels } from "@/api/setup";
@@ -18,14 +18,17 @@ import { list } from "@/lib/words";
 import { isGuess } from "../brief/standing";
 import { FoundSoFar } from "../bench/FoundSoFar";
 import { useDeciding } from "../digest/deciding";
-import { Looks, useBeside } from "../digest/Looks";
+import { Looks, useBeside, useBesideName } from "../digest/Looks";
 import { isInText } from "../digest/plain";
 import { askForProof, useProof } from "../proof";
 import { whyThen } from "../rounds/asItWas";
 import { CheckActs } from "./CheckActs";
+import { Grounds } from "./Grounds";
 import { Passage } from "./Passage";
 import { Proofs } from "./Proofs";
 import { Sources } from "./Sources";
+import { besides, standsOn } from "./standsOn";
+import { nothing, targetOf } from "./targets";
 import styles from "./Why.module.css";
 
 /** What is selected, as `GET /jobs/{id}/why/{ref}` names it, with its own record where the job has one. */
@@ -40,7 +43,7 @@ export interface Chosen {
 
 export function chosenIn(job: JobDetail, { why, check: checkId, claim: number, clause: clauseId }: JobSearch): Chosen | null {
   if (why !== undefined) {
-    const guess = [...(job.outcome?.guesses ?? []), ...(job.if_stopped_now?.guesses ?? [])].find((each) => each.ref === why);
+    const guess = [...job.guesses, ...(job.outcome?.guesses ?? []), ...(job.if_stopped_now?.guesses ?? [])].find((each) => each.ref === why);
     return { ref: why, title: guess?.text ?? job.actions.find((each) => each.id === why)?.title ?? "", assumed: guess !== undefined };
   }
   const check = job.checks.find((each) => each.id === checkId);
@@ -50,9 +53,6 @@ export function chosenIn(job: JobDetail, { why, check: checkId, claim: number, c
   const line = job.brief.clauses.find((each) => each.id === clauseId);
   return line ? { ref: `l${line.number}`, title: line.text, assumed: isGuess(line) } : null;
 }
-
-/** Nothing selected. */
-const nothing: JobSearch = { why: undefined, check: undefined, claim: undefined, clause: undefined };
 
 export interface WhyProps {
   narrow: boolean;
@@ -65,13 +65,23 @@ export function Why({ narrow, beside }: WhyProps) {
   const { at } = useDeciding();
   const isPhone = useIsPhone();
   const { looks, found } = useBeside();
+  const name = useBesideName();
   const chosen = chosenIn(job, search);
   const total = job.sources.length;
   const listing = !chosen && total > 0 && (narrow || search.panel === "evidence");
   const isOpened = chosen !== null || search.panel === "evidence";
+  const margin = useRef<HTMLDivElement>(null);
+  const ref = chosen?.ref;
+  const seen = useRef(ref);
+  // What was pressed in here is gone once it is what is selected. The keyboard stays in the column.
+  useEffect(() => {
+    if (seen.current === ref) return;
+    seen.current = ref;
+    if (document.activeElement === document.body) margin.current?.closest("section")?.focus({ preventScroll: true });
+  }, [ref]);
   return (
     <Panel
-      title={chosen || looks === 0 ? <span className={chosen || isPhone ? undefined : "visually-hidden"}>Why</span> : "Look at"}
+      title={chosen || looks === 0 ? <span className={chosen || isPhone ? undefined : "visually-hidden"}>{chosen || !isPhone ? "Why" : name || "Why"}</span> : "Look at"}
       aside={
         isOpened ? (
           <TextButton className={`${styles.close} wide-only`} onClick={() => go({ ...nothing, panel: undefined })}>
@@ -89,7 +99,7 @@ export function Why({ narrow, beside }: WhyProps) {
       onClose={() => open(undefined)}
       className={styles.why}
     >
-      <div className={styles.margin}>
+      <div ref={margin} className={styles.margin}>
         {chosen ? (
           <Answer key={chosen.ref} chosen={chosen} />
         ) : (
@@ -110,7 +120,7 @@ export function Why({ narrow, beside }: WhyProps) {
   );
 }
 
-/** Four rows, from the records of the job and never from a model. */
+/** Four rows, from the records of the job and never from a model. Above them, what a conclusion falls with. */
 export function Answer({ chosen }: { chosen: Chosen }) {
   const { job, earlier, search } = useProof();
   const { isPlain } = useDeciding();
@@ -118,6 +128,8 @@ export function Answer({ chosen }: { chosen: Chosen }) {
   const models = useModels().data;
   // It stands under the words already, where the work tells it.
   const trouble = chosen.claim && !(isPlain && isInText(job, chosen.claim)) && speaks(chosen.claim);
+  const grounds = chosen.claim ? standsOn(job, chosen.claim) : null;
+  const rows = (record: WhyRecord) => <Rows why={grounds ? besides(record, grounds) : record} assumed={chosen.assumed} />;
   return (
     <section className={styles.answer} aria-label="Why it is so">
       {(chosen.title || why.data) && <h3>{chosen.title || why.data?.title}</h3>}
@@ -125,11 +137,12 @@ export function Answer({ chosen }: { chosen: Chosen }) {
       {chosen.claim?.warnings.map((warning) => (
         <p key={warning}>{warning}</p>
       ))}
+      {grounds && <Grounds grounds={grounds} />}
       {earlier ? (
-        <Rows why={whyThen(job, chosen, search.clause, (model) => modelName(model, models))} assumed={chosen.assumed} />
+        rows(whyThen(job, chosen, search.clause, (model) => modelName(model, models)))
       ) : (
         <Loaded query={why} reading="Reading the record">
-          {(record) => <Rows why={record} assumed={chosen.assumed} />}
+          {rows}
         </Loaded>
       )}
       {chosen.claim && <AlsoIn claim={chosen.claim} />}
@@ -184,13 +197,6 @@ function Rest({ rest }: { rest: WhyRecord["rests_on"][number] }) {
   return (
     <p className={rest.guess ? "pencil" : undefined}>{target ? <TextButton onClick={() => go(target)}>{rest.text}</TextButton> : rest.text}</p>
   );
-}
-
-/** What to select so that *Why* explains this one. */
-function targetOf(ref: string): JobSearch | null {
-  if (ref === "") return null;
-  const statement = /^c(\d+)$/.exec(ref);
-  return statement ? { ...nothing, claim: Number(statement[1]) } : { ...nothing, why: ref };
 }
 
 /** A figure that stands in several files. When it changes, Dobby has to see to all of them. */

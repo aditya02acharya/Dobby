@@ -37,6 +37,36 @@ test("what is wrong with the selected statement stands with it, and is not liste
   await expect(why(page).getByText("This says more than its source.")).toHaveCount(1);
 });
 
+test("a conclusion shows what it falls with, and each leads on to what that rests on", async ({ page }) => {
+  await open(page, `${DEPOT}?claim=7${isPhone(page) ? "&panel=evidence" : ""}`);
+  const held = why(page).getByRole("listitem");
+  await expect(held).toHaveText([/A new transformer at Marsh Road.*Nobody has judged this yet\./, /The first 14 buses arrive.*Vehicle delivery schedule/]);
+  await expect(why(page).getByText("Rests on")).toHaveCount(0);
+  await accessible(page);
+  await fits(page);
+  await held.getByRole("button", { name: "The first 14 buses arrive on 6 March 2028" }).press("Enter");
+  await expect(why(page).getByText("14 vehicles, week commencing 6 March 2028")).toBeVisible();
+  await expect(why(page)).toBeFocused();
+});
+
+test("what Dobby assumed stands last and in blue among what a figure falls with", async ({ page }) => {
+  await open(page, `/jobs/job_kitchen?claim=8${isPhone(page) ? "&panel=evidence" : ""}`, { scenario: "ended" });
+  await expect(why(page).getByText("It could fall with this")).toBeVisible();
+  await expect(why(page).getByRole("listitem").last()).toContainText("Dobby assumed this.");
+  await accessible(page);
+});
+
+test("sources stand by what they do for the work", async ({ page }) => {
+  await open(page, `/jobs/job_kitchen?panel=evidence`, { scenario: "ended" });
+  const sources = page.getByRole("region", { name: "Sources" });
+  await expect(sources.getByRole("heading", { name: "The work rests on" })).toBeVisible();
+  await expect(sources.getByRole("listitem").first()).toContainText("2 statements, 1 not fully supported");
+  await sources.getByText("Also read: 2").click();
+  await expect(sources.getByRole("listitem").last()).toBeVisible();
+  await accessible(page);
+  await fits(page);
+});
+
 test("where there is no room for three columns, the reason comes when something is selected", async ({ page }) => {
   test.skip(isPhone(page), "A phone has panels.");
   await page.setViewportSize({ width: 1100, height: 800 });
@@ -44,7 +74,7 @@ test("where there is no room for three columns, the reason comes when something 
   await expect(page.locator('sup[data-claim="3"]').first()).toBeVisible();
   await expect(why(page)).toHaveCount(0);
   await page.locator('sup[data-claim="7"]').getByRole("button").first().click();
-  await expect(why(page).getByText("Rests on")).toBeVisible();
+  await expect(why(page).getByText("It could fall with any of these")).toBeVisible();
   await expect(page.locator('sup[data-claim="7"]').first()).toBeInViewport();
   await fits(page);
   await accessible(page);
@@ -230,7 +260,7 @@ test("a limit is changed where it stands", async ({ page }) => {
 
 test("the assistants are said, without the one that leads them", async ({ page }) => {
   await open(page, DEPOT);
-  await show(page, /^Why/);
+  await show(page, /^(Why|What it found)/);
   const list = page.getByRole("region", { name: "Assistants" });
   await expect(list).toContainText("Workbook repair");
   await expect(list).toContainText("Replacing the typed number in D7");

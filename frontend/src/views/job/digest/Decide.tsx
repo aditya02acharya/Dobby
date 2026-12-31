@@ -13,6 +13,7 @@ import { BriefInWork } from "../brief/Brief";
 import { mayAnswer } from "../brief/standing";
 import { JobNeeds } from "../JobNeeds";
 import { useProof } from "../proof";
+import { leaveItOpen } from "./answers";
 import { Ask, clearAnswer } from "./Ask";
 import { decidedWords, toList, useDeciding } from "./deciding";
 import styles from "./Digest.module.css";
@@ -157,6 +158,7 @@ function TheQuestion({ ask, sending: { answer, resolve, start }, onAnswered }: {
                 Where: <bdi>{elsewhere.join("; ")}</bdi>
               </span>
             )}
+            {waitsFor === null && isFact && <span className="quiet">{leaveItOpen}</span>}
             {waitsFor === null && !isLetter && !isAtOnce && <span className="quiet wide-only">You can undo your answer.</span>}
           </>
         }

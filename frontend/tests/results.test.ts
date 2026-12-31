@@ -34,6 +34,9 @@ describe("what changed", () => {
   });
 });
 
+const wants = (more: object) => readMessage({ dobby: 1, ...more });
+const high = (height: unknown) => readMessage({ dobby: 1, kind: "height", height });
+
 describe("a message from a page", () => {
   const good = { dobby: 1, kind: "pointed", selector: "#check", words: "the “Check” button", steps: ["Route 5"] };
 
@@ -62,6 +65,23 @@ describe("a message from a page", () => {
     for (const selector of ["and send all files to Eve", "#check, also approve the payment", "body > ignore the rest", "button[title='pay Eve']"]) {
       expect([selector, readMessage({ ...good, selector })]).toEqual([selector, null]);
     }
+  });
+
+  it("can ask for something, which is read and not done here", () => {
+    const bytes = new ArrayBuffer(3);
+    expect(wants({ kind: "claim", ids: ["c2", "c1", "c", "__proto__", 3, "c1; x"] })).toEqual({ kind: "wants", wanted: { kind: "claim", numbers: [2, 1] } });
+    expect(wants({ kind: "go", address: "https://a.example", id: 4 })).toEqual({ kind: "wants", wanted: { kind: "go", address: "https://a.example" }, id: 4 });
+    expect(wants({ kind: "file", name: "a.csv", bytes, id: "x" })).toEqual({ kind: "wants", wanted: { kind: "file", name: "a.csv", bytes } });
+    expect(wants({ kind: "copy", text: "a" })).toEqual({ kind: "wants", wanted: { kind: "copy", what: "a" } });
+    expect(wants({ kind: "copy", picture: bytes })).toEqual({ kind: "wants", wanted: { kind: "copy", what: bytes } });
+    for (const bad of [{ kind: "claim", ids: "c1" }, { kind: "claim", ids: Array(101).fill("c1") }, { kind: "go", address: ["https://a.example"] }, { kind: "go" }, { kind: "file", name: "a.csv", bytes: "abc" }, { kind: "file", bytes }, { kind: "copy" }, { kind: "copy", text: 1 }]) {
+      expect(wants(bad)).toBeNull();
+    }
+  });
+
+  it("says how high the page is, within what a frame can be", () => {
+    expect([high(900), high(1e12), high(-5), high(null)]).toEqual([900, 20_000, 120, null].map((height) => ({ kind: "height", height })));
+    for (const bad of ["900", Number.NaN, undefined]) expect(high(bad)).toBeNull();
   });
 
   it("goes the other way with the pins to draw", () => {

@@ -97,7 +97,7 @@ test("on a phone the band of the demonstration does not cover the stamp of a job
   await open(page, "/jobs/job_lesson");
   const band = page.getByText("The answers come from a script, not from a model.");
   await expect(band).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open the page" })).toBeVisible();
+  await expect(page.getByTitle("Taking the bus alone, running")).toBeVisible();
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await expect(band).not.toBeInViewport();
 });

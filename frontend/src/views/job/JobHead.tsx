@@ -14,7 +14,7 @@ import { toList, useDeciding } from "./digest/deciding";
 import { isFindable } from "./digest/spots";
 import type { Named, Worth } from "./digest/standing";
 import { lineOf, worthOf } from "./digest/standing";
-import { awayOn, headlineOf, isAwayLong, pauseOf, stepOf } from "./headline";
+import { awayOn, headlineOf, isAwayLong, isUntouched, pauseOf, stepOf } from "./headline";
 import { useItems } from "./items";
 import { GoOnButton } from "./limits/Verbs";
 import { useProof } from "./proof";
@@ -50,7 +50,10 @@ export function StandsAt() {
   const isPhone = useIsPhone();
   const live = useLive(job.id).findLast((event) => event.kind === "activity" && !event.data["strand_id"]);
   const isDrafting = useLiveText(job.id) !== null;
-  const away = awayOn(useItems());
+  const items = useItems();
+  const away = awayOn(items);
+  // An answer comes before going on, and only one step is filled.
+  const asksMe = items.some((item) => item.may_answer);
   const now = useNow();
   if (goesOn(job)) {
     const step = away || isAwayLong(job, now) ? "" : stepOf(job, isDrafting, live?.data["activity"]);
@@ -64,7 +67,7 @@ export function StandsAt() {
     <>
       <Stamp job={job} size={isPhone ? "small" : "usual"} />
       {/* What stopped it by itself has buttons of its own above the work. */}
-      {mayAct && pauseOf(job) && <GoOnButton />}
+      {mayAct && pauseOf(job) && <GoOnButton isFirst={!asksMe} />}
     </>
   );
 }
@@ -78,7 +81,7 @@ function NowLine() {
   const items = useItems();
   const { digest } = useDeciding();
   const { how, needs, rest } = headlineOf({ job, live, now, stoppedSince, items, mayAct });
-  const worth = how === "" && job.status === "waiting" ? worthOf(job, digest) : null;
+  const worth = how === "" && job.status === "waiting" && !isUntouched(job) ? worthOf(job, digest) : null;
   return (
     <p>
       {how} {worth && <WorthWords worth={worth} />} {needs && <strong>{needs}</strong>} {rest && <span className="quiet">{rest}</span>}

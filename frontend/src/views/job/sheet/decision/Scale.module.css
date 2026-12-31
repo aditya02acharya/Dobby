@@ -1,0 +1,9 @@
+/* Drawn on 10px less than its width, so that a mark at the end stays inside. */
+.scale { display: block; position: relative; z-index: 1; height: 10px; margin: 6px 10px 2px 0; }
+.scale::before { content: ""; position: absolute; inset: 4.5px -10px auto 0; border-top: 1px solid var(--rule); }
+.scale i { position: absolute; top: 0; height: 10px; background: var(--text); }
+.scale i[data-judged] { background: var(--sheet); border: 2px solid var(--pencil-line); }
+/* The limit runs through every row of its column. */
+.limit { position: absolute; inset-block: 0; border-inline-start: 2px solid var(--ink); }
+
+@media (max-width: 960px) { .scale { margin-top: -4px; margin-bottom: 8px; } }

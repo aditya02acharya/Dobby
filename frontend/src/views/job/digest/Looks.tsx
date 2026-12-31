@@ -51,6 +51,15 @@ export function useBeside(): { looks: number; found: boolean; minor: number } {
   return { looks: (at?.passages.length ?? 0) + looks, found: !ended && isMade(job) && hasFound(job), minor: digest.minor.length };
 }
 
+/** What the right column is called while nothing is chosen, on the button that opens it. "" when there is nothing in it. */
+export function useBesideName(): string {
+  const { job } = useProof();
+  const { looks, found, minor } = useBeside();
+  if (looks > 0) return "Look at";
+  if (minor > 0 || found) return "What it found";
+  return job.sources.length > 0 ? count(job.sources.length, "source") : "";
+}
+
 /** The right column when nothing is chosen: what to compare for the open question, where to look, and what is only told. */
 export function Looks() {
   const { at, digest } = useDeciding();

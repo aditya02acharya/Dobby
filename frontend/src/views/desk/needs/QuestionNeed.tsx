@@ -21,14 +21,19 @@ function repeated(options: readonly string[], assumption: string): string | unde
   return / (no|not|never|without|except|\w+n[’']t) /.test(assumed.replace(plain(only), " ")) ? undefined : only;
 }
 
-/** What Dobby goes on with meanwhile is the first of the answers, and is its choice. */
+/**
+ * What Dobby goes on with meanwhile is the first of the answers, and is its choice. With nothing beside
+ * it to choose from it would look like a note, so then the answer is a yes to it.
+ */
 export function askOf({ id, why, assumption, options }: Question): Pick<Asked, "id" | "look_for" | "answers"> & { assumes: boolean } {
   const same = repeated(options, assumption);
+  const others = options.filter((option) => option !== same).map((option) => plainAnswer(phrase(option)));
+  const assumed = assumption && (others.length > 0 ? plainAnswer(phrase(assumption)) : plainAnswer("That is right", phrase(assumption)));
   return {
     id,
     look_for: why,
     assumes: assumption !== "",
-    answers: [...(assumption ? [plainAnswer(phrase(assumption))] : []), ...options.filter((option) => option !== same).map((option) => plainAnswer(phrase(option)))],
+    answers: assumed ? [assumed, ...others] : others,
   };
 }
 
@@ -45,7 +50,7 @@ export function QuestionNeed({ item, onSettled }: NeedProps) {
 
   const onAnswer = ({ answer, words, materials, ...later }: AskAnswer) => {
     // The words as they were asked, because an answer that repeats the assumption confirms it.
-    const label = typeof answer === "number" ? ask.answers[answer]?.label : undefined;
+    const label = answer === 0 && assumption ? phrase(assumption) : typeof answer === "number" ? ask.answers[answer]?.label : undefined;
     const said = [assumption, ...options].find((each) => phrase(each) === label) ?? words ?? "";
     afterwards(send.mutateAsync({ questionId: id, answer: said, ...later, ...(materials && materials.length > 0 && { materials }) }), () => {
       clearAnswer(id);
@@ -60,7 +65,7 @@ export function QuestionNeed({ item, onSettled }: NeedProps) {
       repeats={Boolean(job?.standing_id)}
       onAnswer={onAnswer}
       under={
-        !assumption && <Finish job={item.job_id ?? ""} words="Finish without an answer" disabled={send.isPending} onSettled={onSettled} />
+        !assumption && <Finish job={item.job_id ?? ""} words="Finish and leave this open" disabled={send.isPending} onSettled={onSettled} />
       }
     />
   );

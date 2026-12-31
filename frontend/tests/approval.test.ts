@@ -4,8 +4,10 @@ import { compareActions } from "@/views/approval/compare";
 import { attachedFiles, readAttached, readContent, readValues } from "@/views/approval/content";
 import { effectOf, readRemarks } from "@/views/approval/effect";
 import { mayDecide, stageOf } from "@/views/approval/stage";
+import { ruleWords } from "@/views/approval/Why";
 import { letterAction, requestAction, toolAction } from "../fixtures/actions.ts";
 import { STORY_NOW } from "../fixtures/clock.ts";
+import { depot } from "../fixtures/jobs/depot.ts";
 import { people } from "../fixtures/setup.ts";
 
 const letter = { from: "Dobby <d@own.example>", to: ["a@one.example"], subject: "Two questions", body: "To: is a word here.\n\nReply by 12 January." };
@@ -169,5 +171,30 @@ describe("mayDecide", () => {
     expect(mayDecide(approver, job)).toBe(false);
     expect(mayDecide(approver, { ...job, approvers: [approver.name] })).toBe(true);
     expect(mayDecide(viewer, { ...job, approvers: [viewer.name] })).toBe(false);
+  });
+});
+
+describe("ruleWords", () => {
+  const { limits } = depot.detail;
+  const allowed = { ...depot.detail, limits: { ...limits, sources: [], permissions: { ...limits.permissions, share: "allow" as const } } };
+  const words = (exposure: string[]) => ruleWords({ ...letterAction("x", letter), exposure }, allowed);
+  // As the server writes them.
+  const again = "Exactly this was already done on 30 December, 10:21. This would do it once more.";
+  const toSome = "This job has already sent exactly this to a@one.example on 30 December, 10:21.";
+  const near = "This job has already sent something to a@one.example on 30 December, 10:21: Email “Two questions” to a@one.example.";
+  const unsettled = "This may repeat an earlier action to the same place: nobody knows whether \"Email\" happened. Settle that one first.";
+  const read = "With this action it could send private material out on somebody else's instruction, so a person always decides.";
+  const guess = "Dobby assumed: The offer is still open. Nobody has confirmed it.";
+
+  it.each([
+    ["what it has read", [near, read], "What it has read means that it has to ask all the same."],
+    ["the repeat, whatever it has read", [again, guess, read], "This repeats something it has already done, so it has to ask all the same."],
+    ["a repeat for some of them", [toSome, read], "This repeats something it has already done, so it has to ask all the same."],
+    ["what may have happened", [unsettled], "This may repeat something it has already done, so it has to ask all the same."],
+    ["a guess", [guess, near], "This may rest on something that nobody has confirmed, so it has to ask all the same."],
+    ["no name of a file", [guess, "This job has read text written by others, which could try to mislead it: notes, so a person always decides."], "This may rest on something that nobody has confirmed, so it has to ask all the same."],
+    ["nothing that nobody recorded", ["Ann approved this earlier and may no longer do so."], "This one has to ask all the same."],
+  ])("gives as the reason %s", (_, exposure, reason) => {
+    expect(words(exposure)).toBe(`The limits say that it may share without asking. ${reason}`);
   });
 });

@@ -73,9 +73,7 @@ export function standingOf(job: JobDetail, clause: Clause, { me, mayAct, digest 
     if (first?.status === "running" || (busy.length > 0 && !isMet)) return "now";
     if (isMet) return "met";
     if (!clause.required) return "none";
-    if (!isMade(job) || late) return "open";
-    // One small edit must not look like the loss of all that held.
-    return first && checks.every(({ status, was }) => held(status) || (status === "stale" && held(was))) ? "again" : "written";
+    return !isMade(job) || late ? "open" : "written";
   })();
 
   const says: Saying[] = [];
@@ -85,7 +83,7 @@ export function standingOf(job: JobDetail, clause: Clause, { me, mayAct, digest 
   else if (first?.status === "failed" && first.accepted_in !== null) say("As you decided", "yours");
   else if (first?.status === "failed") say(first.summary);
   for (const { status, was, summary, waived_by: by, judged_again: twice } of checks) {
-    if (status === "waived") say(`Accepted by ${by ?? "a person"}`);
+    if (status === "waived") say(`Accepted by ${by === me ? "you" : (by ?? "a person")}`);
     if (status === "could_not_run" && !told) say(["Could not be checked.", summary, !twice && goesOn(job) && "Dobby tries it again."].filter(Boolean).join(" "));
     if (status === "stale" && was === "failed" && !told) say("Not met before the last change");
   }
@@ -93,6 +91,8 @@ export function standingOf(job: JobDetail, clause: Clause, { me, mayAct, digest 
   if (busy.length > 0 && state !== "now") say(busy.length === 1 ? "An assistant is on it" : `${numberWord(busy.length)} assistants are on it`);
   else if (state === "open" && !newest && !isOver && team.some(({ status }) => status === "done")) say("Looked into, not used yet");
   if (isGuess(clause)) say("Dobby assumed this", "assumed");
+  // The server holds the job to it, so nothing in the work has to show it.
+  if (!clause.required && clause.origin === "read") say("The limits of this job see to it");
   if (clause.origin === "kept") say(`From ${keptWords(clause.kept_by, me)}`);
   say(late);
   return { clause, state, checks, says, isLate: late !== "" };
@@ -111,25 +111,22 @@ function lateWords(job: Pick<JobDetail, "commands">, clause: Clause, newest: Del
 /** Whoever said it, for whoever reads. */
 export const whose = ({ by }: Pick<Command, "by">, me: string | undefined): string => (me === undefined || by === me ? "You" : by);
 
-const ORDER: readonly State[] = ["wrong", "you", "now", "met", "again", "written", "open", "none"];
+const ORDER: readonly State[] = ["wrong", "you", "now", "met", "written", "open", "none"];
 
-/** Every mark once with its number and its words: the sum of the lines, and the key to their marks. */
-export function tallyOf(lines: readonly LineStanding[], isOver = false): { state: State; words: string }[] {
+/** Every mark once with its number and its words: the sum of the lines, and the key to their marks. Words that nobody has read yet are still to come. */
+export function tallyOf(lines: readonly LineStanding[], isOver = false, unread = 0): { state: State; words: string }[] {
   const isChecking = lines.some(({ checks }) => checks.some(({ status }) => status === "running"));
+  const many = (state: State): number => lines.filter((line) => line.state === state).length + (state === "open" ? unread : 0);
   const words: Record<State, string> = {
     wrong: "not met",
     you: "with a question",
     now: isChecking ? "being checked" : "being looked into",
     met: "met",
-    again: "met before a change",
     written: "not checked yet",
     open: isOver ? "not made" : "still to come",
-    none: "without a check",
+    none: many("none") === 1 ? "needs no check" : "need no check",
   };
-  return ORDER.flatMap((state) => {
-    const many = lines.filter((line) => line.state === state).length;
-    return many === 0 ? [] : [{ state, words: `${many} ${words[state]}` }];
-  });
+  return ORDER.flatMap((state) => (many(state) === 0 ? [] : [{ state, words: `${many(state)} ${words[state]}` }]));
 }
 
 /** Red, and Dobby is on it: nobody has accepted it, and the same work was not judged a second time already. */
