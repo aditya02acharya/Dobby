@@ -136,7 +136,8 @@ def _look_for_uncited_facts(request: ModelRequest, content: str) -> Reply:
 def _judged(
     request: ModelRequest, verdict: str, seen: str, *, quote: str = "", missing: str = ""
 ) -> Reply:
-    return answer(request, seen=seen, quote=quote, verdict=verdict, missing=missing)
+    nothing_else = {"picture": 0, "part": "", "other_reading": ""}
+    return answer(request, seen=seen, quote=quote, verdict=verdict, missing=missing, **nothing_else)
 
 
 def _question(request: ModelRequest) -> tuple[str, str]:
