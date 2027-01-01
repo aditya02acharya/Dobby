@@ -11,7 +11,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import delete, event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from dobby.contract import Digest, JobStatus, RoundStatus
+from dobby.contract import DeliverableKind, Digest, JobStatus, RoundStatus, Used
 from dobby.services import Services
 from dobby.store import tables as t
 from dobby.store.migrate import upgrade
@@ -318,6 +318,22 @@ async def test_memories_in_use_are_kept_and_proposals_wait_for_a_yes(upgraded):
     assert await _read(upgraded, "SELECT person_id, job_id, text, refused FROM suggestions") == [
         ("per_1", "job_1", "Rule new. (for: letters)", False)
     ]
+
+
+async def test_files_of_0003_are_used_in_the_app_and_have_nothing_beside_them(services: Services):
+    database = services.database
+    async with database.session() as session:
+        session.add_all(row for row in everything_a_job_can_have())
+    files = "SELECT id, kind, title, filename, current_version FROM deliverables"
+    before = await _read(database, files)
+    async with database.engine.begin() as connection:
+        await connection.execute(text("UPDATE deliverables SET kind = 'interactive'"))
+        await connection.execute(text("ALTER TABLE deliverables DROP used, DROP beside"))
+        await connection.execute(text("UPDATE alembic_version SET version_num = '0003'"))
+    await upgrade(database)
+    assert [row[2:] for row in await _read(database, files)] == [row[2:] for row in before]
+    page, *_ = await services.deliverables.of_job("job_x")
+    assert (page.kind, page.used, page.beside) == (DeliverableKind.INTERACTIVE, Used.HERE, "")
 
 
 async def test_what_0002_left_is_kept_and_says_that_nothing_more_was_recorded(services: Services):

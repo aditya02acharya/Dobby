@@ -11,7 +11,7 @@ from mock_gateway.settings import Settings as MockSettings
 from mock_gateway.testing import running_gateway
 from PIL import Image
 
-from dobby.contract import DeliverableKind, JobStatus
+from dobby.contract import JobStatus
 from dobby.core.tokens import PICTURE_TOKENS, message_tokens
 from dobby.engine.pictures import attached, message, named, shown_in, stored
 from dobby.store.tables import JobRow, MaterialPartRow, StrandRow, ToolCallRow
@@ -268,27 +268,6 @@ async def test_without_anybody_who_sees_there_is_no_such_tool(
     engine.start()
     await engine.until_done(job_id)
     assert not any(r.offers("look_at") for r in script.work_requests)
-
-
-async def test_the_guide_for_pages_is_there_only_when_one_is_promised(
-    engine: Engine, script: Script
-) -> None:
-    script.work = lambda r: submits(r) if r.results("write_deliverable") else writes(r, "Red.")
-    script.triage = {
-        "mode": "substantial",
-        "title": "x",
-        "deliverables": [{"kind": DeliverableKind.INTERACTIVE, "title": "Lesson"}],
-    }
-    engine.start()
-    lesson = await engine.add_job("Teach percentages")
-    await engine.until_done(lesson)
-    assert "inline-libs" in script.work_requests[0].system
-    assert "interactive_page" in (await engine.job(lesson)).prompt_versions
-    script.seen.clear()
-    script.triage = {"mode": "direct", "title": "A question"}
-    other = await engine.add_job("How many buses?")
-    await engine.until_done(other)
-    assert "inline-libs" not in script.work_requests[0].system
 
 
 async def test_a_picture_that_is_no_longer_stored(engine: Engine) -> None:

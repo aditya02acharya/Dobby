@@ -131,6 +131,8 @@ class ReadFile(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: ReadFileArguments) -> ToolResult:
         name = args.name.strip()
+        if guide := ctx.guides.get(name.removeprefix("./")):
+            return ToolResult(f"{name}:\n{_piece(guide, args)}")
         async with self._database.session() as session:
             every = await items_of(session, ctx.job_id, also_replaced=True)
             items = await given_items(session, ctx, also_replaced=True)

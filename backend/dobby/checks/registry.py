@@ -137,6 +137,8 @@ class Checker(ABC):
     proves_useful: ClassVar[bool] = False  # when it fails, the deliverable is worth nothing
     waive_needs: ClassVar[Authority] = Authority.CHANGE
     is_theirs: ClassVar[bool] = False  # what it finds is about what may be used or done
+    # Of one that watches actions: it judges what would go out, and not what became of it.
+    before_sending: ClassVar[bool] = False
     # It reads the whole for whatever else may be wrong. When nobody could be had to do that, the
     # job can still be complete, and says so.
     is_second_opinion: ClassVar[bool] = False

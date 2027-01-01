@@ -152,6 +152,8 @@ class _Reader:
                 return [Quote(self.blocks("blockquote_close"))]
             case "table_open":
                 return [self._table()]
+            case "fence" if fence_name(token) == "copy":
+                return _to_send(token.content)
             case "fence" | "code_block":
                 return [_fence(token)]
             case "hr":
@@ -197,8 +199,12 @@ def _side(rows: list[list[Spans]], column: int) -> str:
     return "right" if filled and len(numeric) == len(filled) else "left"
 
 
+def fence_name(token: Token) -> str:
+    return token.info.strip().split(" ")[0].lower()
+
+
 def _fence(token: Token) -> Block:
-    language = token.info.strip().split(" ")[0].lower()
+    language = fence_name(token)
     text = _shown(token.content)
     try:
         if language == "chart":
@@ -211,6 +217,18 @@ def _fence(token: Token) -> Block:
     except Invalid:
         pass  # refused when it was written; an older one is still readable as it stands
     return Code(text.rstrip("\n"), language)
+
+
+def _to_send(text: str) -> list[Block]:
+    """Words that somebody will send, which the web app offers to copy: exactly as they stand."""
+    found: list[Block] = []
+    for part in re.split(r"\n[ \t]*\n", text.strip("\n")):
+        spans: Spans = []
+        for line in part.strip("\n").split("\n"):
+            spans += [Span(line_break=True)] if spans else []
+            spans += _with_citations(line, Span())
+        found.append(Paragraph(spans))
+    return found
 
 
 def _chart(content: str) -> ChartBlock:

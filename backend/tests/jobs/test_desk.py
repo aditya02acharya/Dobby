@@ -166,7 +166,7 @@ async def test_what_waited_longest_comes_first_and_what_was_only_noted_not_at_al
     late = await add_job(
         services, ann, status=JobStatus.WAITING, waiting_for="limit", activity="$1 is used up."
     )
-    found = (await services.desks.read(ann)).attention
+    found = (await services.desks.read(people["Ann"])).attention
     assert [(item.kind, item.question and item.question.number) for item in found] == [
         ("question", 1),
         ("question", 4),
@@ -222,12 +222,12 @@ async def test_a_job_that_ended_is_unread_until_the_desk_was_seen(services, peop
     ann = people["Ann"]
     first, second = [await add_job(services, ann, title=title) for title in ("A", "B")]
     await end(services, first, JobStatus.COMPLETE, "Oslo is cheaper.")
-    assert [card.unread for card in (await services.desks.read(ann)).finished] == [True]
+    assert [card.unread for card in (await services.desks.read(people["Ann"])).finished] == [True]
     services.clock.advance(1)
     await services.desks.seen(ann)
     services.clock.advance(HOUR)
     await end(services, second, JobStatus.BLOCKED, "The site asks for a password.")
-    finished = (await services.desks.read(ann)).finished
+    finished = (await services.desks.read(people["Ann"])).finished
     assert [(card.title, card.unread) for card in finished] == [("B", True), ("A", False)]
     assert (await services.desks.read(people["Max"])).finished == []
 
@@ -243,7 +243,7 @@ async def test_paused_standing_work_is_on_the_desk_until_somebody_has_looked(
         recipients=[vic.id],
     )
     work = await services.standing.add(write, ann)
-    assert (await services.desks.read(ann)).attention == []
+    assert (await services.desks.read(people["Ann"])).attention == []
     async with services.database.session() as session:
         row = await session.get_one(StandingWorkRow, work.id)
         await Endings(services.events).pause(
@@ -277,7 +277,7 @@ async def test_a_job_that_dobby_gave_up_on_is_on_the_desk_and_one_a_person_pause
             row = await session.get_one(JobRow, job.id)
             await move(session, services.events, row, JobStatus.RUNNING, at=now)
             await move(session, services.events, row, JobStatus.PAUSED, at=now, actor=actor)
-    desk = await services.desks.read(ann)
+    desk = await services.desks.read(people["Ann"])
     assert said(desk) == [("fault", "Dobby stopped this job after three faults.", why)]
     assert desk.attention[0].job_title == "Job 1"
     assert (await services.desks.read(people["Max"])).attention == []
@@ -291,21 +291,21 @@ async def test_a_model_that_does_not_answer_is_said_after_half_an_hour(services,
     more["trouble_with"] = "model"
     job = await add_job(services, ann, **more)
     services.clock.advance(29 * 60)
-    assert (await services.desks.read(ann)).attention == []
+    assert (await services.desks.read(people["Ann"])).attention == []
     services.clock.advance(60)
-    desk = await services.desks.read(ann)
+    desk = await services.desks.read(people["Ann"])
     text = f"First has not answered since {began:%H:%M}. Dobby goes on trying."
     assert said(desk) == [("outage", text, why)]
     assert desk.attention[0].since == began
     services.clock.advance(24 * HOUR)
-    [(_, text, _)] = said(await services.desks.read(ann))
+    [(_, text, _)] = said(await services.desks.read(people["Ann"]))
     assert f"since {began:%-d %B, %H:%M}." in text
     # The same model again: at once, and whatever is wrong with it is still so.
     await services.terms.change_model(job.id, MODEL, None, ann)
     assert (await read_job(services, job.id)).wake_at is None
-    assert (await services.desks.read(ann)).attention != []
+    assert (await services.desks.read(people["Ann"])).attention != []
     await services.terms.change_model(job.id, OTHER_MODEL, None, ann)
-    assert (await services.desks.read(ann)).attention == []
+    assert (await services.desks.read(people["Ann"])).attention == []
 
 
 @pytest.mark.parametrize(
@@ -325,7 +325,7 @@ async def test_the_heading_names_what_is_down(services, people, model, missed, p
     await add_job(services, ann, review_model=OTHER_MODEL, **more)
     services.clock.advance(HOUR)
     text = f"{who} has not answered since {began:%H:%M}. Dobby goes on trying."
-    assert said(await services.desks.read(ann)) == [(kind, text, why)]
+    assert said(await services.desks.read(people["Ann"])) == [(kind, text, why)]
 
 
 async def test_a_sandbox_that_is_down_is_said_once_for_all_jobs(services, people, model):
@@ -336,7 +336,7 @@ async def test_a_sandbox_that_is_down_is_said_once_for_all_jobs(services, people
     of_model = {"trouble_with": "model", "outages": 3, "trouble_since": began}
     other = await add_job(services, ann, **of_model)
     services.clock.advance(HOUR)
-    desk = await services.desks.read(ann)
+    desk = await services.desks.read(people["Ann"])
     assert {item.job_id for item in desk.attention} == {None, other.id}
     [item] = [item for item in desk.attention if item.kind == "away"]
     assert (item.since, item.job_title) == (began, "")
@@ -351,14 +351,14 @@ async def test_another_model_does_not_bring_the_sandbox_back(services, people, m
     job = await add_job(services, ann, **more)
     services.clock.advance(HOUR)
     await services.terms.change_model(job.id, OTHER_MODEL, None, ann)
-    assert [item.kind for item in (await services.desks.read(ann)).attention] == ["away"]
+    assert [item.kind for item in (await services.desks.read(people["Ann"])).attention] == ["away"]
 
 
 async def test_it_says_since_when_no_worker_moves_anything(services, people, model):
     ann, now = people["Ann"], services.clock.now()
 
     async def stopped_since():
-        return (await services.desks.read(ann)).stopped_since
+        return (await services.desks.read(people["Ann"])).stopped_since
 
     services.clock.advance(HOUR)
     assert await stopped_since() is None  # nothing waits for one
@@ -437,10 +437,10 @@ async def test_runs_without_news_are_not_among_what_ended(services, people, mode
                 standing_id=work.id, delivery_key=job.id, job_id=job.id, at=now, told=told
             ),
         )
-    assert [card.title for card in (await services.desks.read(ann)).finished] == ["True"]
+    assert [card.title for card in (await services.desks.read(people["Ann"])).finished] == ["True"]
     for number in range(6):
         await add_job(services, ann, title=str(number), **ended | {"standing_id": None})
-    assert len((await services.desks.read(ann)).finished) == 5
+    assert len((await services.desks.read(people["Ann"])).finished) == 5
 
 
 async def test_a_card_leaves_out_files_that_only_a_set_aside_round_had(services, people, model):
@@ -543,14 +543,14 @@ async def test_a_job_that_ended_while_the_desk_was_open_is_still_unread(services
     await end(services, job, JobStatus.COMPLETE, "Oslo is cheaper.")
     services.clock.advance(60)
     await services.desks.seen(ann, up_to=shown_at)
-    assert [card.unread for card in (await services.desks.read(ann)).finished] == [True]
+    assert [card.unread for card in (await services.desks.read(people["Ann"])).finished] == [True]
 
 
 async def test_the_mark_never_moves_back_or_ahead_of_now(services, people, model):
     ann = people["Ann"]
 
     async def unread() -> list[bool]:
-        return [card.unread for card in (await services.desks.read(ann)).finished]
+        return [card.unread for card in (await services.desks.read(people["Ann"])).finished]
 
     services.clock.advance(HOUR)
     now = services.clock.now()
@@ -563,3 +563,23 @@ async def test_the_mark_never_moves_back_or_ahead_of_now(services, people, model
     await services.desks.seen(ann)
     await services.desks.seen(ann, up_to=now - timedelta(days=1))
     assert await unread() == [False]
+
+
+@pytest.mark.parametrize(
+    ("status", "waiting_for", "is_asked"),
+    [
+        (JobStatus.WAITING, "approval", True),
+        (JobStatus.WAITING, "limit", False),
+        (JobStatus.RUNNING, "", False),
+        (JobStatus.PAUSED, "", False),
+    ],
+)
+async def test_a_file_to_send_is_asked_about_only_once_it_was_checked(
+    services, people, model, status: JobStatus, waiting_for: str, is_asked: bool
+) -> None:
+    job = await add_job(services, people["Olga"], status=status, waiting_for=waiting_for)
+    row = action(services, job)
+    row.attachments, row.canonical = ["a"], b'{"payload": {"attachments": []}}'
+    await put(services, row)
+    asked = [each for each in (await services.desks.read(people["Olga"])).attention if each.action]
+    assert bool(asked) is is_asked

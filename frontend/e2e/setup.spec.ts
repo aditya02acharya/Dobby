@@ -41,6 +41,18 @@ test("a model without a price gets one, and says who set it", async ({ page }) =
   await expect(page.getByText("$0.20 in, $0.60 out, for a million tokens.")).toBeVisible();
 });
 
+test("an owner says whether a model may make pages, and sees why Dobby did not trust it with them", async ({ page }) => {
+  await open(page, "/setup?part=models&q=plover");
+  await page.getByRole("main").getByRole("button", { name: "Plover", exact: true }).click();
+  await page.getByText("If it does not work well").click();
+  await expect(page.getByText(/Dobby cannot tell that this one is large/)).toBeVisible();
+  const sent = page.waitForRequest((request) => request.method() === "PATCH");
+  await page.getByLabel("What it may make").selectOption("pages and drawings as well");
+  expect((await sent).postDataJSON()).toEqual({ makes_pages: true });
+  await expect(page.getByText(/An owner chose this\./)).toBeVisible();
+  await accessible(page);
+});
+
 test("limits are changed in their sentence, and hold the defaults to them", async ({ page }) => {
   await open(page, "/setup?part=limits");
   const most = page.getByRole("textbox", { name: /Most that one job/ });

@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
-from dobby.contract import ClauseOrigin, DeliverableKind, SourceKind, VersionCreate
+from dobby.contract import ClauseOrigin, DeliverableKind, SourceKind, Used, VersionCreate
 from dobby.core.canonical import sha256
 from dobby.jobs.guesses import guesses_of
 from dobby.sandbox.errors import SandboxFileMissing, SandboxTooLarge
@@ -77,6 +77,46 @@ async def test_a_page_does_not_take_the_place_of_the_promised_report(services, j
     await use("write_deliverable", filename="quiz-buses.html", text="<title>Quiz</title>")
     found = {each.kind: each.current_version for each in await services.deliverables.of_job(job.id)}
     assert found == {DeliverableKind.DOCUMENT: 0, DeliverableKind.INTERACTIVE: 1}
+
+
+@pytest.mark.parametrize(
+    "kind", ["answer", "document", "analysis", "experiment", "design", "software"]
+)
+async def test_a_page_is_the_form_that_was_chosen_for_what_was_promised(
+    services, job, use, kind
+) -> None:
+    await services.deliverables.create(job.id, kind, "What you owe", used=Used.PAPER)
+    await use("write_deliverable", filename="owed.html", text="<title>Owed</title>")
+    [page] = await services.deliverables.of_job(job.id)
+    assert (page.kind, page.filename, page.used) == (kind, "owed.html", Used.PAPER)
+
+
+async def test_a_text_is_the_answer_that_was_promised_whatever_it_is_called(
+    services, job, use
+) -> None:
+    """An answer is what triage promises when it is unsure."""
+    await services.deliverables.create(job.id, DeliverableKind.ANSWER, "The two vans")
+    await use("write_deliverable", filename="Comparison.md", text="Take the first.")
+    [answer] = await services.deliverables.of_job(job.id)
+    assert (answer.kind, answer.filename) == (DeliverableKind.ANSWER, "Comparison.md")
+
+
+async def test_of_two_promises_a_page_takes_the_one_it_is_named_after(services, job, use) -> None:
+    for title in ("What you owe", "Letter to members"):
+        await services.deliverables.create(job.id, DeliverableKind.DOCUMENT, title)
+    text = "<title>Owed</title>"
+    await use("write_deliverable", filename="what-you-owe.html", text=text)
+    found = {
+        each.title: each.current_version for each in await services.deliverables.of_job(job.id)
+    }
+    assert found == {"What you owe": 1, "Letter to members": 0}
+
+
+async def test_nobody_is_offered_the_kind_of_older_pages(tools) -> None:
+    for name in ("write_deliverable", "register_file"):
+        kind = tools[name].schema.model_json_schema()["properties"]["kind"]
+        assert "document" in str(kind)
+        assert "interactive" not in str(kind)
 
 
 async def test_what_is_still_missing_is_named(use, report) -> None:

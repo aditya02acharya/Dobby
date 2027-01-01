@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { Deliverable, DeliverableVersion } from "@/api/contract";
+import type { Deliverable, DeliverableVersion, JobDetail } from "@/api/contract";
 import { downloadUrl, useTakeResult, useUnlockPassage } from "@/api/deliverables";
 import type { JobSearch } from "@/app/search";
 import { useSession } from "@/api/session";
@@ -13,6 +13,7 @@ import { useNow } from "@/lib/useNow";
 import { startWith } from "@/views/new-job/draft";
 import { useProof } from "../proof";
 import type { Shape } from "../sheet/shape";
+import { isPage } from "../sheet/shape";
 import styles from "./Bench.module.css";
 import { GiveIt } from "./GiveIt";
 
@@ -49,18 +50,22 @@ export function Tools(props: ToolsProps) {
   // On a phone the names of several files need the whole line.
   if (isPhone && job.deliverables.length > 1) {
     return (
-      <Popover trigger={<TextButton>More</TextButton>} title={deliverable.title} align="end">
-        {(close) => (
-          <div className={styles.version}>
-            <Formats deliverable={deliverable} version={version.number} />
-            <Version {...props} onDone={close} />
-          </div>
-        )}
-      </Popover>
+      <span className={styles.tools}>
+        <First deliverable={deliverable} version={version.number} button="lesser" />
+        <Popover trigger={<TextButton>More</TextButton>} title={deliverable.title} align="end">
+          {(close) => (
+            <div className={styles.version}>
+              <Formats deliverable={deliverable} version={version.number} />
+              <Version {...props} onDone={close} />
+            </div>
+          )}
+        </Popover>
+      </span>
     );
   }
   return (
     <span className={styles.tools}>
+      <First deliverable={deliverable} version={version.number} button="lesser" />
       <Popover trigger={<TextButton>{`Version ${version.number}`}</TextButton>} title={deliverable.title} align="end">
         {(close) => <Version {...props} onDone={close} />}
       </Popover>
@@ -188,45 +193,83 @@ const formatWords: Record<string, string> = {
   csv: "CSV",
 };
 
-/** The same in another form. An earlier version has none that is known to agree with it. */
-const formsOf = (all: readonly Deliverable[], { id, current_version: newest }: Deliverable, version: number): Deliverable[] =>
-  version === newest ? all.filter((each) => each.same_as === id && each.current_version > 0) : [];
+interface Way {
+  href: string;
+  words: string;
+}
+interface Ways {
+  /** What somebody does with it first, where that is not to read it here. */
+  first: Way | null;
+  rest: Way[];
+}
 
-function Download({ deliverable, version }: { deliverable: Deliverable; version: number }) {
+/**
+ * Every form in which a version can be taken along. The same in another file is one of them, for the
+ * newest version: an earlier one has none that is known to agree with it. A page for paper is printed
+ * where it runs, by the page itself.
+ */
+export function waysOf({ id: job, deliverables }: Pick<JobDetail, "id" | "deliverables">, file: Deliverable, version: number): Ways {
+  const others = version === file.current_version ? deliverables.filter((each) => each.same_as === file.id && each.current_version > 0) : [];
+  const own = (file.formats.length > 0 ? file.formats : [undefined]).map((format) => ({
+    format,
+    href: downloadUrl(job, file.id, version, format),
+    words: format === "html" && isPage(file) ? "Download the page" : (formatWords[format ?? ""] ?? (others.length > 0 ? file.filename : (format ?? "Download"))),
+  }));
+  const all = [...own, ...others.map((each) => ({ format: each.formats[0], href: downloadUrl(job, each.id, each.current_version, each.formats[0]), words: each.filename }))];
+  const wanted = file.used === "elsewhere" ? all[0] : file.used === "paper" && !isPage(file) ? all.find(({ format }) => format === "pdf") : undefined;
+  return {
+    first: wanted ? { href: wanted.href, words: file.used === "paper" ? "PDF to print" : "Download" } : null,
+    rest: all.filter((each) => each !== wanted),
+  };
+}
+
+interface TakenProps {
+  deliverable: Deliverable;
+  version: number;
+  /** How large, where it is a button. */
+  button?: "usual" | "lesser" | undefined;
+}
+
+function First({ deliverable, version, button }: TakenProps) {
   const { job } = useProof();
-  const { formats } = deliverable;
-  if (deliverable.kind !== "interactive" && formats.length < 2 && formsOf(job.deliverables, deliverable, version).length === 0) {
-    return <DownloadLink href={downloadUrl(job.id, deliverable.id, version, formats[0])}>Download</DownloadLink>;
-  }
+  const { first } = waysOf(job, deliverable, version);
+  return first && <DownloadLink href={first.href} button={button}>{first.words}</DownloadLink>;
+}
+
+/** What comes first as a button, and every other way one press behind. */
+export function Taking(props: TakenProps) {
   return (
-    <Popover trigger={<TextButton>Download</TextButton>} title={`Download version ${version}`} align="end">
+    <>
+      <First {...props} />
+      <Download {...props} />
+    </>
+  );
+}
+
+function Download({ deliverable, version }: TakenProps) {
+  const { job } = useProof();
+  const { first, rest } = waysOf(job, deliverable, version);
+  if (rest.length === 0) return null;
+  if (!first && !isPage(deliverable) && rest.length === 1) return <DownloadLink href={rest[0]!.href}>Download</DownloadLink>;
+  return (
+    <Popover trigger={<TextButton>{first ? "Other formats" : "Download"}</TextButton>} title={`Download version ${version}`} align="end">
       <Formats deliverable={deliverable} version={version} />
     </Popover>
   );
 }
 
-function Formats({ deliverable, version }: { deliverable: Deliverable; version: number }) {
+function Formats({ deliverable, version }: TakenProps) {
   const { job } = useProof();
-  const { formats } = deliverable;
-  const isPage = deliverable.kind === "interactive";
-  const others = formsOf(job.deliverables, deliverable, version);
   return (
     <>
       <ul className={styles.formats}>
-        {(formats.length > 0 ? formats : [undefined]).map((format) => (
-          <li key={format ?? "file"}>
-            <DownloadLink href={downloadUrl(job.id, deliverable.id, version, format)}>
-              {format === "html" && isPage ? "Download the page" : (formatWords[format ?? ""] ?? (others.length > 0 ? deliverable.filename : (format ?? "Download")))}
-            </DownloadLink>
-          </li>
-        ))}
-        {others.map((each) => (
-          <li key={each.id}>
-            <DownloadLink href={downloadUrl(job.id, each.id, each.current_version, each.formats[0])}>{each.filename}</DownloadLink>
+        {waysOf(job, deliverable, version).rest.map(({ href, words }) => (
+          <li key={href}>
+            <DownloadLink href={href}>{words}</DownloadLink>
           </li>
         ))}
       </ul>
-      {isPage && <GiveIt printed={formats.includes("pdf")} />}
+      {isPage(deliverable) && <GiveIt printed={deliverable.formats.includes("pdf")} />}
     </>
   );
 }

@@ -1,7 +1,7 @@
 [
   {"file": "dobby.js", "name": "Dobby's page", "global": "dobby", "use": "values that a person changes, sources, maps, charts; needs dobby.css",
    "ours": "page/main.ts", "version": "1",
-   "sha256": "d3012b9f55d056916d8e781e240d385a2f3cad10ee381fcc47f74cc96db30779"},
+   "sha256": "7f094f40d79a24ca2f2624ef9ab8698281a7d80fc5c7cc10b2fae23e275d6cb9"},
   {"file": "dobby.css", "name": "Dobby's page styles", "global": "", "use": "with dobby.js, or alone for a text; the fonts are inside",
    "ours": "page/styles/main.css", "version": "1",
    "sha256": "bf7e932e8cb6df776cfc2c06a58f99630bf8964e48121beda7b64b8366448e02"},

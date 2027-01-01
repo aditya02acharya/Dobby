@@ -66,6 +66,19 @@ test("a pointed part keeps its mark until it is taken away", async ({ page }) =>
   await expect(mark).toHaveCount(0);
 });
 
+test("the mark does not come along to paper", async ({ page }) => {
+  const { frame, tell } = await show(page);
+  await tell(false, ["#save"]);
+  const layer = frame.locator("dobby-pins");
+  await expect(layer).toBeAttached();
+  const printed = await frame.locator("html").evaluate((html) => {
+    dispatchEvent(new Event("beforeprint"));
+    return html.querySelector("dobby-pins");
+  });
+  expect(printed).toBeNull();
+  await expect(layer, "and is back on the page").toBeAttached();
+});
+
 test("a fault and the Escape key reach the app, and a dialog keeps its own Escape", async ({ page }) => {
   const { frame, said } = await show(page);
   await frame.getByRole("button", { name: "Break" }).click();

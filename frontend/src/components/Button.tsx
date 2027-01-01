@@ -9,7 +9,8 @@ type Look = {
   size?: "usual" | "lesser" | undefined;
 };
 
-function classes({ look = "plain", size = "usual" }: Look, extra?: string): string {
+/** For what looks like a button and is none, such as a file to save. */
+export function classes({ look = "plain", size = "usual" }: Look, extra?: string): string {
   return [styles.button, look === "ink" && styles.ink, size === "lesser" && styles.lesser, extra].filter(Boolean).join(" ");
 }
 

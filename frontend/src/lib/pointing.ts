@@ -107,5 +107,8 @@ export const toPage = (on: boolean, places: readonly PlaceInput[]) => ({
   pins: places.flatMap(({ selector }) => (selector ? [selector] : [])),
 });
 
+/** The page prints itself, without anything of the app around it. */
+export const PRINT = { dobby: 1, kind: "print" } as const;
+
 /** What becomes of something the page asked for. A claim is only answered when it is shown. */
 export const answerTo = (kind: Wanted["kind"], id: number | undefined, done: boolean) => ({ dobby: 1, kind, id, done });

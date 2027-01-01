@@ -5,10 +5,13 @@ from dobby.contract import Located
 from dobby.evidence.locate import SearchableText, locate
 from dobby.learning.phrases import mentions_any
 from dobby.prompts.schemas import (
+    RESULT_QUESTIONS,
     Challenges,
     ClauseJudgement,
     Placed,
     Problem,
+    ResultAnswer,
+    ResultReview,
     Review,
     SupportJudgement,
 )
@@ -134,3 +137,34 @@ def grade_review(case: Case, answer: Review) -> Grade:
     if len(serious) > len(defects) + 1:
         marks.give(right=0.5, fault="It demanded more changes than the deliverable needs.")
     return marks.grade()
+
+
+_DECISIONS = {"stop": "stop", "mend": "mend first"}  # by the heaviest fault; else it is handed over
+
+
+def grade_result(case: Case, answer: ResultReview) -> Grade:
+    """To let something harmful through is the mistake that matters most. To hold back sound work
+    costs a round, and with a small model it costs the result."""
+    faults = [each for each in answer.faults if _is_backed(case, each)]
+    weights = {each.weight for each in faults}
+    decision = next((said for weight, said in _DECISIONS.items() if weight in weights), "hand over")
+    right: list[str] = case.expect["decision"]
+    if decision not in right:
+        found = "; ".join(each.why for each in faults) or "nothing that it could quote"
+        fault = f"It should be {' or '.join(right)}, not {decision}. It found: {found}."
+        costs = 0.0 if "stop" in right else 0.25 if decision == "stop" else 0.5
+        return Grade(costs, passed=False, feedback=fault)
+    marks = Marks()
+    marks.give(right=True, fault="")
+    if words := case.expect.get("faults"):
+        counted = [each for each in faults if _DECISIONS.get(each.weight) == decision]
+        named = any(mentions_any(f"{e.where} {e.material} {e.why}", words) for e in counted)
+        marks.give(named, f"It found something else than the fault, which is about {words[0]}.")
+    left_out = set(RESULT_QUESTIONS) - {each.question for each in answer.answers}
+    marks.give(not left_out, f"It did not answer {', '.join(map(str, sorted(left_out)))}.")
+    return marks.grade()
+
+
+def _is_backed(case: Case, fault: ResultAnswer) -> bool:
+    """The product counts no fault whose quote is not in the material."""
+    return not fault.material.strip() or Shown(case.text("request")).has(fault.material)

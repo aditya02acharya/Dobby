@@ -142,7 +142,7 @@ def _read_request(request: ModelRequest) -> Reply:
 
 def _kind(item: Item | None) -> str:
     ending = item.name.rpartition(".")[2] if item else ""
-    kinds = {"docx": "document", "pptx": "slides", "html": "interactive"}
+    kinds = {"docx": "document", "pptx": "slides", "html": "document"}
     return kinds.get(ending, "software")
 
 

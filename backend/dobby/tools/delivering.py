@@ -13,6 +13,13 @@ from dobby.deliverables.versions import AGENT
 
 from .base import ToolResult
 
+_ANSWER = frozenset({DeliverableKind.ANSWER})
+_ANY_FORM = _ANSWER | {  # what is read, looked at or tried out
+    DeliverableKind.DOCUMENT,
+    DeliverableKind.ANALYSIS,
+    DeliverableKind.EXPERIMENT,
+    DeliverableKind.DESIGN,
+}
 NOTE = Field(default="", max_length=500, description="What changed, in a few words.")
 
 
@@ -32,13 +39,20 @@ async def promised(
 ) -> Deliverable | None:
     """The one promised file of this kind. What it is called is only known once it exists.
 
-    `usual` is what such a file is when the model names no `kind`. A web page also fills the place
-    of a promised page, whatever kind the model takes it for.
+    `usual` is what such a file is when the model names no `kind`. A web page comes first in the
+    place of a page that an older job promised. Otherwise it may be the form that was chosen for
+    whatever was to be read or used, and it is never only a picture in another file. A text that no
+    document was promised for is the answer, which is also what triage promises when it is unsure.
     """
     missing = [each for each in await deliverables.of_job(job_id) if not each.current_version]
-    page = DeliverableKind.INTERACTIVE if ending(filename) in WEB_PAGES else None
-    for wanted in (kind, page) if kind else (page, usual):
-        found = [each for each in missing if each.kind == wanted]
+    wanted = [{kind or usual}]
+    if ending(filename) in WEB_PAGES:
+        page = [{DeliverableKind.INTERACTIVE}, _ANY_FORM, {DeliverableKind.SOFTWARE}]
+        wanted = [{kind}, *page] if kind else page
+    elif kind is None and usual == DeliverableKind.DOCUMENT:
+        wanted.append(_ANSWER)
+    for kinds in wanted:
+        found = [each for each in missing if each.kind in kinds]
         if len(found) == 1:
             return found[0]
     return None

@@ -25,6 +25,7 @@ from dobby.contract import (
     Settings,
 )
 from dobby.core.errors import NotFound
+from dobby.deliverables.formats import is_page
 from dobby.deliverables.locks import released_locks
 from dobby.deliverables.looks.service import in_its_place
 from dobby.deliverables.present import present
@@ -64,6 +65,7 @@ from . import history
 from .nature import WITHOUT_WORDS, kinds_of
 from .reading import opened_files
 
+_RULES_FOR_ANY_PAGE = 3  # rules that know a page by its file
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
 _MAY_HAVE_HAPPENED = {ActionStatus.CONFIRMED, ActionStatus.UNKNOWN, ActionStatus.EXECUTING}
 
@@ -210,6 +212,14 @@ class JobRecords:
             if each.status == ActionStatus.CONFIRMED and self.is_left_behind(each.finished_at)
         ]
 
+    def is_page(self, deliverable: DeliverableRow) -> bool:
+        """What ended under older rules had to be promised as a page, and is judged by that. The
+        changed copy of a page that the person gave may need the internet, as theirs did."""
+        if deliverable.kind == DeliverableKind.INTERACTIVE:
+            return True
+        is_ours = self.job.rules_version >= _RULES_FOR_ANY_PAGE and not deliverable.base_file_id
+        return is_ours and is_page(deliverable.kind, deliverable.filename)
+
     def is_left_behind(self, at: datetime | None) -> bool:
         """Whether something of that moment belongs to a round that somebody went back behind. It
         stays in the record, and takes nothing from what stands again."""
@@ -304,6 +314,11 @@ class Subject:
         if self.deliverable is None:
             return frozenset()
         return kinds_of(self.deliverable.kind, self.deliverable.filename)
+
+    @property
+    def is_page(self) -> bool:
+        """Whether it is one web page, to be used or looked at as it opens."""
+        return self.deliverable is not None and self.records.is_page(self.deliverable)
 
     @property
     def has_words(self) -> bool:

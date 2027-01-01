@@ -19,6 +19,7 @@ from dobby.contract import (
     Rule,
     SourceMode,
     SpendSummary,
+    Used,
     Verb,
 )
 from dobby.jobs.instructions import lines_of
@@ -43,6 +44,7 @@ from dobby.tools.workspace import LOOKS, SUPPLIED
 from .forecast import TimeLeft, in_words
 
 _WRITTEN_AS_TEXT = (".md", ".txt")  # with write_deliverable
+_USED = {Used.PAPER: "for paper", Used.ELSEWHERE: "for use in another program"}
 _MOST_FILES = 40
 _MOST_LAYOUTS = 12
 FEWER_TOOLS = "reads too little at once for all tools, so it works without some."
@@ -278,7 +280,7 @@ def fixed(text: str, *, removed: bool) -> str:
 
 
 def _promised(item: Deliverable) -> str:
-    """What the checks will hold it to, by the letters of the material."""
+    """What it owes to the material, by letter, and where it is used if not in Dobby."""
     said = []
     if item.base:
         fault = ", in which the fault is gone" if item.repairs else ""
@@ -287,6 +289,8 @@ def _promised(item: Deliverable) -> str:
         said.append(f"in the look of {item.look}")
     if item.covers:
         said.append(f"to deal with all of {' and '.join(item.covers)}, read to the end")
+    if item.used in _USED:
+        said.append(_USED[item.used])
     return "; ".join(said)
 
 

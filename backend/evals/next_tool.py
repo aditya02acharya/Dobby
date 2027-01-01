@@ -143,8 +143,10 @@ def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[s
     calls = case.text("calls")
     parts.append(_CALL.format(tool=calls) if calls else _MAIN)
     system = prompts[agent].system
-    if "(interactive" in case.text("deliverables"):
-        system += f"\n\n{prompts['interactive_page'].system}"
+    if case.text("role") == "lead":
+        is_older = "(interactive" in case.text("deliverables")
+        words = render(prompts["form.words"], {"guide": "", "no_pages": "yes"}).text
+        system += f"\n\n{prompts['interactive_page'].system if is_older else words}"
     return system, "\n\n".join(parts)
 
 

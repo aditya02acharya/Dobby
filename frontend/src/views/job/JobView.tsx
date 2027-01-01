@@ -14,7 +14,7 @@ import { formatMoney } from "@/lib/money";
 import { count, day } from "@/lib/time";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { hasEnded } from "@/lib/words";
-import { DirectAnswer } from "./answer/DirectAnswer";
+import { answerOf, DirectAnswer } from "./answer/DirectAnswer";
 import { Bench } from "./bench/Bench";
 import { Brief, useLines } from "./brief/Brief";
 import { Instruct } from "./brief/Instruct";
@@ -102,11 +102,12 @@ function Job({ job: newest }: { job: JobDetail }) {
       </Page>
     );
   }
-  if (job.mode === "direct" && ended && !earlier && job.deliverables.some((each) => each.current_version > 0)) {
+  const answer = ended && !earlier ? answerOf(job) : null;
+  if (answer) {
     return (
       <Proof value={value}>
         <DecidingProvider>
-          <DirectAnswer asked={asked} />
+          <DirectAnswer answer={answer} asked={asked} />
         </DecidingProvider>
         <SourceReader />
       </Proof>

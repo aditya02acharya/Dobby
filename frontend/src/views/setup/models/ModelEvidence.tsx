@@ -109,6 +109,19 @@ export function ModelEvidence({ model, settings }: { model: ModelInfo; settings:
             />
             . {setBy[model.profile_provenance]}
           </p>
+          <p>
+            It makes{" "}
+            <BlankChoice
+              label="What it may make"
+              value={model.makes_pages ? "pages" : "words"}
+              options={[
+                { value: "words", label: "texts, tables and files from data" },
+                { value: "pages", label: "pages and drawings as well" },
+              ]}
+              onChange={(makes) => change({ makes_pages: makes === "pages" })}
+            />
+            . {model.makes_pages_provenance === "person" ? "An owner chose this." : !model.makes_pages && "Small models got pages wrong, and Dobby cannot tell that this one is large."}
+          </p>
           {model.wire_provenance === "learned" && <p className="quiet small">Its gateway refused the other kind of request, so Dobby changed over by itself.</p>}
           {owner && (
             <TextButton onClick={() => change({ enabled: !model.enabled })}>

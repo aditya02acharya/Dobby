@@ -22,7 +22,7 @@ from .context import Bench, CheckContext, Round
 from .gate import Gate
 from .plan import PlannedCheck, planned_checks
 from .records import JobRecords, load, outcome_row
-from .registry import CheckResult, Registry, Stage
+from .registry import CheckResult, Registry, Stage, Watch
 from .reviewing import choose_reviewer
 from .running import make
 from .words import shown, two_readings
@@ -85,8 +85,12 @@ class Checks:
         patient: bool = False,
         may_wait: bool = False,
         again: Collection[str] = (),
+        before_sending: bool = False,
     ) -> _Checks:
         """Plan, run what is due and return every check.
+
+        `before_sending` leaves out those that look at what became of actions. They would object
+        that nothing was sent yet, and have to be made again once it was.
 
         `again` are ids of failed checks to judge once more, although the work is the same: the
         agent left it as it is and says why. The reviewer is not told that. The same verdict
@@ -99,10 +103,14 @@ class Checks:
         await self.plan(job_id)
         missing: list[DobbyError] = []
         for stage in Stage:
-            missing += await self._run_stage(job_id, stage, again=again)
+            missing += await self._run_stage(
+                job_id, stage, again=again, before_sending=before_sending
+            )
         # A review can find a conflict, and a person can edit a file, that a result did not know of.
         for stage in Stage:
-            missing += await self._run_stage(job_id, stage, only_stale=True)
+            missing += await self._run_stage(
+                job_id, stage, only_stale=True, before_sending=before_sending
+            )
         for error in missing:
             if patient if isinstance(error, Unavailable) else may_wait:
                 raise error
@@ -231,6 +239,7 @@ class Checks:
         *,
         only_stale: bool = False,
         again: Collection[str] = (),
+        before_sending: bool = False,
     ) -> _Missing:
         """Every check of a stage looks at the same records, so they may share what they read.
 
@@ -267,6 +276,8 @@ class Checks:
                 for each in planned:
                     due = each.status == CheckStatus.STALE if only_stale else each.is_due
                     due |= each.row is not None and each.row.id in again
+                    if before_sending and Watch.ACTIONS in each.checker.watches:
+                        due &= each.checker.before_sending
                     if each.row and due and each.checker.stage == stage:
                         tasks.create_task(one(each, each.row))
         finally:

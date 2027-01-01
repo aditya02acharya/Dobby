@@ -9,7 +9,7 @@ from markdown_it import MarkdownIt
 from dobby.evidence.marks import MARKER
 
 from .label import Label
-from .markup import parse
+from .markup import fence_name, parse
 from .notes import Note, SourceNotes
 from .numbered import number_in_order, numbered
 from .tree import ChartBlock, Table, words
@@ -25,6 +25,8 @@ def finished_markdown(text: str, notes: SourceNotes, label: Label | None) -> str
     position = 0
     for token in _PARSER.parse(text):
         if token.type not in ("fence", "code_block") or token.level or not token.map:
+            continue
+        if fence_name(token) == "copy":  # words like any other
             continue
         start, end = token.map
         written += [_with_footnotes(line, notes) for line in lines[position:start]]

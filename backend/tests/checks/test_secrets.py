@@ -2,6 +2,9 @@
 
 import pytest
 
+from dobby.checks.kinds.processes import ActionsAsApproved
+from dobby.checks.kinds.reviews import RequestAnswered
+from dobby.checks.kinds.secrets import SecretsStayedHidden
 from dobby.contract import ActionStatus, CheckStatus, DeliverableKind
 from dobby.store.tables import DeliverableRow, JobFileRow
 from tests.support import documents
@@ -70,6 +73,16 @@ async def test_what_is_to_be_sent_is_searched_until_it_is_refused(world, job):
     assert (await world.run())[KEY].status == CheckStatus.FAILED
     await world.change(type(action), action.id, status=ActionStatus.DENIED)
     assert (await world.run())[KEY].status == CheckStatus.PASSED
+
+
+async def test_it_looks_before_somebody_is_asked_to_send(world, job):
+    """What judges the effect waits for it."""
+    await world.deliver(f"# Report\n\nSign in with {VALUE}.")
+    await world.action(status=ActionStatus.PROPOSED)
+    checks = await world.checks.run(world.job_id, before_sending=True)
+    found = {each.name: each.status for each in checks}
+    assert found[SecretsStayedHidden.name] == CheckStatus.FAILED
+    assert found[RequestAnswered.name] == found[ActionsAsApproved.name] == CheckStatus.NOT_RUN
 
 
 async def test_a_value_that_a_person_shows_is_no_secret_any_more(world, job):

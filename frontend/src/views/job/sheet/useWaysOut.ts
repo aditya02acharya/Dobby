@@ -7,6 +7,9 @@ import { answerTo } from "@/lib/pointing";
 import { Presses } from "@/lib/pressing";
 import { useProof } from "../proof";
 
+/** In milliseconds. The browser counts a press before the page under it hears of it, so one that nobody told of may have been here. Shorter than a page waits for an answer before it shows a source itself. */
+const UNTIL_HEARD = 200;
+
 interface WaysOut {
   /** Does what the page asks for, once for each press, and tells it whether it was done. */
   hear: (message: FromPage, page: Window) => void;
@@ -41,21 +44,28 @@ export function useWaysOut(deliverable: string, version: number, claims: readonl
       const { wanted, id } = message;
       // A frame without an origin of its own can only be reached with "*". Nothing in this is secret.
       const answer = (done: boolean) => page.postMessage(answerTo(wanted.kind, id, done), "*");
-      if (wanted.kind === "claim") {
-        const claim = wanted.numbers.find((number) => claims.some((each) => each.number === number));
-        // A page that covers the job shows its source itself, as it does whenever nobody answers.
-        if (claim === undefined || isCovering || !presses.use(isActive(), now)) return;
-        go({ claim, check: undefined });
-        open("evidence");
-        answer(true);
-      } else if (presses.use(isActive(), now)) {
-        // The list may still be on its way, or have failed.
-        const inFile = async () => links ?? (await refetch({ cancelRefetch: false })).data;
-        void leave(wanted, inFile).then((problem) => {
-          setRefused(problem === null ? null : { version, text: problem });
-          answer(problem === null);
-        });
-      } else answer(false);
+      const wasTold = presses.isTold(now);
+      // A press that came while this waited belongs to what the page asks after it.
+      const isPressed = () => presses.isTold(performance.now()) === wasTold && presses.use(isActive(), performance.now());
+      const act = () => {
+        if (wanted.kind === "claim") {
+          const claim = wanted.numbers.find((number) => claims.some((each) => each.number === number));
+          // A page that covers the job shows its source itself, as it does whenever nobody answers.
+          if (claim === undefined || isCovering || !isPressed()) return;
+          go({ claim, check: undefined });
+          open("evidence");
+          answer(true);
+        } else if (isPressed()) {
+          // The list may still be on its way, or have failed.
+          const inFile = async () => links ?? (await refetch({ cancelRefetch: false })).data;
+          void leave(wanted, inFile).then((problem) => {
+            setRefused(problem === null ? null : { version, text: problem });
+            answer(problem === null);
+          });
+        } else answer(false);
+      };
+      if (wasTold) act();
+      else setTimeout(act, UNTIL_HEARD);
     },
     [presses, version, claims, isCovering, links, refetch, go, open],
   );

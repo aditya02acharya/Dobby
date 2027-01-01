@@ -9,7 +9,7 @@ from PIL import Image
 from dobby.checks.kinds.controls import ControlsRespond, RunsAlone
 from dobby.checks.kinds.designs import InteractionsWork
 from dobby.checks.kinds.interactive import AnswersHold
-from dobby.contract import CheckStatus, JobStatus
+from dobby.contract import CheckStatus, DeliverableKind, JobStatus, ModelEdit, Used
 from dobby.services import Services
 from dobby.store.tables import ToolCallRow
 from tests.support import documents
@@ -29,10 +29,16 @@ def gateway_url(script: Script):
     from mock_gateway.scenarios import lesson
     from mock_gateway.settings import Settings as MockSettings
     from mock_gateway.testing import running_gateway
+    from mock_gateway.usage import Price
 
     engine = Model("mock/engine", "mock/engine", "Follows a script.", script.respond, vision=True)
     blind = Model("mock/blind", "mock/blind", "Follows a script.", script.respond)
-    with running_gateway(MockSettings(), [engine, blind, *lesson.models(MockSettings())]) as url:
+    dear = Price.per_million("2", "10")
+    large = Model(
+        "mock/large", "mock/large", "Follows a script.", script.respond, price=dear, reasoning=True
+    )
+    models = [engine, blind, large, *lesson.models(MockSettings())]
+    with running_gateway(MockSettings(), models) as url:
         yield url
 
 
@@ -41,6 +47,7 @@ async def test_a_lesson_from_the_request_to_the_outcome(
 ) -> None:
     monkeypatch.setattr(harness, "_PATIENCE", 400.0)  # a browser goes through the page six times
     model = f"{engine.gateway_id}/mock/lesson"
+    await services.models.edit(model, ModelEdit(makes_pages=True), engine.owner)
     engine.start()
     job_id = await engine.add_job(
         "Make a page that teaches percentages.", model=model, review_model=model
@@ -49,6 +56,8 @@ async def test_a_lesson_from_the_request_to_the_outcome(
     checks = {each.name: each for each in await services.checks.list(job_id)}
     about = [(each.name, each.status.value, each.summary) for each in checks.values()]
     assert outcome.status == JobStatus.COMPLETE, about
+    [lesson] = await services.deliverables.of_job(job_id)
+    assert (lesson.kind, lesson.used) == (DeliverableKind.DOCUMENT, Used.HERE)
     for checker in (RunsAlone, ControlsRespond, AnswersHold, InteractionsWork):
         assert checks[checker.name].status == CheckStatus.PASSED, about
     said = " ".join([*outcome.shown, *outcome.not_tried])
@@ -62,6 +71,39 @@ async def test_a_lesson_from_the_request_to_the_outcome(
     (picture,) = calls["look_at"].data["pictures"]
     with Image.open(io.BytesIO(await services.blobs.get(picture["sha256"]))) as image:
         assert image.width > 1_000
+
+
+async def test_a_page_made_with_python_as_the_guide_says(
+    engine: Engine, script: Script, services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guide is read, its first example is run, and what it makes is handed over and tried."""
+    monkeypatch.setattr(harness, "_PATIENCE", 400.0)
+    script.triage = substantial(deliverables=[{"kind": "answer", "title": "Croissants"}])
+
+    def work(request):
+        if not (guide := request.results("read_file")):
+            return use(request, "read_file", name="guides/pages.md")
+        if not request.results("run_code"):
+            code = guide[0].text.partition("```python\n")[2].partition("```")[0]
+            code += "\nfrom pathlib import Path\nPath('order.html').rename('croissants.html')"
+            return use(request, "run_code", code=code, language="python")
+        if not request.results("register_file"):
+            return use(request, "register_file", path="croissants.html")
+        return submits(request)
+
+    script.work = work
+    engine.start()
+    job_id = await engine.add_job("Croissants?", model=f"{engine.gateway_id}/mock/large")
+    await engine.until_done(job_id)
+    calls = {each.tool: each for each in await engine.rows(ToolCallRow, job_id)}
+    [page] = await services.deliverables.of_job(job_id)
+    assert (page.kind, page.filename) == (DeliverableKind.ANSWER, "croissants.html"), [
+        (each.tool, each.result, each.error) for each in calls.values()
+    ]
+    checks = {each.name: each for each in await services.checks.list(job_id)}
+    about = [(each.name, each.status.value, each.summary) for each in checks.values()]
+    for checker in (RunsAlone, ControlsRespond, AnswersHold):
+        assert checks[checker.name].status == CheckStatus.PASSED, about
 
 
 @pytest.mark.parametrize("sees", [True, False])

@@ -1,6 +1,6 @@
 """An agent with its instructions and tools for a step, and how much it can have in view."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from functools import cached_property
 
@@ -39,6 +39,14 @@ _BUILT = frozenset(  # by a program, unlike a text
     }
 )  # fmt: skip
 _MAKING = ("lead", "lead.guided", "direct_answer")  # prompts of whoever writes deliverables
+# Long ones, that only some results need: by the name under which the agent opens them.
+_FORM = "guides/form.md"
+_GUIDES = {
+    _FORM: "form",
+    "guides/pages.md": "page_reference",
+    "guides/drawing.md": "drawing",
+    "guides/questions.md": "interactive_page",
+}
 
 
 @dataclass(frozen=True)
@@ -100,7 +108,12 @@ async def equip(
     prices = (await kit.catalogue.known(strand.model)).facts.prices()
     dearer_from = prices.dearer_from if prices else None
     material, kinds = await _at_hand(hold, job.id)
-    to_see, sees = worth_seeing((item.name for item in material), kinds), may(model.vision)
+    is_older = DeliverableKind.INTERACTIVE in kinds  # it promised its page beforehand
+    makes_pages = prompt in _MAKING and model.makes_pages and not is_older
+    guides = _guides(hold, strand.model) if makes_pages else {}
+    # Whoever may make a page or a drawing has to look at it, whatever was promised.
+    to_see = bool(guides) or worth_seeing((item.name for item in material), kinds)
+    sees = may(model.vision)
     to_change = any(item.use == MaterialUse.CHANGE for item in material)
     ctx = ToolContext(
         job_id=job.id,
@@ -118,6 +131,7 @@ async def equip(
         sees=sees,
         eyes=await _eyes(hold, job, limits) if to_see and not sees else "",
         to_see=to_see,
+        guides={name: guide.text for name, guide in guides.items()},
         working=working_size(model, strand.role, dearer_from),
         say=hold.say if strand.role == StrandRole.LEAD else hold.speaker(strand.id),
     )
@@ -129,13 +143,31 @@ async def equip(
     if prompt == "lead" and model.profile == Profile.GUIDED:
         prompt = "lead.guided"
     rendered = kit.prompts.render(prompt, model=strand.model)
-    guides = list[RenderedPrompt]()
-    if DeliverableKind.INTERACTIVE in kinds and prompt in _MAKING:
-        guides.append(kit.prompts.render("interactive_page", model=strand.model))
-    used = (rendered, *guides, *box.prompts)
-    rendered = replace(rendered, text="\n\n".join(each.text for each in (rendered, *guides)))
+    used = [rendered, *guides.values(), *box.prompts]
+    if prompt in _MAKING:
+        form = _form(hold, strand.model, guides, is_older=is_older, short=prompt == "direct_answer")
+        used.append(form)
+        rendered = replace(rendered, text=f"{rendered.text}\n\n{form.text}")
     turn = Turn(strand, job.step, box, ctx)
-    return Equipped(job, strand, model, rendered, used, turn, dearer_from)
+    return Equipped(job, strand, model, rendered, tuple(used), turn, dearer_from)
+
+
+def _form(
+    hold: Hold, model: str, guides: Mapping[str, RenderedPrompt], *, is_older: bool, short: bool
+) -> RenderedPrompt:
+    """What is said on the form of the result. Most short answers are words, so whoever writes one
+    is only told where the rest stands."""
+    prompts = hold.kit.prompts
+    if is_older:
+        return prompts.render("interactive_page", model=model)
+    if guides and not short:
+        return guides[_FORM]
+    may, may_not = (_FORM, "") if guides else ("", "yes")
+    return prompts.render("form.words", model=model, guide=may, no_pages=may_not)
+
+
+def _guides(hold: Hold, model: str) -> dict[str, RenderedPrompt]:
+    return {name: hold.kit.prompts.render(each, model=model) for name, each in _GUIDES.items()}
 
 
 async def without_sight(hold: Hold, agent: Equipped) -> Equipped:

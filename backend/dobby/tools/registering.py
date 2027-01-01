@@ -2,13 +2,15 @@
 
 from collections.abc import Sequence
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
+from typing import Literal
 
 from pydantic import Field
 
-from dobby.contract import Deliverable, DeliverableKind, Verb
+from dobby.contract import Deliverable, DeliverableKind, Used, Verb, WantedKind
 from dobby.core.office import DECKS, WORD_FILES
+from dobby.deliverables.formats import MARKDOWN, WEB_PAGES, ending
 from dobby.deliverables.service import Deliverables
 from dobby.sandbox.errors import SandboxRefused
 from dobby.sources.material_rows import Item, named
@@ -24,15 +26,27 @@ from .delivering import named as named_among
 from .workcopy import WORK, WorkCopies, copy_path
 from .workspace import given_items
 
+_SAY_IT_THERE = (
+    "`beside` was left out: what a text or a page can say stands in it, in a page in its <aside>."
+)
+
 
 class RegisterFileArguments(Arguments):
     path: str = Field(min_length=1, description="In the workspace.")
     title: str = Field(default="", max_length=200, description="Of a new one.")
-    kind: DeliverableKind | None = Field(default=None, description="Of a new one.")
+    kind: WantedKind | None = Field(default=None, description="Of a new one.")
     changes: str = Field(
         default="", max_length=20, description="Letter of the given file it is a changed copy of."
     )
     same_as: str = Field(default="", description="The file it is another form of.")
+    used: Literal["here", "paper", "elsewhere"] | None = Field(
+        default=None, description="If not where it was promised for."
+    )
+    beside: str = Field(
+        default="",
+        max_length=300,
+        description="Only what they must know and it cannot say.",
+    )
     note: str = NOTE
 
 
@@ -69,6 +83,7 @@ class RegisterFile(BuiltIn):
             items = await given_items(session, ctx, also_replaced=True)
         copy = await self._copy(items, args.changes, path)
         name = copy.item.name if copy and _is_named_like(copy) else PurePosixPath(path).name
+        says_it_itself = ending(name) in MARKDOWN | WEB_PAGES | {".txt"}
         deliverable = await self._deliverable(ctx.job_id, args, name, copy)
         if copy is None and deliverable.base:
             readable = {each.letter for each in items if not why_not_read(each.row)}
@@ -91,11 +106,18 @@ class RegisterFile(BuiltIn):
         )
         if other:
             await self._deliverables.same(ctx.job_id, deliverable.id, other.id)
+        beside = "" if says_it_itself else " ".join(args.beside.split())
+        used = Used(args.used or deliverable.used)
+        if (used, beside) != (deliverable.used, deliverable.beside):
+            await self._deliverables.promise(ctx.job_id, deliverable.id, used=used, beside=beside)
         if in_work:
             # A worker that stopped before it could: what was handed over is what comes back.
             with suppress(SandboxRefused):
                 await self._copies.keep(ctx.job_id, [path], epoch=ctx.epoch)
-        return await stored(self._deliverables, ctx.job_id, deliverable, version)
+        result = await stored(self._deliverables, ctx.job_id, deliverable, version)
+        if args.beside and says_it_itself:
+            return replace(result, text=f"{result.text} {_SAY_IT_THERE}")
+        return result
 
     async def _other_form(self, job_id: str, filename: str) -> Deliverable:
         known = await self._deliverables.of_job(job_id)
@@ -166,6 +188,6 @@ def _usual_kind(name: str) -> DeliverableKind:
             return DeliverableKind.SLIDES
         case ".png" | ".jpg" | ".jpeg" | ".svg" | ".webp" | ".gif" | ".mp4" | ".webm":
             return DeliverableKind.DESIGN
-        case ".doc" | ".odt" | ".pdf" | ".md" | ".txt" | ".rtf":
+        case ".doc" | ".odt" | ".pdf" | ".md" | ".txt" | ".rtf" | ".html" | ".htm":
             return DeliverableKind.DOCUMENT
     return DeliverableKind.SOFTWARE

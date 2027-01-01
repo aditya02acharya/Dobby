@@ -24,6 +24,7 @@ _JSON = re.compile(r"\btype\s*=\s*[\"']?application/json", re.IGNORECASE)
 _INLINE = re.compile(
     r"\bdata:((?:image|font|audio|video)/[\w.+-]{1,60});base64,[\w+/=]{200,}", re.IGNORECASE
 )
+_ROWS = re.compile(r"(?:\[[^\[\]]*+\],){200,}+")  # as `dobby_page` writes what it worked out
 _MOST = 200  # questions, cards and notes of one page
 _THOUSANDS = re.compile(r"\d{1,3}(?:[, ]\d{3})+(?:\.\d+)?")
 _NUMBER = re.compile(
@@ -129,14 +130,15 @@ def content_of(page: str) -> Content | None:
 
 
 def own_code(page: str) -> str:
-    """The page as somebody can read it: without the libraries in it, and with its pictures and
-    fonts only named. A block counts as a library only by its hash."""
+    """The page as somebody can read it: without the libraries in it, and with its pictures, fonts
+    and long tables of figures only named. A block counts as a library only by its hash."""
     parts, at = [], 0
     for tag, attributes, body, start, end in _blocks(page):
         if name := BLOCKS.get(hashlib.sha256(_plain(body).encode()).hexdigest()):
             parts += [page[at:start], f"<{tag}{attributes}>/* {name}, unchanged */</{tag}>"]
             at = end
-    return _INLINE.sub(r"data:\1;base64,(not shown)", "".join([*parts, page[at:]]))
+    code = _INLINE.sub(r"data:\1;base64,(not shown)", "".join([*parts, page[at:]]))
+    return _ROWS.sub(lambda found: f'"({found[0].count("]")} rows, not shown)",', code)
 
 
 def number_in(words: str) -> float | None:

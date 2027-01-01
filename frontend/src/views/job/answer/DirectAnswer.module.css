@@ -3,9 +3,13 @@
   display: grid; grid-template-columns: minmax(0, 620px) 328px; column-gap: 60px; align-items: start;
   grid-template-rows: auto auto 1fr; /* long evidence runs on beside what follows the answer */
 }
+/* A page, a picture or a sheet needs the room that words do not. */
+.answer[data-shape]:not([data-shape="text"]) { max-width: 1480px; grid-template-columns: minmax(0, 1fr) 328px; }
+.answer[data-shape][data-alone]:not([data-shape="text"]) { max-width: 1180px; grid-template-columns: minmax(0, 1fr); }
 .answer h1 { grid-column: 1; font-size: var(--t-lead); font-weight: 600; margin-bottom: var(--s5); }
 .slip { grid-column: 1; grid-row: 2; min-width: 0; }
 .open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-bottom: var(--s4); }
+.beside { color: var(--pencil-text); margin-bottom: var(--s4); max-width: 66ch; }
 .paper { padding: 36px 44px 38px; }
 /* The answer is the largest thing on the page, and what qualifies it is smaller */
 .paper > * > * { font-size: 1.125rem; }
@@ -17,6 +21,7 @@
 .after > section { padding-inline: 0; max-height: none; } /* the field to go on with, which has a margin of its own in a job */
 .after > button { justify-self: start; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); }
+.take { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); }
 .more { display: grid; gap: var(--s3); justify-items: start; }
 
 @media (max-width: 1240px) { .answer { column-gap: 40px; grid-template-columns: minmax(0, 1fr) 280px; } }

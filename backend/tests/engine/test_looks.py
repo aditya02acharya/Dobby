@@ -57,9 +57,7 @@ async def test_eight_slides_in_the_look_of_another_deck(engine: Engine) -> None:
 async def test_the_agent_gets_the_colours_as_data_and_none_of_the_words(
     engine: Engine, script: Script
 ) -> None:
-    script.triage = substantial(
-        deliverables=[{"kind": "interactive", "title": "Buses", "look": "A"}]
-    )
+    script.triage = substantial(deliverables=[{"kind": "document", "title": "Buses", "look": "A"}])
     page = "<!doctype html><html lang=en><title>Buses</title><h1>Buses</h1></html>"
 
     def work(request) -> Reply:

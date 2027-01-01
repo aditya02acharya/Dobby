@@ -33,6 +33,7 @@ class SecretsStayedHidden(Checker):
         {Watch.EVERY_FILE, Watch.ACTIONS, Watch.SUPPLIED, Watch.USES, Watch.BRIEF, Watch.PROMISES}
     )
     since = 2
+    before_sending = True
 
     def applies(self, subject: Subject) -> bool:
         records = subject.records

@@ -13,7 +13,7 @@ from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.gateway.cards import ListedModel
 from dobby.gateway.environment import EnvironmentGateways
 from dobby.gateway.errors import ModelNotAllowed
-from dobby.gateway.facts import Field
+from dobby.gateway.facts import Fact, Facts, Field
 from dobby.gateway.gateways import Gateways
 from dobby.gateway.plan import make_plan
 from dobby.gateway.presets import PRESETS
@@ -129,6 +129,59 @@ async def test_what_a_person_enters_survives_a_refresh(
     back = await services.models.edit(ref, undone, owner)
     assert back.input_usd_per_million == before.input_usd_per_million
     assert back.context_tokens == before.context_tokens
+
+
+@pytest.mark.parametrize(
+    ("facts", "may"),
+    [
+        ({}, True),
+        ({Field.OUTPUT_USD: "0.000005"}, False),
+        ({Field.OUTPUT_USD: None}, False),
+        ({Field.REASONING: False}, False),
+        ({Field.REASONING: None}, False),
+        ({Field.CONTEXT: 16_000}, False),
+        ({Field.TOOLS: False}, False),
+    ],
+)
+def test_who_may_make_pages_unless_somebody_says_so(facts: dict[Field, Any], may: bool) -> None:
+    """A model that nobody knows to be large counts as a small one."""
+    large = {
+        Field.INPUT_USD: "0.000002", Field.OUTPUT_USD: "0.00001", Field.REASONING: True,
+        Field.TOOLS: True, Field.CONTEXT: 200_000,
+    }  # fmt: skip
+    known: dict[str, Fact] = {
+        field: Fact(value, Provenance.GATEWAY)
+        for field, value in (large | facts).items()
+        if value is not None
+    }
+    assert Facts(known, known).makes_pages() is may
+    for said in (True, False):
+        person: dict[str, Fact] = {Field.PAGES: Fact(said, Provenance.PERSON)}
+        assert Facts(known | person, known).makes_pages() is said
+
+
+def test_a_price_of_their_own_does_not_make_a_model_small() -> None:
+    written: dict[str, Fact] = {
+        Field.OUTPUT_USD: Fact("0.00001", Provenance.CATALOG),
+        Field.REASONING: Fact(True, Provenance.CATALOG),
+        Field.TOOLS: Fact(True, Provenance.CATALOG),
+    }
+    paid: dict[str, Fact] = {Field.OUTPUT_USD: Fact("0", Provenance.PERSON)}
+    assert Facts(written | paid, written).makes_pages()
+
+
+async def test_the_switch_for_pages_is_kept_and_can_be_taken_back(
+    services: Services, owner: Person, gateway_id: str
+) -> None:
+    ref = f"{gateway_id}/mock/plain"
+    before = await services.models.get(ref)
+    assert (before.makes_pages, before.makes_pages_provenance) == (False, Provenance.UNKNOWN)
+    await services.models.edit(ref, ModelEdit(makes_pages=True), owner)
+    await services.gateways.refresh(gateway_id)
+    after = await services.models.get(ref)
+    assert (after.makes_pages, after.makes_pages_provenance) == (True, Provenance.PERSON)
+    back = await services.models.edit(ref, ModelEdit(makes_pages=None), owner)
+    assert (back.makes_pages, back.makes_pages_provenance) == (False, Provenance.UNKNOWN)
 
 
 async def test_models_are_found_by_words_in_any_order(services: Services, gateway_id: str) -> None:

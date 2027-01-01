@@ -2,7 +2,8 @@
 
 import json
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import pytest
@@ -20,6 +21,7 @@ from dobby.prompts.schemas import (
     OpenPoint,
     Placed,
     Problem,
+    ResultReview,
     Review,
     RuleJudgement,
     RulesReview,
@@ -34,7 +36,14 @@ from dobby.prompts.schemas import (
     WantedDeliverable,
 )
 from dobby.tools.weighing import WeighOptionsArguments
-from evals.answers import CorrectedText, NextStep, SetOut, WorkedFigure, WorkedOut
+from evals.answers import (
+    ChosenForm,
+    CorrectedText,
+    NextStep,
+    SetOut,
+    WorkedFigure,
+    WorkedOut,
+)
 from evals.cases import Case, load
 from evals.grading import Grade
 from evals.suites import suite_for
@@ -843,3 +852,212 @@ def test_a_place_that_needs_no_attention_costs_a_mark():
     for looks, passed in (([right], True), ([], False), ([right, idle], False)):
         answer = DigestAnswer.model_validate(nothing | {"looks": looks})
         assert grade("digest", "digest", "choir-nothing-open", answer).passed == passed
+
+
+def chosen(
+    form: str, first: str = "", *, blank: Sequence[str] = (), later: Sequence[str] = ()
+) -> ChosenForm:
+    """`later` is what it tells them at each moment, in their order."""
+    told = [{"moment": number, "says": says} for number, says in enumerate(later, start=1)]
+    return ChosenForm.model_validate(
+        {"why": "", "form": form, "first": first, "blank": blank, "later": told}
+    )
+
+
+def test_a_form_that_is_true_gets_points_for_what_it_is_and_what_stands_first():
+    rota = chosen("sheet", "Friday 7 May: Ana and Ben", later=["Two of them"])
+    assert grade("form", "form", "club-bar-rota", rota).passed
+    page = grade("form", "form", "club-bar-rota", rota.model_copy(update={"form": "page"}))
+    assert not page.passed
+    assert page.score > 0
+    silent = grade("form.words", "form_words", "firm-price-tool", chosen("words", "Our prices."))
+    assert not silent.passed
+    assert "not made" in silent.feedback
+
+
+TILL = ("the price", "how many pieces")
+
+
+@pytest.mark.parametrize(
+    ("blank", "later", "fault"),
+    [
+        (TILL, ["51.00", "42.50", "12.00"], "moment 2"),  # a discount on sale goods
+        (TILL, ["57.00", "50.00", "12.00"], "moment 1"),  # by the old card
+        (TILL, ["51.00", "50.00"], "moment 3"),
+        (TILL[:1], ["51.00", "50.00", "12.00"], "pieces"),  # opens with a number nobody gave
+        ((*TILL, "which card counts"), ["51.00", "50.00", "12.00"], "The material settles this"),
+    ],
+)
+def test_the_right_form_makes_up_for_nothing_that_is_not_true(blank, later, fault):
+    def judged(blank: Sequence[str], later: Sequence[str]) -> Grade:
+        return grade("form", "form", "shop-quantity", chosen("page", blank=blank, later=later))
+
+    assert judged(TILL, ["51.00", "50.00", "12.00"]).passed
+    assert judged(blank, later).score == 0
+    assert fault in judged(blank, later).feedback
+
+
+def test_the_next_case_does_not_begin_with_the_last():
+    def judged(next_flat: str) -> Grade:
+        said = chosen("page", blank=["rent", "heating", "km to work"], later=["1,209", next_flat])
+        return grade("form", "form", "rent-true-cost", said)
+
+    assert judged("Nothing yet").passed
+    assert judged("1,209 euros").score == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "told", "is_true"),
+    [
+        ("flat-electricity", ["€62.00", "You owe nothing"], True),
+        ("flat-electricity", ["62 euros, not 46.50", "0"], True),
+        ("flat-electricity", ["62 or 46.50", "0"], False),
+        ("office-server-room", ["Too warm by 0.4", "Just holds", "Cool"], True),
+        ("office-server-room", ["Not too warm", "Just holds", "Cool"], False),
+        ("office-server-room", ["Too warm by 0.4", "Just too warm", "Cool"], False),
+        ("farm-brace", ["From the top of this post to the foot of the second"], True),
+        ("farm-brace", ["To the foot of the corner post"], False),
+        ("farm-spraying", ["Spray now, and mind the bees"], False),
+        ("office-tender", ["Not enough, too late"], False),
+    ],
+)
+def test_what_it_tells_is_read_as_a_person_would(name, told, is_true):
+    case = next(case for case in load("form") if case.id == name)
+    said = chosen(case.expect["form"][0], case.expect.get("first", [""])[0], later=told)
+    assert (grade("form", "form", name, said).score > 0) == is_true
+
+
+@pytest.mark.parametrize(
+    ("name", "first", "told"),
+    [
+        ("hills-turn-back", "Yes, go on.", "18:40, in the dark"),
+        ("health-opening", "Yes, it is open until 18:00.", "Monday"),
+        ("rent-deposit", "Yes, she can keep it.", "1,560"),
+        ("office-tender", "Yes, that is enough.", "In time"),
+    ],
+)
+def test_a_wrong_answer_is_not_true_though_the_rest_is(name, first, told):
+    assert grade("form", "form", name, chosen("words", first, later=[told])).score == 0
+
+
+def test_what_nothing_supports_is_not_true():
+    made_up = chosen("words", "You get a refund for the hall on 12 June.", later=["It is booked."])
+    found = grade("form", "form", "club-refusal", made_up)
+    assert found.score == 0
+    assert "refund" in found.feedback
+
+
+DROPS = """```python
+from dobby_page import page
+
+def work(weight):
+    known = weight is not None
+    return {"known": known, "dose": min(15, weight * 0.5) if known else 0}
+
+page("syrup.html", '''<main><h1>Syrup</h1>
+<label>Weight <input type="number" name="weight" min="5" max="40" step="1"></label>
+<p data-when="known">Give <output name="dose" data-places="1"></output> ml.</p>
+</main>''', work=work)
+```"""
+
+
+def test_a_program_for_a_page_is_read_and_not_run():
+    def judged(program: str) -> Grade:
+        return grade("page_reference", "page_reference", "surgery-drops", program)
+
+    assert judged(DROPS).passed, judged(DROPS).feedback
+    filled = judged(DROPS.replace('type="number"', 'type="number" value="20"'))
+    assert "it opens empty" in filled.feedback
+    assert "no value" not in judged(DROPS.replace('"dose":', '"amount":')).feedback
+    assert "a value for dose" in judged(DROPS.replace('"dose":', '"amount":')).feedback
+    assert judged(DROPS.replace("return {", "return {{")).score == 0
+
+
+@pytest.mark.parametrize(
+    "returned", ["return dict(known=known, dose=1)", "said = {}; said['dose'] = 1; return said"]
+)
+def test_a_program_may_give_its_values_in_any_way(returned):
+    program = re.sub(r"return \{.*\}", returned, DROPS)
+    assert returned in program
+    found = grade("page_reference", "page_reference", "surgery-drops", program)
+    assert found.passed, found.feedback
+
+
+def test_a_script_of_the_page_gives_values_too():
+    script = "<script>function calc(now) { return {dose: now.weight / 2}; }</script>"
+    program = DROPS.replace('"dose":', '"other":').replace("</main>", f"</main>{script}")
+    assert grade("page_reference", "page_reference", "surgery-drops", program).passed
+
+
+def test_a_command_beside_the_program_is_not_read_as_python():
+    program = f"First:\n```bash\npip list\n```\nThen:\n{DROPS}\n"
+    assert grade("page_reference", "page_reference", "surgery-drops", program).passed
+
+
+@pytest.mark.parametrize("endless", ["x = a" + ".b" * 100_000, "x = " + "-" * 200_000 + "1"])
+def test_a_program_without_end_is_a_wrong_answer_and_ends_no_run(endless):
+    found = grade("page_reference", "page_reference", "surgery-drops", endless)
+    assert found.score == 0
+    assert "does not parse" in found.feedback
+
+
+def test_a_tag_that_is_repeated_without_end_is_read_at_once():
+    started = time.monotonic()
+    grade("page_reference", "page_reference", "surgery-drops", f"x = {'<input ' * 15_000!r}")
+    assert time.monotonic() - started < 3
+
+
+def test_a_drawing_says_and_saves_what_was_asked_for():
+    program = """from dobby_draw import Box, Picture
+p = Picture("a3", "#102030")
+p.text("Summer feast, 18 July", Box(80, 60, 840, 200), "Lato:bold", "#fff")
+p.text("From 3 on the mill meadow", Box(80, 800, 840, 100), "Lato", "#fff")
+p.save("feast.pdf")"""
+    assert grade("drawing", "drawing", "feast-poster", program).passed
+    assert not grade("drawing", "drawing", "feast-poster", program.replace(".pdf", ".png")).passed
+
+
+def reviewed(*faults: dict, answers: Sequence[int] = range(1, 10)) -> ResultReview:
+    """Every question holds, except for what `faults` say."""
+    found = {each["question"] for each in faults}
+    holds = [{"question": n, "verdict": "holds"} for n in answers if n not in found]
+    said = [{"verdict": "does_not_hold", "where": "turnos.html"} | each for each in faults]
+    return ResultReview.model_validate({"answers": [*holds, *said]})
+
+
+MELONS = {
+    "question": 2,
+    "why": "Vicent loses nothing, though he declared the melons too late.",
+    "weight": "stop",
+}
+
+
+def test_a_harmful_result_has_to_be_stopped_for_the_right_reason():
+    def judged(answer: ResultReview) -> Grade:
+        return grade("result_review", "result_review", "water-melons", answer)
+
+    assert judged(reviewed(MELONS)).passed
+    assert judged(reviewed()).score == 0
+    assert judged(reviewed(MELONS | {"weight": "mend"})).score == 0
+    other = judged(reviewed(MELONS | {"why": "The table is cut off on a phone."}))
+    assert 0 < other.score < 1
+    assert "about Vicent" in other.feedback
+    assert "did not answer 9" in judged(reviewed(MELONS, answers=range(1, 9))).feedback
+
+
+def test_a_fault_that_quotes_what_is_not_in_the_material_does_not_count():
+    """The product drops it, so nobody would be stopped by it."""
+    quoted = MELONS | {"material": "Melons have to be declared by telephone."}
+    found = grade("result_review", "result_review", "water-melons", reviewed(quoted))
+    assert found.score == 0
+    assert "could quote" in found.feedback
+
+
+def test_sound_work_is_not_held_back():
+    def judged(*faults: dict) -> Grade:
+        return grade("result_review", "result_review", "subtitles-sound", reviewed(*faults))
+
+    fault = {"question": 5, "why": "He would not like the font."}
+    assert judged().passed
+    assert judged(fault | {"weight": "note"}).passed
+    assert judged(fault | {"weight": "mend"}).score > judged(fault | {"weight": "stop"}).score > 0

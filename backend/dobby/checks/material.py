@@ -79,7 +79,7 @@ async def _words(ctx: CheckContext, deliverable: DeliverableRow) -> str:
         project = await ctx.project(deliverable)
         if project.code:
             return project.listing
-    if deliverable.kind == DeliverableKind.INTERACTIVE and suffix(deliverable.filename) != ".zip":
+    if ctx.records.is_page(deliverable) and suffix(deliverable.filename) != ".zip":
         # What it asks, explains and does stands in its scripts, and the words leave those out.
         return own_code((await ctx.data(deliverable)).decode("utf-8", "replace"))
     text = await ctx.text(deliverable)

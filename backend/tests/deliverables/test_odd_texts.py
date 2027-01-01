@@ -122,6 +122,7 @@ TEXTS = {
     "an attribute": "Map of depots <span title='x[^c3]'>here</span>.",
     "the data of a chart": "```chart\ntitle: Map of depots\nDepot, Buses[^c3]\nQuay, 5\n```",
     "a table in a list": "- item\n\n  | A | B |\n  |---|---|\n  | Map of depots | 5[^c3] |",
+    "words to send": "```copy\nMap of depots[^c3]\n```",
     "a line separator": "One\u2028two\n\n```chart\ntitle: T\nA, B\nx, 5\n```\n\nMap of depots[^c3]",
 }
 
@@ -139,6 +140,21 @@ def test_a_citation_is_kept_wherever_it_stands(text: str, fmt: str) -> None:
     assert "the words of passage 3" in shown
     assert "[^c" not in shown
     assert "⸨" not in shown
+
+
+def test_words_to_send_are_words_and_keep_their_lines() -> None:
+    text = "```copy\nSubject: *Keys*\n\nDear Ines,\nthe keys are ready.\n```\n\n```\ncode\n```"
+
+    word = docx.Document(io.BytesIO(_export(text, "docx").data))
+    page = _export(text, "html").data.decode()
+
+    written = [(each.text, each.style and each.style.name) for each in word.paragraphs]
+    assert ("code", "Code Block") in written
+    usual = {style for words, style in written if words.startswith(("Subject", "Dear"))}
+    assert "Code Block" not in usual
+    assert "Subject: *Keys*" in [words for words, _ in written]
+    assert "Dear Ines,\nthe keys are ready." in [words for words, _ in written]
+    assert "Dear Ines,<br>the keys are ready." in page
 
 
 def test_a_cited_picture_is_still_shown() -> None:

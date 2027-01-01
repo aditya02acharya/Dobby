@@ -110,6 +110,8 @@ export function JobView() {
 | A place in the work | A key from `placesIn(digest, file)` on the element as `data-spot`, with its look from `useDeciding().looks`. `show(key, spot)` opens the file and brings the place into view |
 | Why something is so | A search param (`claim`, `check`, `why`). The *Why* column does the rest |
 | Text with claims | `<Manuscript text marks claims currentClaim onClaim pictureAddress />`. Find a claim with `[data-claim~="4"]` |
+| Words to send | `Manuscript` does this: a ```` ```copy ```` block has a button that takes just them |
+| What somebody does first with a file | `<Taking>` in `views/job/bench/Tools.tsx`, from `Deliverable.used` |
 | Charts in a text | `Manuscript` does this: ```` ```chart ```` data becomes a table with a bar for each number. The real chart is on the rendered pages |
 | What will leave | `<Sheet crop="proposed">`. Crop marks go round the exact content and nothing else |
 | Limits | `<LimitsSentence value onChange defaults organisation />` |
@@ -132,7 +134,8 @@ Each browser gets a world of its own, which starts again at `/__scenario/<name>?
 
 `usual`, `quiet` (set up, nothing asked yet), `first-run`, `demo`, `signed-out` (the passcode is `let me in`),
 `offline` (no event stream), `decisions` (every kind of question on the desk), `viewer` (somebody who may only look),
-`company` (gateways signed in to with Microsoft Entra ID, one of them failing), `approvals` (an action of every kind and in every state, all in `job_outside`), `ended` (six jobs that ended, with what each asks
+`company` (gateways signed in to with Microsoft Entra ID, one of them failing), `approvals` (an action of every kind and in every state, all in `job_outside`), `forms` (small questions with an answer in each form, and a job whose files are used elsewhere:
+`fixtures/jobs/forms.ts`), `ended` (six jobs that ended, with what each asks
 of a person: `fixtures/jobs/digest.ts`), `held-out` (eleven more endings, written down before that page was planned:
 `fixtures/jobs/held-out.ts`), `standing` (jobs before their end, from the records of fourteen real ones, and
 whatever else a job can be making or waiting for: `fixtures/jobs/standing.ts`), `courses` (seven jobs for How it went: many rounds, much said, long waits, a workbook, slides and a

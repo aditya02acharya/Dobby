@@ -221,6 +221,7 @@ export function deliverable(
     html: "text/html",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     zip: "application/zip",
   };
   const extension = filename.split(".").at(-1) ?? "";
@@ -239,6 +240,8 @@ export function deliverable(
     repairs: false,
     covers: [],
     same_as: null,
+    used: "here",
+    beside: "",
     formats: extension === "md" ? ["docx", "pdf", "md"] : [extension],
     ...more,
   };

@@ -3,6 +3,7 @@
 from collections.abc import Generator
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mock_gateway.errors import GatewayError
@@ -14,7 +15,7 @@ from mock_gateway.testing import running_gateway
 
 from dobby.contract import GatewayWrite
 from dobby.services import Services
-from evals.cases import load
+from evals.cases import Case, load
 from evals.commands import Order
 
 RULE = "Compare the numbers, units and dates one by one."
@@ -57,6 +58,47 @@ def learner(request: ModelRequest) -> Reply:
     return Reply(text="37,800 and 38,700")
 
 
+def maker(request: ModelRequest) -> Reply:
+    """Makes what each case asks for, and says what is true."""
+    if not request.wanted_schema:
+        return Reply(text=program_for(_asked(request, "page_reference", "drawing")))
+    return answer(request, **true_answer(_asked(request, "form")))
+
+
+def careless_maker(request: ModelRequest) -> Reply:
+    """Chooses every form as well as the other, and tells people nothing that they need then."""
+    if not request.wanted_schema:
+        return maker(request)
+    said = true_answer(_asked(request, "form"))
+    said["later"] = []
+    return answer(request, **said)
+
+
+def _asked(request: ModelRequest, *suites: str) -> Case:
+    cases = [case for suite in suites for case in load(suite)]
+    return next(case for case in cases if case.text("request") in request.last_user)
+
+
+def true_answer(case: Case) -> dict[str, Any]:
+    told = case.expect.get("told", {}).items()
+    return {
+        "why": "It is used there.",
+        "form": case.expect["form"][0],
+        "first": case.expect.get("first", ["Here it is"])[0],
+        "blank": [group[0] for group in case.expect.get("blank", [])],
+        "later": [{"moment": int(number), "says": right[0]} for number, right in told],
+    }
+
+
+def program_for(case: Case) -> str:
+    """Calls, says and saves what the case wants, and would make nothing of use."""
+    expect = case.expect
+    fields = "".join(f'<input type="number" name="{one[0]}">' for one in expect.get("fields", []))
+    words = " ".join(one[0].replace('"', "") for one in expect.get("has", []))
+    saved = " ".join(f"it{ending}" for ending in expect.get("saves", []))
+    return "\n".join(f"{name}({f'{fields} {words} {saved}'!r})" for name in expect["uses"])
+
+
 def broken(request: ModelRequest) -> Reply:
     raise GatewayError(400, "This model is broken.")
 
@@ -67,6 +109,8 @@ def eval_gateway() -> Generator[str]:
         Model("test/judge", "Judge", "As good as its instructions.", judge),
         Model("test/useless-writer", "Useless writer", "Cannot write.", useless_writer),
         Model("test/learner", "Learner", "Suggests what to keep.", learner),
+        Model("test/maker", "Maker", "Makes what serves.", maker),
+        Model("test/careless-maker", "Careless maker", "Says nothing of use.", careless_maker),
         Model("test/broken", "Broken", "Answers nothing.", broken),
     ]
     with running_gateway(extra_models=models) as url:

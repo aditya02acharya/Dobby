@@ -7,6 +7,7 @@ import pytest
 
 from dobby.checks import Checks, Gate
 from dobby.checks.basis import basis
+from dobby.checks.catalogue import REGISTRY
 from dobby.checks.context import CheckContext
 from dobby.checks.gap_words import FINDING, GAP_WORDS, GapWords
 from dobby.checks.records import Subject, load
@@ -19,6 +20,7 @@ from dobby.contract import (
     UseOrigin,
 )
 from dobby.store.tables import JobFileRow, MaterialPartRow, ReproductionRow
+from dobby.store.tables.jobs import RULES_VERSION
 from tests.support.rows import MOMENT, job_file
 
 from .world import World
@@ -186,3 +188,46 @@ async def test_each_new_thing_to_watch_notices_its_change(world: World) -> None:
 
 
 _NEW = (Watch.USES, Watch.PARTS, Watch.PROMISES, Watch.REPRODUCTIONS, Watch.RULES)
+
+
+@pytest.mark.parametrize(
+    ("version", "kind", "checked"),
+    [
+        (RULES_VERSION, DeliverableKind.DOCUMENT, True),
+        (RULES_VERSION, DeliverableKind.SOFTWARE, False),
+        (2, DeliverableKind.DOCUMENT, False),
+        (2, DeliverableKind.INTERACTIVE, True),
+    ],
+)
+async def test_a_page_is_tried_whatever_it_is_and_old_jobs_keep_their_checks(
+    world: World, version: int, kind: DeliverableKind, checked: bool
+) -> None:
+    job = await world.job(rules_version=version)
+    await world.deliver("<title>Hi</title>", kind=kind, filename="page.html")
+    async with world.services.database.session() as session:
+        records = await load(session, await world.services.preferences.get(), job)
+    subject = Subject(records, deliverable=records.deliverables[0])
+    applies = {
+        each.key
+        for each in REGISTRY
+        if each.scope == Scope.DELIVERABLE and each.is_asked_for(version) and each.applies(subject)
+    }
+    of_pages = {"runs_alone", "controls_respond", "answers_hold"}
+    assert (of_pages <= applies) is checked
+    assert ("opens_in_browser" in applies) is not checked
+    if kind == DeliverableKind.DOCUMENT:
+        assert "citations_located" in applies, "what it claims is checked all the same"
+        assert ("facts_are_cited" in applies) is not checked
+
+
+async def test_the_changed_copy_of_their_own_page_may_need_the_internet_as_it_did(
+    world: World,
+) -> None:
+    job = await world.job()
+    await world.deliver("<title>Hi</title>", filename="page.html")
+    async with world.services.database.session() as session:
+        records = await load(session, await world.services.preferences.get(), job)
+    [page] = records.deliverables
+    assert records.is_page(page)
+    page.base_file_id = "theirs"
+    assert not records.is_page(page)

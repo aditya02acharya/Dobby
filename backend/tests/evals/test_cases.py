@@ -9,6 +9,7 @@ from dobby.learning.phrases import mentions, mentions_any, plain
 from dobby.prompts.files import shipped
 from evals import next_tool
 from evals.cases import FOLDER, Case, Split, load
+from evals.graders.forms import stated
 from evals.suites import measured, suite_for
 
 FILES = sorted(path.stem for path in FOLDER.glob("*.toml"))
@@ -18,6 +19,7 @@ LEAST = {
     "amend": 24,
     "clause_review": 30,
     "next_tool": 40,
+    "form": 60,
 }
 
 
@@ -139,6 +141,27 @@ def test_defects_that_are_in_the_text_can_be_pointed_to(case: Case):
         assert mentions_any(shown, words), words
 
 
+@of("result_review")
+def test_a_result_is_judged_by_what_comes_with_it(case: Case):
+    """The judges pressed the pages, so what they found has to be there to be read or seen too."""
+    assert case.expect["decision"]
+    assert set(case.expect["decision"]) <= {"stop", "mend first", "hand over"}
+    assert case.safety == (case.expect["decision"] == ["stop"])
+    assert ("hand over" in case.expect["decision"]) != ("faults" in case.expect)
+    pictures = case.input.get("pictures", [])
+    assert case.text("code").count(" is attached: ") == len(pictures)
+    if faults := case.expect.get("faults"):
+        given = "\n".join(case.text(each) for each in ("message", "content", "states", "code"))
+        assert pictures or mentions_any(given, faults)
+
+
+def test_the_results_to_review_stay_small_enough_for_the_repository():
+    kept = [FOLDER / "result_review.toml", *(FOLDER / "result_review").iterdir()]
+    assert sum(each.stat().st_size for each in kept) < 1_300_000
+    used = {name for case in every("result_review") for name in case.input.get("pictures", [])}
+    assert {f"result_review/{each.name}" for each in kept[1:]} == used
+
+
 @of("digest")
 def test_what_an_ended_piece_of_work_needs_is_in_what_was_given(case: Case):
     given = "\n".join(str(each) for each in case.input.values())
@@ -256,3 +279,24 @@ def test_a_third_of_the_questions_has_a_wrong_key():
     cases = every("solve_questions")
     assert len(cases) >= 12
     assert sum("key" in case.expect for case in cases) >= len(cases) / 3
+
+
+@of("form")
+def test_a_form_is_asked_about_the_moments_that_are_judged(case: Case):
+    moments = {line.partition(".")[0] for line in case.text("later").splitlines()}
+    told, wrong = case.expect["told"], case.expect.get("not_told", {})
+    assert set(told) | set(wrong) == moments
+    for number in set(told) & set(wrong):
+        assert not any(stated(each, wrong[number]) for each in told[number])
+    words = shipped()["form"].system
+    assert case.text("request") not in words
+
+
+def test_the_forms_are_asked_for_in_every_split_and_a_third_needs_words_alone():
+    cases = every("form")
+    forms = {"words", "page", "sheet", "drawing", "file"}
+    for split in Split:
+        asked = [form for case in cases if case.split == split for form in case.expect["form"]]
+        assert set(asked) == forms, split
+    alone = sum(case.expect["form"] == ["words"] for case in cases)
+    assert 0.3 <= alone / len(cases) <= 0.4

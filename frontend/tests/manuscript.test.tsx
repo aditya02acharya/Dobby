@@ -36,6 +36,25 @@ describe("Manuscript", () => {
     expect(container.querySelector("table")).not.toBeNull();
   });
 
+  it("gives words to send a button that takes them as they stand, and nothing around them", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const words = "Subject: *Keys*\n\nDear Ines,\nthe keys cost £5[^c1].";
+    const container = draw(`Send this today.\n\n\`\`\`copy\n${words}\n\`\`\`\n\nKeep a copy.`);
+    expect(container.querySelector("pre, code, em")).toBeNull();
+    expect(screen.getByText(/the keys cost £5/).textContent).toBe("Subject: *Keys*\n\nDear Ines,\nthe keys cost £51.");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Subject: *Keys*\n\nDear Ines,\nthe keys cost £5.");
+    expect(await screen.findByText("Copied")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers no button for words that are still being written", () => {
+    draw("```copy\nDear In", { drafting: true });
+    expect(screen.getByText("Dear In")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("lets two claims share the same words", () => {
     const container = draw("Buses ran late[^c1][^c2].");
     expect(underlined(container, 1)).toBe("Buses ran late");
@@ -62,6 +81,14 @@ describe("Manuscript", () => {
     const container = draw(text, { claims, says: speaks });
     expect([...container.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["One1.", "Two2.2 The source supports only part of this."]);
     expect(draw(text, { claims }).textContent).not.toContain("only part");
+  });
+
+  it("says so as well of words to send, and of data", () => {
+    const claims = [claim(1, "", [passage(1, "a", { support: "partial" })])];
+    for (const block of ["```copy\nIt costs £5[^c1].\n```", "```Copy the letter\nIt costs £5[^c1].\n```", "```table\nA, B\nx, 5[^c1]\n```"]) {
+      expect(draw(block, { claims, says: speaks }).textContent).toMatch(/1 The source supports only part of this\.$/);
+    }
+    expect(draw("```\nx[^c1]\n```", { claims, says: speaks }).textContent, "code cites nothing").not.toContain("only part");
   });
 
   it("shows HTML as text and never makes elements of it", () => {

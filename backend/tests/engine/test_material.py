@@ -276,7 +276,7 @@ async def test_a_page_to_learn_from_is_one_promised_file_with_what_is_assumed(
 ) -> None:
     alone = "It is a single file and works without the internet"
     script.triage = substantial(
-        deliverables=[{"kind": "interactive", "title": "Why it swings", "covers": ["A"]}],
+        deliverables=[{"kind": "document", "title": "Why it swings", "covers": ["A"]}],
         clauses=[
             {"text": "For 12-year-olds", "words": "for 12-year-olds", "how_checked": ""},
             {"text": "Has at least 6 questions", "words": "a page", "how_checked": ""},
@@ -288,7 +288,7 @@ async def test_a_page_to_learn_from_is_one_promised_file_with_what_is_assumed(
     engine.start()
     await engine.until_done(job_id)
     [page] = await engine.rows(DeliverableRow, job_id)
-    assert (page.kind, page.covers_file_ids) == (DeliverableKind.INTERACTIVE, [file.file_id])
+    assert (page.kind, page.covers_file_ids) == (DeliverableKind.DOCUMENT, [file.file_id])
     lines = {line.text: line for line in await engine.rows(ClauseRow, job_id)}
     assert lines["For 12-year-olds"].origin == ClauseOrigin.READ
     invented = lines["Has at least 6 questions"]

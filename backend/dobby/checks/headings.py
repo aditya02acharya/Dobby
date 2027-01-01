@@ -21,8 +21,10 @@ def of_part(number: int, parts: int) -> str:
 NO_WORDS = "=== This file has no words that can be read ==="
 
 
-def of_picture(number: int, page: int, filename: str) -> str:
-    shows = f": page {page} of {filename}" if filename else ""
+def of_picture(number: int, page: int, filename: str, shows: str = "") -> str:
+    """`shows` says what of the file it is, where that is no page with a number."""
+    if filename:
+        shows = f": {filename}, {shows}" if shows else f": page {page} of {filename}"
     return f"=== Picture {number} is attached{shows} ==="
 
 

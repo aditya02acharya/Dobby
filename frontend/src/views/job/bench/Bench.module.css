@@ -31,6 +31,7 @@
 
 .work { padding: var(--s4) 0 var(--s16); }
 .stale { padding-bottom: var(--s3); font-weight: 600; }
+.beside { color: var(--pencil-text); padding-bottom: var(--s3); max-width: 66ch; }
 .older { padding-bottom: var(--s3); font-size: var(--t-small); }
 .reading { min-height: 50cqh; padding: 52px 60px; color: var(--text-2); }
 

@@ -235,6 +235,26 @@ class Actions:
                 now = self._clock.now()
                 await self._record.ask_again(session, row, INSTRUCTION_TAKEN_BACK, now)
 
+    async def void_outdated(self, job_id: str) -> bool:
+        """Before a person is asked: withdraw what would no longer be carried out as it stands,
+        such as a file that was mended after it was proposed. Whether there was any."""
+        async with self._database.session() as session:
+            waiting = [
+                row
+                for row in await rows_of(session, job_id)
+                if row.status == ActionStatus.PROPOSED and row.attachments
+            ]
+        outdated = {row.id: await self._runner.objection(row) for row in waiting}
+        found = False
+        async with self._database.session() as session:
+            await lock_job(session, job_id)
+            for row in await rows_of(session, job_id):
+                if row.status == ActionStatus.PROPOSED and (reason := outdated.get(row.id)):
+                    now = self._clock.now()
+                    await self._record.close(session, row, ActionStatus.VOIDED, reason, now)
+                    found = True
+        return found
+
     async def void_open(self, job_id: str, reason: str) -> list[Action]:
         """The job ended or was cancelled, so nothing that waits may run any more."""
         async with self._database.session() as session:

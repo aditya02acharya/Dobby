@@ -50,7 +50,7 @@ services above it. Nothing is global, and time comes from `clock`.
 Rows are in `dobby/store/tables`, grouped by what is written together. After changing one:
 
 ```sh
-DOBBY_DATABASE_URL=postgresql://… uv run alembic revision --autogenerate --rev-id 0003 -m "what changed"
+DOBBY_DATABASE_URL=postgresql://… uv run alembic revision --autogenerate --rev-id 0005 -m "what changed"
 ```
 
 This writes a new migration; give it the number after the last one. Never edit one that is there

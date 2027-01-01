@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from dobby.contract import FileOrigin, JobStatus
 from dobby.store.tables import EventRow, JobGrantRow
+from dobby.store.tables.jobs import RULES_VERSION
 from tests.support.company import (
     add_job,
     become,
@@ -193,7 +194,7 @@ async def test_a_revision_brings_files_to_a_job_that_has_ended(
     wanted = {"kind": "revise", "text": "With June.", "materials": [file]}
     assert (await client.post(f"/jobs/{job.id}/commands", json=wanted)).status_code == 201
     now = await read_job(services, job.id)
-    assert (now.status, now.rules_version) == (JobStatus.QUEUED, 2)
+    assert (now.status, now.rules_version) == (JobStatus.QUEUED, RULES_VERSION)
     assert len(await services.materials.of_job(job.id)) == 1
 
 

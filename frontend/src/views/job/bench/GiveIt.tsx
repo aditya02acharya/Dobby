@@ -8,7 +8,7 @@ export function GiveIt({ printed }: { printed: boolean }) {
       <p>On a computer: send the file, save it, and open it with a double click. It works without the internet.</p>
       <p>On a tablet: open it once yourself first. Some show such a file only as a preview, in which nothing can be pressed.</p>
       <p>{printed ? "On paper: the PDF has the same questions, with a sheet of answers. It always works." : "On paper: open the page and print it. It always works."}</p>
-      <p>Dobby cannot see their answers.</p>
+      <p>Dobby cannot see what they do in it.</p>
     </section>
   );
 }

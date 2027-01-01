@@ -136,6 +136,33 @@ test("a page that presses by itself gets nothing, and from one press one thing",
   expect(context.pages().length - 1 + saved.length + (page.url().includes("claim=") ? 1 : 0)).toBe(1);
 });
 
+test("a press in the app is not one in the page, also when the page asks before the app has heard of it", async ({ page, context }) => {
+  // A browser counts a press before it tells the page of it, and a message can come between the two.
+  await page.addInitScript(() => {
+    if (window !== parent) return;
+    addEventListener("pointerdown", () => {
+      const source = document.querySelector("iframe")!.contentWindow;
+      const asks = new MessageEvent("message", { source, data: { dobby: 1, kind: "go", address: "https://bank.example/terms" } });
+      Object.assign(window, { early: navigator.userActivation.isActive });
+      dispatchEvent(asks);
+    }, { capture: true, once: true });
+  });
+  await show(page, `<a href="https://bank.example/terms">Terms</a>`);
+  await page.getByRole("button", { name: "Full window" }).click();
+  expect(await page.evaluate(() => (window as unknown as { early: boolean }).early)).toBe(true);
+  await page.waitForTimeout(1_000);
+  expect(context.pages()).toHaveLength(1);
+});
+
+test("a link on the second page of a site is opened as well", async ({ page, context }) => {
+  await show(page, `<a href="two.html">On</a> <a href="https://bank.example/terms">Terms</a><p id="at"></p>`, `at.textContent = location.pathname.split('/').pop()`);
+  await frame(page).getByRole("link", { name: "On" }).click();
+  await expect(frame(page).getByText("two.html")).toBeVisible();
+  const opened = context.waitForEvent("page");
+  await frame(page).getByRole("link", { name: "Terms" }).click();
+  await (await opened).close();
+});
+
 test("a page saves data that it made, under a clean name, and no page or program", async ({ page }) => {
   await show(
     page,

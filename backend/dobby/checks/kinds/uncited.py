@@ -49,9 +49,11 @@ class FactsAreCited(Checker):
     watches = frozenset({Watch.FILE, Watch.CLAIMS})
 
     def applies(self, subject: Subject) -> bool:
-        """Not to a picture: it has no sentences, and no place for a marker beside them."""
+        """Not to a picture: it has no sentences, and no place for a marker beside them. Nor to a
+        page: it names its sources in its elements (`data-c`), which its words leave out."""
         file = subject.deliverable
-        return super().applies(subject) and not (file and suffix(file.filename) in PICTURES)
+        is_picture = file is not None and suffix(file.filename) in PICTURES
+        return super().applies(subject) and not (is_picture or subject.is_page)
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         text = without_vouching(await ctx.text())

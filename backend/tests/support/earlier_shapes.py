@@ -53,7 +53,7 @@ _STEPS = (
     (
         "a0d373d",  # what 0002 leaves
         "ask_answers",
-        "checks: about other_reading own_fault spots; deliverables: same_as;"
+        "checks: about other_reading own_fault spots; deliverables: same_as used beside;"
         "outcomes: digest digest_basis; trigger_deliveries: news",
         (),
     ),

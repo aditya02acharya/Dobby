@@ -21,6 +21,7 @@ from .kinds import (
     links,
     looks,
     monitoring,
+    pages,
     processes,
     quotable,
     repairs,
@@ -88,6 +89,8 @@ REGISTRY = Registry(
         controls.RunsAlone(),
         controls.ControlsRespond(),
         interactive.AnswersHold(),
+        pages.PageAsItStands(),
+        pages.FitsThePaper(),
         experiments.SameResultAgain(),
         experiments.ConditionsRecorded(),
         monitoring.MonitoringIsSet(),
@@ -104,5 +107,6 @@ REGISTRY = Registry(
         looks.LookFollowed(),
         left_over.NothingLeftOver(),
         reviews.ReadsWell(),
+        pages.ResultReviewed(),
     )
 )

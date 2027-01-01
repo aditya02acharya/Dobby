@@ -112,6 +112,13 @@ const contentIn = (request: Request) =>
     "version",
   );
 
+/** As the server sends it: the words in an office file are for comparing, and nobody reads them as a text. */
+const sentContent = (request: Request) => {
+  const written = contentIn(request);
+  const { media_type } = found(jobIn(request).detail.deliverables.find(({ id }) => id === written.deliverable_id), "file");
+  return { ...written, media_type, ...(/officedocument|pdf/.test(media_type) && { text: null, marks: [] }) };
+};
+
 function reopen(fixture: JobFixture): void {
   const { detail } = fixture;
   detail.needs = [...detail.questions.filter((each) => each.answer === null), ...detail.actions.filter((each) => each.status === "proposed" || each.status === "unknown")].length;
@@ -533,7 +540,7 @@ export const routes: Record<string, Answer> = {
     return { source, text: sourceTexts?.[source.id] ?? [source.title, ...quoted].join("\n\n") };
   },
 
-  "GET /jobs/:job/deliverables/:deliverable/versions/:version": contentIn,
+  "GET /jobs/:job/deliverables/:deliverable/versions/:version": sentContent,
   "GET /jobs/:job/deliverables/:deliverable/versions/:version/diff": (request) => {
     const after = contentIn(request);
     const wanted = Number(request.query.get("before") ?? after.version - 1);
@@ -684,7 +691,8 @@ export const routes: Record<string, Answer> = {
     const edit = body as ModelEdit;
     // Null takes back what a person entered, and the fixtures remember nothing else about a price.
     const price = edit.input_usd_per_million === undefined ? {} : { price_provenance: edit.input_usd_per_million === null ? "unknown" : "person" };
-    return Object.assign(model, edit, price);
+    const pages = edit.makes_pages === undefined ? {} : { makes_pages_provenance: "person" };
+    return Object.assign(model, edit, price, pages);
   },
   "POST /models/probe": ({ world, query, now }) => tryModel(found(world.models.find((each) => each.ref === query.get("ref")), "model"), now),
 

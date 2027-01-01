@@ -304,8 +304,9 @@ def _told(where: Pointer | None, pictures: Sequence[Picture]) -> str:
     number = _shown("", pictures).picture_of(where)
     if not number or not where.part:
         return where.words
-    page = pictures[number - 1].page
-    return f"Page {page}: {where.part}" if page else where.part
+    shown = pictures[number - 1]
+    place = f"Page {shown.page}" if shown.page else shown.shows
+    return f"{place}: {where.part}" if place else where.part
 
 
 def _put_right(words: str) -> str:

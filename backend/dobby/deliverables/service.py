@@ -12,6 +12,7 @@ from dobby.contract import (
     DeliverableKind,
     DeliverableVersion,
     Person,
+    Used,
     VersionCreate,
     VersionDiff,
 )
@@ -27,7 +28,14 @@ from dobby.store.tables import DeliverableRow, DeliverableVersionRow
 
 from .content_block import content_of
 from .exports.exporter import export_name
-from .formats import MARKDOWN, WORKBOOKS, ending, formats_of, media_type, safe_filename
+from .formats import (
+    MARKDOWN,
+    ending,
+    formats_of,
+    media_type,
+    safe_filename,
+    usually_used,
+)
 from .intake import Draft, Intake
 from .locks import released_locks, settled
 from .originals import Loaded, Originals
@@ -72,11 +80,17 @@ class Deliverables:
     # --- Making versions ---------------------------------------------------------------------
 
     async def create(
-        self, job_id: str, kind: DeliverableKind, title: str, filename: str = ""
+        self,
+        job_id: str,
+        kind: DeliverableKind,
+        title: str,
+        filename: str = "",
+        *,
+        used: Used | None = None,
     ) -> Deliverable:
         """A deliverable without content yet. An empty `filename` is made from the title."""
         async with self._database.session() as session:
-            row = await self.add(session, job_id, kind, title, filename)
+            row = await self.add(session, job_id, kind, title, filename, used=used)
         return Record(row).as_contract()
 
     async def add(
@@ -87,6 +101,7 @@ class Deliverables:
         title: str,
         filename: str = "",
         *,
+        used: Used | None = None,
         base_file_id: str | None = None,
         look_file_id: str | None = None,
         repairs: bool = False,
@@ -94,7 +109,7 @@ class Deliverables:
     ) -> DeliverableRow:
         """The same in the caller's transaction, with what it promises about the material: to be a
         changed copy of one item, to look like another, to repair what was broken, or to deal with
-        all of `covers_file_ids`."""
+        all of `covers_file_ids`. Without `used`, the name of the file says where it is used."""
         title = " ".join(title.split()) or "Untitled"
         name = safe_filename(filename or title, kind)
         await lock_job(session, job_id)
@@ -104,6 +119,7 @@ class Deliverables:
             title=title,
             filename=await free_name(session, job_id, name),
             media_type=media_type(name),
+            used=used or usually_used(name),
             base_file_id=base_file_id,
             look_file_id=look_file_id,
             repairs=repairs,
@@ -122,6 +138,8 @@ class Deliverables:
         *,
         base_file_id: str | None = None,
         look_file_id: str | None = None,
+        used: Used | None = None,
+        beside: str | None = None,
     ) -> None:
         """What only turns out during the work. None leaves that promise as it is."""
         async with self._database.session() as session:
@@ -132,6 +150,8 @@ class Deliverables:
                 row.look_file_id = look_file_id
                 if row.current_version:
                     record.version().rendered_at = None  # the same words look different now
+            row.used = used or row.used
+            row.beside = row.beside if beside is None else beside
             data = {"deliverable_id": row.id}
             await self._events.append(session, job_id, "deliverable.promised", data)
 
@@ -152,6 +172,20 @@ class Deliverables:
             for row in rows.values():
                 if deliverable_id in (row.id, row.same_as) and row.id != main:
                     row.same_as = main
+            data = {"deliverable_id": deliverable_id}
+            await self._events.append(session, job_id, "deliverable.promised", data)
+
+    async def put_first(self, job_id: str, deliverable_id: str) -> None:
+        """Of several forms of one thing, this one stands for the others from now on."""
+        async with self._database.session() as session:
+            await lock_job(session, job_id)
+            rows = {each.id: each for each in await present(session, job_id)}
+            before = rows[deliverable_id].same_as
+            if before is None:
+                return
+            for row in rows.values():
+                if before in (row.id, row.same_as):
+                    row.same_as = None if row.id == deliverable_id else deliverable_id
             data = {"deliverable_id": deliverable_id}
             await self._events.append(session, job_id, "deliverable.promised", data)
 
@@ -283,14 +317,13 @@ class Deliverables:
         data = await self.data(job_id, deliverable_id, number)
         text = await asyncio.to_thread(as_text, data, filename)
         marked = text is not None and ending(filename) in MARKDOWN | {".txt"}
-        sheets = ending(filename) in WORKBOOKS
         return DeliverableContent(
             deliverable_id=deliverable_id,
             version=number,
             media_type=record.row.media_type,
             text=text,
             marks=await asyncio.to_thread(claim_marks, text) if text and marked else [],
-            sheet=await asyncio.to_thread(previews, data) if sheets else [],
+            sheet=await asyncio.to_thread(previews, data, filename),
         )
 
     async def require(self, job_id: str, deliverable_id: str) -> None:

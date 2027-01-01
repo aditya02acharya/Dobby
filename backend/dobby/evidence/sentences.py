@@ -10,7 +10,11 @@ from enum import StrEnum
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*(\w*)", re.MULTILINE)
 _INLINE_CODE = re.compile(r"(`+)(?!`)(?:[^\n]|\n(?!\s*\n))*?(?<!`)\1(?!`)")
-_DATA_FENCES = {"chart", "table"}  # their content is shown to the reader, so it may be cited
+_SHOWN_FENCES = {
+    "chart",
+    "table",
+    "copy",
+}  # their content is shown to the reader, so it may be cited
 
 _HEADING = re.compile(r"\s{0,3}#{1,6}\s+")
 _ITEM = re.compile(r"\s*(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?")
@@ -65,7 +69,7 @@ def without_code(text: str) -> str:
         )
         end = closing.end() if closing else len(text)
         parts.append(_without_inline_code(text[position : opening.start()]))
-        if language in _DATA_FENCES:
+        if language in _SHOWN_FENCES:
             body = opening.end(), closing.start() if closing else len(text)
             parts += [_blank(opening.group()), text[slice(*body)], _blank(text[body[1] : end])]
         else:

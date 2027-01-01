@@ -7,7 +7,7 @@ from pathlib import PurePosixPath
 
 from pydantic import Field
 
-from dobby.contract import Deliverable, DeliverableKind, MaterialUse, Verb
+from dobby.contract import Deliverable, DeliverableKind, MaterialUse, Verb, WantedKind
 from dobby.core.office import DECKS
 from dobby.deliverables.formats import WEB_PAGES, ending
 from dobby.deliverables.looks.service import Looks
@@ -37,7 +37,7 @@ class WriteDeliverableArguments(Arguments):
     filename: str = _NAME
     text: str = Field(min_length=1, description="All of it.")
     title: str = Field(default="", max_length=200, description="Of a new one.")
-    kind: DeliverableKind | None = Field(default=None, description="Of a new one.")
+    kind: WantedKind | None = Field(default=None, description="Of a new one.")
     note: str = NOTE
 
 

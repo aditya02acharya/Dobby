@@ -181,6 +181,13 @@
     }
   }, true);
 
+  // --- Paper -------------------------------------------------------------------------------------
+
+  // Only the frame can print the page by itself. From the app outside, its buttons would come along.
+  addEventListener('message', ({ source, data }) => {
+    if (source === app && data?.dobby === 1 && data.kind === 'print') print();
+  });
+
   // --- Height ------------------------------------------------------------------------------------
 
   // On a phone the frame is as high as the page, so that one finger moves both. A page that is made
@@ -334,6 +341,7 @@
     if (inside.innerHTML !== now) inside.innerHTML = now;
     requestAnimationFrame(draw);
   };
+  addEventListener('beforeprint', () => layer.remove()); // it is drawn again with the next frame
   const partAt = (x, y) => {
     const under = document.elementsFromPoint(x, y).find((each) => each !== layer);
     if (!under || under === document.body || under === document.documentElement) return null;

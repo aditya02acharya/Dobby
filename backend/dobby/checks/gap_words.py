@@ -200,6 +200,17 @@ GAP_WORDS = {
         "the buttons and fields of the page work",
         "Try it yourself, then tell Dobby what is wrong or accept it.",
     ),
+    "page_as_it_stands": GapWords(
+        "Something on the page does not work.",
+        "the page works as it was handed over",
+        "Try it yourself, then tell Dobby what is wrong or accept it.",
+    ),
+    "fits_the_paper": GapWords(FINDING, "{it} comes out of a printer as it should"),
+    "result_reviewed": GapWords(
+        FINDING,
+        "{it} would lead somebody to do the wrong thing",
+        "Tell Dobby to correct it, or accept it if it is right.",
+    ),
     "answers_hold": GapWords(
         "The page marks an answer wrongly.",
         "the answers on the page are right",

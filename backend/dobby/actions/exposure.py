@@ -14,9 +14,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import ActionStatus, Effect, Guess, SourceKind
+from dobby.contract import ActionStatus, CheckStatus, Effect, Guess, SourceKind
 from dobby.jobs.guesses import guesses_of, told
-from dobby.store.tables import ActionRow, JobRow, SettingsRow, SourceRow
+from dobby.store.tables import ActionRow, CheckRow, JobRow, SettingsRow, SourceRow
 
 from .addresses import places
 from .figures import OPENS_A_PAGE, read_at
@@ -37,6 +37,7 @@ class Exposure:
     uncertain: Sequence[str] = ()  # what may already have happened at the same place
     guesses: Sequence[Guess] = ()  # those of the job that a wrong answer would change much by
     read_at: datetime | None = None  # the oldest reading of the figures in it
+    faults: Sequence[str] = ()  # that the checks found in files that it sends, a sentence each
     zone: tzinfo = UTC  # in which people here read a time
 
     @property
@@ -54,7 +55,7 @@ class Exposure:
 
     def lines(self, now: datetime) -> list[str]:
         """For the person who decides, as plain statements of fact."""
-        lines = self.done.lines(now, self.zone) if self.done else []
+        lines = [*self.faults, *(self.done.lines(now, self.zone) if self.done else [])]
         assumed, more = told(self.guesses, most=_NAMED)
         lines += [f"{each} Nobody has confirmed it." for each in assumed]
         if more:
@@ -117,8 +118,33 @@ async def exposure_of(session: AsyncSession, row: ActionRow) -> Exposure:
         ],
         guesses=[each for each in guesses if each.changes != Effect.LITTLE],
         read_at=await read_at(session, row),
+        faults=await _faults(session, row),
         zone=await _zone(session),
     )
+
+
+async def _faults(session: AsyncSession, row: ActionRow) -> list[str]:
+    """What no repair put right, one for each file: whoever says yes sends it out with that."""
+    if not row.attachments:
+        return []
+    titles = {each["deliverable_id"]: each["title"] for each in row.payload["attachments"]}
+    failed = await session.scalars(
+        select(CheckRow)
+        .where(
+            CheckRow.job_id == row.job_id,
+            CheckRow.deliverable_id.in_(titles),
+            CheckRow.status == CheckStatus.FAILED,
+            CheckRow.accepted_in.is_(None),
+        )
+        .order_by(CheckRow.id)
+    )
+    found: dict[str, str] = {}
+    for each in failed:
+        file = str(each.deliverable_id)
+        found.setdefault(
+            file, f"The checks of “{titles[file]}” failed: {each.plain or each.summary}"
+        )
+    return list(found.values())
 
 
 async def _zone(session: AsyncSession) -> tzinfo:

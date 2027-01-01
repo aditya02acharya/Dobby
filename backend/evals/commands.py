@@ -1,7 +1,7 @@
 """What the commands do. They get the services, so tests run them against their own database."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,7 +10,7 @@ from dobby.core.ids import new_id
 from dobby.prompts.files import PromptFile, shipped
 from dobby.services import Services
 
-from . import adoption, candidates, results
+from . import adoption, candidates, page_makers, results
 from .asking import Answerer, find_model
 from .cases import Case, Split
 from .gate import JUDGED_BY, Decision, Paired, decide
@@ -122,6 +122,33 @@ async def run_cases(
         return
     compared = await bench.compare(candidates.read(candidate, order.prompt), cases)
     say(describe_pairs(compared.paired))
+
+
+async def pages(services: Services, order: Order, say: Say) -> bool | None:
+    """Whether this model may make pages and drawings. It changes nothing: the switch is a
+    person's."""
+    bench = await Bench.set_up(services, order, say)
+    asked = []
+    for name in page_makers.MEASURED_BY:
+        suite = suite_for(name)
+        one = replace(bench, suite=suite)
+        asked.append((suite.cases, await one.measure(one.in_use, suite.cases, name)))
+    verdict = page_makers.judge(asked)
+    say("\n".join(map(str, verdict.measures)))
+    say(f"Cost: {await bench.answerer.cost()}")
+    say(_what_to_set(verdict.may_make_pages))
+    return verdict.may_make_pages
+
+
+def _what_to_set(may: bool | None) -> str:
+    if may is None:
+        return "It cannot be told: some cases got no answer. Allow more with --max-usd, or repeat."
+    if may:
+        return (
+            "This model may make pages and drawings. Say so under Setup, Models, and look at the "
+            "first ones yourself: no browser has opened what it wrote here."
+        )
+    return "This model should not make pages or drawings. Leave them off under Setup, Models."
 
 
 async def promote(

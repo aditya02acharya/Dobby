@@ -1,7 +1,7 @@
 """The interface between the engine and anything a model can call."""
 
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -60,6 +60,8 @@ class ToolContext:
     working: int = 0  # tokens that are filled of what its model reads at once
     # There is something to look at: a picture, a document with pages, slides or a web page.
     to_see: bool = False
+    # What it can open with read_file before it makes a page or a drawing. Empty: it makes none.
+    guides: Mapping[str, str] = field(default_factory=dict)
     # Shows people what is happening now, as an outcome in progress: "Reading the 2025 accounts".
     say: Callable[[str], Awaitable[None]] = _say_nothing
 

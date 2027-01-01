@@ -10,9 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dobby.actions.holding import is_put_to_a_person
 from dobby.actions.policy import limits_of
 from dobby.contract import (
-    ActionStatus,
     CheckStatus,
     DeliverableKind,
     Digest,
@@ -176,7 +176,8 @@ async def _open_decisions(session: AsyncSession, ids: Sequence[str]) -> list[tup
     )
     approvals = (
         select(ActionRow.job_id, func.count())
-        .where(ActionRow.job_id.in_(ids), ActionRow.status == ActionStatus.PROPOSED)
+        .join(JobRow, JobRow.id == ActionRow.job_id)
+        .where(ActionRow.job_id.in_(ids), is_put_to_a_person())
         .group_by(ActionRow.job_id)
     )
     rows = (await session.execute(questions.union_all(approvals))).all()

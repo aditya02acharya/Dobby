@@ -9,7 +9,7 @@ from dobby.contract import DeliverableVersion
 from dobby.core.canonical import sha256
 from dobby.core.clock import Clock
 from dobby.core.errors import Conflict, Invalid
-from dobby.evidence.marks import MARKER, markers
+from dobby.evidence.marks import MARKER
 from dobby.sources.extraction.extractor import Extractor
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
@@ -21,6 +21,7 @@ from .facts import link_claims, link_new_version
 from .formats import MARKDOWN, ending
 from .intake import Draft
 from .locks import new_locks, outdated_locks, released_locks, require_locked
+from .page_sources import claims_in
 from .passages import changes, merge
 from .present import put_back
 from .records import Record, load_record, lock_job
@@ -209,7 +210,8 @@ class Versions:
                     await session.delete(lock)
             fresh.row.current_version = row.number
             await link_new_version(session, fresh.row, version.text)
-            await link_claims(session, fresh.row, set(markers(version.text)))
+            named = claims_in(fresh.row.filename, version.data, version.text)
+            await link_claims(session, fresh.row, named)
             await self.announce(session, fresh, version.note, writing.author)
         return row
 

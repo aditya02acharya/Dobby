@@ -52,6 +52,16 @@ async def test_a_sentence_for_one_kind_of_work_fits_no_other(services, people):
     assert not choice.fits({DeliverableKind.DOCUMENT})
 
 
+async def test_a_sentence_for_pages_fits_whatever_a_page_can_be(services, people):
+    """No new job promises that kind, and nobody should have to keep the sentence again."""
+    await keep(services, people["Ann"], "Large buttons.", kinds=[DeliverableKind.INTERACTIVE])
+    job = await add_job(services, people["Ann"])
+    [choice] = await services.kept_in_jobs.choices(job.id)
+    assert choice.fits({DeliverableKind.ANSWER})
+    assert choice.fits({DeliverableKind.DOCUMENT})
+    assert choice.line == "Theirs, only for a page to use: Large buttons."
+
+
 async def test_a_result_becomes_a_line_and_a_method_goes_beside_it(services, people):
     ann = people["Ann"]
     result = await keep(services, ann, "Write in Welsh.")

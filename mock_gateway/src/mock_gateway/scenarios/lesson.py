@@ -126,7 +126,7 @@ def _read_request(request: ModelRequest) -> Reply:
         purpose="Learn what percent means by trying it.",
         audience="Children of ten to twelve",
         success="A child can work out a price with something off.",
-        deliverables=[{"kind": "interactive", "title": "Percent at the shop", "covers": []}],
+        deliverables=[{"kind": "document", "title": "Percent at the shop", "covers": []}],
         clauses=[
             {
                 "text": "The page teaches percentages with questions to answer.",
@@ -144,7 +144,7 @@ def _work(request: ModelRequest) -> Reply:
     """Write the page, try it, look at it where that is possible, and hand it in."""
     path = f"deliverables/{FILENAME}"
     if not request.results("write_deliverable"):
-        return use(request, "write_deliverable", filename=FILENAME, text=page(), kind="interactive")
+        return use(request, "write_deliverable", filename=FILENAME, text=page())
     if request.tool("browse_local") and not request.results("browse_local"):
         return use(request, "browse_local", path=path, for_use=True)
     if request.tool("look_at") and not request.results("look_at"):
