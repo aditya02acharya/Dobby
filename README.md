@@ -10,6 +10,7 @@ It runs on your own computer with Docker, and works with any gateway that speaks
 
 - [What you need](#what-you-need)
 - [Quick start](#quick-start)
+- [What comes back](#what-comes-back)
 - [Trying it without a key](#trying-it-without-a-key)
 - [Settings](#settings)
 - [Connecting a gateway](#connecting-a-gateway)
@@ -92,6 +93,23 @@ reach it, give every person a passcode under Setup, People. From the moment one 
 passcode, everybody signs in. Then see `DOBBY_BIND` and `DOBBY_ALLOWED_HOSTS` below.
 
 To stop it: `docker compose down`. Your work is kept. `docker compose down -v` deletes it.
+
+## What comes back
+
+What serves the moment in which you use it. Many results are words alone. You can ask for another
+form in the request, or later.
+
+| | For example |
+|---|---|
+| Words | An answer, a report, a letter that is ready to copy |
+| A page to use | A calculator for your own prices, a timer, a quiz. It is one file that needs no internet |
+| A sheet for paper | A rota, labels, a checklist for the wall |
+| A picture | A plan to scale, a drawing of how something works, a poster, a short film |
+| A file for another program | A workbook, slides, a CSV, a route for a watch |
+
+The model writes programs that make the pages and pictures in the sandbox, so no picture model is
+needed. A model that is not known to be large makes no pages or drawings of its own: see
+[Choosing models](#choosing-models).
 
 ## Trying it without a key
 
@@ -337,6 +355,18 @@ A model that fails the second or fourth, or has a small context window, gets the
 guidance and smaller steps". It gets more help that way, never easier checks. What Dobby learns
 while working, such as a model that refuses tools after all, is recorded in the same place. A
 model that cannot call tools through the API is given them as text instead.
+
+**Pages and drawings.** In trials, people would have acted wrongly on every second result of a small
+model, also where it looked right. So a model makes pages and drawings only if it is known to be
+large: by its stated price, and because it reasons. Others make words, tables and files from data.
+You can change this on the model's row. To find out first what your model can do, let it answer 80
+invented requests, for about 1 to 10 dollars depending on its price:
+
+```sh
+docker compose run --rm evals pages --model "OpenRouter/vendor/model-name"
+```
+
+It says yes or no and why, and changes nothing. [What it asks and what it costs](backend/evals/README.md#may-this-model-make-pages).
 
 A model for this kind of work should call tools reliably and have a context window of some tens
 of thousands of tokens. No real model has been run through Dobby yet, so there is no list of

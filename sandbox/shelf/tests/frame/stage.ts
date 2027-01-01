@@ -17,6 +17,8 @@ declare global {
     dobby: Dobby;
     messages: Message[];
     answers: boolean;
+    /** What becomes of a file or something copied. Nothing is said as long as it is not set. */
+    done?: boolean;
   }
 }
 export interface Message {
@@ -33,7 +35,7 @@ const POLICY = `import json, runpy, sys
 policy = runpy.run_path(sys.argv[1])
 print(json.dumps([policy["FRAME"], policy["policy"](sys.argv[2])]))`;
 
-/** What the app does around the frame: it keeps the messages, and may show a claim itself. */
+/** What the app does around the frame: it keeps the messages, may show a claim itself, and says what it did. */
 const around = (name: string, frame: string) => `<!doctype html><title>Dobby</title>
 <style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style>
 <iframe sandbox="${frame}" src="/x/${name}.html"></iframe><script>
@@ -43,6 +45,9 @@ addEventListener('message', ({ data, source }) => {
     [key, value instanceof ArrayBuffer ? new TextDecoder('latin1').decode(value) : value]);
   messages.push(Object.fromEntries(sized));
   if (window.answers && data.kind === 'claim') source.postMessage({ dobby: 1, kind: 'claim' }, '*');
+  if (window.done !== undefined && (data.kind === 'copy' || data.kind === 'file')) {
+    source.postMessage({ dobby: 1, kind: data.kind, id: data.id, done: window.done }, '*');
+  }
 });
 </script>`;
 

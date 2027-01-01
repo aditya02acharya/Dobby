@@ -58,7 +58,7 @@ def test_an_assistant_reads_and_reports_only(offered) -> None:
 def test_a_small_window_gets_the_tools_it_needs_most(services, context, has_look) -> None:
     ctx = replace(context(), has_look=has_look)
     box = Toolbox.for_agent(built_in_tools(services), ctx, services.prompts, "m", 8_192)
-    room = 0.35 * 8_192
+    room = 0.36 * 8_192
     assert sum(map(spec_tokens, box.specs)) <= room
     needed = {
         "submit", "recall", "write_deliverable", "read_file", "list_files", "search_web",

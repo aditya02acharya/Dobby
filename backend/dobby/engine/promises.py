@@ -11,8 +11,9 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 
-from dobby.contract import DeliverableKind, JobMode, MaterialUse, UseOrigin
+from dobby.contract import DeliverableKind, JobMode, MaterialUse, Used, UseOrigin
 from dobby.core.office import DECKS, WORD_FILES
+from dobby.deliverables.formats import WEB_PAGES
 from dobby.evidence.carried import carried_by
 from dobby.evidence.guards import negation
 from dobby.jobs.stated_limits import ReadLimits
@@ -23,9 +24,8 @@ from .first_brief import said_in
 
 _KINDS = {
     DeliverableKind.SLIDES: tuple(DECKS),
-    DeliverableKind.DOCUMENT: (*WORD_FILES, ".md", ".txt", ".rtf", ".odt", ".pdf"),
+    DeliverableKind.DOCUMENT: (*WORD_FILES, ".md", ".txt", ".rtf", ".odt", ".pdf", *WEB_PAGES),
     DeliverableKind.SPREADSHEET: (".xlsx", ".xlsm", ".csv", ".tsv"),
-    DeliverableKind.INTERACTIVE: (".html", ".htm"),
 }
 _WITH_A_LOOK = frozenset({DeliverableKind.SLIDES, DeliverableKind.DOCUMENT})
 # Words that ask to be held to a file. Where they are missing, or in another language, its rules are
@@ -49,6 +49,7 @@ _OUTSIDE = frozenset({DeliverableKind.PROCESS, DeliverableKind.MONITORING})
 class Promise:
     kind: DeliverableKind
     title: str
+    used: Used = Used.HERE
     base: Item | None = None  # it is a changed copy of this
     look: Item | None = None
     repairs: bool = False
@@ -123,7 +124,7 @@ def promises(found: Triage, items: Sequence[Item]) -> list[Promise]:
 def _usual_kind(items: Sequence[Item]) -> DeliverableKind:
     """Where nothing was promised: a changed copy is what its original is."""
     only = _only(items, MaterialUse.CHANGE)
-    return min(_kinds_of(only)) if only else DeliverableKind.DOCUMENT
+    return min(_kinds_of(only)) if only else DeliverableKind.ANSWER
 
 
 def _promise(wanted: WantedDeliverable, items: Sequence[Item]) -> Promise:
@@ -132,6 +133,7 @@ def _promise(wanted: WantedDeliverable, items: Sequence[Item]) -> Promise:
     return Promise(
         wanted.kind,
         wanted.title,
+        wanted.used,
         base=base,
         look=_of_use(items, wanted.look, MaterialUse.LOOK),
         repairs=wanted.repairs and base is not None,
@@ -180,7 +182,7 @@ def _kinds_of(item: Item) -> frozenset[DeliverableKind]:
     """The kinds that a changed copy of it, or something in its look, can be."""
     ending = PurePosixPath(item.name).suffix.lower()
     kinds = {kind for kind, endings in _KINDS.items() if ending in endings}
-    if not kinds or ending in _KINDS[DeliverableKind.INTERACTIVE]:
+    if not kinds or ending in WEB_PAGES:
         kinds.add(DeliverableKind.SOFTWARE)
     return frozenset(kinds)
 

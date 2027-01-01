@@ -132,6 +132,17 @@ class Runner:
     async def close(self) -> None:
         await asyncio.gather(*self._under_way.values(), return_exceptions=True)
 
+    async def objection(self, row: ActionRow) -> str | None:
+        """Why it would not be carried out as it stands, for a reason that more time only adds."""
+        return (await self._read_order(row))[1]
+
+    async def _read_order(self, row: ActionRow) -> tuple[Order | None, str | None]:
+        try:
+            order = read_order(row)
+        except Altered as error:
+            return None, error.message
+        return order, await self._executors.get(row.tool).objection(order)
+
     async def _claim(self, row: ActionRow) -> Order | None:
         """Use up the approval, or close the action when it no longer counts.
 
@@ -139,12 +150,7 @@ class Runner:
         the row is locked, and `executing` is committed before anything happens outside.
         """
         limits = await self._policy.effective(row.job_id)
-        order: Order | None = None
-        try:
-            order = read_order(row)
-            objection = await self._executors.get(row.tool).objection(order)
-        except Altered as error:
-            objection = error.message
+        order, objection = await self._read_order(row)
         async with self._database.session() as session:
             job = await lock_job(session, row.job_id)
             row = await lock_action(session, row.id)

@@ -179,6 +179,9 @@ class ModelInfo(Contract):
     parallel_tools: Capability
     profile: Profile
     profile_provenance: Provenance = Provenance.UNKNOWN  # unknown: worked out from the rest
+    # Whether it is trusted with pages and drawings, or only with words, tables and files from data.
+    makes_pages: bool = False
+    makes_pages_provenance: Provenance = Provenance.UNKNOWN  # unknown: worked out from the rest
     wire: str  # "chat" | "responses" | "messages"
     wire_provenance: Provenance = Provenance.UNKNOWN  # unknown: what most gateways understand
     probed_at: Timestamp | None = None
@@ -193,6 +196,7 @@ class ModelEdit(Contract):
     context_tokens: int | None = None
     working_tokens: int | None = Field(default=None, ge=1, le=100_000_000)
     profile: Profile | None = None
+    makes_pages: bool | None = None
     wire: str | None = None
     enabled: bool | None = None
 

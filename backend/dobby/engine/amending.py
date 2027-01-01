@@ -23,6 +23,7 @@ from dobby.contract import (
     Phase,
     SaidLater,
     SpendPurpose,
+    Used,
 )
 from dobby.core.errors import DobbyError
 from dobby.evidence.carried import carried_by
@@ -340,9 +341,10 @@ async def _promise(
     hold: Hold, session: AsyncSession, job: JobRow, wanted: Sequence[WantedDeliverable]
 ) -> None:
     """The files of the larger work, beside the short answer that is there already."""
-    named = list(dict.fromkeys((each.kind, each.title) for each in wanted))[:_MOST_FILES]
-    for kind, title in named or [(DeliverableKind.DOCUMENT, job.title)]:
-        await hold.kit.deliverables.add(session, job.id, kind, title)
+    named = {(each.kind, each.title): each.used for each in wanted}
+    unnamed = {(DeliverableKind.ANSWER, job.title): Used.HERE}
+    for (kind, title), used in list((named or unnamed).items())[:_MOST_FILES]:
+        await hold.kit.deliverables.add(session, job.id, kind, title, used=used)
 
 
 def _plain(text: str) -> str:

@@ -131,6 +131,15 @@ def test_a_picture_in_the_page_does_not_fill_what_reviewers_read() -> None:
     )
 
 
+def test_what_a_page_worked_out_beforehand_does_not_fill_what_reviewers_read() -> None:
+    rows = ",".join(f"[{n},{n * 2}]" for n in range(500))
+    page = f'<script>const worked_out = {{"names":["a","b"],"rows":[{rows}]}}</script>'
+    left = '"rows":["(499 rows, not shown)",[499,998]]'
+    assert own_code(page) == f'<script>const worked_out = {{"names":["a","b"],{left}}}</script>'
+    short = f"<script>const prices = [{','.join('[1,2]' for _ in range(100))}]</script>"
+    assert own_code(short) == short
+
+
 def test_the_shelf_and_the_list_here_are_the_same() -> None:
     shelf = json.loads(SHELF.read_text(encoding="utf-8"))
     assert {each["sha256"]: f"{each['name']} {each['version']}" for each in shelf}.keys() == (

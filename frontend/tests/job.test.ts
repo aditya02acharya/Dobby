@@ -7,7 +7,7 @@ import { withSources } from "@/views/job/answer/copy";
 import { differs, readTable } from "@/views/job/why/ProofTable";
 import { placeIn } from "@/views/job/why/SourceReader";
 import { closesWhen } from "@/views/job/why/Why";
-import { shapesOf } from "@/views/job/sheet/shape";
+import { isText, shapesOf } from "@/views/job/sheet/shape";
 import { limits, passage } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { lease } from "../fixtures/jobs/finished.ts";
@@ -17,7 +17,7 @@ const contentOf = (id: string, version: number) => depot.contents.find((each) =>
 const paper = contentOf("del_paper", 6);
 const workbook = contentOf("del_workbook", 4);
 
-const file = (kind: "document" | "slides" | "software", media_type: string) => ({ kind, media_type });
+const file = (kind: "document" | "slides" | "software", media_type: string, filename = "file") => ({ kind, media_type, filename });
 
 describe("words quoted from a text", () => {
   const text = "The **next cheapest** costs\n£2.35m[^c2] more, it “seems”.";
@@ -110,12 +110,26 @@ describe("the ways to show a file", () => {
 
   it("starts with the one that is closest to what will be delivered", () => {
     expect(shapesOf(file("document", "text/markdown"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["text", "pages"]);
-    expect(shapesOf(file("slides", "x"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["pages", "text"]);
+    expect(shapesOf(file("slides", "text/markdown"), { page_count: 3 }, { text: "a", sheet: [] })).toEqual(["pages", "text"]);
     expect(shapesOf(file("document", "x"), { page_count: 0 }, workbook)).toEqual(["workbook"]);
     expect(shapesOf(file("software", "application/zip"), { page_count: 0 }, none)).toEqual(["site", "code"]);
     expect(shapesOf(file("software", "application/zip"), { page_count: 0 }, none, false)).toEqual(["code"]);
     expect(shapesOf(file("software", "text/x-python"), { page_count: 0 }, { text: "a", sheet: [] })).toEqual(["code"]);
     expect(shapesOf(file("document", "x"), { page_count: 0 }, none)).toEqual(["nothing"]);
+  });
+
+  it("shows text for another program line by line, whoever made it", () => {
+    const some = { text: "a", sheet: [] };
+    for (const [type, name] of [["text/calendar", "a.ics"], ["application/json", "a.json"], ["text/plain", "a.srt"], ["text/x-python", "a.py"], ["application/xml", "a.xml"], ["application/yaml", "a.yaml"], ["application/octet-stream", "a.toml"], ["text/tab-separated-values", "a.tsv"]] as const) {
+      expect(shapesOf(file("document", type, name), { page_count: 0 }, some)).toEqual(["code"]);
+      expect(isText(file("document", type, name))).toBe(false);
+    }
+    for (const [type, name] of [["text/plain", "a.txt"], ["text/plain", "a.md"], ["text/plain", "Dear Mr. Okafor"], ["text/plain", "a"]] as const) {
+      expect(shapesOf(file("document", type, name), { page_count: 0 }, some)).toEqual(["text"]);
+      expect(isText(file("document", type, name))).toBe(true);
+    }
+    // Of a Word file nothing is sent but its pages, so no words of it can be marked.
+    expect(isText(file("document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "a.docx"))).toBe(false);
   });
 });
 

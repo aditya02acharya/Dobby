@@ -8,6 +8,7 @@ import { endedJobs } from "./jobs/digest.ts";
 import { heldOut } from "./jobs/held-out.ts";
 import { approvals } from "./jobs/approvals.ts";
 import { courses } from "./jobs/courses.ts";
+import { forms } from "./jobs/forms.ts";
 import { jobs } from "./jobs/index.ts";
 import { attentionOf, standingJobs } from "./jobs/standing.ts";
 import { emptyReport, kept, keptVersions, prompts, promptTrials, report } from "./learning.ts";
@@ -25,6 +26,7 @@ export const SCENARIOS = {
   "signed-out": "Several people use Dobby and nobody is signed in",
   approvals: "One job with an action of every kind and in every state",
   courses: "Jobs with a way to look back on, for How it went",
+  forms: "Small questions with an answer in each form: words to send, a page, paper, a picture, a file",
   ended: "Six jobs that ended, with what each asks of a person",
   "held-out": "Eleven more endings, which nobody who builds the page or writes prompts may look at",
   standing: "Jobs at every moment before their end, from the records of real ones",
@@ -64,6 +66,8 @@ export function newWorld(scenario: Scenario): World {
       return { ...world, jobs: [structuredClone(approvals)] };
     case "courses":
       return { ...world, jobs: structuredClone([...courses]) };
+    case "forms":
+      return { ...world, jobs: structuredClone([...forms]) };
     case "ended":
       return { ...world, jobs: structuredClone([...endedJobs]) };
     case "standing":

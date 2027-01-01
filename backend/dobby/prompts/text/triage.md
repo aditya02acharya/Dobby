@@ -1,6 +1,6 @@
 ---
 name: triage
-version: 2
+version: 3
 purpose: Record what a new request asks for, before any work starts.
 inputs: today, request, files, limits, preferences
 ---
@@ -26,7 +26,7 @@ Files
 - Rules bind the result only when the person says so. For a file that looks like rules, such as a marking scheme, suggest follow, with the words of the request that say so or without any: the person is then offered it.
 - To correct, update or translate a file is to change it. "In our look" takes its look. A summary, review or comparison covers its files; answering from them does not.
 - If a log or error message names a program that is not among the files, ask for it, without an assumption.
-- A page to learn from or to use, such as a lesson, quiz or calculator, is one interactive deliverable and never software. Assume that it is a single file and works without the internet, which changes little.
+- A page to learn from or to use, such as a lesson, quiz or calculator, is one document and never software. Assume that it is a single file and works without the internet, which changes little.
 
 Limits
 - Record a limit only when the request states it, and copy its words. Never one that is in force already with the same value, or that you think sensible.

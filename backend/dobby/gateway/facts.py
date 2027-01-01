@@ -38,6 +38,7 @@ class Field(StrEnum):
     THINKING = "thinking"  # Messages API: "adaptive" or "none"
     THOUGHTS = "returned_thoughts"  # whether earlier thinking may come back at all
     PROFILE = "profile"
+    PAGES = "makes_pages"
 
 
 LESSONS_LAST = timedelta(days=7)
@@ -54,6 +55,10 @@ _TRUST = {
 }
 _STATED = frozenset({Provenance.GATEWAY, Provenance.CATALOG})
 _SMALL_CONTEXT = 32_000
+# Nobody publishes how large a model is, and what it costs follows it. At $10 for a million tokens
+# and above stand those of the size that made pages well when it was tried. The smaller ones of the
+# same makers, which made eleven of eighteen so that somebody would act wrongly, cost half or less.
+_LARGE_FROM = Decimal(10) / 1_000_000
 
 
 @dataclass(frozen=True)
@@ -134,6 +139,21 @@ class Facts:
             return Profile(stated)
         guided = self.has_small_context or not self.get(Field.TOOLS)
         return Profile.GUIDED if guided else Profile.LEAN
+
+    def makes_pages(self) -> bool:
+        """Whether to trust it with pages and drawings. A model that nobody knows to be large is
+        taken for a small one, until a person says otherwise."""
+        said = self.get(Field.PAGES)
+        return self._is_known_to_be_large if said is None else bool(said)
+
+    @property
+    def _is_known_to_be_large(self) -> bool:
+        """By what is written about it: a person may pay another price for the same model."""
+        fact = self.stated.get(Field.OUTPUT_USD) or self.known.get(Field.OUTPUT_USD)
+        price = read_price(fact.value) if fact else None
+        thinks = self.get(Field.REASONING) is True
+        is_dear = price is not None and price >= _LARGE_FROM
+        return is_dear and thinks and self.profile() == Profile.LEAN
 
     @property
     def has_small_context(self) -> bool:

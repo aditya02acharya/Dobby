@@ -241,8 +241,11 @@ def _unread(left: LeftOpen, cause: Cause, taken: Collection[str], *, is_all: boo
     covers, files = covers_of_cause(left, cause, taken), _files(cause.checks)
     if is_all and left.status != JobStatus.COMPLETE:
         return entry(left, covers, files, f"Check {_named(files)} again.", unchecked=True)
+    why = [each.row.plain for each in cause.checks if each.row and each.row.plain]
     return Minor(
-        text=f"Nobody else has judged {_named(files)}, although Dobby has tried.",
+        text=why[0]
+        if why
+        else f"Nobody else has judged {_named(files)}, although Dobby has tried.",
         findings=[gap([each]).finding for each in cause.checks],
         covers=covers,
     )

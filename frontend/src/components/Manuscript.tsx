@@ -10,13 +10,14 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import type { Claim, ClaimMark, LockedPassage } from "@/api/contract";
 import type { TextSpot } from "@/lib/manuscript/marks";
-import { CLAIM_MARKER, CLAIM_WORDS, PERSON_WORDS, remarkMarks, SPOT_WORDS } from "@/lib/manuscript/marks";
+import { CLAIM_MARKER, CLAIM_WORDS, MARKER, PERSON_WORDS, remarkMarks, SPOT_WORDS } from "@/lib/manuscript/marks";
 import { DataFigure } from "./DataFigure";
 import styles from "./Manuscript.module.css";
 import { ClaimMarker, Claims, ClaimSays, ClaimWords } from "./ManuscriptClaims";
 import type { SpotLook } from "./ManuscriptSpots";
 import { SpotNotes, Spots, SpotWords } from "./ManuscriptSpots";
 import { Wide } from "./Wide";
+import { WordsToSend } from "./WordsToSend";
 
 export interface ManuscriptProps {
   /** Markdown, exactly as `DeliverableContent.text` holds it. */
@@ -74,7 +75,7 @@ export function Manuscript({
   pictureAddress,
   drafting = false,
 }: ManuscriptProps) {
-  const body = useMemo(() => draw(text, marks, locked, spots, headingLevel), [text, marks, locked, spots, headingLevel]);
+  const body = useMemo(() => draw(text, marks, locked, spots, headingLevel, drafting), [text, marks, locked, spots, headingLevel, drafting]);
   const byNumber = useMemo(() => new Map(claims.map((claim) => [claim.number, claim])), [claims]);
   const context = useMemo(
     () => ({ claims: byNumber, current: currentClaim, related: relatedClaims, select: onClaim, says }),
@@ -99,6 +100,7 @@ function draw(
   locked: readonly Pick<LockedPassage, "text">[],
   spots: readonly TextSpot[],
   headingLevel: number,
+  drafting: boolean,
 ): ReactNode {
   const processor = unified()
     .use(remarkParse)
@@ -109,7 +111,7 @@ function draw(
     .use(rehypeSays)
     .use(rehypeSpots, spots);
   const tree = processor.runSync(processor.parse(source));
-  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: components(headingLevel), passNode: true });
+  return toJsxRuntime(tree, { Fragment, jsx, jsxs, components: components(headingLevel, drafting), passNode: true });
 }
 
 function givePlace(node: Element): void {
@@ -151,8 +153,12 @@ function roomFor(block: Element): Element[] {
   return claims.length === 0 ? [] : [{ type: "element", tagName: SAYS, properties: { claims: claims.join(" ") }, children: [] }];
 }
 
-const claimsIn = (node: Element): number[] =>
-  node.tagName === CLAIM_MARKER ? [Number(node.properties["claim"])] : node.children.flatMap((child) => (child.type === "element" ? claimsIn(child) : []));
+function claimsIn(node: Element): number[] {
+  if (node.tagName === CLAIM_MARKER) return [Number(node.properties["claim"])];
+  const named = namedBlock(node);
+  if (named) return [...named.source.matchAll(MARKER)].map(([, claim]) => Number(claim));
+  return node.children.flatMap((child) => (child.type === "element" ? claimsIn(child) : []));
+}
 
 const SPOT_NOTES = "spot-notes";
 
@@ -204,7 +210,7 @@ const placeOf = (props: Place): Place => ({ "data-from": props["data-from"], "da
 
 // --- How each element is drawn ---------------------------------------------------------------
 
-function components(headingLevel: number): Partial<Components> {
+function components(headingLevel: number, drafting: boolean): Partial<Components> {
   const heading = (level: number) =>
     function Heading({ children, ...rest }: { children?: ReactNode; "data-person"?: string } & Place) {
       const Tag = `h${Math.min(6, level + headingLevel - 1)}` as "h2";
@@ -233,13 +239,10 @@ function components(headingLevel: number): Partial<Components> {
     // oxlint-disable-next-line jsx-a11y/control-has-associated-label
     th: ({ children, style }) => (children ? <th style={style}>{children}</th> : <td />),
     pre: ({ children, node, ...rest }) => {
-      const data = dataBlock(node);
-      if (data) {
-        return (
-          <div {...placeOf(rest as Place)}>
-            <DataFigure {...data} />
-          </div>
-        );
+      const named = namedBlock(node);
+      if (named) {
+        const { kind, source } = named;
+        return <div {...placeOf(rest as Place)}>{kind === "copy" ? <WordsToSend text={source} drafting={drafting} /> : <DataFigure kind={kind} source={source} />}</div>;
       }
       return (
         <Wide label="Code" {...placeOf(rest as Place)}>
@@ -258,12 +261,12 @@ function components(headingLevel: number): Partial<Components> {
   };
 }
 
-/** Charts and tables that an agent writes as data: fences named `chart` and `table`. */
-function dataBlock(node: Element | undefined): { kind: "chart" | "table"; source: string } | null {
+/** Fences that are no code: charts and tables that an agent writes as data, and words to send. */
+function namedBlock(node: Element | undefined): { kind: "chart" | "table" | "copy"; source: string } | null {
   const code = node?.children[0];
   if (code?.type !== "element" || code.children[0]?.type !== "text") return null;
   const classes = code.properties["className"];
-  const kind = (["chart", "table"] as const).find((each) => Array.isArray(classes) && classes.includes(`language-${each}`));
+  const kind = (["chart", "table", "copy"] as const).find((each) => Array.isArray(classes) && classes.some((name) => name.toLowerCase() === `language-${each}`));
   return kind ? { kind, source: code.children[0].value } : null;
 }
 

@@ -26,6 +26,9 @@ def grade(case: Case, answer: Triage) -> Grade:
     if answer.mode == expect["mode"]:
         _kinds(marks, answer, expect)
         _promises(marks, answer, expect.get("promises", {}))
+        if used := expect.get("used"):
+            found = {each.used.value for each in answer.deliverables}
+            marks.give(used in found, f"It is used: {used}, and not {sorted(found)}.")
     _uses(marks, answer, expect)
     _limits(marks, case, answer)
     _points(marks, answer, expect)

@@ -27,7 +27,12 @@ _PER_MILLION = {
     "output_usd_per_million": Field.OUTPUT_USD,
     "cached_usd_per_million": Field.CACHED_USD,
 }
-_AS_IS = {"context_tokens": Field.CONTEXT, "profile": Field.PROFILE, "wire": Field.WIRE}
+_AS_IS = {
+    "context_tokens": Field.CONTEXT,
+    "profile": Field.PROFILE,
+    "makes_pages": Field.PAGES,
+    "wire": Field.WIRE,
+}
 
 
 @dataclass(frozen=True)
@@ -307,6 +312,8 @@ def _info(row: ModelRow, gateway_name: str, preset: str, facts: Facts) -> ModelI
         parallel_tools=facts.capability(Field.PARALLEL_TOOLS),
         profile=facts.profile(),
         profile_provenance=facts.provenance(Field.PROFILE),
+        makes_pages=facts.makes_pages(),
+        makes_pages_provenance=facts.provenance(Field.PAGES),
         wire=facts.get(Field.WIRE) or preset_named(preset).wire_of(row.model_id),
         wire_provenance=facts.provenance(Field.WIRE),
         probed_at=row.probed_at,

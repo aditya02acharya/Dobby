@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from dobby.contract import DeliverableKind
 from dobby.core.errors import DobbyError
-from dobby.deliverables.formats import MARKDOWN, PICTURES, TABLES, WITH_PAGES
+from dobby.deliverables.formats import MARKDOWN, PICTURES, TABLES, WEB_PAGES, WITH_PAGES
 from dobby.store.tables import DeliverableRow
 
 from .context import CannotCheck, CheckContext
@@ -18,6 +18,7 @@ from .headings import PUT_IN, of_picture
 from .material import described, shown_text
 from .nature import kinds_of
 from .opening import suffix
+from .visits import look_at
 
 MOST_PICTURES = 8  # in one question
 _FEW = 200  # letters and digits, about 40 words; fewer do not say what a file with pages shows
@@ -33,6 +34,7 @@ class Picture:
     deliverable_id: str = ""
     filename: str = ""
     page: int = 0
+    shows: str = ""  # what it is of a web page, which has no numbered ones
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,10 @@ class View:
 
 def named(text: str, pictures: Sequence[Picture]) -> str:
     """The text with a line for each picture, so that the reviewer can say which one it means."""
-    lines = [of_picture(n, each.page, each.filename) for n, each in enumerate(pictures, start=1)]
+    lines = [
+        of_picture(n, each.page, each.filename, each.shows)
+        for n, each in enumerate(pictures, start=1)
+    ]
     return "\n".join([text, *lines])
 
 
@@ -59,7 +64,7 @@ async def view_of(
     text = await shown_text(ctx, deliverables)
     chosen = [each for each in deliverables if ctx.records.version(each)]
     letters = {each.id: await _letters(ctx, each) for each in chosen}
-    wanted = [each for each in chosen if _is_better_seen(each, letters[each.id], look=look)]
+    wanted = [each for each in chosen if _is_better_seen(ctx, each, letters[each.id], look=look)]
     may_do_without = any(letters.values()) and not (look and any(map(_is_all_looks, chosen)))
     pictures: list[Picture] = []
     missed: dict[str, DobbyError] = {}
@@ -89,11 +94,13 @@ def _is_all_looks(deliverable: DeliverableRow) -> bool:
     return is_picture or deliverable.kind == DeliverableKind.DESIGN
 
 
-def _is_better_seen(deliverable: DeliverableRow, letters: int, *, look: bool) -> bool:
+def _is_better_seen(
+    ctx: CheckContext, deliverable: DeliverableRow, letters: int, *, look: bool
+) -> bool:
     if not letters or suffix(deliverable.filename) in PICTURES:
         return True
-    if deliverable.kind == DeliverableKind.INTERACTIVE:
-        return False  # the checks that use it look at it
+    if ctx.records.is_page(deliverable):
+        return look  # its code says what it does, and the pictures how it looks
     if look and kinds_of(deliverable.kind, deliverable.filename) & _LOOKED_AT:
         return True
     # Whoever reads a text file has seen all of it.
@@ -103,7 +110,15 @@ def _is_better_seen(deliverable: DeliverableRow, letters: int, *, look: bool) ->
 async def pictures_of(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) -> list[Picture]:
     found: list[Picture] = []
     for each in deliverables:
-        if len(found) < MOST_PICTURES and ctx.records.version(each):
+        if len(found) >= MOST_PICTURES or not ctx.records.version(each):
+            continue
+        if ctx.records.is_page(each) and suffix(each.filename) in WEB_PAGES:
+            look = await look_at(ctx, each)
+            found += [
+                Picture(_as_url(image), each.id, each.filename, shows=shows)
+                for shows, image in look.pictures
+            ]
+        else:
             found += [
                 Picture(_as_url(image), each.id, each.filename, page)
                 for page, image in enumerate(await ctx.pages(each), start=1)

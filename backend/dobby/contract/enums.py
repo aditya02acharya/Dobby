@@ -1,6 +1,9 @@
 """Vocabulary shared by the database, the engine, the API and the web app."""
 
 from enum import StrEnum
+from typing import Annotated
+
+from pydantic import WithJsonSchema
 
 
 class Phase(StrEnum):
@@ -37,8 +40,8 @@ class JobMode(StrEnum):
 
 
 class DeliverableKind(StrEnum):
-    """The rows of the specification's deliverable table (section 7). Its row on design, media and
-    interactive work has two."""
+    """The rows of the specification's deliverable table (section 7). What a result is, and not what
+    it looks like: that follows from its file, and from where it is `Used`."""
 
     ANSWER = "answer"
     DOCUMENT = "document"
@@ -50,7 +53,20 @@ class DeliverableKind(StrEnum):
     DESIGN = "design"
     EXPERIMENT = "experiment"
     MONITORING = "monitoring"
-    INTERACTIVE = "interactive"  # one page to learn from or to use
+    INTERACTIVE = "interactive"  # one page to learn from or to use; only in older jobs
+
+
+# Of something new. The rest is only in jobs that have it, so nobody is offered it.
+_WANTED = [each.value for each in DeliverableKind if each != DeliverableKind.INTERACTIVE]
+WantedKind = Annotated[DeliverableKind, WithJsonSchema({"type": "string", "enum": _WANTED})]
+
+
+class Used(StrEnum):
+    """Where somebody uses a result, which decides what the app offers first."""
+
+    HERE = "here"  # in Dobby: read, looked at, or tried out
+    PAPER = "paper"  # printed
+    ELSEWHERE = "elsewhere"  # its file, in another program
 
 
 class MaterialUse(StrEnum):

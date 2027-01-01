@@ -32,6 +32,7 @@ from .enums import (
     Standing,
     StrandRole,
     Support,
+    Used,
     Verb,
 )
 from .material import FileInfo, Material, MaterialIn, Place, SheetPreview
@@ -179,6 +180,8 @@ class Deliverable(Contract):
     repairs: bool = False  # something in `base` was broken and has to work
     covers: list[str] = []  # it deals with all of these
     same_as: str | None = None  # another form of that deliverable, such as a picture as SVG
+    used: Used = Used.HERE
+    beside: str = ""  # what whoever asked has to know and the file cannot say; empty for most
 
 
 class DeliverableContent(Contract):

@@ -30,12 +30,16 @@ class Choice:
     is_everybodys: bool
 
     def fits(self, kinds: Collection[DeliverableKind]) -> bool:
-        return not self.kinds or not self.kinds.isdisjoint(kinds)
+        """One kept for pages is offered for every kind, because a page can be any of them."""
+        for_any = not self.kinds or DeliverableKind.INTERACTIVE in self.kinds
+        return for_any or not self.kinds.isdisjoint(kinds)
 
     @property
     def line(self) -> str:
         whose = "Everybody's" if self.is_everybodys else "Theirs"
-        only = f", only for {' or '.join(sorted(self.kinds))}" if self.kinds else ""
+        # Triage no longer knows that kind by its name.
+        named = {"a page to use" if k == DeliverableKind.INTERACTIVE else k for k in self.kinds}
+        only = f", only for {' or '.join(sorted(named))}" if named else ""
         return f"{whose}{only}: {self.text}"
 
 

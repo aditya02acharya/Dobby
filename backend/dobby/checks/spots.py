@@ -152,9 +152,9 @@ def _in_picture(ctx: CheckContext, pointer: Pointer, picture: Picture) -> Spot |
         return None
     part = pointer.part or pointer.words
     return Spot(
-        kind="page",
-        start=picture.page,
-        part=part,
+        kind="page" if picture.page else "file",
+        start=picture.page or None,
+        part=f"{picture.shows}: {part}" if picture.shows else part,
         deliverable_id=file.id,
         version=ctx.version_of(file).number,
     )

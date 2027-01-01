@@ -19,7 +19,7 @@ _MOST_NEEDED = (
 )  # fmt: skip
 # And where the result can only come out of a program, such as a workbook or a repaired file.
 _TO_BUILD = ("submit", "recall", "read_file", "run_code", "register_file", "reproduce")
-_SHARE = 0.35  # of the window at most, for the descriptions of all tools
+_SHARE = 0.36  # of the window at most, for the descriptions of all tools
 
 
 @dataclass(frozen=True)

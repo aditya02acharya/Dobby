@@ -6,7 +6,7 @@ workbook that is registered as a document, still gets the checks that its file n
 
 from dobby.contract import DeliverableKind
 from dobby.core.office import DECKS, WORD_FILES
-from dobby.deliverables.formats import ending
+from dobby.deliverables.formats import WEB_PAGES, ending
 
 # Statements in these need no citation. A page to learn from is judged by its questions and says so.
 WITHOUT_WORDS = frozenset(
@@ -30,7 +30,7 @@ def kinds_of(kind: DeliverableKind, filename: str) -> frozenset[DeliverableKind]
         kinds.add(DeliverableKind.SPREADSHEET)
     elif suffix in DECKS | {".ppt", ".odp"}:
         kinds.add(DeliverableKind.SLIDES)
-    elif suffix in {".html", ".htm"}:
+    elif suffix in WEB_PAGES:
         kinds.add(DeliverableKind.DESIGN)
     elif suffix in PROGRAMS and kind not in _ITS_OWN_CODE:
         kinds.add(DeliverableKind.SOFTWARE)

@@ -8,7 +8,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from dobby.contract import DeliverableKind, MaterialUse
+from dobby.contract import DeliverableKind, MaterialUse, Used
 from dobby.core.errors import Invalid
 from dobby.core.ids import new_id
 from dobby.engine.assembly import built_in_tools
@@ -496,6 +496,44 @@ async def test_another_form_of_a_file_is_registered_as_one(services, job, use) -
     await use("register_file", path="plan.svg", same_as="plan.png")
     picture, drawing = await services.deliverables.of_job(job.id)
     assert (picture.same_as, drawing.same_as) == (None, picture.id)
+
+
+async def test_a_file_says_where_it_is_used_and_what_to_know_beside_it(services, job, use) -> None:
+    await services.deliverables.create(job.id, DeliverableKind.SPREADSHEET, "Hours")
+    await services.sandbox.put(job.id, "hours.csv", b"day,hours\n1,8\n")
+    line = "The 3rd is missing,\nbecause nobody wrote it down."
+    await use("register_file", path="hours.csv", used="elsewhere", beside=line)
+    [hours] = await services.deliverables.of_job(job.id)
+    assert hours.used == Used.ELSEWHERE
+    assert hours.beside == "The 3rd is missing, because nobody wrote it down."
+    await services.sandbox.put(job.id, "hours.csv", b"day,hours\n1,8\n3,7\n")
+    await use("register_file", path="hours.csv")
+    [hours] = await services.deliverables.of_job(job.id)
+    assert (hours.used, hours.beside) == (Used.ELSEWHERE, ""), "what it said is about version 1"
+
+
+async def test_a_picture_can_be_the_answer_itself(services, job, use) -> None:
+    await services.deliverables.create(job.id, DeliverableKind.ANSWER, "Owl", "answer.md")
+    await services.sandbox.put(job.id, "owl.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>')
+    await use("register_file", path="owl.svg", kind="answer")
+    [owl] = await services.deliverables.of_job(job.id)
+    assert (owl.kind, owl.filename) == (DeliverableKind.ANSWER, "owl.svg")
+
+
+async def test_data_beside_an_answer_does_not_take_its_place(services, job, use) -> None:
+    await services.deliverables.create(job.id, DeliverableKind.ANSWER, "The two vans")
+    await services.sandbox.put(job.id, "vans.csv", b"van,cost\n1,8\n")
+    await use("register_file", path="vans.csv")
+    found = {each.kind: each.current_version for each in await services.deliverables.of_job(job.id)}
+    assert found == {DeliverableKind.ANSWER: 0, DeliverableKind.SPREADSHEET: 1}
+
+
+async def test_a_page_says_itself_what_to_know(services, job, use) -> None:
+    await services.sandbox.put(job.id, "owed.html", b"<title>Owed</title>")
+    result = await use("register_file", path="owed.html", beside="Without the last month.")
+    assert "in its <aside>" in result.text
+    [page] = await services.deliverables.of_job(job.id)
+    assert (page.kind, page.used, page.beside) == (DeliverableKind.DOCUMENT, Used.HERE, "")
 
 
 async def test_a_copy_keeps_its_line_ends(services, job, give, use) -> None:

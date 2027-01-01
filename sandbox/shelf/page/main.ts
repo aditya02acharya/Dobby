@@ -78,7 +78,7 @@ function press(event: MouseEvent): void {
   if (within('[data-print]')) print();
   const button = within('[data-copy]');
   const words = button && document.querySelector<HTMLElement>(button.dataset.copy ?? '');
-  if (words) copy(wordsToCopy(words), button);
+  if (words) void copy(wordsToCopy(words), button);
 }
 
 if (framed) document.documentElement.classList.add('dobby-framed');

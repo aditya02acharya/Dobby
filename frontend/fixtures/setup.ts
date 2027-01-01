@@ -179,6 +179,8 @@ function model(id: string, name: string, more: Partial<ModelInfo>): ModelInfo {
     parallel_tools: found(true, null),
     profile: "lean",
     profile_provenance: "probe",
+    makes_pages: true,
+    makes_pages_provenance: "unknown",
     wire: "chat",
     wire_provenance: "unknown",
     probed_at: at("2026-12-29 08:10"),
@@ -212,6 +214,7 @@ export const models: ModelInfo[] = [
   model("heron-large", "Heron Large", {}),
   model("quarry-2", "Quarry 2", { input_usd_per_million: "2.20", output_usd_per_million: "11.00", vision: said(false) }),
   model("wren-mini", "Wren Mini", {
+    makes_pages: false,
     context_tokens: 64_000,
     input_usd_per_million: "0.08",
     output_usd_per_million: "0.32",
@@ -223,6 +226,7 @@ export const models: ModelInfo[] = [
     parallel_tools: found(false, null),
   }),
   model("harrier-9b", "Harrier 9B", {
+    makes_pages: false,
     context_tokens: 32_000,
     input_usd_per_million: null,
     output_usd_per_million: null,
@@ -240,6 +244,7 @@ export const models: ModelInfo[] = [
     ],
   }),
   model("plover-local", "Plover", {
+    makes_pages: false,
     context_tokens: null,
     input_usd_per_million: "0.00",
     output_usd_per_million: "0.00",

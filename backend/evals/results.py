@@ -17,6 +17,7 @@ from .asking import Cost
 from .cases import Split
 from .runner import Result, Run
 
+_BROKEN = "backslashreplace"  # half a character in an answer, and it is how JSON writes one
 _SHOWN = 12  # failures in the report; the file has all of them
 
 
@@ -28,7 +29,7 @@ def save(run: Run, folder: Path) -> Path:
     others = count(2)
     while True:
         try:
-            with path.open("x", encoding="utf-8") as file:
+            with path.open("x", encoding="utf-8", errors=_BROKEN) as file:
                 file.write(_as_json(run))
         except FileExistsError:  # several may finish within a second
             path = folder / f"{name}-{next(others)}.json"
@@ -39,7 +40,7 @@ def save(run: Run, folder: Path) -> Path:
 def save_as(run: Run, path: Path) -> Path:
     """As exactly this file. Whoever names a file wants it there, also in place of an older one."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_as_json(run), encoding="utf-8")
+    path.write_text(_as_json(run), encoding="utf-8", errors=_BROKEN)
     return path
 
 

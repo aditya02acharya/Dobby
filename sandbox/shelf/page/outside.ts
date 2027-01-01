@@ -17,7 +17,24 @@ type Message =
   | { kind: 'copy'; text: string }
   | { kind: 'copy'; picture: ArrayBuffer };
 
-export const say = (message: Message): void => parent.postMessage({ dobby: 1, ...message }, '*');
+export const say = (message: Message & { id?: number }): void => parent.postMessage({ dobby: 1, ...message }, '*');
+
+let asked = 0;
+
+/** Whether the app did it, once it says so. An app that never answers has done nothing that we know of. */
+function ask(message: Message): Promise<boolean> {
+  asked -= 1; // the script of the preview counts upwards, and hears the same answers
+  const id = asked;
+  return new Promise((resolve) => {
+    const answered = ({ source, data }: MessageEvent) => {
+      if (source !== parent || data?.dobby !== 1 || data.id !== id) return;
+      removeEventListener('message', answered);
+      resolve(data.done === true);
+    };
+    addEventListener('message', answered);
+    say({ id, ...message });
+  });
+}
 
 const labels = new WeakMap<HTMLElement, { words: string; timer: ReturnType<typeof setTimeout> }>();
 
@@ -57,7 +74,7 @@ export function wordsToCopy(from: HTMLElement): string {
 }
 
 /** Copies words. The frame may do it itself in most browsers; where it may not, the app does. */
-export function copy(words: string, button?: HTMLElement | null): void {
+export async function copy(words: string, button?: HTMLElement | null): Promise<void> {
   const field = html('textarea', { style: 'position:fixed;opacity:0' });
   field.value = words;
   document.body.append(field);
@@ -65,21 +82,21 @@ export function copy(words: string, button?: HTMLElement | null): void {
   const copied = document.execCommand('copy');
   field.remove();
   button?.focus();
-  if (!copied && framed) say({ kind: 'copy', text: words });
-  if (copied || framed) done(button, phrase('Copied'));
+  if (copied || (framed && (await ask({ kind: 'copy', text: words })))) done(button, phrase('Copied'));
 }
 
 /** Copies a picture (PNG). */
 export async function copyPicture(picture: Blob, button?: HTMLElement | null): Promise<void> {
-  if (framed) say({ kind: 'copy', picture: await picture.arrayBuffer() });
-  else await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]);
+  if (!framed) await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]);
+  else if (!(await ask({ kind: 'copy', picture: await picture.arrayBuffer() }))) return; // the app says why
   done(button, phrase('Copied'));
 }
 
 /** Hands over a file that the page made. */
 export async function save(name: string, file: Blob, button?: HTMLElement | null): Promise<void> {
-  if (framed) say({ kind: 'file', name, bytes: await file.arrayBuffer() });
-  else {
+  if (framed) {
+    if (!(await ask({ kind: 'file', name, bytes: await file.arrayBuffer() }))) return; // the app says why
+  } else {
     const address = URL.createObjectURL(file);
     html('a', { download: name, href: address }).click();
     setTimeout(() => URL.revokeObjectURL(address), 60_000);

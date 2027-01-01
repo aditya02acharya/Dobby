@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 import pytest
 
@@ -73,6 +74,18 @@ def test_text_from_outside_never_reaches_the_system_message():
         assert not used & foreign, prompt.name
 
 
+# Only a model that may make pages is sent these. What one call of read_file returns bounds them.
+_FOR_LARGE_ONES = {"form": 5_000, "page_reference": 12_000, "drawing": 12_000}
+
+
 def test_every_prompt_that_ships_is_short_enough_for_small_models():
     for prompt in shipped().values():
-        assert len(prompt.system) <= 4_000, f"{prompt.name}: {len(prompt.system)}"
+        most = _FOR_LARGE_ONES.get(prompt.name, 4_000)
+        assert len(prompt.system) <= most, f"{prompt.name}: {len(prompt.system)}"
+
+
+def test_the_example_of_the_guide_is_the_one_that_the_sandbox_is_tried_with():
+    """Word for word, so that the guide cannot promise what the tools no longer do."""
+    example = Path(__file__).parents[3] / "sandbox" / "tests" / "service" / "example.py"
+    first = shipped()["page_reference"].system.partition("```python\n")[2].partition("```")[0]
+    assert first == example.read_text(encoding="utf-8")

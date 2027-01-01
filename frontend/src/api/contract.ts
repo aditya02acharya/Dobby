@@ -580,6 +580,10 @@ export interface components {
             covers: string[];
             /** @default null */
             same_as: string | null;
+            /** @default here */
+            used: components["schemas"]["Used"];
+            /** @default  */
+            beside: string;
         };
         /** @description Text of one version, when it has any. Binary files are viewed through rendered pages. */
         DeliverableContent: {
@@ -593,8 +597,8 @@ export interface components {
             sheet: components["schemas"]["SheetPreview"][];
         };
         /**
-         * @description The rows of the specification's deliverable table (section 7). Its row on design, media and
-         *     interactive work has two.
+         * @description The rows of the specification's deliverable table (section 7). What a result is, and not what
+         *     it looks like: that follows from its file, and from where it is `Used`.
          * @enum {string}
          */
         DeliverableKind: "answer" | "document" | "slides" | "spreadsheet" | "analysis" | "software" | "process" | "design" | "experiment" | "monitoring" | "interactive";
@@ -1607,6 +1611,8 @@ export interface components {
             /** @default null */
             profile?: components["schemas"]["Profile"] | null;
             /** @default null */
+            makes_pages?: boolean | null;
+            /** @default null */
             wire?: string | null;
             /** @default null */
             enabled?: boolean | null;
@@ -1643,6 +1649,10 @@ export interface components {
             profile: components["schemas"]["Profile"];
             /** @default unknown */
             profile_provenance: components["schemas"]["Provenance"];
+            /** @default false */
+            makes_pages: boolean;
+            /** @default unknown */
+            makes_pages_provenance: components["schemas"]["Provenance"];
             wire: string;
             /** @default unknown */
             wire_provenance: components["schemas"]["Provenance"];
@@ -2510,6 +2520,11 @@ export interface components {
         /** @enum {string} */
         UseOrigin: "default" | "guessed" | "chosen" | "inferred";
         /**
+         * @description Where somebody uses a result, which decides what the app offers first.
+         * @enum {string}
+         */
+        Used: "here" | "paper" | "elsewhere";
+        /**
          * @description Kinds of authority. Permission for one never implies another.
          * @enum {string}
          */
@@ -2762,6 +2777,7 @@ export type TriggerInput = components['schemas']['TriggerInput'];
 export type TriggerKind = components['schemas']['TriggerKind'];
 export type TypicalCost = components['schemas']['TypicalCost'];
 export type UseOrigin = components['schemas']['UseOrigin'];
+export type Used = components['schemas']['Used'];
 export type Verb = components['schemas']['Verb'];
 export type Verdict = components['schemas']['Verdict'];
 export type VerdictCreate = components['schemas']['VerdictCreate'];

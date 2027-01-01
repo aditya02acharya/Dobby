@@ -276,7 +276,7 @@ const EXAMPLES: Partial<Record<PasteKind, string>> = {
 
 /** The grey words on the first line follow from what was pasted. */
 function promptFor(items: readonly Item[]): string {
-  if (items.length === 0) return "What should exist when this is done?";
+  if (items.length === 0) return "What do you want to have, see or try out?";
   const { what } = items.find((item) => item.what === "code") ?? items.at(-1)!;
   return EXAMPLES[what ?? "text"] ?? "What should Dobby do with it?";
 }

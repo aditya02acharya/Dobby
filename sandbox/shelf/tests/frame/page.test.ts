@@ -235,12 +235,39 @@ test('the ways out of the frame', async () => {
 
 test('a file and a picture go to the app as they are, in the words of the page', async () => {
   const { page, frame, messages } = await show.framed('own');
+  await page.evaluate(() => { window.done = true; });
   await frame.locator('#save').click();
   await frame.getByRole('button', { name: 'Tallennettu' }).waitFor();
-  assert.deepEqual(await messages('file', 1), [{ dobby: 1, kind: 'file', name: 'rain.csv', bytes: 'year,mm\n2025,70\n' }]);
+  assert.deepEqual(await messages('file', 1), [{ dobby: 1, id: -1, kind: 'file', name: 'rain.csv', bytes: 'year,mm\n2025,70\n' }]);
   await frame.locator('#picture').click();
   await frame.getByRole('button', { name: 'Kopioitu' }).waitFor();
   assert.match(String((await messages('copy', 1))[0]?.picture), /^.PNG/);
+  await page.context().close();
+});
+
+test('nothing is called saved or copied before the app says that it was', async () => {
+  const { page, frame, messages } = await show.framed('own');
+  await frame.evaluate(() => {
+    document.execCommand = () => false; // as in a browser that lets a frame copy nothing
+    document.body.append(window.dobby.html('button', { id: 'words', onclick: ({ target }: Event) => window.dobby.copy('Terve', target as HTMLElement) }, 'Kopioi sanat'));
+  });
+  const answer = (id: unknown, done: boolean) => page.evaluate(([one, was]) =>
+    frames[0]?.postMessage({ dobby: 1, kind: 'copy', id: one, done: was }, '*'), [id, done]);
+  for (const [button, kind, own, words] of [['#save', 'file', 'Tallenna', 'Tallennettu'],
+    ['#picture', 'copy', 'Kopioi kuva', 'Kopioitu'], ['#words', 'copy', 'Kopioi sanat', 'Kopioitu']] as const) {
+    const before = (await messages(kind, 0)).length;
+    await frame.locator(button).click();
+    const id = (await messages(kind, before + 1)).at(-1)?.id;
+    assert.equal(typeof id, 'number');
+    await answer(1, true); // one that the script of the preview may be waiting for
+    await answer(id, false);
+    await page.waitForTimeout(100);
+    assert.equal(await frame.locator(button).innerText(), own);
+    await page.evaluate(() => { window.done = true; });
+    await frame.locator(button).click();
+    await frame.locator(button).getByText(words, { exact: true }).waitFor();
+    await page.evaluate(() => { delete window.done; });
+  }
   await page.context().close();
 });
 

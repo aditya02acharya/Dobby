@@ -300,7 +300,7 @@ test("No cell is named that nobody chose, and the other sheets stand above the g
   await expect(page.locator("[data-lit]").first()).toBeAttached();
   await expect(page.getByRole("gridcell", { name: "O-1187" })).toHaveAttribute("aria-selected", "false");
   await expect(page.locator('[role="gridcell"][aria-selected="true"], [role="grid"] td[aria-selected="true"]')).toHaveCount(0);
-  await expect(page.getByText(/^Press a cell to see its formula/)).toBeVisible();
+  await expect(page.getByText("Press a cell to correct it.")).toBeVisible();
   const [sheets, grid] = [await page.getByRole("navigation", { name: "Sheets" }).boundingBox(), await page.getByRole("grid").boundingBox()];
   expect(sheets!.y).toBeLessThan(grid!.y);
   await block(page).getByRole("button", { name: "Show where" }).click();

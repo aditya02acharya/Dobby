@@ -49,6 +49,15 @@ def test_markers_in_code_are_not_citations() -> None:
     assert markers(TEXT) == [1, 2, 3]
 
 
+def test_words_to_send_are_read_as_words() -> None:
+    text = "```copy\nDear Ines,\n\nit costs £5.[^c1] It was £4 in 2024.\n```"
+
+    found = report(text, {1}, [])
+
+    assert [text[each.start : each.end] for each in found.marks] == ["it costs £5."]
+    assert [each.text for each in found.uncited] == ["It was £4 in 2024."]
+
+
 def test_report_names_orphans_and_uncited_statements() -> None:
     found = report(TEXT, {1, 2}, [])
 

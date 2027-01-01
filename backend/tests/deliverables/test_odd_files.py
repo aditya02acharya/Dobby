@@ -1,6 +1,7 @@
 """Files that are not what they seem, or larger than anybody expected."""
 
 import asyncio
+import csv
 import io
 import os
 import time
@@ -222,11 +223,33 @@ async def test_a_cell_at_the_far_end_does_not_fill_the_memory() -> None:
 
     started = time.monotonic()
     words = await words_of(written.getvalue(), "far.xlsx", Extractor(FakeClock()))
-    [preview] = previews(written.getvalue())
+    [preview] = previews(written.getvalue(), "far.xlsx")
 
     assert words == "Sheet!A1: near\nSheet!XFD1048576: far[^c1]"
     assert preview.truncated
     assert time.monotonic() - started < 10
+
+
+def test_a_table_for_another_program_is_shown_in_cells() -> None:
+    [semicolons] = previews('\ufeffDepot;Cost\n"Harrow; Lane";1,5[^c2]\n'.encode(), "fleet.csv")
+    [tabs] = previews(b"Depot\tCost\nHarrow, Lane\t2\n", "fleet.tsv")
+    [long] = previews(b"a,b\n" * 300_000, "long.csv")
+
+    assert semicolons.name == "fleet"
+    assert semicolons.rows == [["Depot", "Cost"], ["Harrow; Lane", "1,5"]]
+    assert tabs.rows[1] == ["Harrow, Lane", "2"]
+    assert (len(long.rows), long.truncated) == (200, True)
+
+
+@pytest.mark.parametrize(
+    "data", [b"", b"\xff\xfe\x00", b"x" * 200_000], ids=["", "no text", "cell"]
+)
+def test_what_is_no_table_has_no_cells(data: bytes) -> None:
+    usual = csv.field_size_limit(131_072)
+    try:
+        assert previews(data, "a.csv") == []
+    finally:
+        csv.field_size_limit(usual)
 
 
 def test_a_change_in_a_long_table_is_found_quickly() -> None:

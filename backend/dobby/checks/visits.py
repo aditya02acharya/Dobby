@@ -2,9 +2,10 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 
-from dobby.contract import DeliverableKind
+from dobby.deliverables.page_look import PageLook, look_at_page
 from dobby.deliverables.preview import AS_SHOWN
 from dobby.sandbox.browser_models import BrowseRequest, BrowseResult, Step, Viewport, Visit
+from dobby.store.tables import DeliverableRow
 
 from .context import CheckContext
 
@@ -18,7 +19,7 @@ async def visit(ctx: CheckContext, steps: tuple[Step, ...] = ()) -> BrowseResult
     A page for use is opened in the frame of Dobby's preview. Without steps of its own, the visit
     also tries every control.
     """
-    if ctx.deliverable.kind == DeliverableKind.INTERACTIVE:
+    if ctx.records.is_page(ctx.deliverable):
         return await _in_preview(ctx, steps)
 
     async def open_it() -> BrowseResult | None:
@@ -30,15 +31,25 @@ async def visit(ctx: CheckContext, steps: tuple[Step, ...] = ()) -> BrowseResult
     return await ctx.round.once(("visit", ctx.deliverable.id, steps), open_it)
 
 
-async def finished_page(ctx: CheckContext) -> bytes:
+async def finished_page(ctx: CheckContext, page: DeliverableRow | None = None) -> bytes:
     """The page for use as it is handed over."""
-    deliverable = ctx.deliverable
+    deliverable = page or ctx.deliverable
     number = ctx.version_of(deliverable).number
 
     async def finish() -> bytes:
         return await ctx.bench.deliverables.finished(deliverable.id, number, "html")
 
     return await ctx.round.once(("finished", deliverable.id, number), finish)
+
+
+async def look_at(ctx: CheckContext, page: DeliverableRow | None = None) -> PageLook:
+    """What the tool finds that its maker had too, and its pictures."""
+    chosen = page or ctx.deliverable
+
+    async def look() -> PageLook:
+        return await look_at_page(ctx.bench.sandbox, await finished_page(ctx, chosen))
+
+    return await ctx.round.once(("look", chosen.id, ctx.version_of(chosen).number), look)
 
 
 async def _in_preview(ctx: CheckContext, steps: tuple[Step, ...]) -> BrowseResult:

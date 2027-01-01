@@ -16,7 +16,7 @@ from dobby.prompts.files import PromptFile, shipped
 from dobby.services import Services, build_services
 from dobby.store.migrate import wait_for_schema
 
-from . import candidates, commands, offline, results
+from . import candidates, commands, offline, page_makers, results
 from .cases import Split
 from .gate import JUDGED_BY, Paired, decide
 from .runner import Run
@@ -52,6 +52,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--split", choices=[*Split, "all"], default="all")
     run.add_argument("--candidate", type=Path, help="a prompt file to compare with the one in use")
     run.set_defaults(act=_run)
+
+    pages = add("pages", help="tell whether a model may make pages and drawings")
+    _asks_a_model(pages, with_prompt=False)
+    pages.set_defaults(act=_pages, prompt=page_makers.FORM)
 
     promote = add("promote", help="put a prompt file in use if it passes the gate")
     _asks_a_model(promote)
@@ -145,6 +149,11 @@ def _run(chosen: argparse.Namespace) -> int:
         )
     )
     return 0
+
+
+def _pages(chosen: argparse.Namespace) -> int:
+    may = _with_services(lambda services: commands.pages(services, _order(chosen), print))
+    return 0 if may else 1
 
 
 def _promote(chosen: argparse.Namespace) -> int:

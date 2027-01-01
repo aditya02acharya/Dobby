@@ -6,8 +6,10 @@ from collections.abc import Mapping, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dobby.checks.kinds.pages import MEND_FIRST
 from dobby.contract import Check, CheckMethod, CheckStatus, Deliverable, Phase, StrandRole
 from dobby.core.errors import Conflict
+from dobby.deliverables.formats import is_page
 from dobby.store.tables import (
     CheckRow,
     DeliverableRow,
@@ -19,7 +21,7 @@ from dobby.store.tables import (
     ToolCallRow,
     ToolCallState,
 )
-from dobby.tools.finishing import Submit
+from dobby.tools.finishing import Submit, words_name
 
 from . import news
 from .agents import end_strands, lead_strand
@@ -32,7 +34,7 @@ from .leftovers import ENDED
 from .log import tell
 from .routing import has_news
 from .rules import read_rules
-from .waiting import carry_out_what_was_approved
+from .waiting import carry_out_what_was_approved, has_file_to_send, wait_for_decisions
 
 _OUTAGES = 3  # waited out before the result goes out with a check that could not be made
 # "2: ", "2. ", "1, 3: ", and with the marks of other scripts; but not "2.5 euros" or "2027-03"
@@ -43,8 +45,15 @@ _READABLE = ("text", "table", "log")  # kinds of proof that are words
 
 
 async def check(hold: Hold, job: JobRow) -> None:
-    """Afterwards the job is either done or back at work with the failures in words."""
+    """Afterwards the job is either done or back at work with the failures in words.
+
+    When somebody is to be asked about sending a file, only what does not depend on the sending is
+    checked first. They are asked when that is done, and the rest comes after they have decided.
+    """
     await carry_out_what_was_approved(hold)
+    before_sending = (
+        job.closing_steps is None and await _time_remains(hold) and await has_file_to_send(hold)
+    )
     await read_rules(hold)  # those that no model could list, or that came as the work began
     await hold.say("Checking the result against the brief")
     checks = await hold.kit.checks.run(
@@ -52,6 +61,7 @@ async def check(hold: Hold, job: JobRow) -> None:
         patient=job.outages < _OUTAGES,
         may_wait=job.closing_steps is None,  # nobody is asked for more at the end
         again=await _left_as_it_was(hold),
+        before_sending=before_sending,
     )
     await _keep_reasons(hold, checks)
     if await _has_mail(hold):
@@ -66,9 +76,15 @@ async def check(hold: Hold, job: JobRow) -> None:
                     row.repairs, row.closing_steps = 0, None
                 await hold.enter(session, row, Phase.WORK)
             return
-        if failed := list(filter(_can_be_repaired, checks)):
-            await _send_back(hold, strand, failed)
+        failed = list(filter(_can_be_repaired, checks))
+        small = [] if job.repairs else list(filter(_is_worth_mending, checks))
+        if failed or small:
+            await _send_back(hold, strand, [*failed, *small])
             return
+    await _put_words_first(hold, checks)
+    if before_sending:
+        await _ask_to_send(hold, strand)
+        return
     async with hold.write() as (session, row):
         await end_strands(session, row.id, StrandStatus.DONE, at=hold.kit.clock.now())
         why = await ended_by(session, row)
@@ -83,6 +99,17 @@ async def check(hold: Hold, job: JobRow) -> None:
     await hold.kit.actions.void_open(hold.job_id, ENDED)
 
 
+async def _ask_to_send(hold: Hold, strand: StrandRow) -> None:
+    """The files have been looked at. What follows is work again: the agent hears of the decision
+    before it hands in."""
+    outdated = await hold.kit.actions.void_outdated(hold.job_id)
+    has_to_propose = outdated and await news.pass_on(hold, strand.id)
+    async with hold.write() as (session, job):
+        await hold.enter(session, job, Phase.WORK)
+    if not has_to_propose:  # the file that it mended after it proposed to send it
+        await wait_for_decisions(hold, files_are_checked=True)
+
+
 async def _has_mail(hold: Hold) -> bool:
     """Whether the person said something meanwhile, which comes first."""
     async with hold.kit.database.session() as session:
@@ -93,6 +120,33 @@ def _can_be_repaired(check: Check) -> bool:
     """Not what a person accepted before, nor what was judged twice as it is."""
     failed = check.status == CheckStatus.FAILED and check.required
     return failed and check.accepted_in is None and not check.judged_again
+
+
+def _is_worth_mending(check: Check) -> bool:
+    """It passed, and the reviewer named something small. That goes back once in a round of
+    repairs, and keeps nothing from being handed over."""
+    passed = check.status == CheckStatus.PASSED
+    return passed and any(proof.label == MEND_FIRST for proof in check.proofs)
+
+
+async def _put_words_first(hold: Hold, checks: Sequence[Check]) -> None:
+    """A page that could not be made right is not what the person gets first, when the agent has
+    written its words as well. Once it is right, it comes first again."""
+    broken = {
+        each.deliverable_id
+        for each in checks
+        if each.status == CheckStatus.FAILED and each.accepted_in is None
+    }
+    files = await hold.kit.deliverables.of_job(hold.job_id)
+    written = {each.filename: each for each in files if each.current_version}
+    for page in files:
+        words = written.get(words_name(page.filename))
+        if words is None or page.base or not is_page(page.kind, page.filename):
+            continue
+        if (words.same_as or words.id) != (page.same_as or page.id):
+            await hold.kit.deliverables.same(hold.job_id, words.id, page.id)
+        first = words if page.id in broken else page
+        await hold.kit.deliverables.put_first(hold.job_id, first.id)
 
 
 async def _left_as_it_was(hold: Hold) -> set[str]:
@@ -225,6 +279,7 @@ async def _send_back(hold: Hold, strand: StrandRow, failed: Sequence[Check]) -> 
             failures=failures_text(failed, deliverables),
             attempt=str(job.repairs),
             attempts=str(MAX_REPAIRS),
+            words=" and ".join(_words_wanted(failed, deliverables, job.repairs)),
             locked="\n".join(
                 f"- {each.filename}: “{lock.text}”"
                 for each in deliverables
@@ -234,6 +289,20 @@ async def _send_back(hold: Hold, strand: StrandRow, failed: Sequence[Check]) -> 
         )
         now = hold.kit.clock.now()
         await tell(session, strand, prompt.text, MessageKind.NEWS, step=job.step, at=now)
+
+
+def _words_wanted(
+    failed: Sequence[Check], deliverables: Sequence[Deliverable], attempt: int
+) -> list[str]:
+    """Before the last try: the files with the words of pages that may not be made right."""
+    if attempt < MAX_REPAIRS:
+        return []
+    broken = {each.deliverable_id for each in failed if each.status == CheckStatus.FAILED}
+    return [
+        words_name(each.filename)
+        for each in deliverables
+        if each.id in broken and not each.base and is_page(each.kind, each.filename)
+    ]
 
 
 def heading(check: Check, filenames: Mapping[str, str]) -> str:

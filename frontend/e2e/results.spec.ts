@@ -250,7 +250,7 @@ test("what a page asks and takes as right can be read beside it, and how to give
   await page.getByText("Questions and answers", { exact: true }).click();
   await expect(answer).toBeVisible();
   await page.getByRole("button", { name: "Download" }).click();
-  await expect(page.getByRole("region", { name: "Give it to somebody" })).toContainText("Dobby cannot see their answers.");
+  await expect(page.getByRole("region", { name: "Give it to somebody" })).toContainText("Dobby cannot see what they do in it.");
   await accessible(page);
 });
 
@@ -315,7 +315,7 @@ test("what changed in a Word file is read as passages, before and after", async 
   await fits(page);
   await accessible(page);
   await page.getByRole("button", { name: "Show the whole" }).click();
-  await expect(page.getByText("Ask at the counter, Monday to Friday.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Page 1 of Permit guide" })).toBeVisible();
 });
 
 test("what one missing package leaves open is accepted once", async ({ page }) => {

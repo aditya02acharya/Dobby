@@ -14,7 +14,7 @@ from dobby.sandbox.browser_models import ControlTried
 from dobby.sandbox.errors import CouldNotProcess
 
 from .every_file import text_proof
-from .interactive import PAGES, PageChecker
+from .interactive import PAGES, PageChecker, about_page
 
 
 class RunsAlone(PageChecker):
@@ -44,7 +44,8 @@ class RunsAlone(PageChecker):
             seen.update(here)
             found += [f"{place}, {each[0].lower()}{each[1:]}" for each in here]
         if found:
-            return failed(found[0], text_proof("What the browser reported", found))
+            broken = failed(found[0], text_proof("What the browser reported", found))
+            return replace(broken, about=about_page(ctx))
         sizes = listed(each.viewport.name for each in on_disk.visits)
         return replace(
             passed(f"No error at {sizes} size, in the preview and from disk."),
@@ -91,7 +92,8 @@ class ControlsRespond(PageChecker):
         broken = [_fault(name, uses) for (name, _), uses in by_control.items()]
         if faults := list(dict.fromkeys(filter(None, broken))):
             plain = f"{faults[0].partition(', used by ')[0]} causes an error when it is used."
-            return failed(faults[0], text_proof("What went wrong", faults), plain=plain)
+            broken = failed(faults[0], text_proof("What went wrong", faults), plain=plain)
+            return replace(broken, about=about_page(ctx))
         idle = [name for (name, _), uses in by_control.items() if not any(u.changed for u in uses)]
         by_mouse = [
             name

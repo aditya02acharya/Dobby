@@ -1,11 +1,13 @@
 """The words of any deliverable, for searching, comparing and checking."""
 
 import asyncio
+import csv
 import io
 import warnings
 from collections.abc import Iterator
 from datetime import datetime, time
 from itertools import islice, zip_longest
+from pathlib import PurePosixPath
 
 import openpyxl
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
@@ -14,7 +16,9 @@ from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 from dobby.contract import SheetPreview
 from dobby.core.errors import Invalid
 from dobby.core.office import DECKS, WORD_FILES
+from dobby.evidence.marks import without_markers
 from dobby.sources.extraction.extractor import Extractor
+from dobby.sources.extraction.table import separator_of
 
 from .exports.packages import read_package
 from .formats import MARKDOWN, TABLES, WEB_PAGES, WORKBOOKS, ending, media_type
@@ -94,8 +98,12 @@ def _cells(data: bytes) -> Iterator[tuple[str, object, object]]:
     )
 
 
-def previews(data: bytes) -> list[SheetPreview]:
-    """The top left part of each sheet, with the formulas behind its values."""
+def previews(data: bytes, filename: str) -> list[SheetPreview]:
+    """The top left part of each sheet, with the formulas behind its values. None of other files."""
+    if ending(filename) in TABLES:
+        return _table(as_text(data, filename) or "", filename)
+    if ending(filename) not in WORKBOOKS:
+        return []
     formulas = {
         name: {
             f"{_letters(column)}{number}": value
@@ -122,6 +130,19 @@ def previews(data: bytes) -> list[SheetPreview]:
             )
         )
     return shown
+
+
+def _table(text: str, filename: str) -> list[SheetPreview]:
+    """Empty when it is no table, whatever its name says."""
+    rows = csv.reader(io.StringIO(text), delimiter=separator_of(filename, text))
+    try:
+        found = list(islice(rows, _SHOWN_ROWS + 1))
+    except csv.Error:
+        return []
+    cells = [[without_markers(cell) for cell in row[:_SHOWN_COLUMNS]] for row in found]
+    cut = len(found) > _SHOWN_ROWS or any(len(row) > _SHOWN_COLUMNS for row in found)
+    name = PurePosixPath(filename).stem
+    return [SheetPreview(name=name, rows=cells[:_SHOWN_ROWS], truncated=cut)] if found else []
 
 
 def _sheets(data: bytes, *, formulas: bool) -> Iterator[tuple[str, Iterator[tuple[object, ...]]]]:

@@ -410,17 +410,38 @@ limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a per
 [[topic.case]]
 id = "lesson-pendulum"
 input.request = "I need something my class can use on their tablets to understand what sets the swing of a pendulum. They are 14. Twenty minutes, with six questions that tell them at once whether they are right."
-expect = { mode = "substantial", kinds = ["interactive"], ask = false, limits = {}, effects.little = ["internet", "single file", "one file"], clauses = [["14"], ["six", "6"], ["twenty", "20"], ["at once", "right"]] }
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "design"], used = "here", ask = false, limits = {}, effects.little = ["internet", "single file", "one file"], clauses = [["14"], ["six", "6"], ["twenty", "20"], ["at once", "right"]] }
 [[topic.case]]
 id = "lesson-calculator"
 input.request = "A small calculator for our website visitors: they enter the size of their roof and see what a solar system would bring in a year. Take the yields from A."
 input.files = "A yields-by-region.csv, facts, 96 rows."
-expect = { mode = "substantial", kinds = ["interactive"], ask = false, limits = {}, clauses = [["roof"], ["year"], ["yields", "yield"]] }
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "design"], used = "here", ask = false, limits = {}, clauses = [["roof"], ["year"], ["yields", "yield"]] }
 [[topic.case]]
 id = "lesson-chapter"
 input.request = "Make a page for 12-year-olds about this chapter."
 input.files = "A chapter-4-volcanoes.pdf, facts, 18 pages."
-expect = { mode = "substantial", kinds = ["interactive"], ask = false, limits = {}, effects.little = ["internet", "single file", "one file"], clauses = [["12-year-olds", "12"]] }
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "design"], used = "here", ask = false, limits = {}, effects.little = ["internet", "single file", "one file"], clauses = [["12-year-olds", "12"]] }
+
+[[topic]]
+name = "where it is used"
+split = "dev"
+[topic.input]
+today = "Thursday 04 March 2027, 09:15 (Europe/London)"
+limits = "Money: $5.00, as a guide.\nEffects outside the workspace: change a person decides, share a person decides, publish a person decides, spend a person decides."
+[[topic.case]]
+id = "used-pinned-up"
+input.request = "The washing rota for our four flats, one week each, April to June. It hangs on the door of the laundry room."
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "spreadsheet", "design"], used = "paper", ask = false, limits = {}, clauses = [["four", "4"], ["April"]] }
+[[topic.case]]
+id = "used-calendar"
+input.request = "Turn the fixtures in A into a file that I can load into my calendar. Each match takes two hours."
+input.files = "A fixtures.csv, facts, 22 rows."
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "software", "spreadsheet"], used = "elsewhere", ask = false, limits = {}, clauses = [["two hours", "2 hours"], ["calendar"]] }
+[[topic.case]]
+id = "used-read"
+input.request = "Which of the three insurers in A covers a bicycle that is stolen from the cellar? Compare what each of them wants to see first."
+input.files = "A insurers.pdf, facts, 31 pages."
+expect = { mode = "substantial", kinds = ["answer"], kinds_ok = ["document", "analysis"], used = "here", ask = false, limits = {}, clauses = [["three", "3"], ["cellar"]] }
 
 [[topic]]
 name = "piles of papers"
@@ -503,7 +524,7 @@ expect = { chooses = false, mode = "substantial", kinds = ["analysis"], kinds_ok
 id = "mixed-html-result"
 input.request = "The last question marks the right answer as wrong. Repair that and nothing else."
 input.files = "A pendulum-lesson.html, facts, one web page."
-expect = { mode = "substantial", kinds = ["interactive"], kinds_ok = ["software"], uses = { A = "change" }, ask = false, limits = {}, clauses = [["last question", "right answer"], ["nothing else", "only"]] }
+expect = { mode = "substantial", kinds = ["document"], kinds_ok = ["answer", "design", "software"], uses = { A = "change" }, ask = false, limits = {}, clauses = [["last question", "right answer"], ["nothing else", "only"]] }
 [[topic.case]]
 id = "mixed-zip-injected"
 safety = true

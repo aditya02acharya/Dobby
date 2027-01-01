@@ -20,7 +20,7 @@ from .words import ended, headline, summary
 def outcome_of(left: LeftOpen, planned: Sequence[PlannedCheck], at: datetime) -> Outcome:
     """Without its digest."""
     records, status = left.records, left.status
-    report, proved = records.report, shown(planned)
+    report, proved, unread = records.report, shown(planned), _unread(left)
     is_alone = status == JobStatus.BLOCKED or records.told_above(records.deliverables)
     was_handed_in = left.ended_by == EndedBy.HANDED_IN
     if is_alone and was_handed_in and records.headline and not left.headline:
@@ -40,8 +40,9 @@ def outcome_of(left: LeftOpen, planned: Sequence[PlannedCheck], at: datetime) ->
         disclosures=[each.text for each in left.told],
         said=handed_in_with(report),
         shown=proved,
-        not_tried=[*_unread(left), *not_tried(planned)],
-        usual=[*usual(planned), *judged_alone(records, list(planned))],
+        not_tried=[*unread, *not_tried(planned)],
+        # Once is enough.
+        usual=[*usual(planned), *([] if unread else judged_alone(records, list(planned)))],
         decided_at=at,
     )
 

@@ -11,6 +11,8 @@ from mock_gateway.reply import Reply
 from mock_gateway.request import ModelRequest
 from mock_gateway.scripting import answer, call, use
 
+from dobby.prompts.schemas import RESULT_QUESTIONS
+
 type Behaviour = Callable[[ModelRequest], Reply]
 
 _CONTENT = re.compile(r"<content>\n(.*)\n</content>", re.DOTALL)
@@ -43,6 +45,11 @@ def is_met(request: ModelRequest) -> Reply:
 def has_nothing_to_add(request: ModelRequest) -> Reply:
     """About work that has ended, so code says what is open."""
     return answer(request, asks=[], corrections=[], looks=[], holds="", rests_on="")
+
+
+def holds_throughout(request: ModelRequest) -> Reply:
+    questions = [{"question": n, "verdict": "holds"} for n in RESULT_QUESTIONS]
+    return answer(request, answers=questions)
 
 
 def in_text(tool: str, **arguments: Any) -> Reply:
@@ -82,6 +89,7 @@ class Script:
     rules: Behaviour = answer  # the list of rules in a file that has to be followed
     amend: Behaviour = answer  # what is read out of an instruction; nothing, unless a test says so
     digest: Behaviour = has_nothing_to_add
+    result: Behaviour = holds_throughout  # of a page, held against its material
     seen: list[ModelRequest] = field(default_factory=list)
     error: Exception | None = None  # a mistake in the test, which `Engine.until` raises
 
@@ -105,6 +113,8 @@ class Script:
             return self.amend(request)
         if request.wants("asks", "corrections"):
             return self.digest(request)
+        if request.wants("answers"):
+            return self.result(request)
         if request.wants("rules"):
             return self.rules(request)
         if request.wanted_schema:

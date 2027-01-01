@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Claim, Deliverable } from "@/api/contract";
 import { siteUrl, useHasSite } from "@/api/deliverables";
-import { TextButton } from "@/components/Button";
-import { readMessage, toPage } from "@/lib/pointing";
+import { Button, TextButton } from "@/components/Button";
+import { PRINT, readMessage, toPage } from "@/lib/pointing";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { useProof } from "../proof";
 import { NoPreview } from "./NoPreview";
@@ -99,6 +99,11 @@ export function SiteSheet({ deliverable, claims, version, onNew }: SiteSheetProp
       }}
     >
       <div className={styles.widths}>
+        {deliverable.used === "paper" && (
+          <Button size="lesser" onClick={() => frame.current?.contentWindow?.postMessage(PRINT, "*")}>
+            Print
+          </Button>
+        )}
         {!full && !isPhone && (
           <>
             <TextButton aria-pressed={!narrow} onClick={() => setNarrow(false)}>

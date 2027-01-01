@@ -9,8 +9,9 @@ import pytest
 from dobby.core.errors import Invalid
 from dobby.prompts.files import shipped
 from evals import candidates, cli, results
+from evals.grading import Grade
 from evals.offline import export, grade, public_id
-from evals.runner import Run
+from evals.runner import Result, Run
 from evals.suites import measured, suite_for
 
 NAME = "support_review"
@@ -80,6 +81,14 @@ def test_results_of_the_same_second_are_all_kept(tmp_path):
     runs = [Run(NAME, "1", by, [], datetime(2026, 12, 30, tzinfo=UTC)) for by in ("a", "b", "c")]
     paths = [results.save(run, tmp_path) for run in runs]
     assert [results.load(path).model for path in paths] == ["a", "b", "c"]
+
+
+def test_half_a_character_in_an_answer_does_not_lose_the_run(tmp_path):
+    case = suite_for(NAME).cases[0]
+    said = Result.of(case, Grade(0.0, passed=False), "broken \ud800")
+    run = Run(NAME, "1", "a", [said], datetime(2026, 12, 30, tzinfo=UTC))
+    assert results.load(results.save(run, tmp_path)).results == [said]
+    assert results.load(results.save_as(run, tmp_path / "a.json")).results == [said]
 
 
 @pytest.mark.parametrize(

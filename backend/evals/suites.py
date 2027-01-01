@@ -18,7 +18,7 @@ from dobby.prompts.files import PromptFile, shipped
 from dobby.prompts.registry import render
 
 from . import next_tool
-from .answers import CorrectedText, NextStep, SetOut, WorkedOut
+from .answers import ChosenForm, CorrectedText, NextStep, SetOut, WorkedOut
 from .cases import Case, Split, load
 from .drawing import data_url
 from .graders import (
@@ -26,6 +26,7 @@ from .graders import (
     choices,
     digest,
     figures,
+    forms,
     memory,
     pages,
     questions,
@@ -136,6 +137,31 @@ def _page(prompt: PromptFile, case: Case) -> Question:
     )
 
 
+def _choosing(prompt: PromptFile, case: Case) -> Question:
+    """The lead with this prompt, asked what it would make and what that says when it is used. Of
+    two wordings it gets the one for a model that makes no pages."""
+    asked = (
+        "Here you have no tools. Say which form the finished result gets, what they read first, "
+        "and what in it is empty until the person gives it."
+    )
+    if later := case.text("later"):
+        asked += f"\n\nIt is used at these moments. Say what it tells them at each:\n{later}"
+    values = {"guide": "", "no_pages": "yes"}
+    form = render(prompt, {name: values[name] for name in prompt.inputs})
+    return _with_form(form.text, case, asked)
+
+
+def _making(name: str, prompt: PromptFile, case: Case) -> Question:
+    """The lead once it has opened this guide. `name` is what the guide is called there."""
+    asked = "Here nothing runs. Answer with the whole Python program only, in one block."
+    return _with_form(f"{shipped()['form'].system}\n\n{name}:\n{prompt.system}", case, asked)
+
+
+def _with_form(form: str, case: Case, asked: str) -> Question:
+    parts = [f"<request>\n{case.text('request')}\n</request>", case.text("material"), asked]
+    return Question(f"{shipped()['lead'].system}\n\n{form}", "\n\n".join(filter(None, parts)))
+
+
 def _weighing(prompt: PromptFile, case: Case) -> Question:
     """The lead with a request, what it has recorded, and this tool, to use or not."""
     parts = [
@@ -195,6 +221,7 @@ SUITES: dict[str, _Entry] = {
     "sceptic": ("sceptic", schemas.Challenges, _directly, reviews.grade_challenges),
     "clause_review": ("clause_review", schemas.ClauseJudgement, _directly, reviews.grade_clause),
     "deliverable_review": ("deliverable_review", schemas.Review, _directly, reviews.grade_review),
+    "result_review": ("result_review", schemas.ResultReview, _directly, reviews.grade_result),
     "digest": ("digest", schemas.DigestAnswer, _directly, digest.grade),
     "place_again": ("place_again", schemas.Placed, _placing, reviews.grade_placed),
     "repair": ("repair", CorrectedText, _repair, steps.grade_correction),
@@ -217,6 +244,15 @@ SUITES: dict[str, _Entry] = {
     "work_sample": ("work_sample", None, _directly, texts.grade_text),
     "recompute": ("recompute", WorkedOut, _recomputing, figures.grade_figures),
     "interactive_page": ("interactive_page", None, _page, pages.grade_page),
+    "form": ("form", ChosenForm, _choosing, forms.grade_form),
+    "form.words": ("form_words", ChosenForm, _choosing, forms.grade_form),
+    "page_reference": (
+        "page_reference",
+        None,
+        partial(_making, "guides/pages.md"),
+        forms.grade_program,
+    ),
+    "drawing": ("drawing", None, partial(_making, "guides/drawing.md"), forms.grade_program),
     "interactions": ("interactions", schemas.Interactions, _directly, pages.grade_plan),
     "tool.weigh_options": ("choices", SetOut, _weighing, choices.grade),
     "learn": ("learn", schemas.Suggestions, _directly, memory.grade_suggestions),

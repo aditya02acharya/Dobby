@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dobby.actions.holding import is_put_to_a_person
 from dobby.actions.records import view
 from dobby.connections.attention import changed_tools
 from dobby.contract import (
@@ -107,7 +108,7 @@ async def _questions(session: AsyncSession, person: Person) -> list[Attention]:
 async def _actions(session: AsyncSession, person: Person, at: datetime) -> list[Attention]:
     """Approvals, and actions of which nobody knows whether they happened, even in ended jobs."""
     undecided = (
-        (ActionRow.status == ActionStatus.PROPOSED)
+        is_put_to_a_person()
         & or_(ActionRow.expires_at.is_(None), ActionRow.expires_at > at)
         & JobRow.status.not_in(FINAL_STATUSES)
         & approvable_by(person)

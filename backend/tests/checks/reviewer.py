@@ -1,7 +1,7 @@
 """A review model whose answers each test decides. It speaks through the real mock gateway."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 from mock_gateway.model import Model
@@ -9,7 +9,7 @@ from mock_gateway.reply import Reply
 from mock_gateway.request import ModelRequest
 from mock_gateway.scripting import answer
 
-from dobby.prompts.schemas import DigestAnswer
+from dobby.prompts.schemas import RESULT_QUESTIONS, DigestAnswer
 
 REVIEWER = "checks/reviewer"
 WORKER = "checks/worker"
@@ -26,6 +26,8 @@ class ScriptedReviewer:
         self.clause: Callable[[str, str], dict[str, Any]] = approve
         self.support: Callable[[str], dict[str, Any]] = lambda _: {"verdict": "supported"}
         self.problems: Callable[[str], list[dict[str, Any]]] = lambda _: []
+        self.faults: Callable[[str], list[dict[str, Any]]] = lambda _: []  # of a page as a result
+        self.questions: Collection[int] = RESULT_QUESTIONS  # that it answers of those
         self.placed: Callable[[str], dict[str, Any]] = holds
         self.rules: Callable[[str], list[dict[str, Any]]] = lambda _: []
         self.program = "print('{}')"
@@ -51,6 +53,9 @@ class ScriptedReviewer:
             return answer(request, **whole.model_dump())
         if "problems" in fields:
             return answer(request, problems=[IN_WORDS | e for e in self.problems(shown(text))])
+        if "answers" in fields:
+            said = every_question(self.faults(text))
+            return answer(request, answers=[e for e in said if e["question"] in self.questions])
         if "judgements" in fields:
             return answer(request, judgements=self.rules(shown(text)))
         if "program" in fields:
@@ -85,6 +90,14 @@ def approve(clause: str, content: str) -> dict[str, Any]:
 
 def reject(seen: str, quote: str = "") -> dict[str, Any]:
     return {"seen": seen, "quote": quote, "verdict": "not_met", "missing": "It has to be there."}
+
+
+def every_question(faults: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The faults, and that all else holds."""
+    empty = {"where": "", "material": "", "why": "", "weight": ""}
+    found = [empty | {"verdict": "does_not_hold"} | each for each in faults]
+    rest = set(RESULT_QUESTIONS) - {each["question"] for each in found}
+    return [*found, *({"question": n, "verdict": "holds"} | empty for n in sorted(rest))]
 
 
 def holds(_: str) -> dict[str, Any]:

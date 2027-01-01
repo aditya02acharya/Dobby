@@ -18,7 +18,7 @@ from dobby.contract import (
 
 from .base import Base, JsonDict, id_column, job_column, owned_by, refers_to
 
-RULES_VERSION = 2  # of the checks that a new job gets: see `checks.registry.Checker.since`
+RULES_VERSION = 3  # of the checks that a new job gets: see `checks.registry.Checker.since`
 
 
 class JobRow(Base):

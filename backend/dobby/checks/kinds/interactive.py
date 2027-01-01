@@ -45,6 +45,14 @@ class PageChecker(Checker):
     kinds = frozenset({DeliverableKind.INTERACTIVE})
     since = 2
 
+    def applies(self, subject: Subject) -> bool:
+        return subject.is_page
+
+
+def about_page(ctx: CheckContext) -> tuple[str, ...]:
+    """What fails to work on a page is one matter for the person, whichever check met it."""
+    return (f"page:{ctx.deliverable.id}",)
+
 
 # --- the key ------------------------------------------------------------------------------------
 

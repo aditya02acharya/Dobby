@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dobby.contract import DeliverableKind
+from dobby.contract import DeliverableKind, Used
 
 from .base import Base, BlobRef, BlobRefs, id_column, job_column, owned_by, refers_to
 
@@ -30,6 +30,8 @@ class DeliverableRow(Base):
     same_as: Mapped[str | None] = mapped_column(
         refers_to("deliverables.id"), index=True, default=None
     )
+    used: Mapped[Used] = mapped_column(default=Used.HERE)
+    beside: Mapped[str] = mapped_column(default="")
     created_at: Mapped[datetime]
 
 

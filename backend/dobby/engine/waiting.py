@@ -3,6 +3,7 @@
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dobby.actions.holding import APPROVAL, sends_a_file
 from dobby.contract import ActionStatus
 from dobby.jobs.brief import awaits_answer
 from dobby.store.tables import ActionRow
@@ -11,8 +12,9 @@ from .kit import Hold
 from .timekeeping import wait_for_person
 
 
-async def wait_for_decisions(hold: Hold) -> bool:
-    """Stop until people have decided what is open. False when there is nothing to wait for."""
+async def wait_for_decisions(hold: Hold, *, files_are_checked: bool = False) -> bool:
+    """Stop until people have decided what is open. False when there is nothing to wait for, or
+    when the checks have to look first at a file that somebody is to send."""
     async with hold.kit.database.session() as session:
         question = await awaits_answer(session, hold.job_id)
         approval = await has_open_approval(session, hold.job_id)
@@ -23,10 +25,10 @@ async def wait_for_decisions(hold: Hold) -> bool:
             "Waiting for your answer",
             lambda session: awaits_answer(session, hold.job_id),
         )
-    if approval:
+    if approval and (files_are_checked or not await has_file_to_send(hold)):
         return await wait_for_person(
             hold,
-            "approval",
+            APPROVAL,
             "Waiting for your approval",
             lambda session: has_open_approval(session, hold.job_id),
         )
@@ -42,3 +44,14 @@ async def carry_out_what_was_approved(hold: Hold) -> None:
 async def has_open_approval(session: AsyncSession, job_id: str) -> bool:
     proposed = exists().where(ActionRow.job_id == job_id, ActionRow.status == ActionStatus.PROPOSED)
     return bool(await session.scalar(select(proposed)))
+
+
+async def has_file_to_send(hold: Hold) -> bool:
+    """Whether somebody is to be asked about sending a file of the job."""
+    asked = exists().where(
+        ActionRow.job_id == hold.job_id,
+        ActionRow.status == ActionStatus.PROPOSED,
+        sends_a_file(),
+    )
+    async with hold.kit.database.session() as session:
+        return bool(await session.scalar(select(asked)))

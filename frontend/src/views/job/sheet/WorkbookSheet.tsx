@@ -67,6 +67,10 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
   const checkAt = (row: number, column: number) => here.find((cell) => cell.row === row && cell.column === column)?.check;
   const marksAt = (row: number, column: number) => marked.filter((cell) => cell.sheet === index && cell.row === row && cell.column === column);
 
+  // A table for another program has none.
+  const hasFormulas = Object.keys(sheet.formulas).length > 0;
+  const hint = hasFormulas ? `Press a cell to see its formula${mayAct ? ", or to correct it" : ""}.` : mayAct && "Press a cell to correct it.";
+
   const named = cellName(chosen.row, chosen.column);
   const correct = () =>
     instruct({
@@ -93,7 +97,7 @@ export function WorkbookSheet({ content }: WorkbookSheetProps) {
             <CellWords content={content} index={index} row={chosen.row} column={chosen.column} failed={checkAt(chosen.row, chosen.column) !== undefined || marksAt(chosen.row, chosen.column).some(({ look }) => look.wrong)} />
           </>
         ) : (
-          `Press a cell to see its formula${mayAct ? ", or to correct it" : ""}.`
+          hint
         )}
       </p>
       {picked && mayAct && <TextButton onClick={correct}>Correct it</TextButton>}

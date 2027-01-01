@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import Clause, CommandKind, CommandStatus, StrandRole
 from dobby.core.errors import Conflict
 from dobby.deliverables.facts import link_claims, link_new_version
-from dobby.evidence.marks import markers
+from dobby.deliverables.page_sources import claims_in
 from dobby.store.blobs import Blobs
 from dobby.store.events import EventLog
 from dobby.store.tables import (
@@ -264,7 +264,8 @@ async def _put_back_file(back: _Back, blobs: Blobs, row: DeliverableRow, then: i
     row.current_version = version.number
     text = await blobs.get_text(before.text_sha256) if before.text_sha256 else ""
     await link_new_version(back.session, row, text)
-    await link_claims(back.session, row, set(markers(text)))
+    named = claims_in(row.filename, await blobs.get(before.sha256), text)
+    await link_claims(back.session, row, named)
     data = {
         "deliverable_id": row.id,
         "title": row.title,

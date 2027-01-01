@@ -5,7 +5,7 @@ import re
 import unicodedata
 from pathlib import PurePosixPath
 
-from dobby.contract import DeliverableKind
+from dobby.contract import DeliverableKind, Used
 from dobby.core.office import DECKS, WORD_FILES
 
 MARKDOWN = frozenset({".md", ".markdown"})
@@ -14,6 +14,7 @@ WORKBOOKS = frozenset({".xlsx", ".xlsm"})
 OFFICE = DECKS | WORD_FILES | WORKBOOKS  # each a zip of XML files
 WEB_PAGES = frozenset({".html", ".htm"})
 PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
+_OTHER_PAGES = frozenset({DeliverableKind.SOFTWARE, DeliverableKind.DESIGN, DeliverableKind.SLIDES})
 # Kinds the sandbox can turn into pages.
 WITH_PAGES = frozenset({".doc", ".odt", ".rtf", ".ppt", ".odp", ".xls", ".ods", ".pdf", ".zip"}) | (
     MARKDOWN | OFFICE | WEB_PAGES | TABLES.keys() | PICTURES
@@ -53,6 +54,20 @@ def ending(filename: str) -> str:
 def media_type(filename: str) -> str:
     known = _MEDIA_TYPES.get(ending(filename)) or mimetypes.guess_type(filename)[0]
     return known or "application/octet-stream"
+
+
+def is_page(kind: DeliverableKind, filename: str) -> bool:
+    """One web page as the form of a result, and not a site, a layout or slides."""
+    return ending(filename) in WEB_PAGES and kind not in _OTHER_PAGES
+
+
+def usually_used(filename: str) -> Used:
+    """Of a file that nobody asked for by its use, such as one made besides."""
+    suffix = ending(filename)
+    if suffix == ".pdf":
+        return Used.PAPER
+    shown = MARKDOWN | WEB_PAGES | PICTURES | {"", ".txt", ".mp4", ".webm"}
+    return Used.HERE if suffix in shown else Used.ELSEWHERE
 
 
 def formats_of(kind: DeliverableKind, filename: str) -> list[str]:

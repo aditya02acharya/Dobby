@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import type { Deliverable, DeliverableContent } from "@/api/contract";
+import type { Deliverable } from "@/api/contract";
 import { usePageContent } from "@/api/changes";
 import { useDeliverableContent, useHasSite } from "@/api/deliverables";
 import { TextButton } from "@/components/Button";
@@ -8,7 +8,6 @@ import { Problem } from "@/components/Said";
 import { Sheet } from "@/components/Sheet";
 import { Tabs } from "@/components/Tabs";
 import { fileOfDraft, useLiveText } from "@/events/live";
-import type { Answers } from "@/lib/clauses";
 import { answersIn, claimsOf } from "@/lib/clauses";
 import { Decide } from "../digest/Decide";
 import { useDeciding } from "../digest/deciding";
@@ -16,18 +15,12 @@ import { Suggested } from "../Suggested";
 import { useProof } from "../proof";
 import { ChangedThen } from "../rounds/Earlier";
 import { ChangesSheet } from "../sheet/ChangesSheet";
-import { CodeSheet } from "../sheet/CodeSheet";
 import { Decision } from "../sheet/decision/Decision";
 import { DiffSheet } from "../sheet/DiffSheet";
+import { Drawn } from "../sheet/Drawn";
 import { EditSheet } from "../sheet/EditSheet";
-import { ManuscriptSheet } from "../sheet/ManuscriptSheet";
-import { NoPreview } from "../sheet/NoPreview";
 import { PageText } from "../sheet/PageText";
-import { PagesSheet } from "../sheet/PagesSheet";
-import { PictureSheet } from "../sheet/PictureSheet";
-import { SiteSheet } from "../sheet/SiteSheet";
 import { originalOf, shapesOf } from "../sheet/shape";
-import { WorkbookSheet } from "../sheet/WorkbookSheet";
 import styles from "./Bench.module.css";
 import { Frame } from "./Frame";
 import { NothingWritten } from "./NothingWritten";
@@ -150,6 +143,11 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
           <TextButton onClick={() => go({ compare: 0 })}>{`What changed in ${deliverable.base}`}</TextButton>
         </p>
       )}
+      {deliverable.beside && !editing && !comparing && version.number === newest && (
+        <p className={styles.beside} dir="auto">
+          {deliverable.beside}
+        </p>
+      )}
       {panel(
         content.error ? (
           <Problem error={content.error} onRetry={() => void content.refetch()} />
@@ -171,34 +169,4 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
       <Suggested />
     </Frame>
   );
-}
-
-interface DrawnProps {
-  shape: ReturnType<typeof shapesOf>[number];
-  deliverable: Deliverable;
-  content: DeliverableContent;
-  claims: ReturnType<typeof claimsOf>;
-  answers: Answers;
-  /** There is a newer version of the page that runs here. */
-  onNew: (() => void) | undefined;
-}
-
-function Drawn({ shape, deliverable, content, claims, answers, onNew }: DrawnProps) {
-  const version = deliverable.versions.find((each) => each.number === content.version);
-  switch (shape) {
-    case "text":
-      return <ManuscriptSheet deliverable={deliverable} content={content} claims={claims} answers={answers} />;
-    case "picture":
-      return version ? <PictureSheet key={content.version} deliverable={deliverable} version={version} /> : null;
-    case "workbook":
-      return <WorkbookSheet key={content.version} content={content} />;
-    case "site":
-      return <SiteSheet deliverable={deliverable} claims={claims} version={content.version} onNew={onNew} />;
-    case "code":
-      return <CodeSheet key={content.version} deliverable={deliverable} content={content} />;
-    case "pages":
-      return version ? <PagesSheet deliverable={deliverable} version={version} /> : null;
-    case "nothing":
-      return <NoPreview filename={deliverable.filename} />;
-  }
 }

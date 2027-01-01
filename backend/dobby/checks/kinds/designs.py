@@ -79,10 +79,7 @@ class OpensInBrowser(WebChecker):
 
     def applies(self, subject: Subject) -> bool:
         """A page for use has to do more than this: see `interactive.RunsAlone`."""
-        given = subject.deliverable
-        return super().applies(subject) and not (
-            given and given.kind == DeliverableKind.INTERACTIVE
-        )
+        return super().applies(subject) and not subject.is_page
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         result = await visit(ctx)

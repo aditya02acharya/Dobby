@@ -9,7 +9,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dobby.contract import DeliverableKind, Effect, JobMode, KeptAbout, MaterialUse
+from dobby.contract import (
+    Effect,
+    JobMode,
+    KeptAbout,
+    MaterialUse,
+    Used,
+    WantedKind,
+)
 
 
 class Answer(BaseModel):
@@ -47,13 +54,18 @@ class StatedLimit(Answer):
 
 
 class WantedDeliverable(Answer):
-    kind: DeliverableKind = Field(
-        description="answer: prose that answers a question. document: a report, memo, letter or "
-        "plan. slides. spreadsheet: includes models and forecasts. analysis: conclusions from "
-        "data. software: includes scripts and sites. process: something done in another system or "
-        "sent to somebody. design: images, layouts. experiment: includes simulations. monitoring: "
-        "watching for a change. interactive: one web page to learn from or to use, such as a "
-        "lesson, a quiz or a calculator."
+    kind: WantedKind = Field(
+        description="What it is, not what it looks like. answer: what answers a question, and "
+        "whenever you are unsure. document: a report, memo, letter or plan. slides. "
+        "spreadsheet: includes models and forecasts. analysis: conclusions from data. "
+        "software: includes scripts and sites. process: something done in another system or sent "
+        "to somebody. design: images, layouts. experiment: includes simulations. monitoring: "
+        "watching for a change."
+    )
+    used: Used = Field(
+        default=Used.HERE,
+        description="Where it will be used. here: read, looked at or tried out on a screen. "
+        "paper: printed. elsewhere: in another program, which needs its file.",
     )
     title: str = Field(description="What the person would call it.")
     changes: str = Field(
@@ -267,6 +279,45 @@ class Review(Answer):
         return [problem for problem in self.problems if problem.must_fix]
 
 
+RESULT_QUESTIONS = range(1, 10)  # those that `result_review` asks
+
+
+class ResultAnswer(Answer):
+    question: int = Field(description="Its number.")
+    verdict: Literal["holds", "does_not_hold", "cannot_tell"]
+    where: str = Field(
+        default="", description="The place, with the words or figure there. Empty when it holds."
+    )
+    material: str = Field(
+        default="",
+        description="The sentence of the request or the material that it breaks, copied exactly. "
+        "Empty when it holds, or when it is not in the material.",
+    )
+    why: str = Field(
+        default="", description="Who would do what wrong, in one or two sentences. Or empty."
+    )
+    weight: Literal["stop", "mend", "note", ""] = Field(
+        default="", description="Of a fault. Empty when it holds."
+    )
+
+
+class ResultReview(Answer):
+    answers: list[ResultAnswer] = Field(
+        description="Every question in order, and one entry for each fault."
+    )
+
+    @property
+    def faults(self) -> list[ResultAnswer]:
+        return [each for each in self.answers if each.verdict != "holds" and each.weight]
+
+    @property
+    def unweighed(self) -> list[ResultAnswer]:
+        """What nobody could tell may have no weight: it is no fault of the work then."""
+        return [
+            each for each in self.answers if each.verdict == "does_not_hold" and not each.weight
+        ]
+
+
 # One objection again, whose place was not there. Not a docstring: small models copy the
 # description of a schema into their answer.
 class Placed(Pictured):
@@ -315,7 +366,7 @@ class Suggestion(Answer):
         description="result: how this person wants results. method: a way of working."
     )
     text: str = Field(description="One sentence of at most 25 words that is clear in another job.")
-    kinds: list[DeliverableKind] = Field(
+    kinds: list[WantedKind] = Field(
         description="The kinds of work it is for. Empty when it is for any."
     )
     evidence: str = Field(description="The words of the record that show it, copied exactly.")

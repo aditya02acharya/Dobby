@@ -30,11 +30,14 @@ export class Presses {
     this.#inFrame = -Infinity; // it was only a finger that moved the page, or it has had its time
   }
 
+  isTold(now: number): boolean {
+    return now - this.#inFrame < LASTS;
+  }
+
   /** One press is good for one thing. */
   use(isActive: boolean, now: number): boolean {
-    const isTold = now - this.#inFrame < LASTS;
     const isAlone = now - Math.max(this.#here, this.#used) >= LASTS;
-    if (!isActive || !(isTold || isAlone)) return false;
+    if (!isActive || !(this.isTold(now) || isAlone)) return false;
     this.#inFrame = -Infinity;
     this.#used = now;
     return true;

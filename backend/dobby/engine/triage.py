@@ -171,7 +171,7 @@ async def _ask(hold: Hold, job: JobRow, request: str, kept: Sequence[Choice]) ->
         return Triage(
             mode=JobMode.SUBSTANTIAL,
             title=job.title,
-            deliverables=[WantedDeliverable(kind=DeliverableKind.DOCUMENT, title=job.title)],
+            deliverables=[WantedDeliverable(kind=DeliverableKind.ANSWER, title=job.title)],
             clauses=[whole(request)],
         )
 
@@ -262,7 +262,8 @@ async def _promise(
     add = hold.kit.deliverables.add
     if job.mode == JobMode.DIRECT:
         title = found.title or "Answer"
-        await add(session, job.id, DeliverableKind.ANSWER, title, _ANSWER_FILE)
+        used = next((each.used for each in found.deliverables), None)
+        await add(session, job.id, DeliverableKind.ANSWER, title, _ANSWER_FILE, used=used)
         return
     for each in promises(found, items):
         await add(
@@ -271,6 +272,7 @@ async def _promise(
             each.kind,
             each.title,
             each.filename,
+            used=each.used,
             base_file_id=each.base.file.id if each.base else None,
             look_file_id=each.look.file.id if each.look else None,
             repairs=each.repairs,

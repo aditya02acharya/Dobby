@@ -36,6 +36,11 @@
 .manuscript :not(pre) > code { background: var(--sheet-tint); padding: 0.05em 0.25em; }
 .manuscript pre { background: var(--sheet-tint); padding: var(--s3) var(--s4); line-height: 1.45; width: max-content; min-width: 100%; }
 
+/* Words that go elsewhere: what the button takes is what the line goes round. */
+.toSend { border: 1px solid var(--text-2); padding: var(--s4) var(--s5); }
+.toSend > div { white-space: pre-wrap; }
+.toSend > p { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); font-family: var(--sans); font-size: var(--t-small); user-select: none; }
+
 .picture { display: block; max-width: 100%; height: auto; }
 
 .figure figcaption { font-weight: 700; margin-bottom: 0.4em; }
