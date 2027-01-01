@@ -161,6 +161,12 @@ test("a job that only sends something shows it while it waits for a yes, and not
   await expect(block(page)).toContainText("After your yes it is sent as it stands, before any check.");
   await expect(block(page)).not.toContainText("You asked for it to be sent");
   await fits(page);
+
+  await block(page).getByRole("link", { name: "Say yes or no" }).click();
+  await expect(page.getByRole("region", { name: "What would leave" })).toBeVisible();
+  if (isPhone(page)) await page.getByRole("navigation", { name: "Parts of this decision" }).getByRole("button", { name: /Decide/ }).click();
+  await expect(page.getByText("exactly as shown. After your yes it is sent as it stands, before any check.")).toBeVisible();
+  await fits(page);
 });
 
 test("only an assistant that is at work has the mark of it", async ({ page }) => {

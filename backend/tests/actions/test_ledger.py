@@ -8,9 +8,11 @@ from sqlalchemy import select
 from dobby.actions.records import INSTRUCTION_TAKEN_BACK
 from dobby.actions.replies import reply
 from dobby.contract import (
+    Act,
     Action,
     ActionDecision,
     ActionStatus,
+    Ask,
     ClaimKind,
     CommandKind,
     CommandTiming,
@@ -20,12 +22,15 @@ from dobby.contract import (
     Permission,
     Person,
     PersonWrite,
+    ReadyAnswer,
     Role,
     SourceKind,
     Verb,
 )
 from dobby.core.errors import Conflict, Forbidden, Invalid, NotFound
+from dobby.sources.said import PUT_TOGETHER
 from dobby.store.tables import (
+    AskAnswerRow,
     ClaimRow,
     CommandRow,
     EventRow,
@@ -126,6 +131,57 @@ async def test_what_is_denied_gives_the_agent_a_reason_and_asks_nobody(
     assert (await actions.propose(job, "parcel", ASK)).id == action.id
     await permit(services, share=Permission.ASK)
     assert (await actions.propose(job, "parcel", ASK)).status == ActionStatus.PROPOSED
+
+
+async def went_on(services, job_id, act, words=""):
+    """Somebody answered a question about the result and pressed "Go on"."""
+    now = services.clock.now()
+    answer = ReadyAnswer(label="Yes", follows="Dobby does it.", act=act, does="Do it.")
+    asked = Ask(id="ask_1", text="Is this to be done?", answers=[answer], covers=["check:1"])
+    async with services.database.session() as session:
+        command = CommandRow(
+            job_id=job_id, number=1, kind=CommandKind.REVISE, timing=CommandTiming.NOW, by="Ann",
+            at=now, text=f"{PUT_TOGETHER}\n\nStill to do, as the checks have it:\n- Send it.",
+        )  # fmt: skip
+        session.add(command)
+        await session.flush()
+        session.add(
+            AskAnswerRow(
+                job_id=job_id, round=1, ask_id="ask_1", asked=asked.model_dump(mode="json"),
+                answer=0, words=words, by="Ann", at=now, command_id=command.id,
+            )
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("act", "words", "asks"),
+    [
+        (Act.CHANGE, "", False),
+        (Act.CHANGE, "The press may have it after all.", True),
+        (Act.PROPOSE, "", True),
+    ],
+)
+async def test_to_go_on_is_no_new_word_about_what_was_refused(
+    services, actions, job, ann, act, words, asks
+):
+    refused = await actions.propose(job, "parcel", ASK)
+    await actions.decide(refused.id, no(refused, "Nothing goes to the press from here."), ann)
+    services.clock.advance(60)
+    await went_on(services, job, act, words)
+    again = await actions.propose(job, "parcel", ASK)
+    assert again.status == (ActionStatus.PROPOSED if asks else ActionStatus.DENIED)
+    assert (again.id == refused.id) is not asks
+
+
+async def test_a_word_that_was_taken_back_is_no_new_word(services, actions, job, ann):
+    refused = await actions.propose(job, "parcel", ASK)
+    await actions.decide(refused.id, no(refused), ann)
+    services.clock.advance(60)
+    await tell(services, job)
+    async with services.database.session() as session:
+        for word in await session.scalars(select(CommandRow)):
+            word.withdrawn_at = services.clock.now()
+    assert (await actions.propose(job, "parcel", ASK)).id == refused.id
 
 
 async def test_what_a_person_says_with_a_refusal_reaches_the_agent(actions, job, ann):

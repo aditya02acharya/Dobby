@@ -420,3 +420,16 @@ test("whoever says no goes on writing what should be different", async ({ page }
     await field.clear();
   }
 });
+
+test("a page without a list of questions is not asked for one", async ({ page }) => {
+  await page.route("**/versions/1", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), text: "<h1>A map</h1>" } });
+  });
+  const asked: string[] = [];
+  page.on("request", (request) => request.url().endsWith("/content-block") && asked.push(request.url()));
+  await open(page, LESSON);
+  await expect(frame(page).locator("h1")).toBeVisible();
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  expect(asked).toEqual([]);
+});

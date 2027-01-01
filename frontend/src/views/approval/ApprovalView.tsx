@@ -138,7 +138,7 @@ function Approval({ job, action }: { job: JobDetail; action: Action }) {
             </Tabs>
           ) : (
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls, and may hold nothing else to focus
-            <div ref={bench} className={styles.bench} role="region" aria-label="What would leave" tabIndex={0}>
+            <div ref={bench} className={styles.bench} role="region" aria-label={stage.asks === "decision" ? "What would leave" : stage.sentTab} tabIndex={0}>
               {sheet}
             </div>
           )}

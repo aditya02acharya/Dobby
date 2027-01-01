@@ -127,6 +127,42 @@ async def test_the_earlier_result_is_kept_also_when_the_round_just_ended(world, 
     assert await world.services.deliverables.text(world.job_id, letter.id) == LETTER
 
 
+@pytest.mark.parametrize("is_refused", [True, False])
+async def test_what_a_round_wanted_that_was_undone_is_not_asked(
+    world, reviewer, clock, is_refused: bool
+) -> None:
+    """The result before it was complete, and is so after any later look at it."""
+    await finished(world, clock)
+    await revise(world, clock, "Send it to ann@example.com.")
+    proposed = await world.action(
+        status=ActionStatus.PROPOSED, decided_by=None, receipt="", proposed_at=clock.now()
+    )
+    if is_refused:
+        refused = {"status": ActionStatus.DENIED, "decided_by": "Ann", "guidance": "No."}
+        await world.change(ActionRow, proposed.id, **refused)
+    clock.advance(5)
+    await stop(world, keep="earlier")
+    await world.services.actions.void_open(world.job_id, "The job has ended.")
+    outcome = await world.gate.reconsider(world.job_id)
+    assert (outcome.status, outcome.gaps) == (JobStatus.COMPLETE, [])
+
+
+async def test_an_undone_round_settles_nothing_that_was_open(world, reviewer, clock) -> None:
+    await world.job("Recommend a supplier.", ["Names one supplier"])
+    await world.deliver(LETTER, filename="letter.txt")
+    await world.action(status=ActionStatus.PROPOSED, decided_by=None, receipt="")
+    await world.decide()
+    clock.advance(1)
+    await world.services.actions.void_open(world.job_id, "The job has ended.")
+    before = await world.gate.reconsider(world.job_id)
+    clock.advance(60)
+    await revise(world, clock, "In French.")
+    await stop(world, keep="earlier")
+    after = await world.gate.reconsider(world.job_id)
+    assert after.status == JobStatus.PARTIAL
+    assert [each.text for each in after.gaps] == [each.text for each in before.gaps]
+
+
 # --- Taking back -------------------------------------------------------------------------------
 
 

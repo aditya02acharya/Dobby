@@ -43,7 +43,7 @@ export const partial: JobFixture = {
     spend: spend("2.05", "0", "8.00"),
     outcome: {
       status: "partial",
-      headline: "Route 14 has no December figures. The file you supplied stops at 28 November, and 1 more thing is open.",
+      headline: "Route 14 has no December figures. The file you supplied stops at 28 November.",
       summary: "Eleven of twelve routes are covered.",
       gaps: [
         { text: "Route 14 has no December figures. The file you supplied stops at 28 November.", to_do: "Add the December export, or accept it without.", finding: "", clause_id: "cl_2", check_id: "ck_routes", also: [], resolution: "Closes when you add route 14’s December export." },

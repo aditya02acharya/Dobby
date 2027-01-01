@@ -44,13 +44,15 @@ export function lineOf({ job, digest, open, mine, hasDecided }: LineFacts): Line
   const isComplete = job.status === "complete";
   if (isComplete && job.mode === "direct") return { worth: null, sent: [], needs: "", came: "", look: null };
   const isDone = open === 0 && digest.still_to_do.length === 0 && (isComplete || hasDecided);
+  // What the agent said with it can name what it left open, and nothing here has read that.
+  const nothing = job.outcome?.said ? needWords(0) : "No open questions.";
   const came = (job.standing_id !== null && job.news) || digest.came_of_it;
   const first = digest.look_at.findIndex(({ head, spot }) => head !== "" && spot !== null);
   const place = digest.look_at[first];
   return {
     worth: worthOf(job, digest),
     sent: job.actions.filter(({ id }) => job.outcome?.sent.includes(id)),
-    needs: mine > 0 ? needWords(mine) : open > 0 ? `${count(open, "question")} ${open === 1 ? "is" : "are"} not decided.` : isDone ? `No open questions.${isComplete ? "" : " The changes are not made yet."}` : "",
+    needs: mine > 0 ? needWords(mine) : open > 0 ? `${count(open, "question")} ${open === 1 ? "is" : "are"} not decided.` : isDone ? `${nothing}${isComplete ? "" : " The changes are not made yet."}` : "",
     came,
     look: came === "" && place ? { name: place.head, spot: place.spot, key: `look${first}` } : null,
   };

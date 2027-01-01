@@ -475,6 +475,7 @@ class Command(Contract):
     kind: CommandKind
     timing: CommandTiming
     text: str = ""
+    put_together: bool = False  # Dobby wrote the text when somebody pressed "Go on"
     clause_id: str | None = None
     deliverable_id: str | None = None
     passage: str = ""

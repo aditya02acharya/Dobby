@@ -296,3 +296,17 @@ def test_what_nobody_took_up_is_named_by_the_decision_and_not_as_dobby_put_it() 
     [entry] = [each for each in entries if "matter:said:cmd_1" in each.covers]
     assert "It is 420 euros." in entry.does
     assert PUT_TOGETHER not in entry.does
+
+
+def test_what_two_checks_say_in_the_same_words_is_one_thing_to_do() -> None:
+    left = Left("Report", "Letter")
+    price = "this is put right: write the price of a ticket"
+    rows = [
+        left.check(resolution=price, words="autumn 2031"),
+        left.check(resolution=price, file=1),
+        left.check(resolution="this is put right: name the company"),
+    ]
+    first, other = digest_of(left.now()).still_to_do
+    assert (first.does, other.does) == ("Write the price of a ticket.", "Name the company.")
+    assert first.covers == [f"check:{each.id}" for each in rows[:2]]
+    assert len(first.spots) == 1

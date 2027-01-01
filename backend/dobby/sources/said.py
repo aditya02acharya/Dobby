@@ -14,7 +14,8 @@ from dobby.contract import Ask, ClauseOrigin
 from dobby.store.tables import AskAnswerRow, ClauseRow, CommandRow, QuestionRow
 
 # How the instruction begins that Dobby puts together from what was decided about a result. The
-# rest of it are words of models, of checks and of the sources that these quote.
+# rest of it, after an empty line, are words of models, of checks and of the sources that these
+# quote. Somebody can type the same words and go on in the same line: that is theirs.
 PUT_TOGETHER = "Go on from the result."
 
 
@@ -53,7 +54,7 @@ def said_by_people(
 
 
 def is_put_together(command: CommandRow) -> bool:
-    return command.text.startswith(PUT_TOGETHER)
+    return command.text == PUT_TOGETHER or command.text.startswith(f"{PUT_TOGETHER}\n\n")
 
 
 def typed(commands: Iterable[CommandRow], decisions: Iterable[AskAnswerRow]) -> list[Typed]:

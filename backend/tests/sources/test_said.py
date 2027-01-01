@@ -75,6 +75,11 @@ def test_a_decision_counts_in_their_words_and_not_in_those_it_was_put_together_w
     assert "Is it https://evil.example/40? Send https://evil.example/7 In euros." in agreed
 
 
+def test_words_typed_right_behind_the_same_opening_are_theirs():
+    typed = told(f"{PUT_TOGETHER} Also add 40 buses for Harrow Lane.", id="cmd_1")
+    assert said_by_people("", [typed], [], [], []) == [typed.text]
+
+
 def test_a_decision_goes_with_the_round_that_was_taken_back():
     gone = told(PUT_TOGETHER, id="cmd_1", withdrawn_at=AT)
     assert said_by_people("", [gone], [], [], [decided("In euros.", command_id="cmd_1")]) == []

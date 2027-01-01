@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type { Deliverable } from "@/api/contract";
-import { Sheet } from "@/components/Sheet";
 import { fileOfDraft, useLiveText } from "@/events/live";
 import { attachedFiles, readContent } from "@/views/approval/content";
 import { AsSent } from "@/views/approval/Letter";
@@ -9,7 +8,6 @@ import { Decide } from "../digest/Decide";
 import { useProof } from "../proof";
 import { LiveDraft } from "../sheet/ManuscriptSheet";
 import { isProse } from "../sheet/shape";
-import sheetStyles from "../sheet/Sheet.module.css";
 import { Suggested } from "../Suggested";
 import styles from "./Bench.module.css";
 import { FoundSoFar } from "./FoundSoFar";
@@ -24,9 +22,7 @@ export function NothingWritten({ bar, panel, deliverable }: { bar?: ReactNode; p
   // What went out, or would, is the work of a job without a file.
   const letters = ended || job.deliverables.length === 0 ? lettersOf(job) : [];
   const seen = drafting ? (
-    <Sheet className={sheetStyles.paper}>
-      <LiveDraft deliverable={deliverable.id} />
-    </Sheet>
+    <LiveDraft deliverable={deliverable.id} />
   ) : letters.length > 0 ? (
     <div className={styles.letters}>
       {letters.map((action) => (

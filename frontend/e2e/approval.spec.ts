@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { JobDetail } from "@/api/contract";
 import { accessible, fits, isPhone } from "./checks.ts";
 import { open } from "./scene.ts";
 
@@ -42,6 +43,16 @@ test("an email can be declined with a word about what should be different", asyn
   await page.getByRole("button", { name: "Do not send it" }).click();
   await expect(page.getByText("You refused this at 10:40. Nothing has been sent.")).toBeVisible();
   await expect(page.getByText("You wrote: “Do not attach the schedule.”")).toBeVisible();
+});
+
+test("what was sent or refused is no longer named as what would leave", async ({ page }) => {
+  await open(page, "/jobs/job_outside", { scenario: "approvals" });
+  const actions = ((await (await page.request.get("/api/jobs/job_outside")).json()) as JobDetail).actions;
+  for (const status of ["confirmed", "denied"]) {
+    await page.goto(`/jobs/job_outside/approve/${actions.find((each) => each.status === status)!.id}`);
+    await expect(page.getByRole("region", { name: /^Exactly as / })).toBeVisible();
+    await expect(page.getByRole("region", { name: "What would leave" })).toHaveCount(0);
+  }
 });
 
 test("a decision on something that changed meanwhile is refused, and leads to the newer version", async ({ page }) => {

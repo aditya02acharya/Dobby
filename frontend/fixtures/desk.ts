@@ -119,10 +119,10 @@ export interface DeskFacts {
 
 /** A job that ended is one line, however many questions its result leaves. */
 const leftOpen = ({ detail }: JobFixture): Attention[] => {
-  const open = detail.outcome?.digest.asks.filter(({ given }) => given === null).length ?? 0;
-  if (open === 0) return [];
-  const text = `${open === 1 ? "One thing needs" : `${open} things need`} you in ${detail.title}`;
-  return [{ ...nothing, id: `${detail.id}:result`, kind: "result", job_id: detail.id, job_title: detail.title, text, since: detail.finished_at ?? detail.updated_at }];
+  const open = detail.outcome?.digest.asks.filter(({ given, answers }) => given === null && !answers.some(({ act }) => act === "happened")) ?? [];
+  if (open.length === 0) return [];
+  const { text, look_for: reason } = open.length === 1 ? open[0]! : { text: `${open.length} things need you.`, look_for: "" };
+  return [{ ...nothing, id: `${detail.id}:result`, kind: "result", job_id: detail.id, job_title: detail.title, text, detail: reason, since: detail.finished_at ?? detail.updated_at }];
 };
 
 /** What is still undecided. Tools and standing work belong to no job that could have been answered. */

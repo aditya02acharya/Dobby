@@ -181,7 +181,7 @@ def _found(planned: list[PlannedCheck]) -> list[Told]:
 def _actions(records: JobRecords) -> list[Told]:
     said = []
     for action in records.abandoned_actions:
-        if not records.cut_short(action):  # which is a gap
+        if not records.is_still_open(action):  # which is a gap
             not_done = ended(f"This was proposed and not done: {effect(action)}")
             key, text = f"told:action:{action.id}", f"{not_done} {action.receipt}".strip()
             said.append(Told(key, text, weighs=True))

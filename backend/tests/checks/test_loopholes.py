@@ -342,6 +342,60 @@ async def test_a_link_behind_words_of_an_office_file(
     assert checks["links_lead_somewhere"].status == FAILED
 
 
+PICTURE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+    '<a xlink:href="https://example.com/{end}"><text y="9">Order</text></a></svg>'
+)
+PAGE = (
+    "<!doctype html><html><head><title>Offer</title></head><body><h1>Offer</h1>"
+    '<p>We like <a href="https://example.com/{end}">the first supplier</a> best.</p></body></html>'
+)
+
+
+@pytest.mark.parametrize(("name", "source"), [("order.svg", PICTURE), ("offer.html", PAGE)])
+@pytest.mark.parametrize(("end", "status"), [("page", PASSED), ("not_found", FAILED)])
+async def test_only_the_links_of_a_page_or_a_drawing_are_tried(
+    world: World, monkeypatch: pytest.MonkeyPatch, name: str, source: str, end: str, status: str
+) -> None:
+    """Its source has namespaces as well, and quotation marks round each address."""
+    checks = await _with_links(world, monkeypatch, source.replace("{end}", end), filename=name)
+    check = checks["links_lead_somewhere"]
+    assert check.status == status, check.summary
+    assert check.summary.startswith(
+        "1 link lead" if status == PASSED else "https://example.com/not_found does not work"
+    )
+
+
+@pytest.mark.parametrize(
+    ("written", "tried"),
+    [
+        ('"https://a.example/x"', "https://a.example/x"),
+        ("‘https://a.example/x’.", "https://a.example/x"),
+        ("«https://a.example/x»", "https://a.example/x"),
+        ("**https://a.example/x**!", "https://a.example/x"),
+        ("`https://a.example/x`", "https://a.example/x"),
+        ("<https://a.example/x>", "https://a.example/x"),
+        ("<a href='https://a.example/x'>", "https://a.example/x"),
+        ("(see https://a.example/Hall_(Oslo)).", "https://a.example/Hall_(Oslo)"),
+        ("[it](https://a.example/Hall_(Oslo))", "https://a.example/Hall_(Oslo)"),
+        ("[it](https://a.example/?a=1&amp;b=2)", "https://a.example/?a=1&b=2"),
+        ("https://a.example/it's", "https://a.example/it's"),
+    ],
+)
+async def test_an_address_is_tried_without_what_stands_around_it(
+    world: World, monkeypatch: pytest.MonkeyPatch, written: str, tried: str
+) -> None:
+    asked: list[str] = []
+
+    async def get(url: str, **_: Any) -> Fetched:
+        asked.append(url)
+        return Fetched(FetchOutcome.OK, url, url)
+
+    monkeypatch.setattr(world.services.fetcher, "get", get)
+    await _delivered(world, f"The offer is at {written}\n")
+    assert asked == [tried]
+
+
 # --- What the job did ---------------------------------------------------------------------------
 
 

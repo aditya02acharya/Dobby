@@ -385,6 +385,8 @@ export interface components {
             timing: components["schemas"]["CommandTiming"];
             /** @default  */
             text: string;
+            /** @default false */
+            put_together: boolean;
             /** @default null */
             clause_id: string | null;
             /** @default null */

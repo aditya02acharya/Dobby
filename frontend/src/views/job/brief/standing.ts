@@ -142,6 +142,12 @@ export const isInstruction = ({ kind, standing }: Pick<Command, "kind" | "standi
 /** Words that nobody has read yet. Those that were read are a line, or a change to one. */
 export const unreadOf = (job: Pick<JobDetail, "commands" | "status">): Command[] => (hasEnded(job) ? [] : job.commands.filter((command) => command.status === "received" && isInstruction(command)));
 
+/** What somebody said. They only pressed a button where Dobby put the instruction together. */
+export const wordsOf = ({ put_together: isOurs, text }: Pick<Command, "put_together" | "text">): string => (isOurs ? "Go on" : text);
+
+/** What Dobby was told with "Go on", without the opening line, which only tells that it is one. */
+export const putTogether = ({ text }: Pick<Command, "text">): string => text.replace(/^Go on from the result\.\s*/, "");
+
 /** Words are read before the next step, whatever is going on, and by a paused job not before it goes on. */
 export const readsLater = ({ status }: Pick<JobDetail, "status">): string => `Dobby reads it ${status === "paused" ? "when it goes on" : "next"}.`;
 

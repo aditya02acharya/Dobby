@@ -9,7 +9,7 @@ import { When } from "@/components/When";
 import { commandWords, list } from "@/lib/words";
 import { useProof } from "../proof";
 import styles from "./Instruct.module.css";
-import { isInstruction, unreadOf } from "./standing";
+import { isInstruction, unreadOf, wordsOf } from "./standing";
 
 /** What says something about the work. Whether a job is paused stands at its head. */
 const SAYS: ReadonlySet<CommandKind> = new Set(["steer", "revise", "finish"]);
@@ -55,11 +55,12 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   const change = useChangeCommand(job.id);
   const send = useSendCommand(job.id);
   const { command, state, stored } = entry;
+  const words = (stored ? wordsOf(stored) : command.text) || commandWords[command.kind];
   const added = job.materials.filter(({ letter }) => entry.materials.includes(letter)).map(({ letter, path }) => `${letter}, ${path}`);
   return (
     <li>
       <p className={styles.told}>
-        {command.text || commandWords[command.kind]}
+        {words}
         {about(command, job)}
       </p>
       {added.length > 0 && <p>{`With ${list(added)}`}</p>}
@@ -67,7 +68,7 @@ function Entry({ entry }: { entry: LedgerEntry }) {
         {becameWords(entry)}{" "}
         {state === "not_sent" && <TextButton onClick={() => send.mutate(command)}>Send it again</TextButton>}
         {mayAct && stored && isInstruction(stored) && (
-          <TextButton aria-label={`Take it back: ${command.text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: stored.id, withdrawn: true })}>
+          <TextButton aria-label={`Take it back: ${words}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: stored.id, withdrawn: true })}>
             Take it back
           </TextButton>
         )}

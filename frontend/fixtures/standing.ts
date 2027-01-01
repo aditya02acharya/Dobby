@@ -47,7 +47,7 @@ export const standing: StandingWork[] = [
     runs: 41,
     last_run_at: at("07:00"),
     next_run_at: "2026-12-31T07:00:00Z",
-    last_change: "no change",
+    last_change: "Nothing new.",
   }),
   work("sw_ridership", "Monday ridership note", {
     request: "One paragraph on last week’s ridership for the operations team.",

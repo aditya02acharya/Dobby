@@ -55,7 +55,7 @@ export const kitchen: JobFixture = {
     spend: spend("6.95", "0", "12.00"),
     outcome: {
       status: "partial",
-      headline: "This question is still open: “May the school put an extraction hood through the roof, or does the landlord have to agree?”, and 6 more things are open.",
+      headline: "This question is still open: “May the school put an extraction hood through the roof, or does the landlord have to agree?”",
       summary: "Delivered: kitchen-costs.xlsx (version 1) and kitchen-proposal.md (version 1). 5 of 11 checks passed.",
       gaps: [
         {

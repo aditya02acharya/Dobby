@@ -27,12 +27,13 @@ def outcome_of(left: LeftOpen, planned: Sequence[PlannedCheck], at: datetime) ->
         # What stood in its way, or what was wrong with a person's file, stands nowhere else.
         report = f"{ended(records.headline)} {report}".strip()
     accepted = closed_as_one(each for each in planned if each.status == CheckStatus.WAIVED)
+    gaps = _gaps(left)
     return Outcome(
         status=status,
-        headline=headline(records, status, len(accepted), left.headline),
+        headline=headline(status, gaps, len(accepted), left.headline),
         ended_by=left.ended_by,
         summary=summary(records, planned, proved),
-        gaps=_gaps(left),
+        gaps=gaps,
         guesses=open_guesses(
             records.clauses, records.questions, records.claims, records.evidence, records.material
         ),

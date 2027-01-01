@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Command, ReadBy
+from dobby.sources.said import is_put_together
 from dobby.store.tables import ClauseRow, CommandRow, EventRow, StrandRow
 
 from .instructions import lines_of, standing
@@ -26,6 +27,7 @@ async def commands_of(session: AsyncSession, job_id: str) -> list[Command]:
     return [
         Command.model_validate(row).model_copy(
             update={
+                "put_together": is_put_together(row),
                 "standing": standing(row, lines),
                 "lines": lines_of(row, lines),
                 "read_by": read[row.id],

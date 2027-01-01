@@ -59,6 +59,8 @@ function Words({ input, me, when, told }: { input: Exclude<Input, { kind: "read"
       return <Pair label={<>{who} asked, {time}</>} words={input.text} by="person" />;
     case "run":
       return <Pair label={`A run of standing work, ${time}`} words={input.text} by="person" />;
+    case "wentOn":
+      return <Pair label={<>{who} pressed Go on, {time}</>} words={input.text} />;
     case "said":
       return (
         <>

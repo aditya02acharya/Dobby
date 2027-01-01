@@ -128,7 +128,7 @@ def _unsettled_actions(records: JobRecords) -> list[Matter]:
             action,
         )
         for action in records.abandoned_actions
-        if records.cut_short(action)
+        if records.is_still_open(action)
     ]
     return matters
 

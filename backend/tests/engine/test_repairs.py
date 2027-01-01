@@ -142,9 +142,12 @@ async def test_a_project_that_cannot_run_here_ends_with_its_cause(engine: Engine
     )
     engine.start()
     outcome = await engine.until_done(job_id)
-    said = "fare stopped at a space after the key. The repair was not run."
-    assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, said), await about(
+    missing = "Django is not installed here, so nobody has seen it work."
+    assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, missing), await about(
         engine, job_id, outcome
+    )
+    assert outcome.digest.came_of_it == (
+        "fare stopped at a space after the key. The repair was not run."
     )
     [question] = outcome.digest.asks
     assert "Django" in f"{question.text} {question.look_for}", "and why, in one question"

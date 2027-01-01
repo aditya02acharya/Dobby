@@ -51,7 +51,7 @@ def digest_of(left: LeftOpen, known: Digest | None = None) -> Digest:
         if matter.cover not in digest.covered:
             digest.add(_from_matter(left, matter))
     unread = [each for each in left.causes if each.settles == Settles.NOBODY]
-    for cause in left.causes:
+    for cause in _by_what_to_do(left.causes):
         if cause not in unread and (rest := _uncovered(cause, digest.covered)):
             digest.add(_from_cause(left, rest, digest.covered))
     for cause in unread:
@@ -60,6 +60,16 @@ def digest_of(left: LeftOpen, known: Digest | None = None) -> Digest:
     for part in _to_tell(left, digest.covered):
         digest.add(part)
     return digest.made
+
+
+def _by_what_to_do(causes: Iterable[Cause]) -> list[Cause]:
+    """What Dobby puts right in the same words is one thing to do, wherever it was found."""
+    found = dict[object, Cause]()
+    for cause in causes:
+        key = does_of(cause) if cause.state == State.FAILED else id(cause)
+        checks = found[key].checks if key in found else ()
+        found[key] = Cause(cause.state, (*checks, *cause.checks))
+    return list(found.values())
 
 
 def _to_tell(left: LeftOpen, covered: set[str]) -> list[Part]:
@@ -139,6 +149,8 @@ def _from_matter(left: LeftOpen, matter: Matter) -> Part:
     if asked := promised(left.records, matter.cover):
         return asked
     if question := about_matter(left, matter, covers):
+        if isinstance(matter.about, ActionRow):  # only they can also say that it is not wanted
+            return with_earlier(left, question)
         return remembered(left, question)
     match matter.about:
         case ActionRow() as action:

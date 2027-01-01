@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+from dobby.actions.records import BY_LIMITS
 from dobby.contract import ActionStatus, Verb
 from dobby.core.tokens import text_tokens
 from dobby.engine import wording
@@ -81,6 +82,18 @@ def action(number: int, status: ActionStatus) -> ActionRow:
         destination="a@b.example",
         status=status,
     )
+
+
+def test_a_refusal_is_told_with_its_reason() -> None:
+    """The next round does not have the moment at which it was refused."""
+    refused = action(1, ActionStatus.DENIED)
+    refused.decided_by, refused.guidance = "Ann", "Nothing goes to the\npress from here."
+    [line] = wording.actions([refused])
+    assert line == (
+        "- Email 1 to a@b.example: denied. Ann said: Nothing goes to the press from here."
+    )
+    refused.decided_by, refused.guidance = BY_LIMITS, "The organisation does not permit it."
+    assert wording.actions([refused]) == ["- Email 1 to a@b.example: denied"]
 
 
 def test_an_open_proposal_stays_however_many_are_settled() -> None:

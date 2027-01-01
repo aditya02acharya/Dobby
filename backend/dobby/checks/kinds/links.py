@@ -10,13 +10,14 @@ from pathlib import PurePosixPath
 from urllib.parse import unquote
 
 import pypdf
+from lxml import etree  # ty: ignore[missing-module-member] (it is compiled)
 
 from dobby.checks.context import CheckContext
 from dobby.checks.opening import suffix
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, could_not_run, failed, passed
 from dobby.checks.words import count, quoted
 from dobby.contract import DeliverableKind, SourceKind
-from dobby.deliverables.formats import OFFICE
+from dobby.deliverables.formats import OFFICE, WEB_PAGES
 from dobby.evidence.marks import without_markers
 from dobby.sources.fetched import Fetched, FetchOutcome
 from dobby.sources.known import Known
@@ -24,11 +25,16 @@ from dobby.sources.known import Known
 from .documents import PAGED, headings, without_fences
 from .every_file import text_proof
 
+# An address can have brackets of its own: "https://…/Python_(language)".
 _LINK = re.compile(
-    r"(?<!!)\[([^\[\]^]{1,300})\]\(<?([^)\s>\[]{1,2000})>?(?:\s+\"[^\"]*\")?\)|<?(https?://[^\s<>)\]]+)>?"
+    r"(?<!!)\[([^\[\]^]{1,300})\]\(<?((?:[^()\s>\[]|\([^()\s>\[]*\)){1,2000})>?(?:\s+\"[^\"]*\")?\)"
+    r"|(https?://(?:[^\s<>()\]\"“”«»]|\([^\s<>()]*\))+)"
 )
+_AFTER_IT = ".,;:!?'’‘*`"  # the sentence and its emphasis go on, and the address does not
 _RELATION = re.compile(r"<Relationship\b[^>]*>")
 _TARGET = re.compile(r"\bTarget=\"([^\"]+)\"")
+_MARKUP = WEB_PAGES | {".svg"}
+_TARGETS = "//a/@href | //area/@href | //a/@*[name()='xlink:href']"
 _WEB = ("http://", "https://")
 _AT_ONCE = 6
 _MOST = 60  # addresses tried
@@ -57,8 +63,10 @@ class LinksLeadSomewhere(Checker):
     watches = frozenset({Watch.FILE, Watch.NAMES})
 
     async def run(self, ctx: CheckContext) -> CheckResult:
-        text = without_fences(await ctx.text())
-        hidden = await asyncio.to_thread(_embedded, ctx.deliverable.filename, await ctx.data())
+        name = ctx.deliverable.filename
+        # The source of a page also names addresses that are no links, such as its namespaces.
+        text = "" if suffix(name) in _MARKUP else without_fences(await ctx.text())
+        hidden = await asyncio.to_thread(_embedded, name, await ctx.data())
         links = list(dict.fromkeys([*_written(text), *hidden]))
         if not links:
             return passed("It has no links.")
@@ -94,23 +102,29 @@ class LinksLeadSomewhere(Checker):
 
 
 def _written(text: str) -> list[_Link]:
-    return [
-        (match[1] or match[3], (match[2] or match[3]).rstrip(".,;:"))
-        for match in _LINK.finditer(text)
-    ]
+    found = []
+    for match in _LINK.finditer(text):
+        address = (match[2] or match[3].rstrip(_AFTER_IT)).replace("&amp;", "&")
+        found.append((match[1] or address, address))
+    return found
 
 
 def _embedded(filename: str, data: bytes) -> list[_Link]:
-    """Links behind words of an Office or PDF file, which its text does not show."""
-    ending = suffix(filename)
-    if ending == ".pdf":
+    """Links behind words of a page, an Office or a PDF file, which its text does not show."""
+    kind = suffix(filename)
+    if kind in _MARKUP:
+        page = etree.fromstring(data, etree.HTMLParser(encoding="utf-8", huge_tree=True))
+        # None: there is nothing in it, or only a comment.
+        targets = page.xpath(_TARGETS) if page is not None else []
+        found = [each.strip() for each in map(str, targets) if each.strip().startswith(_WEB)]
+    elif kind == ".pdf":
         notes = [
             note.get_object()
             for page in pypdf.PdfReader(io.BytesIO(data)).pages
             for note in page.get("/Annots") or ()
         ]
         found = [str(note["/A"]["/URI"]) for note in notes if "/URI" in (note.get("/A") or {})]
-    elif ending in OFFICE:
+    elif kind in OFFICE:
         with zipfile.ZipFile(io.BytesIO(data)) as package:
             relations = [
                 relation

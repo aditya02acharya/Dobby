@@ -36,7 +36,7 @@ export const garden: JobFixture = {
     spend: spend("0.66", "0", "5.00"),
     outcome: {
       status: "partial",
-      headline: "“Alle Ausnahmen stehen darin.” is not met: Die Erlaubnis des Vorstands, in besonderen Fällen Ausnahmen zuzulassen (Nr. 4 Satz 2), wird nicht erwähnt, and 1 more thing is open.",
+      headline: "“Alle Ausnahmen stehen darin.” is not met: Die Erlaubnis des Vorstands, in besonderen Fällen Ausnahmen zuzulassen (Nr. 4 Satz 2), wird nicht erwähnt.",
       summary: "Delivered: giessordnung-2027.md (version 1). 3 of 5 checks passed.",
       gaps: [
         {

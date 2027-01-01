@@ -3,7 +3,8 @@ import { modelName } from "@/lib/models";
 import { formatMoney } from "@/lib/money";
 import { clock, count, duration, fullMoment } from "@/lib/time";
 import { actionStatusWords, commandWords, jobStatusWords, list, phrase, purposeWords } from "@/lib/words";
-import { isPerson } from "./inputs";
+import { putTogether } from "@/views/job/brief/standing";
+import { answerOf, askOf, isPerson } from "./inputs";
 
 /** One thing that happened, told in a sentence. */
 export interface Moment {
@@ -93,7 +94,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
   const letters = (Array.isArray(data["letters"]) ? data["letters"].map(String) : [text("letter")]).filter(Boolean);
   const materials = list(letters.map((letter) => [letter, job.materials.find((each) => each.letter === letter)?.name].filter(Boolean).join(", ")));
   const command = job.commands.find((each) => each.id === data["command_id"]);
-  const words = command?.text ? `“${phrase(command.text).replaceAll("“", "‘").replaceAll("”", "’")}”` : `“${commandWords[text("kind") as CommandKind] ?? "Instruction"}”`;
+  const words = command?.put_together ? "“Go on”" : command?.text ? `“${phrase(command.text).replaceAll("“", "‘").replaceAll("”", "’")}”` : `“${commandWords[text("kind") as CommandKind] ?? "Instruction"}”`;
   const strand = text("title") || job.strands.find((each) => each.id === data["strand_id"])?.title || "";
   switch (type) {
     case "job.created":
@@ -129,6 +130,13 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
       const question = job.questions.find((each) => each.id === data["question_id"]);
       return { title: sentence(`${who} answered: ${question?.answer ?? ""}`), detail: question?.text ?? "" };
     }
+    case "ask.answered": {
+      const ask = askOf(job, event);
+      if (!ask?.given) return { title: `${who} answered a question about the result.`, detail: ask?.text ?? "" };
+      return { title: sentence(`${who} answered: ${answerOf(ask)}`), detail: ask.text };
+    }
+    case "ask.taken_back":
+      return { title: `${who} took an answer back.`, detail: askOf(job, event)?.text ?? "" };
     case "limits.changed": {
       const changes = (Array.isArray(data["changes"]) ? (data["changes"] as { field: string; before: unknown; after: unknown }[]) : []).map(changeWords);
       const what = data["part"] === "people" ? "who may see or approve this" : changes.length > 0 ? list(changes) : "the limits";
@@ -142,6 +150,7 @@ function tell(event: TraceEvent, job: JobDetail, models: readonly ModelInfo[] | 
     }
     case "command.received":
       if (!isPerson(event.actor)) return { title: "Dobby told this run to finish." };
+      if (command?.put_together) return { title: `${who} pressed Go on.`, detail: putTogether(command) };
       return { title: `${who} said: ${words}`, detail: command?.passage ?? "" };
     case "command.applied":
       return { title: `Dobby took in ${words}.` };

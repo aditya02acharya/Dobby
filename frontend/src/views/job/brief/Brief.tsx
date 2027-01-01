@@ -17,7 +17,7 @@ import { ClauseItem, TakenOut } from "./ClauseItem";
 import { about } from "./Ledger";
 import { MaterialPart, NotRead, WaysOfWorking } from "./MaterialPart";
 import type { LineStanding } from "./standing";
-import { isMade, ownFailures, readsLater, standingOf, tallyOf, unreadOf, whose } from "./standing";
+import { isMade, ownFailures, readsLater, standingOf, tallyOf, unreadOf, whose, wordsOf } from "./standing";
 
 /** The left margin: what was asked for and how each line of it stands, and what was handed over. */
 export function Brief() {
@@ -139,13 +139,13 @@ function Unread() {
           <StandMark state="open" />
           <div>
             <p className={`${styles.cut} ink`} dir="auto">
-              {command.text || "What you added"}
+              {wordsOf(command) || "What you added"}
               {about(command, job)}
             </p>
             <p>
-              {`${whose(command, me)} added this. ${readsLater(job)}`}{" "}
+              {`${whose(command, me)} ${command.put_together ? "pressed" : "added"} this. ${readsLater(job)}`}{" "}
               {mayAct && (
-                <TextButton aria-label={`Take it back: ${command.text}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: command.id, withdrawn: true })}>
+                <TextButton aria-label={`Take it back: ${wordsOf(command)}`} disabled={change.isPending} onClick={() => change.mutate({ commandId: command.id, withdrawn: true })}>
                   Take it back
                 </TextButton>
               )}

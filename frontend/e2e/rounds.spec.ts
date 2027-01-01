@@ -252,3 +252,20 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("a round that Go on began does not give the person Dobby’s words", async ({ page }) => {
+  await page.route(/\/api\/jobs\/job_chargers(\/rounds\/2)?$/, async (route) => {
+    const response = await route.fetch();
+    const text = "Go on from the result.\n\nStill to do, as the checks have it:\n- List the chargers.";
+    const found = (await response.json()) as JobDetail & { text?: string };
+    if (route.request().url().endsWith("/rounds/2")) found.text = text;
+    else found.commands = found.commands.map((each) => (each.id === "cmd_chargers" ? { ...each, text, put_together: true } : each));
+    await route.fulfill({ response, json: found });
+  });
+  await open(page, "/jobs/job_chargers?round=2");
+  await inPanel(page, /^Asked for/);
+  const asked = page.getByRole("region", { name: "What was asked for" }).getByText("Still to do");
+  await expect(asked).toBeVisible();
+  await expect(asked).not.toHaveClass(/ink/);
+  await expect(page.getByText("Go on from the result.")).toHaveCount(0);
+});

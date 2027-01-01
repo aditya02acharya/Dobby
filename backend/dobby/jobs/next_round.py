@@ -18,7 +18,7 @@ def instruction(digest: Digest, rows: Sequence[AskAnswerRow], ended_by: EndedBy)
     answered = {each.ask_id for each in rows}
     decided = [instruction_of(each) for each in rows if waits_for_a_round(each)]
     undecided = [each.text for each in digest.asks if each.id not in answered and not _starts(each)]
-    to_do = [each.does for each in digest.still_to_do]
+    to_do = list(dict.fromkeys(each.does for each in digest.still_to_do))
     if not decided and not to_do and ended_by != EndedBy.DEADLINE:
         raise Invalid("Nothing is decided yet. Answer a question first.")
     parts = [

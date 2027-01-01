@@ -145,3 +145,11 @@ test("nothing moves for whoever asked for less movement", async ({ page }) => {
   );
   expect(moving).toEqual([]);
 });
+
+test("the next version is written on a sheet of its own, and not under the text before it", async ({ page }) => {
+  await open(page, DEPOT);
+  const sheets = page.getByRole("tabpanel").locator("> *");
+  await expect(sheets).toHaveCount(2);
+  await expect(sheets.nth(1)).toHaveText(/^Being written now\. Not saved, not checked\./);
+  await expect(sheets.nth(0)).not.toContainText("Being written now");
+});

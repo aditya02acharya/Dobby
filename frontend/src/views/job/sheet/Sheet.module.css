@@ -1,6 +1,6 @@
 .paper { padding: 36px 60px 60px; }
-.drafting { margin-top: 1.8em; }
-.drafting > p { margin-top: var(--s2); font-size: var(--t-small); color: var(--text-2); }
+.paper + .drafting { margin-top: var(--s5); }
+.drafting > p { margin-bottom: var(--s5); font-size: var(--t-small); color: var(--text-2); }
 
 .clauseNumber {
   position: absolute; inset-inline-start: 14px; min-width: 27px; padding: 0 2px; background: var(--text); color: var(--sheet);

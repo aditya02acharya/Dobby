@@ -161,6 +161,7 @@ class World:
             "status": ActionStatus.CONFIRMED,
             "receipt": "Accepted by the mail server as 42",
             "decided_by": "Owner",
+            "proposed_at": MOMENT,
         }
         row = ActionRow(
             job_id=self.job_id,
@@ -168,7 +169,6 @@ class World:
             title=title,
             destination=destination,
             canonical=canonical,
-            proposed_at=MOMENT,
             **values | changes,
         )
         await self.add(row)

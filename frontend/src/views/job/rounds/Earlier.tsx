@@ -1,9 +1,11 @@
 import type { Round } from "@/api/contract";
+import { useJob } from "@/api/jobs";
 import { Button, TextButton } from "@/components/Button";
 import { When } from "@/components/When";
 import { formatMoney } from "@/lib/money";
 import { count } from "@/lib/time";
 import briefStyles from "../brief/Brief.module.css";
+import { putTogether } from "../brief/standing";
 import { useProof } from "../proof";
 import { nothingChosen } from "./Rounds";
 import styles from "./Rounds.module.css";
@@ -44,11 +46,13 @@ export function EarlierActs() {
 
 /** What was asked for in it, above the lines that came of it. The first round is the request itself. */
 export function AskedThen() {
-  const { earlier } = useProof();
+  const { job, earlier } = useProof();
+  // As it was then, the job has no instructions.
+  const opener = useJob(job.id).data?.commands.find(({ id }) => id === earlier?.command_id);
   if (!earlier || earlier.number === 1 || !earlier.text) return null;
   return (
     <section className={briefStyles.asked} aria-label="What was asked for">
-      <p className="ink">{earlier.text}</p>
+      {opener?.put_together ? <p>{putTogether(opener)}</p> : <p className="ink">{earlier.text}</p>}
     </section>
   );
 }

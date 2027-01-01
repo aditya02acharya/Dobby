@@ -69,7 +69,7 @@ export const handbook: JobFixture = {
     time: { working_seconds: 7_500, waiting_seconds: 0, working_limit_seconds: 21_600, deadline_at: "2027-01-08T17:00:00Z", unlikely_to_fit: null, round_working_seconds: 7_500 },
     if_stopped_now: {
       status: "partial",
-      headline: "Written in full, and checked as far as page 31.",
+      headline: "Nine requirements are not checked on every page.",
       summary: "",
       gaps: [{ text: "Nine requirements are not checked on every page.", to_do: "", finding: "", clause_id: null, check_id: null, also: [], resolution: "Closes when the checks reach page 48." }],
       disclosures: [],

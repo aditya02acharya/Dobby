@@ -401,12 +401,15 @@ class Checks:
         if are_one_cause(causes(each for each in planned if not each.is_closed), check_ids):
             return True
         stored = await outcome_row(session, records.job, records.job.round)
-        if stored is None or not stored.digest_basis:
+        if stored is None:
             return False
-        now = await self._gate.left_open(records.job.id, stored.ended_by)
-        if now.basis != stored.digest_basis:
-            return False  # they saw something else
-        digest = Digest.model_validate(stored.digest)
+        if stored.digest_basis:
+            now = await self._gate.left_open(records.job.id, stored.ended_by)
+            if now.basis != stored.digest_basis:
+                return False  # they saw something else
+            digest = Digest.model_validate(stored.digest)
+        else:
+            digest = await self._gate.read_digest(records.job.id)
         wanted = {f"check:{each}" for each in check_ids}
         return any(wanted <= set(each.covers) for each in (*digest.asks, *digest.still_to_do))
 

@@ -6,9 +6,10 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import ActionStatus, CommandKind, Permission
+from dobby.contract import Act, ActionStatus, Ask, CommandKind, Permission
 from dobby.core.errors import Conflict, Invalid
-from dobby.store.tables import ActionRow, CommandRow, QuestionRow
+from dobby.sources.said import in_force, is_put_together, standing
+from dobby.store.tables import ActionRow, AskAnswerRow, CommandRow, QuestionRow
 
 from .executors import Prepared
 from .figures import OPENS_A_PAGE
@@ -20,13 +21,26 @@ _UNSETTLED = frozenset({ActionStatus.EXECUTING, ActionStatus.UNKNOWN})
 
 
 async def last_instruction(session: AsyncSession, job_id: str) -> datetime | None:
-    """When a person last told this job something. It can make a repeated request a new one."""
-    commands = select(func.max(CommandRow.at)).where(
+    """When a person last told this job something. It can make a repeated request a new one. "Go on"
+    says nothing new: Dobby writes that instruction. What they decided for it may."""
+    instructions = select(CommandRow).where(
         CommandRow.job_id == job_id, CommandRow.kind.in_([CommandKind.STEER, CommandKind.REVISE])
     )
+    commands = (await session.scalars(instructions)).all()
+    decided = select(AskAnswerRow).where(AskAnswerRow.job_id == job_id)
+    decisions = standing(commands, await session.scalars(decided))
     answers = select(func.max(QuestionRow.answered_at)).where(QuestionRow.job_id == job_id)
-    moments = [await session.scalar(commands), await session.scalar(answers)]
+    moments = [
+        *(each.at for each in in_force(commands) if not is_put_together(each)),
+        *(each.at for each in decisions if each.words or _wants_an_action(each)),
+        await session.scalar(answers),
+    ]
     return max((moment for moment in moments if moment), default=None)
+
+
+def _wants_an_action(decision: AskAnswerRow) -> bool:
+    asked = Ask.model_validate(decision.asked)
+    return decision.answer is not None and asked.answers[decision.answer].act == Act.PROPOSE
 
 
 def already(

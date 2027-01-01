@@ -15,6 +15,7 @@ from dobby.contract import (
     Act,
     Action,
     ActionStatus,
+    Ask,
     Attention,
     JobStatus,
     Person,
@@ -23,6 +24,7 @@ from dobby.contract import (
     Role,
     TypicalCost,
 )
+from dobby.core.characters import cut
 from dobby.organisation.access import approvable_by, changeable_by
 from dobby.standing.records import may_change, visible_to
 from dobby.store.tables import (
@@ -41,6 +43,7 @@ from .asked import still_open
 _DOBBY = "engine"  # who changed the status of a job, when it was no person
 _PATIENCE = timedelta(minutes=30)  # with a model that does not answer
 _NUMBERS = {3: "three", 4: "four", 5: "five", 6: "six"}
+_LONGEST = 240  # characters of a question or its reason; the page of the job has all of it
 _WAITS = {
     "limit": "Give it more, or let it finish?",
     "day_limit": (
@@ -252,28 +255,33 @@ async def _results(session: AsyncSession, person: Person) -> list[Attention]:
         select(OutcomeRow.job_id).where(func.jsonb_array_length(OutcomeRow.digest["asks"]) > 0)
     )
     may = changeable_by(person)
-    counts = {
-        job_id: sum(
-            not any(answer.act == Act.HAPPENED for answer in each.answers) for each in left.asks
-        )
+    asked = {
+        job_id: [
+            each
+            for each in left.asks
+            if not any(answer.act == Act.HAPPENED for answer in each.answers)
+        ]
         for job_id, left in (await still_open(session, has_asks, may)).items()
     }
-    ids = [job_id for job_id, count in counts.items() if count]
+    ids = [job_id for job_id, asks in asked.items() if asks]
     return [
         Attention(
             id=f"{job.id}:result",
             kind="result",
             job_id=job.id,
             job_title=job.title,
-            text=_needs(counts[job.id], job.title),
+            text=_needs(asked[job.id]),
+            # "Can it stay like this?" says nothing without what was found.
+            detail=cut(asked[job.id][0].look_for, _LONGEST) if len(asked[job.id]) == 1 else "",
             since=job.finished_at or job.updated_at,
         )
         for job in await session.scalars(select(JobRow).where(JobRow.id.in_(ids)))
     ]
 
 
-def _needs(count: int, title: str) -> str:
-    return f"{'One thing needs' if count == 1 else f'{count} things need'} you in {title}"
+def _needs(asked: Sequence[Ask]) -> str:
+    """The title of the job stands beside it."""
+    return cut(asked[0].text, _LONGEST) if len(asked) == 1 else f"{len(asked)} things need you."
 
 
 async def _paused_work(session: AsyncSession, person: Person) -> list[Attention]:

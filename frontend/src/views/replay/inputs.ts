@@ -1,5 +1,6 @@
-import type { CommandKind, JobDetail, TraceEvent } from "@/api/contract";
+import type { Ask, CommandKind, JobDetail, TraceEvent } from "@/api/contract";
 import { commandWords } from "@/lib/words";
+import { putTogether } from "@/views/job/brief/standing";
 
 // What came into a job, as the record has it: words of people, material, what Dobby assumed or ran
 // into. One event is at most one of them. What was read is gathered in `stages.ts`, because it
@@ -27,6 +28,8 @@ export interface Reading {
 
 export type Input = Reading | ({ seq: number; at: string } & (
   | { kind: "asked"; who: string; text: string }
+  /** `text`: what Dobby was told with it, in the words that Dobby put together. */
+  | { kind: "wentOn"; who: string; text: string }
   | { kind: "said"; who: string; text: string; command: string; heard: Heard | null; takenBack: { who: string; at: string } | null }
   /** A run of standing work: the words are a person's, and nobody said them on this day. */
   | { kind: "run"; text: string }
@@ -55,6 +58,20 @@ export const isPerson = (actor: string): boolean => !ENGINE.has(actor);
 /** The round that began with these words. */
 export const opensRound = (command: { id: string } | undefined, job: JobDetail) => (command ? job.rounds.find((each) => each.command_id === command.id) : undefined);
 
+/**
+ * The question about a result that an entry is about, in the round of that entry: the same one can come
+ * again. It has the answer only where this entry gave it, and not one that was given after that.
+ */
+export function askOf(job: JobDetail, { at, data }: Pick<TraceEvent, "at" | "data">): Ask | undefined {
+  const now = Date.parse(at);
+  const round = job.rounds.findLast(({ opened_at: opened }) => Date.parse(opened) <= now);
+  const ask = (round?.outcome ?? job.outcome)?.digest.asks.find(({ id }) => id === data["ask_id"]);
+  return ask?.given && Date.parse(ask.given.at) > now ? { ...ask, given: null } : ask;
+}
+
+/** What somebody answered: the one they picked, and their own words. */
+export const answerOf = ({ answers, given }: Ask): string => [given?.answer != null && answers[given.answer]?.label, given?.words, ...(given?.files ?? [])].filter(Boolean).join(". ");
+
 /** What a person did that is told in words of its own, or belongs to something that is. */
 const TOLD_ELSEWHERE = /^(job\.|round\.(opened|closed)|command\.|question\.|action\.|deliverable\.version|material\.|brief\.read|check\.|outcome|verdict|kept\.|standing\.|strand\.)/;
 
@@ -69,6 +86,7 @@ export function inputOf({ seq, at, type, actor, data }: TraceEvent, job: JobDeta
     case "command.received": {
       // A pause is drawn as one.
       if (!isPerson(actor) || text("kind") === "pause" || text("kind") === "resume") return null;
+      if (command?.put_together) return { kind: "wentOn", seq, at, who: actor, text: putTogether(command) };
       if (opensRound(command, job)) return command?.text ? { kind: "asked", seq, at, who: actor, text: command.text } : null;
       const words = command?.text || commandWords[text("kind") as CommandKind];
       return words ? { kind: "said", seq, at, who: actor, text: words, command: text("command_id"), heard: null, takenBack: command?.standing === "withdrawn" ? { who: "", at } : null } : null;
@@ -84,6 +102,14 @@ export function inputOf({ seq, at, type, actor, data }: TraceEvent, job: JobDeta
       return { kind: data["asked"] ? "open" : "assumed", seq, at, question: text("text") || (question?.text ?? ""), text: question?.assumption ?? "" };
     case "question.answered":
       return question?.answer ? { kind: "answered", seq, at, who: actor, question: question.text, text: question.answer } : null;
+    case "ask.answered": {
+      const ask = askOf(job, { at, data });
+      // One that the agent had asked already is told by its own entry.
+      if (!ask?.given || ask.covers.some((each) => each.startsWith("question:"))) return null;
+      return { kind: "answered", seq, at, who: actor, question: ask.text, text: answerOf(ask) };
+    }
+    case "ask.taken_back":
+      return null;
     case "conflict.found": {
       // Settling it is an entry of its own, about what already stands there.
       if (data["resolved"]) return null;

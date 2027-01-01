@@ -16,6 +16,7 @@ from dobby.contract import (
     CommandCreate,
     CommandKind,
     CommandStatus,
+    Digest,
     Effect,
     EndedBy,
     JobDetail,
@@ -26,6 +27,7 @@ from dobby.contract import (
     Role,
     RoundCreate,
     SourceKind,
+    StillToDo,
 )
 from dobby.core.errors import Conflict, DobbyError, Forbidden, Invalid
 from dobby.engine.amending import _waiting
@@ -35,16 +37,20 @@ from dobby.services import Services
 from dobby.sources.fetched import Fetched, FetchOutcome
 from dobby.sources.library import NewSource
 from dobby.store.tables import (
+    ActionRow,
     AskAnswerRow,
     CheckRow,
     CommandRow,
+    EventRow,
     JobRow,
     OutcomeRow,
     QuestionRow,
 )
 from dobby.tools.attempts import reports
 from tests.checks.world import World
+from tests.support.clock import FakeClock
 from tests.support.limits import limits
+from tests.support.points import point
 from tests.support.rows import MOMENT
 
 LEFT = "The offer has no unit either."
@@ -470,6 +476,34 @@ async def test_reading_an_old_job_asks_and_writes_nothing(world: World) -> None:
     assert (await read(world)).status == JobStatus.COMPLETE
 
 
+@pytest.mark.parametrize("is_old", [False, True])
+async def test_what_two_checks_want_in_the_same_words_is_one_line_to_leave(
+    world: World, is_old: bool
+) -> None:
+    """In what stands on the page, in what the next round is told, and when it is left."""
+    price = FAULT | {"resolution": "this is put right: write the price of a ticket"}
+    job = await ended(world, price, price | {"summary": "It costs nothing."})
+    if is_old:
+        async with world.services.database.session() as session:
+            outcome = await session.scalar(select(OutcomeRow))
+            assert outcome
+            outcome.digest, outcome.digest_basis = {}, ""
+        job = await read(world)
+    assert job.outcome
+    [entry] = job.outcome.digest.still_to_do
+    assert entry.does == "Write the price of a ticket."
+    first, *also = [each.removeprefix("check:") for each in entry.covers]
+    assert also
+    await world.checks.waive(world.job_id, first, "Left as it is", world.owner, also=also)
+    assert (await read(world)).status == JobStatus.COMPLETE
+
+
+def test_the_next_round_is_told_once_what_stands_twice() -> None:
+    twice = [StillToDo(id=each, names=[], does="Name it.", covers=[each]) for each in ("a", "b")]
+    said = instruction(Digest(still_to_do=twice), [], EndedBy.HANDED_IN)
+    assert said.count("Name it.") == 1
+
+
 async def test_time_that_is_up_can_be_left_at_that(world: World) -> None:
     await ended(world, FAULT)
     await world.change(JobRow, world.job_id, status=JobStatus.RUNNING)
@@ -501,15 +535,166 @@ async def test_an_action_that_was_cut_short_can_be_left_out(world: World) -> Non
     assert (job.status, job.outcome and job.outcome.gaps) == (JobStatus.COMPLETE, [])
 
 
+async def _next_round_ends(world: World, clock: FakeClock) -> JobDetail:
+    """Dobby goes on and hands the same in again."""
+    clock.advance(60)
+    await world.services.answers.start(world.job_id, RoundCreate(), world.owner)
+    async with world.services.database.session() as session:
+        for row in await session.scalars(select(CommandRow)):
+            row.seen_at_step = 1
+    await world.change(JobRow, world.job_id, status=JobStatus.RUNNING)
+    clock.advance(60)
+    await world.checks.run(world.job_id)
+    await world.gate.decide(world.job_id)
+    return await read(world)
+
+
+async def _cut_short(world: World, **action: Any) -> JobDetail:
+    """It ended with one thing open: an email that was never sent."""
+    await ended(world)
+    now = world.services.clock.now()
+    values: dict[str, Any] = {
+        "status": ActionStatus.VOIDED,
+        "decided_by": None,
+        "finished_at": now,
+        "receipt": "",
+    }
+    await world.action(**values | action)
+    await world.checks.run(world.job_id)
+    await world.gate.reconsider(world.job_id)
+    return await read(world)
+
+
+@pytest.mark.parametrize("rounds", [1, 2])
+async def test_what_was_to_come_before_them_again_and_did_not_stays_open(
+    world: World, clock: FakeClock, rounds: int
+) -> None:
+    job = await _cut_short(world)
+    for _ in range(rounds):
+        assert job.outcome
+        [question] = job.outcome.digest.asks
+        await answer(world, question.id, answer=0)
+        job = await _next_round_ends(world, clock)
+    assert job.outcome
+    assert job.status == JobStatus.PARTIAL
+    [question] = job.outcome.digest.asks
+    assert question.look_for == (
+        f"{world.owner.name} decided in round {rounds}: “Yes, put it before me”. The job went on, "
+        "and this was not put before you again. It has not happened."
+    )
+    assert not any("proposed and not done" in each.head for each in job.outcome.digest.look_at)
+    await answer(world, question.id, answer=1)
+    assert (await read(world)).status == JobStatus.COMPLETE
+
+
+async def test_a_job_that_ended_complete_before_this_was_asked_stays_complete(
+    world: World, clock: FakeClock
+) -> None:
+    """An earlier Dobby forgot it, and ended. Whoever corrects a comma now reopens nothing."""
+    job = await _cut_short(world)
+    assert job.outcome
+    await answer(world, job.outcome.digest.asks[0].id, answer=0)
+    await _next_round_ends(world, clock)
+    async with world.services.database.session() as session:
+        for each in await session.scalars(select(EventRow).where(EventRow.type == "outcome")):
+            if each.data["round"] == 2:
+                each.data = each.data | {"status": JobStatus.COMPLETE}
+    await world.gate.reconsider(world.job_id)
+    job = await read(world)
+    assert job.status == JobStatus.COMPLETE
+    assert job.outcome
+    assert any("proposed and not done" in each.head for each in job.outcome.digest.look_at)
+
+
+async def test_what_they_left_out_in_an_earlier_round_is_settled(
+    world: World, clock: FakeClock
+) -> None:
+    await ended(world, CHOICE)
+    now = world.services.clock.now()
+    await world.action(
+        status=ActionStatus.VOIDED, decided_by=None, finished_at=now, receipt="Nobody decided."
+    )
+    await world.gate.reconsider(world.job_id)
+    job = await read(world)
+    assert job.outcome
+    for each in job.outcome.digest.asks:  # the email stays out, and the month is to be changed
+        await answer(world, each.id, answer=1)
+    job = await _next_round_ends(world, clock)
+    assert job.outcome
+    assert not any(each.answers[0].act == Act.PROPOSE for each in job.outcome.digest.asks)
+    assert any("proposed and not done" in each.head for each in job.outcome.digest.look_at)
+
+
+async def test_what_nobody_decided_about_an_action_is_asked_again(
+    world: World, clock: FakeClock
+) -> None:
+    await ended(world, CHOICE)
+    now = world.services.clock.now()
+    await world.action(status=ActionStatus.VOIDED, decided_by=None, finished_at=now, receipt="")
+    await world.gate.reconsider(world.job_id)
+    job = await read(world)
+    assert job.outcome
+    [question] = job.outcome.digest.asks
+    assert job.outcome.digest.still_to_do, "there is something else to go on with"
+    job = await _next_round_ends(world, clock)
+    assert job.outcome
+    assert question.text in [each.text for each in job.outcome.digest.asks]
+
+
+async def test_an_approved_action_that_was_cut_short_twice_is_still_to_be_done(
+    world: World, clock: FakeClock
+) -> None:
+    job = await _cut_short(world, decided_by="Owner")
+    for _ in range(2):
+        assert job.outcome
+        [entry] = job.outcome.digest.still_to_do
+        assert entry.does.startswith("Propose this again, for approval")
+        job = await _next_round_ends(world, clock)
+        assert job.status == JobStatus.PARTIAL
+
+
+async def test_what_took_the_place_of_an_action_settles_it(world: World, clock: FakeClock) -> None:
+    job = await _cut_short(world)
+    assert job.outcome
+    await answer(world, job.outcome.digest.asks[0].id, answer=0)
+    async with world.services.database.session() as session:
+        [old] = await session.scalars(select(ActionRow))
+    await world.action(replaces_id=old.id)
+    assert (await _next_round_ends(world, clock)).status == JobStatus.COMPLETE
+
+
 async def test_the_desk_names_a_result_that_needs_somebody(world: World) -> None:
     job = await ended(world, CHOICE)
     assert job.outcome
     desk = await world.services.desks.read(world.owner)
     [item] = [each for each in desk.attention if each.kind == "result"]
-    assert (item.id, item.text) == (f"{job.id}:result", f"One thing needs you in {job.title}")
+    [question] = job.outcome.digest.asks
+    assert (item.id, item.text, item.detail) == (
+        f"{job.id}:result",
+        question.text,
+        question.look_for,
+    )
     await answer(world, job.outcome.digest.asks[0].id, answer=0)
     desk = await world.services.desks.read(world.owner)
     assert not [each for each in desk.attention if each.kind == "result"]
+
+
+async def test_the_desk_counts_several_questions_about_one_result(world: World) -> None:
+    await ended(world, CHOICE, CHOICE | {"summary": "The company is not named."})
+    desk = await world.services.desks.read(world.owner)
+    [item] = [each for each in desk.attention if each.kind == "result"]
+    assert (item.text, item.detail) == ("2 things need you.", "")
+
+
+async def test_a_long_question_is_cut_on_the_desk(world: World) -> None:
+    await ended(world)
+    await world.add(point(world.job_id, MOMENT, text="Which? " * 300, why="Nobody said. " * 300))
+    await world.gate.reconsider(world.job_id)
+    desk = await world.services.desks.read(world.owner)
+    [item] = [each for each in desk.attention if each.kind == "result"]
+    assert item.text.startswith("Which? Which?")
+    assert item.detail.startswith("Nobody said.")
+    assert max(len(item.text), len(item.detail)) <= 240
 
 
 async def test_a_waiting_job_shows_what_it_asks(world: World) -> None:

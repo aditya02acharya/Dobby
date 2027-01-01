@@ -51,22 +51,23 @@ test("a line rewritten by hand becomes a version of its own, whose PDF is waited
 
 test("after a change by hand the checks are made again, all with one press", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
-  await expect(page.getByRole("button", { name: "Partial", exact: true })).toBeVisible();
-  await expect(page.getByText("Check it again. Something has changed since.")).toBeVisible();
-  await page.getByRole("region", { name: "To decide" }).getByRole("button", { name: "Check it again" }).click();
-  await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByText("Partial", { exact: true })).toBeVisible();
+  const toDo = page.getByRole("region", { name: "To decide" });
+  await expect(toDo).toContainText("Check “Briefing” again. Something has changed since.");
+  await toDo.getByRole("button", { name: "Go on", exact: true }).click();
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible({ timeout: 180_000 });
   await expect(sheet(page)).toContainText("For the members of the transport committee");
 });
 
 test("wording that is kept is settled at once, and the finished job stays finished", async ({ page }) => {
   await openPastJob(page, BRIEFING_TITLE);
-  await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible();
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible();
   await sheet(page).getByText(/^The two counts differ/).first().click({ clickCount: 3 });
   const kept = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/locks"));
   await page.getByRole("button", { name: "Keep this wording" }).click();
   expect((await kept).status()).toBe(201);
   await expect(sheet(page).locator("[data-person]").filter({ hasText: "The two counts differ by 16 buses" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Complete", exact: true })).toBeVisible();
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible();
 
   // Which passages those are stands with the versions.
   await page.getByRole("button", { name: /^Version \d+$/ }).click();

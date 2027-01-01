@@ -28,7 +28,7 @@ export const cups: JobFixture = {
     spend: spend("2.34", "0", "12.00"),
     outcome: {
       status: "partial",
-      headline: "“It gives the share of cups that never comes back, from places that have done it.” is not met: the memo gives a range of 8 to 14 percent and works with 11 percent, but the surrounding text indicates that this range was observed at three festivals rather than in cafés, and the memo itself says in the preceding sentence that no…, and 3 more things are open.",
+      headline: "“It gives the share of cups that never comes back, from places that have done it.” is not met: the memo gives a range of 8 to 14 percent and works with 11 percent, but the surrounding text indicates that this range was observed at three…",
       summary: "Delivered: deposit-cups.md (version 1). 5 of 9 checks passed.",
       gaps: [
         {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { endedJobs } from "../fixtures/jobs/digest.ts";
 import { heldOut } from "../fixtures/jobs/held-out.ts";
+import { jobs } from "../fixtures/jobs/index.ts";
 
 // The page is built against these, so they have to keep what the server promises.
 
@@ -37,4 +38,14 @@ describe.each([...endedJobs, ...heldOut].map((each) => [each.detail.id, each] as
     const known = new Set(detail.brief.clauses.map((each) => each.id));
     for (const id of [...asks, ...still_to_do].flatMap((each) => each.clause_ids)) expect(known).toContain(id);
   });
+});
+
+test("the line under a partial job is the first thing that is missing", () => {
+  const partial = [...jobs, ...endedJobs].map(({ detail }) => detail).filter(({ status, outcome }) => status === "partial" && outcome!.gaps.length > 0);
+  expect(partial.length).toBeGreaterThan(5);
+  for (const { headline, outcome } of partial) {
+    expect(outcome!.headline).toBe(headline);
+    expect(headline.length).toBeLessThanOrEqual(240);
+    expect(outcome!.gaps[0]!.text.startsWith(headline.replace(/…$/, ""))).toBe(true);
+  }
 });

@@ -87,7 +87,7 @@
 .found .press, .count { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 4px 10px; line-height: 1.35; }
 .found i { margin-top: 3px; }
 
-.end { padding-top: var(--s6); }
+.end { padding-top: var(--s6); overflow-wrap: anywhere; }
 .end > * { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .end > p { display: block; padding-block: var(--s2); }
 .end bdi { flex-basis: 100%; }

@@ -6,6 +6,8 @@ for (const theme of ["light", "dark"] as const) {
   test(`the timetable and its sheet are accessible and fit, ${theme}`, async ({ page }) => {
     await open(page, "/standing", { theme });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Three jobs run by themselves");
+    await expect(page.getByText(/Nothing new\.$/)).toBeVisible();
+    await expect(page.getByText("..")).toHaveCount(0);
     await accessible(page);
     await fits(page);
     await page.getByRole("link", { name: "Monday ridership note" }).click();

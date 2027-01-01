@@ -138,7 +138,7 @@ export const roof: JobFixture = {
     spend: spend("0.45", "0", "12.00"),
     outcome: {
       status: "partial",
-      headline: "This is not what its source says: “Čapek verlangt pauschal 41.900 Euro inklusive Mehrwertsteuer, mit Dämmung, Gerüst und Entsorgung”, and 6 more things are open.",
+      headline: "This is not what its source says: “Čapek verlangt pauschal 41.900 Euro inklusive Mehrwertsteuer, mit Dämmung, Gerüst und Entsorgung.”",
       summary: "",
       gaps,
       disclosures: [

@@ -21,6 +21,7 @@ from dobby.contract import (
     DeliverableKind,
     EffectiveLimits,
     JobMode,
+    RoundStatus,
     Settings,
 )
 from dobby.core.errors import NotFound
@@ -64,6 +65,7 @@ from .nature import WITHOUT_WORDS, kinds_of
 from .reading import opened_files
 
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
+_MAY_HAVE_HAPPENED = {ActionStatus.CONFIRMED, ActionStatus.UNKNOWN, ActionStatus.EXECUTING}
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ class JobRecords:
     ask_answers: Sequence[AskAnswerRow]  # what somebody decided about a result, in any round
     failed_versions: dict[str, int]  # by deliverable: the first that failed since it was complete
     ended_at: datetime | None  # when the gate first decided this round
+    pauses: Sequence[history.Pause]  # between the rounds that only went on with what was open
     worked_by: frozenset[str]  # models that did the work
 
     @property
@@ -159,10 +162,13 @@ class JobRecords:
     @property
     def settled(self) -> frozenset[str]:
         """What somebody closed in this round without a change of the work, as `Digest` names it."""
-        now = [each for each in self.ask_answers if each.round == self.job.round]
+        return self._closed_by(each for each in self.ask_answers if each.round == self.job.round)
+
+    @staticmethod
+    def _closed_by(answers: Iterable[AskAnswerRow]) -> frozenset[str]:
         return frozenset(
             cover
-            for asked, answer in ((Ask.model_validate(each.asked), each.answer) for each in now)
+            for asked, answer in ((Ask.model_validate(each.asked), each.answer) for each in answers)
             if answer is not None and asked.answers[answer].act == Act.SETTLE
             for cover in asked.covers
         )
@@ -179,9 +185,21 @@ class JobRecords:
 
     @property
     def actions(self) -> list[ActionRow]:
-        """What the result has to answer for."""
+        """What the result has to answer for. What a round wanted that was set aside is no part of
+        it, unless it happened or may have."""
         behind = {each.id for each in self.done_behind}
+        if self._is_set_aside:
+            behind |= {
+                each.id
+                for each in self.every_action
+                if each.status not in _MAY_HAVE_HAPPENED and self.is_left_behind(each.proposed_at)
+            }
         return [each for each in self.every_action if each.id not in behind]
+
+    @property
+    def _is_set_aside(self) -> bool:
+        """Whether this round was stopped, and the result of the one before it stands again."""
+        return self.round is not None and self.round.status == RoundStatus.SET_ASIDE
 
     @property
     def done_behind(self) -> list[ActionRow]:
@@ -217,9 +235,20 @@ class JobRecords:
         ]
 
     def cut_short(self, action: ActionRow) -> bool:
-        """Whether an abandoned action was still open when this round of work ended."""
-        closed, ended = action.finished_at, self.ended_at
+        """Whether an abandoned action was still open when the round ended that the result is of."""
+        ended = self.pauses[0].start if self._is_set_aside and self.pauses else self.ended_at
+        closed = action.finished_at
         return closed is not None and ended is not None and closed >= ended
+
+    def is_still_open(self, action: ActionRow) -> bool:
+        """Whether an abandoned action still has to be settled: it was cut short now, or earlier
+        and the rounds since only went on from there. That a round has begun settles nothing."""
+        if self.cut_short(action):
+            return True
+        closed = action.finished_at
+        was_cut_short = closed and any(each.start <= closed <= each.end for each in self.pauses)
+        is_settled = f"action:{action.id}" in self._closed_by(self.ask_answers)
+        return bool(was_cut_short) and not is_settled
 
     @property
     def is_direct(self) -> bool:
@@ -397,6 +426,7 @@ async def load(
         ask_answers=(await session.scalars(decided)).all(),
         failed_versions=await history.failed_versions(session, job_id),
         ended_at=ended_at,
+        pauses=await history.pauses(session, job),
         worked_by=await history.worked_by(session, job),
     )
 

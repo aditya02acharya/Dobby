@@ -294,8 +294,9 @@ async def test_what_cannot_run_here_ends_with_the_cause_the_patch_and_the_comman
 
     outcome = await lab.decide()
 
+    missing = "Django is not installed here, so nobody has seen it work."
+    assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, missing)
     said = "Cause found, repair not run. It needs Django, which is not here."
-    assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, said)
     found = (await lab.now())["fails_then_passes"]
     assert (found.status, found.shows) == (COULD_NOT_RUN, said)
     commands, *tests = found.proofs

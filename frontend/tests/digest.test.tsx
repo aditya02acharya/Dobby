@@ -46,6 +46,12 @@ describe("the line under the title", () => {
     expect(line({ status: "blocked" }).needs).toBe("");
   });
 
+  it("does not say that nothing is open where the agent said something with the result", () => {
+    const outcome = { ...offer.detail.outcome!, said: "Open: whether the timetable holds." };
+    expect(line({ status: "complete", outcome }).needs).toBe("Nothing needs you.");
+    expect(line({ status: "complete", outcome: { ...outcome, said: "" } }).needs).toBe("No open questions.");
+  });
+
   it("does not say that it needs somebody who may not decide", () => {
     const facts = { job: { ...depot.detail, status: "partial" as const, actions: [], outcome: null }, digest: nothingToDigest, mine: 0, hasDecided: false };
     expect(lineOf({ ...facts, open: 1 }).needs).toBe("1 question is not decided.");

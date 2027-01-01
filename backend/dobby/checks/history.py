@@ -10,8 +10,10 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import CheckStatus, JobStatus, RoundStatus, SpendPurpose, StrandRole
+from dobby.sources.said import is_put_together
 from dobby.store.tables import (
     CheckRow,
+    CommandRow,
     EventRow,
     JobRow,
     MaterialPartRow,
@@ -110,6 +112,46 @@ async def ended_at(session: AsyncSession, job: JobRow) -> datetime | None:
             EventRow.data["round"].astext == str(job.round),
         )
     )
+
+
+@dataclass(frozen=True)
+class Pause:
+    """From the end of a round to the beginning of the next one."""
+
+    start: datetime
+    end: datetime
+
+
+async def pauses(session: AsyncSession, job: JobRow) -> Sequence[Pause]:
+    """Those in which something was cut short that the present result still has to answer for.
+
+    Back to the last round that began with somebody's own words: with "Go on" nobody has said
+    anything new about what was open, and a round that was set aside took nothing from it. Also back
+    to the last one that ended complete, because then nothing was open.
+    """
+    ends = await session.execute(
+        select(EventRow.data["round"].astext, EventRow.at, EventRow.data["status"].astext)
+        .where(EventRow.job_id == job.id, EventRow.type == "outcome")
+        .order_by(EventRow.seq.desc())
+    )
+    ended = {int(number): (at, status) for number, at, status in ends if number}  # the first
+    opened = await session.execute(
+        select(RoundRow.number, RoundRow.status, RoundRow.opened_at, CommandRow)
+        .outerjoin(CommandRow, CommandRow.id == RoundRow.command_id)
+        .where(RoundRow.job_id == job.id, RoundRow.number <= job.round)
+        .order_by(RoundRow.number.desc())
+    )
+    found, since = list[Pause](), None
+    for number, became, opened_at, command in opened:
+        if became != RoundStatus.SET_ASIDE:
+            at, status = ended.get(number, (None, ""))
+            if at and since:
+                found.append(Pause(at, since))
+            says_nothing = command is not None and is_put_together(command)
+            if status == JobStatus.COMPLETE or not says_nothing:
+                break
+        since = opened_at
+    return found
 
 
 async def worked_by(session: AsyncSession, job: JobRow) -> frozenset[str]:

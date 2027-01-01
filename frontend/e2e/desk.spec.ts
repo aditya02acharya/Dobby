@@ -71,6 +71,15 @@ test("ending the job is not offered as an answer to its question", async ({ page
   await expect(page.getByText("It finishes with what it has, and says what is missing.")).toBeVisible();
 });
 
+test("a job that ended says its question with the reason, or how many there are, and what is missing", async ({ page }) => {
+  await open(page, "/", { scenario: "ended" });
+  const about = (title: string) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
+  await expect(about("Which opening date goes to the council?")).toContainText("The later date is newer, but only a newspaper reports it.");
+  await expect(about("3 things need you.")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Finished" })).toContainText("“Alle Ausnahmen stehen darin.” is not met: Die Erlaubnis des Vorstands");
+  await fits(page);
+});
+
 test("a job at its limit gets the amount that was written", async ({ page }) => {
   await open(page, "/");
   const raise = page.waitForRequest((request) => request.method() === "PATCH");
@@ -256,3 +265,35 @@ test("what is down and no model leads to where it says what is wrong", async ({ 
   await page.getByRole("link", { name: "See what is wrong" }).click();
   await expect(page).toHaveURL(/setup\?part=system/);
 });
+
+test("an email waits without an opinion that comes in late, and two jobs of one name are told apart in a line", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => request.url().includes("/api/jobs/") && asked.push(new URL(request.url()).pathname));
+  await page.route("**/api/desk", async (route) => {
+    const desk = (await (await route.fetch()).json()) as Desk;
+    desk.attention = desk.attention.filter(({ kind }) => kind === "approval");
+    const same = desk.running.find(({ id }) => id === desk.attention[0]!.job_id)!;
+    desk.running.push({ ...same, id: "job_twin" });
+    await route.fulfill({ json: desk });
+  });
+  await open(page, "/");
+  await expect(page.getByRole("link", { name: "Read it and decide" })).toBeVisible();
+  await expect(page.getByText("After your yes")).toHaveCount(0);
+  expect(asked, "nothing more to read, so nothing moves").toEqual([]);
+  const about = page.getByText(/, asked for /);
+  // As separate columns each part has lines of its own, and the comma begins one.
+  expect(await about.evaluate((line) => getComputedStyle(line).display)).toBe("block");
+});
+
+for (const path of ["/", "/archive", "/jobs/job_tunnel/replay"]) {
+  test(`a word without an end does not widen the page, ${path}`, async ({ page }) => {
+    const endless = `See https://example.com/${"reports-of-the-year-".repeat(20).replaceAll("-", "")} for it.`;
+    await page.route(/\/api\/(desk|jobs)(\?|$|\/job_tunnel(\/trace.*)?$)/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace(/"headline":"(?:[^"\\]|\\.)*"/g, () => `"headline":${JSON.stringify(endless)}`) });
+    });
+    await open(page, path, { scenario: "ended" });
+    await expect(page.getByText(endless).first()).toBeVisible();
+    await fits(page);
+  });
+}

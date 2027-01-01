@@ -304,9 +304,16 @@ const asked = [
   { id: "q1", ask: "Which bus stops at the hospital?", options: ["Route 2", "Route 5", "Route 9"], answer: "Route 5", explain: "Route 5 ends at the hospital. The others pass it." },
   { id: "q2", ask: "What does a child pay in zone 1?", options: ["$0.80", "$1.60", "Nothing"], answer: "$0.80", explain: "A child pays half of $1.60." },
 ];
+const lessonList = {
+  title: "Taking the bus alone",
+  for: "Ten-year-olds",
+  items: asked.map(({ id, ask, options, answer, explain }) => ({ id, kind: "choice" as const, ask, options, answer: [answer], explain })),
+};
+
 const lessonPage = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Taking the bus alone</title>
 <style>body{font:20px/1.5 Georgia,serif;max-width:40rem;margin:0 auto;padding:1.5rem;color:#1d2a30;background:#fffdf6}h1{line-height:1.1}fieldset{border:0;border-top:2px solid;padding:1rem 0;margin:1rem 0}legend{font-weight:700;padding:0}label{display:block;padding:.4rem 0}button{font:inherit;padding:.5rem 1.4rem;background:#0b5c4b;color:#fff;border:0}output{display:block;font-weight:700;min-height:2em}</style>
 <h1>Taking the bus alone</h1><p>Two questions for your first ride. Choose an answer, then check it.</p>
+<script type="application/json" id="content">${JSON.stringify({ dobby: 1, ...lessonList })}</script>
 <form id="quiz">${asked.map(({ id, ask, options }) => `<fieldset><legend>${ask}</legend>${options.map((option) => `<label><input type="radio" name="${id}" value="${option}"> ${option}</label>`).join("")}</fieldset>`).join("")}
 <button id="check" type="submit">Check</button><output id="said"></output></form>
 <p style="margin-top:30rem">Ask the driver when you are not sure. Drivers like questions.</p>
@@ -353,13 +360,7 @@ export const lesson: JobFixture = {
   }),
   contents: [content("del_lesson", 1, lessonPage, { media_type: "text/html" })],
   sites: { del_lesson: { "index.html": { type: "text/html", body: lessonPage } } },
-  questions: {
-    del_lesson: {
-      title: "Taking the bus alone",
-      for: "Ten-year-olds",
-      items: asked.map(({ id, ask, options, answer, explain }) => ({ id, kind: "choice", ask, options, answer: [answer], explain })),
-    },
-  },
+  questions: { del_lesson: lessonList },
 };
 
 // --- A deck after another one -------------------------------------------------------------------

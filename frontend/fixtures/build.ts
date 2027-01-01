@@ -360,6 +360,7 @@ export function command(id: string, text: string, more: Partial<Command> = {}): 
     kind: "steer",
     timing: "after_step",
     text,
+    put_together: false,
     clause_id: null,
     deliverable_id: null,
     passage: "",

@@ -62,7 +62,7 @@ async def test_a_requirement_not_met_is_partial(world: World, reviewer: Scripted
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
     first = outcome.gaps[0]
-    assert outcome.headline == "Letter", "what is open stands in the digest"
+    assert outcome.headline == first.text
     assert "Requirement 1, “Compares prices per unit”" in first.finding
     assert first.text.startswith("“Compares prices per unit” is not met: nothing says so")
     assert first.clause_id

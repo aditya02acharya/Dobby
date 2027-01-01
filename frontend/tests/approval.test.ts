@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Action, ActionStatus } from "@/api/contract";
+import type { Action, ActionStatus, Check, CheckStatus } from "@/api/contract";
 import { compareActions } from "@/views/approval/compare";
 import { attachedFiles, readAttached, readContent, readValues } from "@/views/approval/content";
 import { effectOf, readRemarks } from "@/views/approval/effect";
 import { mayDecide, stageOf } from "@/views/approval/stage";
+import { unseenWords } from "@/views/approval/unseen";
 import { ruleWords } from "@/views/approval/Why";
 import { letterAction, requestAction, toolAction } from "../fixtures/actions.ts";
+import { check as madeCheck } from "../fixtures/build.ts";
 import { STORY_NOW } from "../fixtures/clock.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { people } from "../fixtures/setup.ts";
@@ -49,6 +51,46 @@ describe("readContent", () => {
 
   it("shows a preview it cannot read in full", () => {
     expect(readContent({ tool: "email", preview: "Something else" })).toEqual({ kind: "text", fields: [], body: "Something else", afterwards: "" });
+  });
+});
+
+const about = (deliverable_id: string | null, status: CheckStatus, more: Partial<Check> = {}) => madeCheck("one", null, "Headings", status, { deliverable_id, ...more });
+
+describe("unseenWords", () => {
+  const action = letterAction("x", { ...letter, attached: [file, { ...file, deliverable_id: "del_2" }] });
+  const files = [
+    { ...depot.detail.deliverables[0]!, id: "del_1", title: "Load", current_version: 2 },
+    { ...depot.detail.deliverables[0]!, id: "del_2", title: "Fleet", current_version: 2 },
+  ];
+  const words = (checks: Check[], deliverables = files) => unseenWords({ checks, deliverables }, action);
+
+  it("says it as long as nothing was checked", () => expect(words([about("del_1", "stale")])).toBe("After your yes it is sent as it stands, before any check."));
+
+  it("names the attached files whose checks are not done, whatever else was checked", () => {
+    const first = [about(null, "passed"), about("del_1", "passed"), about("del_1", "stale")];
+    expect(words([...first, about("del_2", "passed")])).toBe("After your yes it is sent as it stands, before “Load” is checked.");
+    expect(words([...first, about("del_2", "running")])).toBe("After your yes it is sent as it stands, before “Load” and “Fleet” are checked.");
+  });
+
+  it("names a file that no check is about", () => expect(words([about(null, "passed"), about("del_1", "passed")])).toBe("After your yes it is sent as it stands, before “Fleet” is checked."));
+
+  it("says which failed, unless somebody accepted that", () => {
+    expect(words([about("del_1", "failed"), about("del_1", "stale"), about("del_2", "passed")])).toBe("After your yes it is sent as it stands, before “Load” is checked. “Load” failed a check.");
+    expect(words([about("del_1", "failed", { accepted_in: 1 }), about("del_2", "waived")])).toBe("");
+  });
+
+  it("says that there is a newer version, and not that the older one will be checked", () => {
+    const newer = files.map((each) => ({ ...each, current_version: 3 }));
+    expect(words([about("del_1", "stale")], [newer[0]!])).toBe("Version 2 of “Load” is not the newest.");
+    expect(words([about("del_1", "passed")], newer)).toBe("Version 2 of “Load” and version 2 of “Fleet” are not the newest.");
+  });
+
+  it("is silent once all were checked, and about attachments that the record does not tell", () => {
+    expect(words([about("del_1", "passed"), about("del_2", "could_not_run")])).toBe("");
+    for (const payload of [{}, { attachments: null }, { attachments: [null, "Load", {}, { deliverable_id: "del_1" }] }]) {
+      expect(unseenWords({ checks: [about("del_1", "passed"), about("del_1", "stale")], deliverables: files }, { ...action, payload })).toBe("");
+      expect(unseenWords({ checks: [], deliverables: files }, { ...action, payload })).toContain("before any check.");
+    }
   });
 });
 

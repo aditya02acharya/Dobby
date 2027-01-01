@@ -19,6 +19,7 @@ from dobby.contract import (
 )
 from dobby.engine.amending import _faithful
 from dobby.prompts.schemas import ReadLine
+from dobby.sources.said import PUT_TOGETHER
 
 from .harness import Engine
 from .script import Reply, Script, answer, is_met, submits, use, writes
@@ -158,6 +159,15 @@ async def test_a_new_requirement_is_a_line_and_is_checked(engine: Engine, script
     judged = {each.clause_id for each in detail.checks if each.clause_id}
     assert judged == {each.id for each in detail.brief.clauses}
     assert detail.status == JobStatus.COMPLETE
+
+
+async def test_words_that_begin_as_go_on_does_are_read_too(engine: Engine, script: Script) -> None:
+    job_id = await reported(engine, script)
+    script.amend = reads({"words": "list the depots", "text": "It lists the depots"})
+    script.work = follows(f"{GOOD} Depots: North and South.", "depots")
+    detail = await round_two(engine, job_id, f"{PUT_TOGETHER} Also list the depots.")
+    assert [each.text for each in detail.brief.clauses][1:] == ["It lists the depots"]
+    assert not detail.commands[-1].put_together
 
 
 async def test_a_not_that_stands_before_the_words_is_not_lost(

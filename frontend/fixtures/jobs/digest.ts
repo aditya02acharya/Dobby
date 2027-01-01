@@ -14,11 +14,14 @@ import { tunnel as tunnelWork } from "./ended/tunnel.ts";
 
 export function ended(work: JobFixture, digest: Partial<Digest>): JobFixture {
   const made = { ...nothingToDigest, ...digest };
+  // The line under a partial one is the first of its gaps, and stands with them.
+  const isPartial = work.detail.outcome?.status === "partial" && work.detail.outcome.gaps.length > 0;
+  const headline = isPartial ? work.detail.headline : made.came_of_it || made.look_at[0]?.head || (work.detail.deliverables[0] ?? work.detail).title;
   return {
     ...work,
     detail: {
       ...work.detail,
-      headline: made.came_of_it || made.look_at[0]?.head || (work.detail.deliverables[0] ?? work.detail).title,
+      headline,
       needs: made.asks.length,
       not_ready: made.still_to_do.filter((each) => !each.unchecked).flatMap((each) => each.names),
       not_checked: made.still_to_do.filter((each) => each.unchecked).flatMap((each) => each.names),

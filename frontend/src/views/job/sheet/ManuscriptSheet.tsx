@@ -78,37 +78,42 @@ export function ManuscriptSheet({ deliverable, content, claims, answers }: Manus
     [job.id, content.deliverable_id, content.version],
   );
   return (
-    <Sheet ref={setSheet} className={styles.paper}>
-      <Manuscript
-        text={content.text ?? ""}
-        marks={content.marks}
-        claims={claims}
-        locked={locked}
-        currentClaim={current ?? null}
-        spots={drawn.spots}
-        looks={drawn.looks}
-        // A digest has settled what became of a statement in doubt. Without one each says it for itself.
-        {...(isPlain && ended && { says: speaks })}
-        relatedClaims={(search.clause === undefined ? undefined : answers.claims.get(search.clause)) ?? none}
-        onClaim={onClaim}
-        pictureAddress={pictureAddress}
-      />
+    <>
+      <Sheet ref={setSheet} className={styles.paper}>
+        <Manuscript
+          text={content.text ?? ""}
+          marks={content.marks}
+          claims={claims}
+          locked={locked}
+          currentClaim={current ?? null}
+          spots={drawn.spots}
+          looks={drawn.looks}
+          // A digest has settled what became of a statement in doubt. Without one each says it for itself.
+          {...(isPlain && ended && { says: speaks })}
+          relatedClaims={(search.clause === undefined ? undefined : answers.claims.get(search.clause)) ?? none}
+          onClaim={onClaim}
+          pictureAddress={pictureAddress}
+        />
+        <ClauseNumbers sheet={sheet} places={answers.places} />
+        <SelectionVerbs sheet={sheet} deliverable={deliverable.id} text={content.text ?? ""} />
+      </Sheet>
       {isNewest && <LiveDraft deliverable={deliverable.id} />}
-      <ClauseNumbers sheet={sheet} places={answers.places} />
-      <SelectionVerbs sheet={sheet} deliverable={deliverable.id} text={content.text ?? ""} />
-    </Sheet>
+    </>
   );
 }
 
-/** Drawn on its own, so that new words several times a second do not draw the whole text again. */
+/**
+ * What is being written is always the whole file, so it has a sheet of its own. Drawn apart also so
+ * that new words several times a second do not draw the text before it again.
+ */
 export function LiveDraft({ deliverable }: { deliverable: string | null }) {
   const { job } = useProof();
   const live = useLiveText(job.id);
   if (!live || fileOfDraft(job, live) !== deliverable) return null;
   return (
-    <div className={styles.drafting}>
-      <Manuscript text={live.text} drafting />
+    <Sheet className={`${styles.paper} ${styles.drafting}`}>
       <p>Being written now. Not saved, not checked.</p>
-    </div>
+      <Manuscript text={live.text} drafting />
+    </Sheet>
   );
 }

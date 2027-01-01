@@ -18,6 +18,8 @@ WEB = "http://mock-gateway:9000/web"
 CITY = f"{WEB}/city.velmora.example/transport/electric-buses"
 AUDIT = f"{WEB}/audit.velmora.example/reports/2026/electric-buses"
 
+EARLIER_ROUNDS = "Earlier rounds, by the numbers"  # how Dobby begins what it says of them
+
 IN_SERVICE = "On 30 September 2026 there were 104 electric buses in passenger service"
 COUNTED = "A bus counted if it carried fare-paying passengers on at least one day that month"
 CITY_SAYS = "The city's own page gives 120 electric buses in service on the same day"
@@ -80,7 +82,7 @@ CLAUSES = [
 def walkthrough(request: ModelRequest) -> Reply:
     if request.wanted_schema is not None or request.output:
         return _structured(request)
-    if "answer.md" in request.last_user:
+    if "answer.md (" in request.told:  # a question is promised an answer, and nothing else is
         return _answer(request)
     if request.offers("write_deliverable"):
         return _briefing(request)
@@ -141,7 +143,8 @@ def _answer(request: ModelRequest) -> Reply:
 
 
 def _briefing(request: ModelRequest) -> Reply:
-    if not request.offers("search_web"):  # told to finish with what it has
+    # Told to finish with what it has, or in a later round, where it has nothing more to say.
+    if not request.offers("search_web") or EARLIER_ROUNDS in request.told:
         return use(request, "submit", report="")
     if step := _read(request, [CITY, AUDIT]) or _cite(request, [IN_SERVICE, COUNTED, CITY_SAYS]):
         return step

@@ -118,7 +118,9 @@ function Written({ deliverable, bar, panel }: WrittenProps) {
   const runs = shape === "site" && !comparing && search.version === undefined;
   if (running !== newest && !runs) setRunning(newest);
   const waits = runs && version.number < newest;
-  const page = usePageContent(job.id, deliverable.id, version.number, shape === "site");
+  // Asked for only where there can be one: a page names its list as data, and what is in a zip is not known here.
+  const mayList = shape === "site" && content.isSuccess && !content.isPlaceholderData && (content.data.text === null || /application\/json/i.test(content.data.text));
+  const page = usePageContent(job.id, deliverable.id, version.number, mayList);
   const canEdit = mayAct && shape === "text" && version.number === newest && !editing && content.isSuccess && !content.isPlaceholderData;
 
   return (

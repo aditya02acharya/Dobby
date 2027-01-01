@@ -280,7 +280,7 @@ def _shall_it_go(left: LeftOpen, row: ActionRow, covers: Sequence[str]) -> Ask:
         left,
         covers,
         f"Is this still to be done: {effect(row)}?",
-        look_for="The job ended before anybody decided about it. It has not happened.",
+        look_for=f"{_why_not(left, row)} It has not happened.",
         answers=[
             ReadyAnswer(
                 label="Yes, put it before me",
@@ -292,6 +292,12 @@ def _shall_it_go(left: LeftOpen, row: ActionRow, covers: Sequence[str]) -> Ask:
         ],
         passages=[_sent(row)],
     )
+
+
+def _why_not(left: LeftOpen, row: ActionRow) -> str:
+    if row.status == ActionStatus.PROPOSED or left.records.cut_short(row):
+        return "The job ended before anybody decided about it."
+    return "The job went on, and this was not put before you again."
 
 
 def _sent(row: ActionRow) -> Passage:

@@ -17,7 +17,7 @@ export const tunnel: JobFixture = {
     spend: spend("1.49", "0", "12.00"),
     outcome: {
       status: "partial",
-      headline: "“Where sources differ, it says so and says why.” is not met: the note explains that the two cost estimates differ in price level and in the risk allowance, which partly satisfies the requirement, but it presents the autumn of 2031 as the date of opening without any indication that a different date…, and 2 more things are open.",
+      headline: "“Where sources differ, it says so and says why.” is not met: the note explains that the two cost estimates differ in price level and in the risk allowance, which partly satisfies the requirement, but it presents the autumn of 2031 as the…",
       summary: "Delivered: skarsund-note.md (version 1). 4 of 7 checks passed.",
       gaps: [
         {

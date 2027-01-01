@@ -7,7 +7,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import CheckStatus, StrandRole
+from dobby.actions.records import is_by_limits
+from dobby.contract import ActionStatus, CheckStatus, StrandRole
 from dobby.sources.coverage import readings
 from dobby.store.tables import (
     ActionRow,
@@ -182,4 +183,9 @@ def decision_line(row: DecisionRow) -> str:
 
 
 def action_line(row: ActionRow) -> str:
-    return f"{in_one_line(row.title)} to {in_one_line(row.destination)}: {row.status}"
+    """With what whoever refused it said. Later rounds have only this line to know it from. The
+    limits can have changed since, so their reason is not repeated."""
+    line = f"{in_one_line(row.title)} to {in_one_line(row.destination)}: {row.status}"
+    if row.status != ActionStatus.DENIED or not row.guidance or is_by_limits(row):
+        return line
+    return f"{line}. {row.decided_by} said: {in_one_line(row.guidance, _LONGEST_LINE)}"

@@ -7,9 +7,9 @@ import { ButtonLink } from "@/components/Button";
 import { When } from "@/components/When";
 import { sameTitles } from "@/lib/titles";
 import { arrivedWords, askWords } from "@/lib/words";
-import { effectOf, readRemarks } from "@/views/approval/effect";
+import { readRemarks } from "@/views/approval/effect";
+import { unseenWords } from "@/views/approval/unseen";
 import { Ask } from "@/views/job/digest/Ask";
-import { isUntouched } from "@/views/job/headline";
 import { FaultNeed } from "./FaultNeed";
 import { Finish } from "./Finish";
 import { LimitNeed } from "./LimitNeed";
@@ -163,22 +163,21 @@ function AwayNeed({ item, onSettled }: NeedProps) {
   );
 }
 
-/** Dobby asks before it checks, so somebody may be about to send what nothing has looked at. */
-function Unseen({ item, action }: { item: Attention; action: Action }) {
-  const job = useJob(item.job_id ?? "").data;
-  const { outside } = readRemarks(action.destination_note);
-  const { done } = effectOf(action);
-  const isUnseen = job !== undefined && isUntouched(job);
-  if (!outside && !isUnseen) return null;
-  return <p>{[outside && `It goes ${outside.replace(/^O/, "o")}.`, isUnseen && `After your yes it is ${done} as it stands, before any check.`].filter(Boolean).join(" ")}</p>;
+/** What of it nothing has judged. It stands beside the work on the page of the job, and where the yes is given. */
+function Unseen({ job: id, action }: { job: string; action: Action }) {
+  const job = useJob(id).data;
+  const words = job && unseenWords(job, action);
+  return words ? <p>{words}</p> : null;
 }
 
 /** A decision that needs more than a line to make, so it is made on a page of its own. */
 function Elsewhere({ item, here }: { item: Attention; here: boolean }) {
+  const { outside } = readRemarks(item.action?.destination_note ?? "");
   return (
     <>
       {reasonOf(item) && <p>{reasonOf(item)}</p>}
-      {item.action && <Unseen item={item} action={item.action} />}
+      {outside && <p>{`It goes ${outside.replace(/^O/, "o")}.`}</p>}
+      {here && item.action && item.job_id !== null && <Unseen job={item.job_id} action={item.action} />}
       <p className={styles.acts}>
         {item.action && item.job_id !== null ? (
           <ButtonLink look="ink" to="/jobs/$id/approve/$actionId" params={{ id: item.job_id, actionId: item.action.id }}>

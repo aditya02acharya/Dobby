@@ -183,7 +183,8 @@ def _waiting(job_id: str) -> Select[CommandRow]:
             CommandRow.status == CommandStatus.APPLIED,
             CommandRow.lines_read_at.is_(None),
             # What was decided stands beside the lines already, and a finding is not a wish.
-            ~CommandRow.text.startswith(PUT_TOGETHER),
+            CommandRow.text != PUT_TOGETHER,
+            ~CommandRow.text.startswith(f"{PUT_TOGETHER}\n\n"),
         )
         .order_by(CommandRow.number)
     )

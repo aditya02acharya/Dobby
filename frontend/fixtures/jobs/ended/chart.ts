@@ -48,7 +48,7 @@ export const chart: JobFixture = {
     spend: spend("1.12", "0", "12.00"),
     outcome: {
       status: "partial",
-      headline: "“It shows the gap between the best closed and the best open-weights model.” is not met, and 2 more things are open.",
+      headline: "“It shows the gap between the best closed and the best open-weights model.” is not met: the comparison excludes a model that scores above the best closed one.",
       summary: "Delivered: gap.png, gap.svg and gap-notes.md. 2 of 5 checks passed.",
       gaps: [
         {

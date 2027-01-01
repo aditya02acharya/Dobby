@@ -19,6 +19,8 @@ test("how a job went is shown by its versions, and leads to the work as it was",
   await expect(page).toHaveURL(/\/replay/);
   await page.getByRole("button", { name: "The whole record, entry by entry" }).click();
   await expect(page.getByRole("list", { name: "Entries of the record" }).getByRole("button", { name: /Dobby paid / }).first()).toBeVisible();
+  // An earlier round is told as one step until somebody wants all of it.
+  await page.getByRole("region", { name: "Round 1" }).getByRole("button", { name: "Show in full" }).click();
   await page.getByRole("button", { name: /^Version 1/ }).click();
   await page.getByRole("region", { name: "Why it is so" }).getByRole("link", { name: "Open version 1" }).click();
   const sheet = page.getByRole("tabpanel", { name: "Briefing" });

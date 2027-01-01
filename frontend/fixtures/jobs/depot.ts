@@ -366,7 +366,7 @@ const detail = job({
   },
   if_stopped_now: {
     status: "partial",
-    headline: "The comparison and dates are ready; the recommendation is not written.",
+    headline: "Changing the price does not change option C.",
     summary: "",
     gaps: [
       { text: "Changing the price does not change option C.", to_do: "", finding: "", clause_id: "cl_2", check_id: "ck_inputs", also: [], resolution: "Closes when cell D7 is a formula and the check passes." },

@@ -7,6 +7,7 @@ import { keys } from "@/api/keys";
 import type { JobSearch } from "@/app/search";
 import { UseBlank } from "@/components/material/UseBlank";
 import { Brief } from "@/views/job/brief/Brief";
+import { Ledger } from "@/views/job/brief/Ledger";
 import { DecidingProvider } from "@/views/job/digest/deciding";
 import { Limits } from "@/views/job/limits/Limits";
 import { ClauseNumbers } from "@/views/job/sheet/ClauseNumbers";
@@ -15,7 +16,7 @@ import { OriginalLink, sourceWords } from "@/views/job/why/Passage";
 import { Rows } from "@/views/job/why/Why";
 import type { ProofValue } from "@/views/job/proof";
 import { Proof } from "@/views/job/proof";
-import { check, file as fileOf } from "../fixtures/build.ts";
+import { check, command, file as fileOf } from "../fixtures/build.ts";
 import { depot } from "../fixtures/jobs/depot.ts";
 import { fares } from "../fixtures/jobs/material.ts";
 import { settings } from "../fixtures/setup.ts";
@@ -111,6 +112,17 @@ describe("WorkbookSheet", () => {
     const { go } = draw(<WorkbookSheet content={content} />);
     fireEvent.click(chosen());
     expect(go).toHaveBeenCalledWith({ check: "ck_inputs", claim: undefined });
+  });
+});
+
+describe("Ledger", () => {
+  it("calls by its button what Dobby put together when somebody pressed it", () => {
+    const pressed = { kind: "revise", state: "applied", standing: "in_force" } as const;
+    const commands = [command("c_1", "Go on from the result.\n\nStill to do, as the checks have it:\n- Correct the cost.", { ...pressed, put_together: true }), command("c_2", "Write to the chair.", pressed)];
+    const { container } = draw(<Ledger />, { job: { ...depot.detail, commands } });
+    expect(screen.getByText("Go on")).toBeTruthy();
+    expect(screen.getByText("Write to the chair.")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Still to do|from the result/);
   });
 });
 

@@ -175,7 +175,7 @@ test("An answer that changes nothing completes the result, and can be undone", a
   await expect(page.getByText("Dobby can fix:")).toHaveCount(0);
   await answers(page).nth(1).click();
   await expect(block(page)).toContainText("You decided: Only autumn 2031. Nothing in the work changes.");
-  await expect(page.getByText("No open questions.")).toBeVisible();
+  await expect(page.getByText("Nothing needs you.")).toBeVisible();
   await expect(page.getByText("Did it do what you asked?").filter({ visible: true })).toBeVisible();
   await block(page).getByRole("button", { name: "Undo" }).click();
   await expect(answers(page)).toHaveCount(3);

@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from dobby.contract import Check, CheckStatus, JobStatus
+from dobby.contract import Check, CheckStatus, Gap, JobStatus
 from dobby.core.characters import cut
 from dobby.store.tables import ActionRow, CheckRow, DeliverableRow
 
@@ -24,6 +24,7 @@ _ADDRESS_AT_END = re.compile(
 )
 _ONE_FOUND = "Two readings came to different answers. One found a fault: "
 _THE_OTHER = " The other found none: "
+_LONGEST_HEADLINE = 240
 _INNER_QUOTES = str.maketrans("“”„", "‘’‚")
 
 
@@ -63,20 +64,18 @@ def worst_first(open_checks: Iterable[PlannedCheck]) -> list[PlannedCheck]:
     )
 
 
-def headline(records: JobRecords, status: JobStatus, accepted: int, said: str) -> str:
-    """For lists, mails and exports: what came out, in the words of the agent that did the work, if
-    they were held against it (`said`). Else what there is. What is open is not said here."""
+def headline(status: JobStatus, gaps: Sequence[Gap], accepted: int, said: str) -> str:
+    """For lists, mails and exports. Of a partial result what is missing, whatever the work: the
+    first of its `gaps`, which begin with the heaviest. Of a complete one what came out, in the
+    words of the agent that did the work, if they were held against it (`said`)."""
     if status == JobStatus.CANCELLED:
         return "Stopped before it was finished"
     if status == JobStatus.BLOCKED:
         return "There is no result."
+    if status == JobStatus.PARTIAL:
+        return cut(gaps[0].text, _LONGEST_HEADLINE) if gaps else "Nobody has checked it."
     if said:
         return said
-    if status == JobStatus.PARTIAL:
-        # A check made only in part says what came of it: "Cause found, repair not run."
-        partly = [e.shows for e in records.checks if e.status == CheckStatus.COULD_NOT_RUN]
-        titles = [each.title for each in records.deliverables]
-        return next(filter(None, (*partly, *titles)), records.job.title)
     return (
         f"Complete, with {count(accepted, 'gap')} accepted by a person" if accepted else "Complete"
     )

@@ -15,7 +15,7 @@ html {
 /* On every element, because the `font` shorthand resets it and Rosario then draws old-style figures. */
 * { font-variant-numeric: lining-nums tabular-nums; }
 
-body { margin: 0; min-height: 100dvh; }
+body { margin: 0; min-height: 100dvh; overflow-wrap: break-word; } /* an address or a file name in any sentence can be longer than the page is wide */
 #root { isolation: isolate; } /* popups are drawn after it, so they always lie on top */
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote, fieldset, legend { margin: 0; padding: 0; }
 ul, ol { list-style: none; }

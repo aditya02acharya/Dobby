@@ -4,6 +4,7 @@ import { When } from "@/components/When";
 import { triggerWords } from "@/lib/schedule";
 import { future } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import { phrase } from "@/lib/words";
 import styles from "./Timetable.module.css";
 
 export interface TimetableProps {
@@ -36,7 +37,7 @@ export function Timetable({ works, open }: TimetableProps) {
               {work.last_run_at ? (
                 <>
                   Last run <When at={work.last_run_at} />
-                  {work.last_change && `: ${work.last_change}`}.
+                  {work.last_change && `: ${phrase(work.last_change)}`}.
                 </>
               ) : (
                 "It has not run yet."

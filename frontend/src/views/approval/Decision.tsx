@@ -15,6 +15,7 @@ import type { Effect } from "./effect";
 import type { Stage } from "./stage";
 import { mayDecide, maySettle, who } from "./stage";
 import { Destination } from "./Terms";
+import { unseenWords } from "./unseen";
 
 export interface DecisionProps {
   job: JobDetail;
@@ -61,6 +62,7 @@ function Asking(props: DecisionProps) {
   // Kept here, above the form, so that closing the form or a refused request does not lose the words.
   const [guidance, setGuidance] = useState("");
   const [declining, setDeclining] = useState(false);
+  const unseen = unseenWords(job, action);
   const send = (approve: boolean) =>
     decide.mutate(
       { actionId: action.id, approve, fingerprint: action.fingerprint, guidance: approve ? "" : guidance.trim() },
@@ -110,7 +112,7 @@ function Asking(props: DecisionProps) {
         </>
       }
     >
-      Your approval covers {covered(content, effect)}, exactly as shown.
+      Your approval covers {covered(content, effect)}, exactly as shown.{unseen && ` ${unseen}`}
       <div className={`${styles.summary} phone-only`}>
         <Destination action={action} brief />
         {changes > 0 && <strong>{count(changes, "change")} since the last version</strong>}
