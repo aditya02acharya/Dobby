@@ -31,7 +31,7 @@ from .executors import EffectFailed, EffectUnknown, Executor, Executors, Finding
 from .exposure import exposure_of, rows_of
 from .figures import too_old
 from .policy import Policy, for_action
-from .proposal import Altered, read_order, signs_in
+from .proposal import Altered, has_same_effect, read_order, signs_in
 from .records import (
     WIDER_LIMITS_ENDED,
     Recorder,
@@ -48,6 +48,9 @@ _LONGEST_EFFECT = 600.0  # seconds, over and above the timeouts of each executor
 _RECORDING_ATTEMPTS = 5
 _GIVEN_UP = timedelta(minutes=20)  # well over the time for an effect and for recording it
 _LONGEST_RECEIPT = 4_000
+_MAY_HAVE_HAPPENED = frozenset(
+    {ActionStatus.EXECUTING, ActionStatus.CONFIRMED, ActionStatus.UNKNOWN}
+)
 
 
 @dataclass(frozen=True)
@@ -196,6 +199,8 @@ class Runner:
                 approver = None
         if approver is None:
             return f"{row.decided_by} approved this earlier and may no longer do so."
+        if await _was_done_since(session, row):
+            return "The same was done after this was approved."
         return ""
 
     async def _perform(self, executor: Executor, order: Order) -> None:
@@ -274,6 +279,21 @@ class Runner:
 async def _find(session: AsyncSession, action_id: str) -> ActionRow:
     await job_of(session, action_id)  # raises when there is none
     return await session.get_one(ActionRow, action_id)
+
+
+async def _was_done_since(session: AsyncSession, row: ActionRow) -> bool:
+    """Two that were open side by side: whoever said yes to this one did not know of the other."""
+    return any(
+        other.id != row.id
+        and other.status in _MAY_HAVE_HAPPENED
+        and (
+            other.finished_at is None
+            or row.decided_at is None
+            or other.finished_at > row.decided_at
+        )
+        and has_same_effect(other, row.canonical)
+        for other in await rows_of(session, row.job_id)
+    )
 
 
 async def _is_on_hold(session: AsyncSession, job: JobRow) -> bool:

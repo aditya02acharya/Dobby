@@ -1,6 +1,7 @@
 """Everything about one job, put together from the services that own each part."""
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
@@ -14,10 +15,13 @@ from dobby.budget.ledger import Budget
 from dobby.checks import Checks
 from dobby.choices.reading import ChoiceReader
 from dobby.contract import (
+    Away,
     Decision,
+    Digest,
     EffectiveLimits,
     JobCard,
     JobDetail,
+    JobStatus,
     Milestone,
     Outcome,
     Person,
@@ -38,8 +42,10 @@ from dobby.evidence.claims import Evidences
 from dobby.evidence.conflicts import Conflicts
 from dobby.learning.using import used_in
 from dobby.organisation.access import (
+    Authority,
+    may,
     may_change,
-    names_of_changers,
+    names_of,
     taken_out,
     without_hidden_jobs,
 )
@@ -48,6 +54,7 @@ from dobby.sources.materials import Materials
 from dobby.store.job_state import elapsed, is_final, worked_in_round
 from dobby.store.session import Database
 from dobby.store.tables import (
+    AskAnswerRow,
     ClaimRow,
     DecisionRow,
     JobGrantRow,
@@ -60,20 +67,25 @@ from dobby.store.tables import (
     SpendEntryRow,
     StrandRow,
     SuggestionRow,
+    TriggerDeliveryRow,
     VerdictRow,
 )
 
 from .agreement import read_brief
+from .asked import for_reader, with_answers
 from .cards import cards
 from .command_view import commands_of
 from .guesses import guesses_of
 from .history import RoundHistory
+from .last_results import with_last_results
 
 
 class OutcomePreview(Protocol):
     """`checks.Gate`, as far as reading a job needs it."""
 
     async def preview(self, job_id: str) -> Outcome: ...
+
+    async def read_digest(self, job_id: str) -> Digest: ...
 
 
 class ShareOfSaid(Protocol):
@@ -139,6 +151,7 @@ class JobReader:
             final = is_final(job)
             outcome = await _outcome(session, job) if final else None
             own = {
+                "news": await _news(session, job),
                 "brief": await read_brief(session, job_id),
                 "questions": await _questions(session, job_id),
                 "said_share": await self._said.of_job(session, job, limits),
@@ -153,10 +166,17 @@ class JobReader:
                 "kept_used": await used_in(session, job_id),
                 "suggestion": await _suggestion(session, job_id, reader) if reader else None,
                 "stall": Stall.model_validate(job.stall) if job.stall and not final else None,
+                "away": _away(job),
             }
             if reader is not None and not may_change(reader, job):
-                own["may_answer"] = await names_of_changers(session, job)
+                own["may_answer"] = await names_of(session, job, Authority.CHANGE)
             viewers, approvers = await _grants(session, job_id)
+            answers = await _answers(session, job)
+        if outcome and own["outcome"]:
+            own["outcome"].digest = await self._digest(job, outcome, answers, reader)
+        checks = await self._checks.list(job_id)
+        async with self._database.session() as session:
+            checks = await with_last_results(session, job_id, checks)
         materials = await self._materials.of_job(job_id)
         if reader is not None:
             async with self._database.session() as session:
@@ -169,7 +189,7 @@ class JobReader:
             limits=limits,
             time=_time(job, limits, self._clock.now()),
             spend=await self._budget.summary(job_id),
-            checks=await self._checks.list(job_id),
+            checks=checks,
             actions=await self._actions.of_job(job_id),
             claims=await self._evidences.of_job(job_id),
             conflicts=await self._conflicts.of_job(job_id),
@@ -185,6 +205,41 @@ class JobReader:
             approvers=approvers,
             rounds=await self._rounds.of_job(job_id),
         )
+
+    async def _digest(
+        self,
+        job: JobRow,
+        outcome: OutcomeRow,
+        answers: Sequence[AskAnswerRow],
+        reader: Person | None,
+    ) -> Digest:
+        """That of a job which ended before there were any is made from what is stored about it."""
+        has_one = outcome.digest_basis or job.status == JobStatus.CANCELLED
+        stored = Digest.model_validate(outcome.digest)
+        digest = with_answers(stored if has_one else await self._gate.read_digest(job.id), answers)
+        if reader is None:
+            return digest
+        needs = await self._checks.closable(job.id)
+        async with self._database.session() as session:
+            who_may = {
+                each: await names_of(session, job, each)
+                for each in {Authority.CHANGE, *needs.values()}
+                if not await may(session, reader, job, each)
+            }
+        return for_reader(digest, needs, who_may)
+
+
+async def _news(session: AsyncSession, job: JobRow) -> str | None:
+    if job.standing_id is None:
+        return None
+    of_job = TriggerDeliveryRow.job_id == job.id
+    return await session.scalar(select(TriggerDeliveryRow.news).where(of_job).limit(1))
+
+
+async def _answers(session: AsyncSession, job: JobRow) -> list[AskAnswerRow]:
+    """To what the present round asked."""
+    of_round = (AskAnswerRow.job_id == job.id, AskAnswerRow.round == job.round)
+    return list(await session.scalars(select(AskAnswerRow).where(*of_round)))
 
 
 async def _job(session: AsyncSession, job_id: str) -> JobRow:
@@ -204,6 +259,20 @@ def _time(job: JobRow, limits: EffectiveLimits, at: datetime) -> TimeSummary:
         working_limit_seconds=None if minutes is None else minutes * 60,
         deadline_at=limits.deadline_at,
         unlikely_to_fit=None if is_final(job) else job.unlikely_to_fit,
+    )
+
+
+def _away(job: JobRow) -> Away | None:
+    if job.status != JobStatus.QUEUED or job.trouble_since is None or job.wake_at is None:
+        return None
+    # A fault of our own leaves the name of an earlier outage where it was.
+    only_away = job.outages and not job.failures
+    return Away.model_validate(
+        {
+            "with": job.trouble_with if only_away else "",
+            "since": job.trouble_since,
+            "tries_again_at": job.wake_at,
+        }
     )
 
 

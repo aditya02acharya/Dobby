@@ -265,6 +265,8 @@ def as_recorded(check: str) -> dict[str, dict[str, Any]]:
         "brief.read": command | {"version": 2, "clause_ids": ["cls_1"]},
         "question.asked": {"question_id": "qst_1", "asked": False, "text": "How long?"},
         "question.answered": {"question_id": "qst_1"},
+        "ask.answered": {"ask_id": "ask_1", "act": "change"},
+        "ask.taken_back": {"ask_id": "ask_1"},
         "command.received": command | {"kind": "steer"},
         "command.applied": command | {"kind": "steer", "step": 3},
         "command.withdrawn": command | {"withdrawn": True},

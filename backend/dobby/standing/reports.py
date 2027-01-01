@@ -84,6 +84,7 @@ class RunReports:
             now = self._clock.now()
             delivery.reported_at = now
             row.last_change = news or NOTHING_NEW
+            delivery.news = news
             delivery.told = _is_news(row.notify, job.status, news)
             if not await pause_if_it_keeps_failing(session, self._endings, row, job, now):
                 await self._events.append(

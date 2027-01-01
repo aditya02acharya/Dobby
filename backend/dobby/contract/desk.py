@@ -15,6 +15,7 @@ class Attention(Contract):
     # "question" | "approval" | "limit" | "day_limit" | "model" | "fault"
     # | "outage" (of a model) | "away" (something else that is down)
     # | "tool_change" | "unknown_action" | "standing"
+    # | "result" (an ended job asks something)
     kind: str
     job_id: str | None  # none for what concerns no job, or several of them
     job_title: str

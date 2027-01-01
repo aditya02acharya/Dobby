@@ -86,14 +86,24 @@ async def require_job(
     raise Forbidden("Only an owner or an approver named for this job may decide this.")
 
 
-async def names_of_changers(session: AsyncSession, job: JobRow) -> list[str]:
-    """Who gets through `Authority.CHANGE`: the requester first, then the owners."""
+async def may(session: AsyncSession, person: Person, job: JobRow, authority: Authority) -> bool:
+    try:
+        await require_job(session, person, job.id, authority)
+    except Forbidden:
+        return False
+    return True
+
+
+async def names_of(session: AsyncSession, job: JobRow, authority: Authority) -> list[str]:
+    """Who gets through it, among those who may change the job: the requester first, then the
+    owners."""
+    may_not = [Role.VIEWER] if authority == Authority.CHANGE else [Role.VIEWER, Role.MEMBER]
     query = (
         select(PersonRow.name)
         .where(
             or_(
                 PersonRow.role == Role.OWNER,
-                (PersonRow.id == job.requested_by_id) & (PersonRow.role != Role.VIEWER),
+                (PersonRow.id == job.requested_by_id) & PersonRow.role.not_in(may_not),
             )
         )
         .order_by((PersonRow.id == job.requested_by_id).desc().nulls_last(), PersonRow.name)

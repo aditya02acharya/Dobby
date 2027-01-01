@@ -1,8 +1,8 @@
 """Jobs: the brief, limits, deliverables, evidence, checks, approvals and spending."""
 
-from typing import TYPE_CHECKING, Annotated, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from .base import Amount, Contract, Money, Timestamp
@@ -352,6 +352,7 @@ class Check(Contract):
     accepted_finding: str = ""  # what it said then
     objection: str = ""  # why the agent left the work as it is, in its own words
     judged_again: bool = False  # the same work was judged once more, without that reason
+    was: CheckStatus | None = None  # of a stale one: how it ended before the work changed
 
 
 class Gap(Contract):
@@ -502,6 +503,16 @@ class Stall(Contract):
     response: str  # what the engine is doing about it
 
 
+class Away(Contract):
+    """What the job needs did not answer, or something broke. It tries again by itself."""
+
+    model_config = ConfigDict(serialize_by_alias=True)
+
+    what: Literal["model", "sandbox", ""] = Field(alias="with")  # "" when it is neither, or both
+    since: Timestamp
+    tries_again_at: Timestamp
+
+
 # --- Spending -----------------------------------------------------------------------
 
 
@@ -625,6 +636,7 @@ class JobDetail(JobCard):
     spend: SpendSummary
     time: TimeSummary
     stall: Stall | None = None
+    away: Away | None = None  # only while it stands in the queue because of that
     outcome: Outcome | None = None
     if_stopped_now: Outcome | None = None  # what the gate would decide at this moment
     news: str | None = None  # what a run found that the one before did not; None: not recorded

@@ -8,6 +8,7 @@ from dobby.checks.context import CheckContext
 from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, could_not_run, failed, passed
 from dobby.checks.reviewing import judge_requirement
+from dobby.checks.spots import about_claims, of_claims
 from dobby.checks.vouching import without_vouching
 from dobby.checks.words import count, every, quoted
 from dobby.contract import CheckMethod, CheckStatus, Claim, ClaimKind, Conflict, Proof, Support
@@ -56,6 +57,8 @@ class CitationsSupport(Checker):
                 text_proof("Claims", lines),
                 plain=f"This is not what its source says: {quoted(first.text, most=120)}",
             )
+            spots = await of_claims(ctx, wrong)
+            result = replace(result, spots=spots, about=about_claims(wrong))
         elif unjudged:
             why = review.stopped_by or "The reviewer gave no usable answer."
             result = could_not_run(
@@ -75,14 +78,7 @@ class CitationsSupport(Checker):
             result = passed(f"{hold} supported.")
         else:
             result = passed("No claim here rests on a passage, so there was nothing to judge.")
-        return CheckResult(
-            result.status,
-            result.summary,
-            result.proofs,
-            reviewer=", ".join(sorted(reviewers)),
-            same_model_review=own,
-            plain=result.plain,
-        )
+        return replace(result, reviewer=", ".join(sorted(reviewers)), same_model_review=own)
 
 
 def _backed(claim: Claim) -> bool:
@@ -156,7 +152,26 @@ class ConclusionsFollow(Checker):
             ),
         )
         plain = quote(result, "This does not follow from what it rests on:")
-        return replace(result, plain=_NUMBERED.sub("", plain))
+        wrong = _pointed_to(result, own)
+        return replace(
+            result,
+            plain=_NUMBERED.sub("", plain),
+            spots=await of_claims(ctx, wrong),
+            about=about_claims(wrong),
+        )
+
+
+def _pointed_to(result: CheckResult, conclusions: Sequence[Claim]) -> list[int]:
+    """Which conclusion a reviewer found wrong, by the words it copied from the list."""
+    where = _pointed_at(result)
+    if result.status != CheckStatus.FAILED or not where:
+        return []
+    named = [each.number for each in conclusions if f"Conclusion {each.number} (" in where]
+    return (named or [each.number for each in conclusions if where in each.text])[:1]
+
+
+def _pointed_at(result: CheckResult) -> str:
+    return next((each.content for each in result.proofs if each.label == "Where"), "")
 
 
 async def _printed(ctx: CheckContext, claims: Sequence[Claim]) -> dict[str, str]:
@@ -198,7 +213,7 @@ def _with_basis(claim: Claim, claims: dict[int, Claim], guesses: Mapping[str, st
 
 def quote(result: CheckResult, about: str) -> str:
     """The sentence that a reviewer pointed to, behind words that say what is wrong with it."""
-    where = next((each.content for each in result.proofs if each.label == "Where"), "")
+    where = _pointed_at(result)
     failed_there = result.status == CheckStatus.FAILED and where
     return f"{about} {quoted(where.lstrip('- '), most=120)}" if failed_there else ""
 
@@ -234,7 +249,7 @@ class ConflictsDisclosed(Checker):
             return passed("No disagreement was found between the sources it relies on.")
         if not hidden:
             return passed(f"{count(len(conflicts), 'disagreement')} explained in the text.")
-        return failed(
+        result = failed(
             f"The text does not say that sources disagree: {hidden[0].summary}",
             *[
                 Proof(
@@ -246,6 +261,13 @@ class ConflictsDisclosed(Checker):
                 )
                 for each in hidden
             ],
+        )
+        at_stake = {id_ for each in hidden for id_ in each.claim_ids}
+        numbers = [each.number for each in ctx.records.claims if each.id in at_stake]
+        return replace(
+            result,
+            spots=await of_claims(ctx, numbers),
+            about=(*(f"conflict:{each.id}" for each in hidden), *about_claims(numbers)),
         )
 
 

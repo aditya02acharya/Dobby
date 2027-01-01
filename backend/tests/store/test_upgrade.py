@@ -356,5 +356,6 @@ async def test_what_0002_left_is_kept_and_says_that_nothing_more_was_recorded(se
     detail = await services.jobs.detail("job_x")
     [round_one] = detail.rounds
     assert detail.outcome is not None
-    assert detail.outcome.digest == Digest()
-    assert round_one.outcome == detail.outcome
+    assert detail.outcome.digest != Digest(), "read from its record"
+    assert await _read(database, "SELECT digest, digest_basis FROM outcomes") == [({}, "")]
+    assert round_one.outcome == detail.outcome.model_copy(update={"digest": Digest()})

@@ -10,9 +10,11 @@ from fastapi.routing import APIRoute
 
 from dobby.api import choices, desk, hooks, jobs, materials, rounds, standing, system, why
 from dobby.contract import (
+    Ask,
     ClauseOrigin,
     CommandKind,
     CommandTiming,
+    Digest,
     JobStatus,
     KeptAnswer,
     StandingWrite,
@@ -69,6 +71,9 @@ ROUTES: list[tuple[str, str, Any, set[str]]] = [
     ("PUT", "/jobs/{ended_id}/people", {}, CHANGES),
     ("POST", "/jobs/{job_id}/questions/{question_id}/answer", {"answer": "2026"}, CHANGES),
     ("PUT", "/jobs/{ended_id}/verdict", {"correct": True}, CHANGES),
+    ("POST", "/jobs/{ended_id}/asks/{ask_id}/answer", {"words": "In 2026."}, CHANGES),
+    ("DELETE", "/jobs/{ended_id}/asks/{ask_id}/answer", None, CHANGES),
+    ("POST", "/jobs/{ended_id}/changes", {}, CHANGES),
     ("DELETE", "/jobs/{job_id}", None, CHANGES),
     ("GET", "/desk", None, ANYONE),
     ("POST", "/desk/seen", None, ANYONE),
@@ -95,12 +100,16 @@ async def ids(services, people, model) -> dict[str, str]:
     file = await services.files.intake("offer.txt", b"Forty euros.", ann.id)
     clause = ClauseRow(job_id=job.id, number=1, text="Brief", origin=ClauseOrigin.READ)
     question = point(job.id, now)
+    covers = ["matter:agreed"]
+    asked = Ask(id="ask_1", text="Which year?", only_they_have_it=True, covers=covers)
     outcome = OutcomeRow(
         job_id=ended.id,
         round=ended.round,
         status=JobStatus.COMPLETE,
         headline="Done.",
         decided_at=now,
+        digest=Digest(asks=[asked]).model_dump(mode="json"),
+        digest_basis="as it was decided",
     )
     first = RoundRow(
         job_id=ended.id, number=1, by=ann.name, opened_at=now, closed_at=now, model=MODEL
@@ -141,6 +150,7 @@ async def ids(services, people, model) -> dict[str, str]:
         "number": "1",
         "ref": "l1",
         "question_id": question.id,
+        "ask_id": asked.id,
         "standing_id": work.id,
     }
 

@@ -86,3 +86,17 @@ async def test_a_cancelled_run_is_not_what_the_next_one_is_compared_with(office)
     await run(office, work, FARES)
     assert (await office.read(work.id)).last_change == "Nothing new."
     assert await office.news(work.id) == [1, 3]
+
+
+async def test_each_run_keeps_what_was_new_in_it(office):
+    work = await office.add(every_day_at_ten())
+    await run(office, work, FARES)
+    await run(office, work, FARES.replace("41", "38"))
+    await run(office, work, FARES.replace("41", "38"))
+    details = [await office.services.jobs.detail(job.id) for job in await office.jobs(work.id)]
+    first, second, third = [each.news for each in details]
+    assert first
+    assert second
+    assert "38 euros" in second
+    assert "38 euros" not in first
+    assert third == ""

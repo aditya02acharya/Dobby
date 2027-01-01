@@ -4,13 +4,13 @@ import time
 
 import pytest
 
+from dobby.checks.asking import over_parts
 from dobby.checks.headings import ABOVE, HEADLINE, of_file, of_part
 from dobby.checks.kinds.arithmetic import figures_worked_out
 from dobby.checks.kinds.confidence import unfounded_confidence
 from dobby.checks.kinds.documents import headings
 from dobby.checks.kinds.links import _written
-from dobby.checks.pointing import Shown
-from dobby.checks.reviewing import _over_parts
+from dobby.checks.pointing import Pointer, Shown
 from dobby.checks.vouching import vouching_lines, without_vouching
 from dobby.checks.words import count, listed
 from dobby.gateway.errors import ContextOverflow
@@ -249,9 +249,19 @@ async def test_a_part_of_a_long_work_says_that_it_is_one() -> None:
         return part
 
     work = "\n".join(f"Line {number} of the long report." for number in range(1_000))
-    await _over_parts(work, one)
+    await over_parts(work, one)
     assert len(asked) > 1
     assert [each.splitlines()[0] for each in asked] == [
         of_part(number, len(asked)) for number in range(1, len(asked) + 1)
     ]
-    assert await _over_parts("Short.", one) == ["Short."]
+    assert await over_parts("Short.", one) == ["Short."]
+
+
+def test_a_place_in_a_picture_is_its_number_and_what_in_it() -> None:
+    shown = Shown("Costs in 2026", pages=[1, 2])
+    assert shown.shows(Pointer("", 2, "the legend"))
+    assert shown.shows(Pointer("page 2, the legend"))
+    assert shown.shows(Pointer("Costs in 2026"))
+    assert not shown.shows(Pointer("", 3, "the legend")), "there are two pictures"
+    assert not shown.shows(Pointer("page 9, the legend"))
+    assert not shown.shows(Pointer("", 2, "")), "a whole page is no place"

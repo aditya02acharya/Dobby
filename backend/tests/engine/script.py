@@ -40,6 +40,11 @@ def is_met(request: ModelRequest) -> Reply:
     return answer(request, verdict="met", seen="It is there.", quote=some_words(request.last_user))
 
 
+def has_nothing_to_add(request: ModelRequest) -> Reply:
+    """About work that has ended, so code says what is open."""
+    return answer(request, asks=[], corrections=[], looks=[], holds="", rests_on="")
+
+
 def in_text(tool: str, **arguments: Any) -> Reply:
     """A tool call written out, as a model without tool calling makes it."""
     call = json.dumps({"name": tool, "arguments": arguments})
@@ -76,6 +81,7 @@ class Script:
     review: Behaviour = is_met
     rules: Behaviour = answer  # the list of rules in a file that has to be followed
     amend: Behaviour = answer  # what is read out of an instruction; nothing, unless a test says so
+    digest: Behaviour = has_nothing_to_add
     seen: list[ModelRequest] = field(default_factory=list)
     error: Exception | None = None  # a mistake in the test, which `Engine.until` raises
 
@@ -97,6 +103,8 @@ class Script:
             return self.review(request)
         if request.wants("lines", "substantial"):
             return self.amend(request)
+        if request.wants("asks", "corrections"):
+            return self.digest(request)
         if request.wants("rules"):
             return self.rules(request)
         if request.wanted_schema:

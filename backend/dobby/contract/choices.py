@@ -22,12 +22,15 @@ class ChoiceCriterion(Contract):
     importance: Importance
     said: str = ""  # the person's words that say how much it counts
     set_by: str = ""  # who set it on the page. Empty, like `said`: Dobby assumed it
+    limit_at: float | None = None  # where the limit lies on the scale of its values, 0 to 1
+    less_is_better: bool | None = None  # None where nothing is measured
 
 
 class ChoiceValue(Contract):
     text: str  # as a reader wants it: "8 to 14 weeks". Empty: nobody knows it
     claim: int | None = None  # the statement it comes from
     reason: str = ""  # or why Dobby judged it so
+    at: list[float] = []  # its place on that scale, or both ends of a range. Empty: it has none
 
 
 class ChoiceOption(Contract):

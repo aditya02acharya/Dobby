@@ -62,7 +62,7 @@ async def test_a_requirement_not_met_is_partial(world: World, reviewer: Scripted
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
     first = outcome.gaps[0]
-    assert outcome.headline == f"{first.text.removesuffix('.')}, and 1 more thing is open."
+    assert outcome.headline == "Letter", "what is open stands in the digest"
     assert "Requirement 1, “Compares prices per unit”" in first.finding
     assert first.text.startswith("“Compares prices per unit” is not met: nothing says so")
     assert first.clause_id
@@ -213,8 +213,7 @@ async def test_a_guess_does_not_block_and_reaches_the_outcome(
     outcome = await world.decide()
     assert outcome.status == JobStatus.COMPLETE
     assert [(each.ref, each.text) for each in outcome.guesses] == [("p1", "Portugal")]
-    assert f"Dobby assumed: Portugal. {why}" in outcome.disclosures
-    assert not any("Spain" in each for each in outcome.disclosures)
+    assert not any("Portugal" in each for each in outcome.disclosures), "it is said once"
     assert outcome.sent == [sent.id]
 
 

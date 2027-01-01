@@ -7,8 +7,10 @@ from typing import Any
 import pytest
 from sqlalchemy import event
 
+from dobby.checks.records import load
 from dobby.contract import (
     ActionStatus,
+    Ask,
     ClauseEdit,
     ClauseOrigin,
     CommandEdit,
@@ -20,7 +22,7 @@ from dobby.contract import (
     VersionCreate,
 )
 from dobby.core.errors import Conflict
-from dobby.store.tables import ActionRow, ClauseRow, JobRow, QuestionRow, RoundRow
+from dobby.store.tables import ActionRow, AskAnswerRow, ClauseRow, JobRow, QuestionRow, RoundRow
 from tests.support.points import point
 
 from .test_rounds import FRENCH, LETTER, detail, finished, revise, say, stop
@@ -319,3 +321,26 @@ async def test_a_job_with_many_rounds_is_read_without_their_states(world, review
         event.remove(engine, "before_cursor_execute", note)
     several = [each for each in asked if "FROM rounds" in each and "rounds.checks" in each]
     assert all("LIMIT" in each or "rounds.number =" in each for each in several)
+
+
+async def test_what_was_decided_goes_with_the_round_that_is_taken_back(world, reviewer, clock):
+    await finished(world, clock)
+    word = await revise(world, clock, "Take the second one.")
+    ask = Ask(id="ask_1", text="Which one?", covers=[], answers=[])
+    await world.add(
+        AskAnswerRow(
+            job_id=world.job_id, round=1, ask_id="ask_1", asked=ask.model_dump(mode="json"),
+            words="The second.", by="Ann", at=clock.now(), command_id=word.id,
+        )
+    )  # fmt: skip
+
+    async def counts() -> int:
+        settings = await world.services.preferences.get()
+        async with world.services.database.session() as session:
+            return len((await load(session, settings, world.job_id)).ask_answers)
+
+    assert await counts() == 1
+    await world.services.commands.change(
+        world.job_id, word.id, CommandEdit(withdrawn=True), world.owner
+    )
+    assert await counts() == 0

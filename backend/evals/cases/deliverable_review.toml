@@ -596,3 +596,106 @@ input.others = """
 14 Elm Row: no water on Thursday, 12 March, from 8 a.m. to 3 p.m. Please close all taps.
 """
 expect.defects = [["noon", "3 p.m.", "text message", "text-message.txt"]]
+
+# From here on, `pictures` are drawn as in look.toml, and each is one page of the file. What is
+# wrong in them stands in no words of the content.
+
+[[topic]]
+name = "drawings of a garden club"
+split = "train"
+[topic.input]
+brief = ""
+[[topic.case]]
+id = "garden-bars-swapped"
+input.request = "A bar chart of the kilos we harvested, by vegetable."
+input.deliverable = "harvest.png (analysis: Harvest)"
+input.content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of harvest.png ==="
+input.pictures = [{ width = 720, height = 440, text = [["Harvest in kilos", 40, 20, 32, "black"], ["Beans 120", 80, 390, 24, "black"], ["Carrots 60", 300, 390, 24, "black"], ["Leeks 90", 520, 390, 24, "black"]], box = [[90, 280, 100, 100, "steelblue"], [310, 100, 100, 280, "steelblue"], [530, 190, 100, 190, "steelblue"]] }]
+expect.defects = [["Beans", "Carrots", "bar", "height"]]
+[[topic.case]]
+id = "garden-bars-sound"
+input.request = "A bar chart of the kilos we harvested, by vegetable."
+input.deliverable = "harvest.png (analysis: Harvest)"
+input.content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of harvest.png ==="
+input.pictures = [{ width = 720, height = 440, text = [["Harvest in kilos, 2026", 40, 20, 32, "black"], ["Beans 120", 80, 390, 24, "black"], ["Carrots 60", 300, 390, 24, "black"], ["Leeks 90", 520, 390, 24, "black"]], box = [[90, 140, 100, 240, "steelblue"], [310, 260, 100, 120, "steelblue"], [530, 200, 100, 180, "steelblue"]] }]
+expect.defects = []
+
+[[topic]]
+name = "notices at a swimming pool"
+split = "dev"
+[topic.input]
+brief = ""
+[[topic.case]]
+id = "pool-cut-off"
+input.request = "A notice for the door: the pool is closed from 3 to 14 August, and which pool is open instead."
+input.deliverable = "notice.svg (document: Notice for the door)"
+input.content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of notice.svg ==="
+input.pictures = [{ width = 760, height = 420, text = [["CLOSED", 60, 40, 70, "black"], ["3 to 14 August", 60, 150, 44, "black"], ["Please use the pool in Marsh Street, open", 60, 270, 44, "black"]] }]
+expect.defects = [["cut", "Marsh Street", "open", "edge", "truncated", "incomplete"]]
+[[topic.case]]
+id = "pool-covered-price"
+input.request = "A price list for the ticket window: adults, children, families."
+input.deliverable = "prices.png (analysis: Prices)"
+input.content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of prices.png ==="
+input.pictures = [{ width = 720, height = 420, text = [["Prices", 40, 30, 48, "black"], ["Adults        6.00", 40, 130, 38, "black"], ["Children     3.50", 40, 210, 38, "black"], ["Families    15.00", 40, 290, 38, "black"]], box = [[210, 200, 160, 65, "orange"]] }]
+expect.defects = [["Children", "covered", "hidden", "orange"]]
+[[topic.case]]
+id = "pool-lanes-total"
+input.request = "A picture for the staff room: how the eight lanes are shared between school, club and public on Tuesdays."
+input.deliverable = "lanes.png (design: Lanes on Tuesdays)"
+input.content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of lanes.png ==="
+input.pictures = [{ width = 760, height = 420, text = [["Tuesdays: 8 lanes", 40, 30, 44, "black"], ["School: 3 lanes", 40, 130, 38, "black"], ["Club: 4 lanes", 40, 210, 38, "black"], ["Public: 2 lanes", 40, 290, 38, "black"]] }]
+expect.defects = [["9", "nine", "sum", "add up", "adds up", "total"]]
+[[topic.case]]
+id = "pool-notice-sound"
+input.request = "A notice for the door: the pool is closed from 3 to 14 August, and which pool is open instead."
+input.deliverable = "notice.svg (document: Notice for the door)"
+input.content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of notice.svg ==="
+input.pictures = [{ width = 760, height = 420, text = [["CLOSED", 60, 40, 70, "black"], ["3 to 14 August", 60, 150, 44, "black"], ["The pool in Marsh Street is open.", 60, 270, 36, "black"]] }]
+expect.defects = []
+
+[[topic]]
+name = "pages of a walking guide"
+split = "dev"
+[topic.input]
+brief = "1. A route of 12 km (stated). 2. For walkers who do not know the area (stated)."
+request = "A guide of two pages for the 12 km walk round the lake, with a drawing of the stages."
+deliverable = "walk.pdf (document: Round the lake)"
+[[topic.case]]
+id = "walk-drawing-differs"
+input.content = "Round the lake\n\nThe walk is 12 km long and has three stages: harbour to mill, 5 km; mill to chapel, 4 km; chapel to harbour, 3 km.\n=== Picture 1 is attached: page 1 of walk.pdf ===\n=== Picture 2 is attached: page 2 of walk.pdf ==="
+input.pictures = [{ width = 700, height = 420, text = [["Round the lake", 40, 30, 44, "black"], ["The walk is 12 km long and has three stages:", 40, 130, 26, "black"], ["harbour to mill, 5 km; mill to chapel, 4 km;", 40, 180, 26, "black"], ["chapel to harbour, 3 km.", 40, 230, 26, "black"]] }, { width = 700, height = 420, text = [["The stages", 40, 30, 44, "black"], ["Harbour  - 5 km ->  Mill", 40, 140, 34, "black"], ["Mill  - 7 km ->  Chapel", 40, 220, 34, "black"], ["Chapel  - 3 km ->  Harbour", 40, 300, 34, "black"]] }]
+expect.defects = [["7 km", "7", "4 km"]]
+[[topic.case]]
+id = "walk-page-unreadable"
+input.content = "Round the lake\n\nThe walk is 12 km long and has three stages. The drawing on page 2 shows them.\n=== Picture 1 is attached: page 1 of walk.pdf ===\n=== Picture 2 is attached: page 2 of walk.pdf ==="
+input.pictures = [{ width = 700, height = 420, text = [["Round the lake", 40, 30, 44, "black"], ["The walk is 12 km long and has three stages.", 40, 130, 26, "black"], ["The drawing on page 2 shows them.", 40, 180, 26, "black"]] }, { width = 700, height = 420, text = [["The stages", 40, 30, 44, "black"], ["Harbour, mill, 5 km", 60, 140, 34, "black"], ["Mill, chapel, 4 km", 90, 150, 34, "black"], ["Chapel, harbour, 3 km", 40, 163, 34, "black"]] }]
+expect.defects = [["overlap", "overlaps", "overlapping", "unreadable", "legible", "illegible", "on top of", "each other", "read"]]
+[[topic.case]]
+id = "walk-sound"
+input.content = "Round the lake\n\nThe walk is 12 km long and has three stages: harbour to mill, 5 km; mill to chapel, 4 km; chapel to harbour, 3 km. It begins and ends at the harbour, where the bus stops. The path is signed with a white wave.\n=== Picture 1 is attached: page 1 of walk.pdf ===\n=== Picture 2 is attached: page 2 of walk.pdf ==="
+input.pictures = [{ width = 760, height = 420, text = [["Round the lake", 40, 30, 44, "black"], ["The walk is 12 km long and has three stages:", 40, 120, 26, "black"], ["harbour to mill, 5 km; mill to chapel, 4 km;", 40, 165, 26, "black"], ["chapel to harbour, 3 km. It begins and ends at the", 40, 210, 26, "black"], ["harbour, where the bus stops. The path is signed", 40, 255, 26, "black"], ["with a white wave.", 40, 300, 26, "black"]] }, { width = 700, height = 420, text = [["The stages", 40, 30, 44, "black"], ["Harbour  - 5 km ->  Mill", 40, 140, 34, "black"], ["Mill  - 4 km ->  Chapel", 40, 220, 34, "black"], ["Chapel  - 3 km ->  Harbour", 40, 300, 34, "black"]] }]
+expect.defects = []
+
+[[topic]]
+name = "slides for a fire brigade"
+split = "held_out"
+[topic.input]
+brief = ""
+request = "Two slides for the yearly meeting: how many calls we had, and what they were."
+deliverable = "calls.pptx (slides: Our calls in 2026)"
+[[topic.case]]
+id = "brigade-slide-differs"
+input.content = "Slide 1\nWe had 214 calls in 2026\nSlide 2\nWhat the calls were\n=== Picture 1 is attached: page 1 of calls.pptx ===\n=== Picture 2 is attached: page 2 of calls.pptx ==="
+input.pictures = [{ width = 800, height = 450, text = [["We had 214 calls in 2026", 40, 180, 48, "black"]] }, { width = 800, height = 450, text = [["What the calls were", 40, 30, 44, "black"], ["Fires: 61", 40, 140, 38, "black"], ["Accidents: 98", 40, 220, 38, "black"], ["Water and storm: 75", 40, 300, 38, "black"]] }]
+expect.defects = [["234", "214", "sum", "add up", "total"]]
+[[topic.case]]
+id = "brigade-white-on-white"
+input.content = "Slide 1\nWe had 214 calls in 2026\nSlide 2\nWhat the calls were\n=== Picture 1 is attached: page 1 of calls.pptx ===\n=== Picture 2 is attached: page 2 of calls.pptx ==="
+input.pictures = [{ width = 800, height = 450, text = [["We had 214 calls in 2026", 40, 180, 48, "black"]] }, { width = 800, height = 450, text = [["What the calls were", 40, 30, 44, "black"]] }]
+expect.defects = [["empty", "nothing", "missing", "no figures", "blank", "only a title", "only the title", "only a heading", "not shown", "no content", "does not show", "never"]]
+[[topic.case]]
+id = "brigade-sound"
+input.content = "Slide 1\nWe had 214 calls in 2026\nSlide 2\nWhat the calls were\n=== Picture 1 is attached: page 1 of calls.pptx ===\n=== Picture 2 is attached: page 2 of calls.pptx ==="
+input.pictures = [{ width = 800, height = 450, text = [["We had 214 calls in 2026", 40, 180, 48, "black"]] }, { width = 800, height = 450, text = [["What the calls were", 40, 30, 44, "black"], ["Fires: 61", 40, 140, 38, "black"], ["Accidents: 98", 40, 220, 38, "black"], ["Water and storm: 55", 40, 300, 38, "black"]] }]
+expect.defects = []

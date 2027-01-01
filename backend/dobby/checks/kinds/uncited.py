@@ -4,15 +4,20 @@ import asyncio
 import re
 from base64 import b64encode
 from collections.abc import Sequence
+from dataclasses import replace
 
 from sqlalchemy import select
 
 from dobby.checks.context import CheckContext
+from dobby.checks.opening import suffix
+from dobby.checks.records import Subject
 from dobby.checks.registry import Checker, CheckResult, Stage, Watch, passed
-from dobby.checks.reviewing import MOST_PICTURES, Ask, judge_requirement
+from dobby.checks.reviewing import Ask, judge_requirement
+from dobby.checks.seeing import MOST_PICTURES, Picture
 from dobby.checks.vouching import without_vouching
 from dobby.contract import CheckMethod, ClaimKind, DeliverableKind
 from dobby.deliverables.exports.packages import read_package
+from dobby.deliverables.formats import PICTURES
 from dobby.deliverables.looks.words import words_of_look
 from dobby.evidence.figures import Figure, figures, spelled_figures
 from dobby.evidence.marks import statements, uncited, without_markers
@@ -42,6 +47,11 @@ class FactsAreCited(Checker):
     stage = Stage.REVIEW
     kinds = FACTUAL
     watches = frozenset({Watch.FILE, Watch.CLAIMS})
+
+    def applies(self, subject: Subject) -> bool:
+        """Not to a picture: it has no sentences, and no place for a marker beside them."""
+        file = subject.deliverable
+        return super().applies(subject) and not (file and suffix(file.filename) in PICTURES)
 
     async def run(self, ctx: CheckContext) -> CheckResult:
         text = without_vouching(await ctx.text())
@@ -110,13 +120,10 @@ class FactsAreCited(Checker):
         if not pictures:
             result = await judge_requirement(ctx, material, ask(clause))
         listing = text_proof("Sentences without a citation", candidates)
-        return CheckResult(
-            result.status,
-            result.summary,
-            (*result.proofs, listing),
-            "" if result.status == "failed" else result.resolution,
-            result.reviewer,
-            result.same_model_review,
+        return replace(
+            result,
+            proofs=(*result.proofs, listing),
+            resolution="" if result.status == "failed" else result.resolution,
             plain=quote(result, "Nothing shows where this comes from:"),
         )
 
@@ -132,7 +139,7 @@ async def _said_by_look(ctx: CheckContext) -> str:
     return " ".join(words_of_look(base).split())
 
 
-async def _looked_at(ctx: CheckContext) -> list[str]:
+async def _looked_at(ctx: CheckContext) -> list[Picture]:
     """The pictures of the person that a model saw during the work, the last ones when many."""
     looked = ToolCallRow.data["looked"]["sha256"].astext
     query = select(looked).where(ToolCallRow.job_id == ctx.records.job.id, looked.is_not(None))
@@ -140,7 +147,7 @@ async def _looked_at(ctx: CheckContext) -> list[str]:
         found = await session.scalars(query.order_by(ToolCallRow.number.desc()))
         last = list(dict.fromkeys(found))[:MOST_PICTURES]
     data = [await ctx.bench.blobs.get(sha) for sha in last]
-    return [f"data:image/jpeg;base64,{b64encode(each).decode()}" for each in data]
+    return [Picture(f"data:image/jpeg;base64,{b64encode(each).decode()}") for each in data]
 
 
 def _unmarked(text: str) -> list[str]:
@@ -167,7 +174,11 @@ type _Statement = tuple[set[str], list[Figure]]  # the words it uses, and the fi
 def _said(ctx: CheckContext) -> list[_Statement]:
     records = ctx.records
     own = said_by_people(
-        records.job.request, records.instructions, records.questions, records.clauses
+        records.job.request,
+        records.instructions,
+        records.questions,
+        records.clauses,
+        records.ask_answers,
     )
     return [(stems(part), [*figures(part), *spelled_figures(part)]) for part in own]
 

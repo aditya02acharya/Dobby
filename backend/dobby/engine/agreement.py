@@ -57,9 +57,11 @@ def agreement(
     previous: str = "",
     kept: Sequence[str] = (),
     deliverables: Sequence[Deliverable] = (),
+    done: str = "",
 ) -> list[Part]:
     """`previous`: the result of the last run of standing work. `kept`: lessons of earlier work.
-    `deliverables`: with the wording that stays."""
+    `deliverables`: with the wording that stays. `done`: what has happened outside, because it
+    must not happen a second time."""
     is_lead = records.strand.role == StrandRole.LEAD
     said = in_view(records.commands, records.clauses)
     parts = [
@@ -76,6 +78,7 @@ def agreement(
         Part("questions", wording.questions(records.questions, records.clauses), what="points"),
         Part("choices", wording.choices(records.choices), what="choices, and what counts in them"),
         Part("lessons", "\n".join(f"- {each}" for each in kept), what="from earlier work"),
+        Part("done", done, "actions", "what was done outside"),
         Part(
             "deliverables",
             wording.deliverables(deliverables) if is_lead else "",

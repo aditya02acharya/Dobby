@@ -8,7 +8,7 @@ File contents follow within a day (`store.garbage`) and the job's workspace with
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, delete, exists, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -28,6 +28,7 @@ from dobby.store.job_state import held_by_worker, is_final
 from dobby.store.session import Database
 from dobby.store.tables import (
     ActionRow,
+    AskAnswerRow,
     FileRow,
     JobFileRow,
     JobRow,
@@ -150,7 +151,10 @@ class Removal:
         A new job holds the files it names, so those are passed over. One that let go of them just
         now has them already, which only a second statement sees.
         """
-        used = exists().where(JobFileRow.file_id == FileRow.id)
+        handed_over = AskAnswerRow.materials.contains(
+            func.jsonb_build_array(func.jsonb_build_object("file_id", FileRow.id))
+        )
+        used = or_(exists().where(JobFileRow.file_id == FileRow.id), exists().where(handed_over))
         cutoff = self._clock.now() - _LOOSE_FILES_KEPT
         old = select(FileRow.id).where(FileRow.uploaded_at < cutoff, ~used).limit(_MOST_FILES)
         async with self._database.session() as session:

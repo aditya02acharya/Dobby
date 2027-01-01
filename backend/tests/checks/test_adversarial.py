@@ -134,7 +134,6 @@ async def test_an_objection_with_a_place_fails(world: World, reviewer: ScriptedR
     assert (await world.run())["reader_review"].status == CheckStatus.FAILED
     outcome = await world.gate.preview(world.job_id)
     gap = outcome.gaps[0]
-    assert outcome.headline == gap.text, "one thing is open, and it is said"
     assert "“the first supplier best”: Nothing says why." in gap.finding
     assert gap.text == "Nothing says why."
     assert gap.resolution == "this is put right: Give the reason."

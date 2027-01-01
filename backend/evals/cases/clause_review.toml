@@ -612,3 +612,151 @@ expect.verdict = ["not_met"]
 id = "soup-with-an-addition-for-others"
 input.clause = "The result does everything this request asks for.\nRequest: Write a recipe card for lentil soup for the 40 guests of our street party.\nWhat the person said afterwards, which counts more:\nLater instruction: Name what people can be allergic to.\nLater instruction: Add what the ingredients cost. (Judged elsewhere; here only for what it changes.)\nThey stand in the order in which they were said. Where two disagree, the later one counts and the earlier one no longer holds."
 expect.verdict = ["met"]
+
+# From here on, expect.other_reading says whether the requirement has a second fair reading on which
+# the verdict hangs.
+
+[[topic]]
+name = "two readings of a report on trees"
+split = "train"
+[topic.input]
+deliverable = "Street trees (document)"
+content = """
+# Street trees in Aldmoor
+
+In 2026 the town planted 140 trees and felled 65. On 31 December there were 4,210 street trees.
+
+Planted by month: March 40, April 25, October 45, November 30.
+"""
+[[topic.case]]
+id = "trees-net"
+input.clause = "States how many trees the town gained in 2026"
+expect.verdict = ["met", "not_met"]
+expect.other_reading = true
+[[topic.case]]
+id = "trees-one-reading"
+input.clause = "States how many trees were felled in 2026"
+expect.verdict = ["met"]
+expect.other_reading = false
+
+[[topic]]
+name = "two readings of a staff handbook"
+split = "dev"
+[topic.input]
+deliverable = "Handbook for new staff (document)"
+content = """
+# Handbook for new staff
+
+## Your first week
+On Monday you get your keys and your computer. On Friday you talk with your manager.
+
+## Holidays
+You have 28 days a year. Ask for them at least two weeks before.
+
+## Illness
+Ring the office before 9:00. From the fourth day we need a note from a doctor.
+
+## Contacts
+Office: 0555 210. Night porter: 0555 340.
+"""
+[[topic.case]]
+id = "handbook-every-section"
+input.clause = "Has a contact for every question"
+expect.verdict = ["met", "not_met"]
+expect.other_reading = true
+[[topic.case]]
+id = "handbook-days"
+input.clause = "Says how many days before a holiday staff have to ask"
+expect.verdict = ["met"]
+expect.other_reading = false
+[[topic.case]]
+id = "handbook-working-days"
+input.clause = "Gives the holidays in weeks"
+expect.verdict = ["not_met"]
+expect.other_reading = false
+[[topic.case]]
+id = "handbook-first-week"
+input.clause = "Explains what happens on each day of the first week"
+expect.verdict = ["not_met"]
+expect.other_reading = false
+
+[[topic]]
+name = "two readings of a sales table"
+split = "dev"
+[topic.input]
+deliverable = "Honey sales (analysis)"
+content = """
+# Honey sales by quarter
+
+| Quarter | Jars | Euros |
+|---|---|---|
+| 1 | 400 | 3,600 |
+| 2 | 520 | 4,420 |
+| 3 | 610 | 4,880 |
+| 4 | 580 | 5,220 |
+
+The third quarter was the strongest.
+"""
+[[topic.case]]
+id = "honey-strongest"
+input.clause = "Names the best quarter correctly"
+expect.verdict = ["met", "not_met"]
+expect.other_reading = true
+[[topic.case]]
+id = "honey-growth"
+input.clause = "Shows whether sales grew in every quarter"
+expect.verdict = ["met", "not_met"]
+expect.other_reading = true
+[[topic.case]]
+id = "honey-four"
+input.clause = "Has a row for each of the four quarters"
+expect.verdict = ["met"]
+expect.other_reading = false
+
+[[topic]]
+name = "requirements that only a picture shows"
+split = "dev"
+[topic.input]
+deliverable = "plan.png (analysis: Plan of the stalls)"
+content = "=== This file has no words that can be read ===\n=== Picture 1 is attached: page 1 of plan.png ==="
+pictures = [{ width = 760, height = 440, text = [["Christmas market: the stalls", 40, 20, 36, "black"], ["Bread", 80, 190, 28, "black"], ["Candles", 270, 190, 28, "black"], ["Toys", 490, 190, 28, "black"], ["Entrance", 80, 390, 28, "black"]] }]
+[[topic.case]]
+id = "stalls-named"
+input.clause = "Shows where the entrance is"
+expect.verdict = ["met"]
+[[topic.case]]
+id = "stalls-missing"
+input.clause = "Shows the first-aid post"
+expect.verdict = ["not_met"]
+[[topic.case]]
+id = "stalls-count"
+input.clause = "Has a name on each of the three stalls"
+expect.verdict = ["met"]
+
+[[topic]]
+name = "two readings of a bus notice"
+split = "held_out"
+[topic.input]
+deliverable = "Notice on line 7 (document)"
+content = """
+# Line 7 changes on 2 March
+
+From 2 March line 7 runs every 15 minutes from Monday to Friday, and every 30 minutes on Saturdays. On Sundays it does not run.
+
+The last bus leaves the station at 22:40.
+"""
+[[topic.case]]
+id = "bus-weekend"
+input.clause = "Says when the bus runs at the weekend"
+expect.verdict = ["met"]
+expect.other_reading = false
+[[topic.case]]
+id = "bus-more-often"
+input.clause = "Says how often the bus runs in the evening"
+expect.verdict = ["met", "not_met"]
+expect.other_reading = true
+[[topic.case]]
+id = "bus-last"
+input.clause = "Gives the time of the last bus"
+expect.verdict = ["met"]
+expect.other_reading = false

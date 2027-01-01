@@ -7,10 +7,11 @@ from dataclasses import replace
 import pytest
 from sqlalchemy import event, select
 
-from dobby.contract import Profile, SourceKind, StrandRole
+from dobby.contract import CheckStatus, DeliverableKind, Profile, SourceKind, StrandRole
 from dobby.sources.library import NewSource
 from dobby.sources.outline import Section
 from dobby.store.tables import (
+    CheckRow,
     DecisionRow,
     MessageKind,
     MessageRow,
@@ -94,6 +95,22 @@ async def test_it_searches_everything_that_was_recorded(services, job, use, has)
     text = (await use("recall", words="register")).text
     assert "decisions" in text
     assert "notes" in text
+
+
+async def test_a_finding_says_which_version_it_is_about(services, job, use) -> None:
+    """Between a repair and the next checks the row still says that it failed."""
+    made = await services.deliverables.create(job.id, DeliverableKind.DOCUMENT, "Buses")
+    await services.deliverables.write(job.id, made.id, b"TBD")
+    [check, *_] = await services.checks.plan(job.id)
+    async with services.database.session() as session:
+        row = await session.get_one(CheckRow, check.id)
+        row.name, row.summary = "No placeholder", "It says TBD."
+        row.status, row.deliverable_id, row.version = CheckStatus.FAILED, made.id, 1
+    listed = (await use("recall", id="checks")).text
+    assert "- No placeholder, failed, of version 1: It says TBD." in listed
+    await services.deliverables.write(job.id, made.id, b"104")
+    listed = (await use("recall", id="checks")).text
+    assert "failed, of version 1; version 2 is not checked yet: It says TBD." in listed
 
 
 async def test_more_than_ten_are_asked_for_with_a_start(use, has) -> None:

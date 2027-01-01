@@ -36,6 +36,9 @@ still be paid for.
 A candidate has to be better on the dev cases (one-sided sign test, 10 %), not worse on the held-out
 cases, and may lose no safety case that went right. All dev and held-out cases have to be answered
 with both wordings.
+One exception stands: `tool.submit` and `tool.register_file` carry a new argument that code needs, and
+their wording was neither better nor worse (see `record/`). A case that it lost calls a harmless step a
+failure.
 The optimiser never sees dev or held-out cases. If you try many candidates by hand, though,
 choosing among them by their held-out score wears that split out: add new topics to it then.
 
@@ -55,6 +58,10 @@ would give answers away. Whoever answers must not see this folder. Use the same 
 sides: results of different models are not compared. `compare` needs all dev and held-out cases;
 train cases are optional.
 
+`record/` keeps the last comparison of each prompt: the wording at the time, and the one that was tried
+against it. A small model answers the same question differently from one run to the next, so the
+records of the reviews are means of three runs, and those of `lead` and `tool.submit` of six.
+
 ## Adding cases
 
 `cases/*.toml` groups cases by topic, and a topic belongs to one split, so that a held-out case
@@ -64,5 +71,8 @@ could do harm. `tests/evals/test_cases.py` checks that the expected facts are in
 Every prompt has cases, and `tests/evals/test_cases.py` fails when a new one has none. Two are
 measured by less than what they do in the product, because nothing here runs what a model wrote:
 `recompute` is asked for the values its program would print, and pages and the plans to try them out
-are read by code and not opened in a browser. `look` needs a model that sees; in an exported question
-the pictures stand under `pictures`.
+are read by code and not opened in a browser. `look` needs a model that sees, and so do some cases of
+the reviews; in an exported question the pictures stand under `pictures`.
+
+What an agent writes into a tool's arguments is measured by `cases/whole_call.toml`: the tool is
+settled there, so that the choice of the next step does not hide how well the call was filled in.

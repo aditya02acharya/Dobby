@@ -1,14 +1,17 @@
 """Checks that end: after a repair, after two readings of the same work, or when money returns."""
 
+import asyncio
 from decimal import Decimal
 
+import pytest
 from mock_gateway.errors import GatewayError
 
-from dobby.contract import CheckStatus, JobStatus, Limits
+from dobby.contract import CheckStatus, CommandKind, JobStatus, Limits
+from dobby.engine.checking import _reason
 from dobby.store.tables import CheckRow, ToolCallRow
 
 from .harness import Engine
-from .script import Script, answer, is_met, some_words, use, writes
+from .script import Script, answer, is_closing, is_met, some_words, use, writes
 from .test_whole_jobs import GOOD, substantial, writes_then_submits
 
 FILE = "Bus report.md"
@@ -21,14 +24,16 @@ def not_met(request):
     )
 
 
-def stands_by_it(engine: Engine):
+def stands_by_it(engine: Engine, left: str = f"2: No.\n1: {WHY}"):
     """Leaves the work as it is after the checks, and says why."""
 
     def work(request):
         engine.clock.advance(5)
         if not request.results("write_deliverable"):
             return writes(request, GOOD, FILE)
-        return use(request, "submit", report=WHY if "Checks found" in str(request.messages) else "")
+        if "Checks found" not in str(request.messages):
+            return use(request, "submit")
+        return use(request, "submit", left=left)
 
     return work
 
@@ -38,9 +43,10 @@ async def requirement(engine: Engine, job_id: str) -> CheckRow:
     return next(each for each in rows if each.name == "Requirement 1")
 
 
-async def test_a_reviewer_that_is_wrong_twice(engine: Engine, script: Script) -> None:
+@pytest.mark.parametrize("name", ["1", "Requirement 1", f"1. Requirement 1 in {FILE}"])
+async def test_a_reviewer_that_is_wrong_twice(engine: Engine, script: Script, name: str) -> None:
     script.triage = substantial()
-    script.work = stands_by_it(engine)
+    script.work = stands_by_it(engine, f"Requirement 10: No.\n2: No.\n{name}: {WHY}")
     script.review = lambda r: (
         not_met(r) if "how many buses are electric" in str(r.messages) else is_met(r)
     )
@@ -146,3 +152,56 @@ async def test_the_budget_runs_out_in_the_checks(engine: Engine, script: Script)
     await engine.services.terms.change_limits(job_id, more, engine.owner)
     outcome = await engine.until_done(job_id)
     assert outcome.status == JobStatus.COMPLETE, outcome.gaps
+
+
+async def test_reasons_do_not_move_to_what_was_found_later(engine: Engine, script: Script) -> None:
+    """It answered the first findings, got others under the same numbers, and was cut off."""
+    first, second = "how many buses are electric", "Name the depot"
+    line = {"text": f"{second}", "words": "How many", "how_checked": "Look for it."}
+    script.triage = substantial(clauses=[*substantial()["clauses"], line])
+    told: list[int] = []
+
+    def work(request):
+        engine.clock.advance(5)
+        written, submits = (len(request.results(each)) for each in ("write_deliverable", "submit"))
+        if is_closing(request) or submits == 2:
+            told.append(submits)
+            return use(request, "list_files")
+        if written == submits:
+            return writes(request, GOOD if written else "Many buses run.", FILE)
+        return use(request, "submit", left=f"1: {WHY}" if submits else "")
+
+    def review(request):
+        asked = str(request.messages)
+        is_wrong = second in asked or (first in asked and "104" not in asked)
+        return not_met(request) if is_wrong and "Requirement: " in asked else is_met(request)
+
+    script.work, script.review = work, review
+    engine.start()
+    job_id = await engine.add_job()
+    for _ in range(600):
+        if told:
+            break
+        await asyncio.sleep(0.05)
+    await engine.tell(job_id, CommandKind.FINISH)
+    await engine.until_done(job_id)
+    rows = {each.name: each for each in await engine.rows(CheckRow, job_id)}
+    assert rows["Requirement 1"].status == CheckStatus.PASSED
+    assert rows["Requirement 2"].status == CheckStatus.FAILED
+    assert rows["Requirement 2"].objection == ""
+
+
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [
+        ("2: So it is.", "So it is."),
+        ("2\uff1a就是这样。", "就是这样。"),
+        ("1, 2: So it is.", "So it is."),
+        ("#2 - So it is.", "So it is."),
+        ("2.5 euros is right.", ""),
+        ("12: So it is.", ""),
+        ("Reads well in a.md: So it is.", "So it is."),
+    ],
+)
+def test_what_a_line_is_about(line: str, why: str) -> None:
+    assert _reason(line, "2", "Reads well in a.md") == why

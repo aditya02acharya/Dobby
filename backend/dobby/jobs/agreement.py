@@ -4,12 +4,14 @@ from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dobby.contract import Brief, Clause, ClauseOrigin, StrandRole
+from dobby.contract import Brief, Clause, ClauseOrigin, SaidLater, StrandRole
 from dobby.store.events import EventLog
 from dobby.store.tables import BriefRow, ClauseRow, JobRow, QuestionRow, StrandRow
+
+from .accepted import accept_no_longer
 
 
 async def read_brief(session: AsyncSession, job_id: str) -> Brief:
@@ -57,6 +59,39 @@ async def add_version(
     data = {"version": brief.version} | data
     await events.append(session, job.id, "brief.changed", data, author)
     return brief
+
+
+async def say_later(
+    session: AsyncSession,
+    events: EventLog,
+    job: JobRow,
+    clause: ClauseRow,
+    said: SaidLater,
+    by: str,
+    at: datetime,
+) -> None:
+    """An answer about a line stands beside it. The line keeps its text: the words count more, and
+    a person can reword it."""
+    clause.changed_by = [*clause.changed_by, said.model_dump(mode="json")]
+    await accept_no_longer(session, [clause.id])
+    data = {"clause_id": clause.id, "number": clause.number, "changes": ["changed by an answer"]}
+    note = f"Line {clause.number} changed by an answer."
+    await add_version(session, events, job, by, at, note, data)
+
+
+async def agree_on(
+    session: AsyncSession, events: EventLog, job: JobRow, text: str, by: str, at: datetime
+) -> None:
+    """What somebody says that the result has to be, where no line said it."""
+    query = select(func.max(ClauseRow.number)).where(ClauseRow.job_id == job.id)
+    number = (await session.scalar(query) or 0) + 1
+    clause = ClauseRow(
+        job_id=job.id, number=number, text=text, origin=ClauseOrigin.WRITTEN, round=job.round
+    )
+    session.add(clause)
+    await session.flush()
+    data = {"clause_id": clause.id, "number": number, "changes": ["added"]}
+    await add_version(session, events, job, by, at, f"Line {number} added.", data)
 
 
 async def points_give_way(session: AsyncSession, clause: ClauseRow, command_id: str) -> None:

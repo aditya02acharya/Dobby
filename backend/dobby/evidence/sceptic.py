@@ -131,7 +131,16 @@ class Sceptic:
             found.conflicts += 1
 
 
-_VERDICTS = {"contradicts": Support.CONTRADICTED, "qualifies": Support.OVERSTATED}
+_VERDICTS = {
+    "contradicts": Support.CONTRADICTED,
+    "qualifies": Support.OVERSTATED,
+    "other_question": Support.OVERSTATED,  # the statement does not say which of the two it answers
+}
+_VERBS = {
+    "contradicts": "contradicts this statement",
+    "qualifies": "limits this statement",
+    "other_question": "answers another question than this statement",
+}
 
 
 def describe(source: SourceRow) -> str:
@@ -142,8 +151,7 @@ def describe(source: SourceRow) -> str:
 
 
 def _summary(suspect: Suspect, source: SourceRow, challenge: Challenge) -> str:
-    verb = "contradicts" if challenge.kind == "contradicts" else "limits"
-    return f"“{source.title}” {verb} this statement: {suspect.words}"
+    return f"“{source.title}” {_VERBS[challenge.kind]}: {suspect.words}"
 
 
 def _positions(
@@ -161,7 +169,8 @@ def _positions(
         )
         for each in suspect.evidence
     ]
-    theirs = ConflictPosition(value=quote, source_id=source.id, note=challenge.why)
+    note = f"{challenge.says}: {challenge.why}" if challenge.says else challenge.why
+    theirs = ConflictPosition(value=quote, source_id=source.id, note=note)
     return [*ours, theirs]
 
 

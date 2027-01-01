@@ -11,6 +11,7 @@ from dobby.actions.policy import Policy
 from dobby.budget.errors import PriceUnknown
 from dobby.budget.ledger import Budget
 from dobby.checks import Checks, Gate
+from dobby.checks.digest import Digests
 from dobby.connections.service import Connections
 from dobby.contract import ModelInfo, Phase
 from dobby.core.clock import Clock
@@ -90,6 +91,7 @@ class Kit:
     looks: Looks
     checks: Checks
     gate: Gate
+    digests: Digests
     rounds: Rounds
     kept: KeptInJobs
     sources: Sources

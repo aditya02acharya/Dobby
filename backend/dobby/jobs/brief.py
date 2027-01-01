@@ -30,7 +30,7 @@ from dobby.store.session import Database
 from dobby.store.tables import ClauseRow, DecisionRow, JobRow, QuestionRow
 
 from .accepted import accept_no_longer
-from .agreement import add_version, points_about, points_stand_again, read_brief
+from .agreement import add_version, points_about, points_stand_again, read_brief, say_later
 from .choices import take_answer
 
 
@@ -151,7 +151,7 @@ class Briefs:
             question.answer, question.agreed = text, agreed
             question.answered_by, question.answered_at = person.name, now
             if for_later_runs:
-                await keep(session, job, question, person, now)
+                await keep(session, job, question.text, text, person, now)
             job.updated_at = now
             await self._materials.add(session, job, materials, person)
             data = {"question_id": question_id}
@@ -168,8 +168,7 @@ class Briefs:
     async def _carry_to_the_line(
         self, session: AsyncSession, job: JobRow, question: QuestionRow, person: Person
     ) -> None:
-        """A yes makes the assumed line theirs. Another answer stands beside the line, which keeps
-        its text: the words count more, and a person can reword it."""
+        """A yes makes the assumed line theirs. Another answer stands beside it."""
         clause = await session.get(ClauseRow, question.clause_id) if question.clause_id else None
         if clause is None or not clause.active:
             return
@@ -178,11 +177,9 @@ class Briefs:
                 clause.origin = ClauseOrigin.CONFIRMED
                 await self._new_version(session, job, person, clause, ["confirmed"])
             return
-        words = f"{question.text} {question.answer}"
-        later = SaidLater(command_id=question.id, words=words)
-        clause.changed_by = [*clause.changed_by, later.model_dump(mode="json")]
-        await accept_no_longer(session, [clause.id])
-        await self._new_version(session, job, person, clause, ["changed by an answer"])
+        later = SaidLater(command_id=question.id, words=f"{question.text} {question.answer}")
+        now = self._clock.now()
+        await say_later(session, self._events, job, clause, later, person.name, now)
 
     async def _go_on(self, session: AsyncSession, job: JobRow, person: Person) -> None:
         if job.waiting_for == "question" and not await awaits_answer(session, job.id):

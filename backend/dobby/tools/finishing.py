@@ -24,12 +24,15 @@ _TOO_LONG = "The headline is too long. Say it in at most 20 words, and hand in a
 class SubmitArguments(Arguments):
     headline: str = Field(
         default="",
-        description="The result in one sentence of at most 20 words, as the work has it.",
+        description="The result as the work has it, in 20 words at most.",
     )
     report: str = Field(
         default="",
         max_length=20_000,
-        description="Open points and what would settle them. An assistant gives its findings here.",
+        description="Open points and what would settle them. An assistant: its findings.",
+    )
+    left: str = Field(
+        default="", description='Why findings stay as they are, a line each: "2: reason"'
     )
 
 
@@ -59,7 +62,10 @@ class Submit(BuiltIn):
             if not await self._was_told(ctx, _TOO_LONG):
                 raise ToolFailed(_TOO_LONG)
             headline = ""  # code words the result then: a sentence is not worth another step
-        return ToolResult("Handed in for checking.", {"report": args.report, "headline": headline})
+        return ToolResult(
+            "Handed in for checking.",
+            {"report": args.report, "headline": headline, "left": args.left},
+        )
 
     async def _was_told(self, ctx: ToolContext, words: str) -> bool:
         """Whether this agent has been sent back with these words before."""

@@ -82,7 +82,7 @@ async def _known(ctx: CheckContext, given: Given) -> str:
         "Dobby",  # stands in the properties of whatever it writes
         records.job.request,
         *(clause.text for clause in records.active_clauses),
-        *(said.text for said in records.instructions),
+        *(said.text for said in records.typed),
         *(question.answer or "" for question in records.questions),
     ]
     quotable = [each for each in records.sources if each.id not in records.barred]

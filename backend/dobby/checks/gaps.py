@@ -45,6 +45,21 @@ def gap(group: Sequence[PlannedCheck]) -> Gap:
 # --- For whoever decides --------------------------------------------------------------------------
 
 
+def plain_finding(planned: PlannedCheck) -> str:
+    """What was found, uncut, for where the line of the brief stands beside it already."""
+    row = planned.row
+    is_exact = planned.status == CheckStatus.FAILED and _words_of(planned).wrong == FINDING
+    if row is None or not (planned.subject.clause or row.plain or is_exact):
+        return _said(planned)
+    found = row.plain or row.summary
+    return plainly(found, comma=_comma(planned), most=len(found) + 1)
+
+
+def is_it_right(planned: PlannedCheck) -> str:
+    """What the check would have shown: "Nobody could check whether …" goes on with it."""
+    return _about_it(_words_of(planned).whether, planned)
+
+
 def _said(planned: PlannedCheck) -> str:
     """One sentence about the result, without the name of the check."""
     row, words = planned.row, _words_of(planned)

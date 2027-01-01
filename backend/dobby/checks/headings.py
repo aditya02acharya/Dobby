@@ -18,8 +18,17 @@ def of_part(number: int, parts: int) -> str:
     )
 
 
+NO_WORDS = "=== This file has no words that can be read ==="
+
+
+def of_picture(number: int, page: int, filename: str) -> str:
+    shows = f": page {page} of {filename}" if filename else ""
+    return f"=== Picture {number} is attached{shows} ==="
+
+
 PUT_IN = re.compile(
-    rf"^(?:{re.escape(ABOVE)}|{re.escape(HEADLINE)}|=== File: .* ==="
+    rf"^(?:{re.escape(ABOVE)}|{re.escape(HEADLINE)}|{re.escape(NO_WORDS)}|=== File: .* ==="
+    r"|=== Picture \d+ is attached.* ==="
     r"|=== Part \d+ of \d+ of a long work\. .* ===)$",
     re.MULTILINE,
 )

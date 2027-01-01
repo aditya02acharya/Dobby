@@ -9,10 +9,10 @@ from dataclasses import astuple
 from typing import Any
 
 from dobby.choices.view import as_contract, matter_of
-from dobby.contract import MaterialUse
+from dobby.contract import ActionStatus, MaterialUse
 from dobby.core.canonical import fingerprint
 from dobby.sources.said import answered
-from dobby.store.tables import ClaimRow, DeliverableRow
+from dobby.store.tables import ActionRow, ClaimRow, DeliverableRow
 
 from .records import JobRecords, Subject
 from .registry import Checker, Watch
@@ -123,9 +123,16 @@ def _limits(subject: Subject) -> dict[str, Any]:
 
 def _actions(subject: Subject) -> list[Any]:
     return [
-        [row.id, row.fingerprint, row.status, row.receipt, row.decided_by]
+        [row.id, row.fingerprint, *_became(subject.records, row), row.decided_by]
         for row in subject.records.actions
     ]
+
+
+def _became(records: JobRecords, row: ActionRow) -> list[Any]:
+    """The end of a job closes what is still open, which says nothing new about the result."""
+    if row.status == ActionStatus.VOIDED and records.cut_short(row):
+        return [ActionStatus.APPROVED if row.decided_by else ActionStatus.PROPOSED, ""]
+    return [row.status, row.receipt]
 
 
 def _locks(subject: Subject) -> list[Any]:

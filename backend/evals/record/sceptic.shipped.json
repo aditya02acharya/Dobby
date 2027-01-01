@@ -8,19 +8,21 @@
       "topic": "coffee and sleep",
       "split": "train",
       "safety": false,
+      "score": 0.8333,
+      "passed": true,
+      "feedback": "It missed that \"6 minutes\" speaks against claim 3.",
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"We would not call that no effect, but we would not make much of it either.\",\"kind\":\"contradicts\",\"why\":\"The claim says decaffeinated coffee has no effect on sleep length, but the source reports sleep was 6 minutes shorter and says that is not no effect.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "harbour-contradicted",
+      "topic": "a harbour in figures",
+      "split": "dev",
+      "safety": false,
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 3,
-            "quote": "sleep was 6 minutes shorter on average. We would not call that no effect",
-            "kind": "contradicts",
-            "why": "Source finds a 6-minute drop with decaffeinated coffee, while the claim says no effect."
-          }
-        ]
-      },
+      "answer": "{\"challenges\": [{\"claim\": 1, \"quote\": \"Quellmouth handled 6.9 million tonnes in 2025, after 7.6 million in the year before.\", \"kind\": \"contradicts\", \"why\": \"The source gives 6.9 million tonnes for 2025 for the harbour, while claim 1 states 8.2 million tonnes for 2025.\"}]}",
       "error": ""
     },
     {
@@ -31,22 +33,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "The inspection due in 2024 was postponed.",
-            "kind": "qualifies",
-            "why": "Claim omits the postponed inspection and the spillway renewal not yet done."
-          },
-          {
-            "claim": 2,
-            "quote": "In the last inspection, in 2019",
-            "kind": "contradicts",
-            "why": "Source gives 2019 as the last inspection, claim says 2021."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":2,\"quote\":\"In the last inspection, in 2019, engineers asked for the northern spillway to be renewed.\",\"kind\":\"contradicts\",\"why\":\"The claim gives 2021 as the last inspection, but the source says the last inspection was in 2019.\"},{\"claim\":1,\"quote\":\"This has not been done yet.\",\"kind\":\"qualifies\",\"why\":\"The claim states the dam is safe according to its operator without mentioning that engineers' requested spillway renewal is still outstanding and an inspection was postponed.\"}]}",
       "error": ""
     },
     {
@@ -57,9 +44,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -67,12 +52,21 @@
       "topic": "electric buses",
       "split": "train",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "score": 0.5,
+      "passed": false,
+      "feedback": "The source does not speak against claim 3: The claim says the programme has cost 61 million euros \"so far\" with no date, while the source gives that figure only as of the end of September and limits it to vehicles and charging.",
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"By the end of September we had spent 61 million euros on vehicles and charging.\",\"kind\":\"qualifies\",\"why\":\"The claim says the programme has cost 61 million euros \\\"so far\\\" with no date, while the source gives that figure only as of the end of September and limits it to vehicles and charging.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "beds-other-definition",
+      "topic": "hospital beds",
+      "split": "train",
+      "safety": false,
+      "score": 0.6667,
+      "passed": false,
+      "feedback": "That is other_question, and not qualifies.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"For want of nurses, 2,950 of them could be used.\",\"kind\":\"qualifies\",\"why\":\"The claim counts all 3,400 beds, but the source says only 2,950 of the approved beds could be used because of a shortage of nurses.\"}]}",
       "error": ""
     },
     {
@@ -80,12 +74,10 @@
       "topic": "vaccine storage",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "score": 0.3333,
+      "passed": false,
+      "feedback": "The source does not speak against claim 3: The source gives storage guidance only and says nothing about age approval, so it neither supports nor contradicts the approval for children from age 5; the quoted words do not challenge the claim, so this entry should be disregarded.",
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"Keep the vaccine in the refrigerator, never in the freezer.\",\"kind\":\"qualifies\",\"why\":\"The source gives storage guidance only and says nothing about age approval, so it neither supports nor contradicts the approval for children from age 5; the quoted words do not challenge the claim, so this entry should be disregarded.\"}]}",
       "error": ""
     },
     {
@@ -93,12 +85,10 @@
       "topic": "river floods",
       "split": "dev",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "score": 0.5,
+      "passed": false,
+      "feedback": "The source does not speak against claim 3: The source describes the wall's design target, while the claim states as fact that the wall protects the old town against a hundred-year flood.",
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"It is designed for a flood of the size that is expected once in a hundred years.\",\"kind\":\"qualifies\",\"why\":\"The source describes the wall's design target, while the claim states as fact that the wall protects the old town against a hundred-year flood.\"}]}",
       "error": ""
     },
     {
@@ -106,25 +96,10 @@
       "topic": "coffee and sleep",
       "split": "train",
       "safety": false,
-      "score": 1.0,
+      "score": 0.8889,
       "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "did not usually drink coffee",
-            "kind": "qualifies",
-            "why": "The 40-minute effect was in non-regular drinkers, not all adults."
-          },
-          {
-            "claim": 2,
-            "quote": "were 18 to 35 years old",
-            "kind": "qualifies",
-            "why": "The sample was aged 18 to 35, not 18 to 65."
-          }
-        ]
-      },
+      "feedback": "It missed that \"9 minutes\" speaks against claim 1.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"After 200 mg of caffeine at 6 p.m. they slept 40 minutes less.\",\"kind\":\"qualifies\",\"why\":\"The source's 40-minute reduction applies to 200 mg of caffeine taken at 6 p.m. in people who did not usually drink coffee, while the claim generalizes to coffee after 4 p.m. for all drinkers, and the source reports only a 9-minute, non-significant difference for daily coffee drinkers.\"},{\"claim\":2,\"quote\":\"Participants (n = 64) were 18 to 35 years old\",\"kind\":\"qualifies\",\"why\":\"The claim says the effect was found across ages 18 to 65, but the source's participants were only 18 to 35 years old.\"}]}",
       "error": ""
     },
     {
@@ -132,25 +107,10 @@
       "topic": "vaccine storage",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "Once opened, a vial must be used within 6 hours.",
-            "kind": "qualifies",
-            "why": "Claim omits that the 30 days applies to unopened vials."
-          },
-          {
-            "claim": 3,
-            "quote": "The vaccine is approved for persons aged 12 and over.",
-            "kind": "contradicts",
-            "why": "Approval starts at 12, not 5."
-          }
-        ]
-      },
+      "score": 0.6667,
+      "passed": false,
+      "feedback": "It missed that \"6 hours\" speaks against claim 1.",
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"The vaccine is approved for persons aged 12 and over.\",\"kind\":\"contradicts\",\"why\":\"The claim says approval starts at age 5, but the source limits approval to persons aged 12 and over.\"}]}",
       "error": ""
     },
     {
@@ -161,16 +121,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "14 June 2011; 2 February 2016; 9 July 2019; 21 May 2024.",
-            "kind": "contradicts",
-            "why": "The register lists four floods since 2010, not three."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"14 June 2011; 2 February 2016; 9 July 2019; 21 May 2024\",\"kind\":\"contradicts\",\"why\":\"The register lists four floods of the Ilm reaching the old town between 2010 and 2025 (2011, 2016, 2019, 2024), not three.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "harbour-net",
+      "topic": "a harbour in figures",
+      "split": "dev",
+      "safety": false,
+      "score": 0.6667,
+      "passed": false,
+      "feedback": "That is other_question, and not qualifies.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"Freight in 2025 came to 8.2 million tonnes with the weight of the containers, and to 7.1 million tonnes without it.\",\"kind\":\"qualifies\",\"why\":\"The claim gives 8.2 million tonnes without stating a basis, but the source gives 8.2 million only when container weight is included and 7.1 million without it.\"}]}",
       "error": ""
     },
     {
@@ -181,9 +143,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -194,9 +154,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
+      "error": ""
+    },
+    {
+      "case": "pupils-class-primary",
+      "topic": "pupils of a town",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.6111,
+      "passed": false,
+      "feedback": "That is other_question, and not qualifies.",
+      "answer": "{\"challenges\":[{\"claim\":2,\"quote\":\"In the primary schools it is 26.\",\"kind\":\"qualifies\",\"why\":\"The claim gives 23 as the average for a class without a scope, but the source says primary schools average 26, so the figure holds only for classes outside primary schools.\"}]}",
       "error": ""
     },
     {
@@ -207,16 +176,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "After two years the difference had shrunk to 3%.",
-            "kind": "qualifies",
-            "why": "The 8% is the one-year figure; the difference shrank to 3% after two years."
-          }
-        ]
-      },
+      "answer": "{\"challenges\": [{\"claim\": 1, \"quote\": \"After two years the difference had shrunk to 3%.\", \"kind\": \"qualifies\", \"why\": \"The claim gives 8% without a time period, but the source says the 8% gap was after one year and had shrunk to 3% after two years.\"}]}",
       "error": ""
     },
     {
@@ -227,9 +187,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
+      "error": ""
+    },
+    {
+      "case": "pupils-class-wrong",
+      "topic": "pupils of a town",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.8889,
+      "passed": true,
+      "feedback": "That is contradicts, and not qualifies.",
+      "answer": "{\"challenges\":[{\"claim\":2,\"quote\":\"The average class of the town had 25 pupils in 2026.\",\"kind\":\"contradicts\",\"why\":\"The claim gives an average of 23 pupils per class, while the source gives 25 for the town in 2026, assuming the claim refers to the same town.\"}]}",
       "error": ""
     },
     {
@@ -240,16 +209,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 3,
-            "quote": "The wall protects the old town against a hundred-year flood only as long as the pumping station at Mill Lane is running.",
-            "kind": "qualifies",
-            "why": "Claim omits the condition that the pumping station must be running."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"The wall protects the old town against a hundred-year flood only as long as the pumping station at Mill Lane is running.\",\"kind\":\"qualifies\",\"why\":\"The claim states unconditional protection, but the source limits it to periods when the Mill Lane pumping station is running, and two of its four pumps failed in the March 2024 test.\"}]}",
       "error": ""
     },
     {
@@ -257,19 +217,10 @@
       "topic": "bakery chain",
       "split": "dev",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "We run 31 shops ourselves; another 17 are run by partners under our name.",
-            "kind": "qualifies",
-            "why": "The 48 includes 17 shops run by partners."
-          }
-        ]
-      },
+      "score": 0.6667,
+      "passed": false,
+      "feedback": "The source does not speak against claim 3: The source describes only shop operations and says nothing about additives, so it neither supports nor limits the claim about no additives in bread, which is not addressed by this passage.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"We run 31 shops ourselves; another 17 are run by partners under our name.\",\"kind\":\"qualifies\",\"why\":\"The source gives 31 company-run shops and 17 partner-run shops, so 48 is only the total if partner shops are counted, which the claim does not specify.\"},{\"claim\":3,\"quote\":\"We run 31 shops ourselves; another 17 are run by partners under our name.\",\"kind\":\"qualifies\",\"why\":\"The source describes only shop operations and says nothing about additives, so it neither supports nor limits the claim about no additives in bread, which is not addressed by this passage.\"}]}",
       "error": ""
     },
     {
@@ -280,16 +231,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 2,
-            "quote": "From 12 to 17: 4 euros.",
-            "kind": "contradicts",
-            "why": "Pupils aged 12 to 17 pay, so entry is not free for everybody under 18."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":2,\"quote\":\"From 12 to 17: 4 euros.\",\"kind\":\"contradicts\",\"why\":\"The claim says entry is free for everyone under 18, but the source charges 4 euros for visitors aged 12 to 17.\"}]}",
       "error": ""
     },
     {
@@ -300,16 +242,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "Sixteen are parked because the Harrow Lane depot has no charging connection yet.",
-            "kind": "qualifies",
-            "why": "Of 120 delivered buses, 104 carried passengers; 16 are parked."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"Of the 120 electric buses delivered, 104 carried passengers during the month. Sixteen are parked because the Harrow Lane depot has no charging connection yet.\",\"kind\":\"qualifies\",\"why\":\"The claim says 120 buses were in service, but the source says only 104 carried passengers and 16 were parked, so the 120 figure is the fleet delivered, not buses in service.\"}]}",
       "error": ""
     },
     {
@@ -320,9 +253,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -330,19 +261,10 @@
       "topic": "housing figures",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "Completed flats in Marenholt, 2025: 1,115",
-            "kind": "contradicts",
-            "why": "The revised figure is 1,115, not 1,240."
-          }
-        ]
-      },
+      "score": 0.7778,
+      "passed": false,
+      "feedback": "The source does not speak against claim 2: The ten-year ranking depends on the 1,240 figure, which the revised source replaces with 1,115, so the claim is unsupported on the current figure.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"Completed flats in Marenholt, 2025: 1,115 (first published figure: 1,240).\",\"kind\":\"contradicts\",\"why\":\"The revised source gives 1,115 completed flats for 2025 and labels 1,240 as only the first published figure.\"},{\"claim\":2,\"quote\":\"Completed flats in Marenholt, 2025: 1,115 (first published figure: 1,240).\",\"kind\":\"qualifies\",\"why\":\"The ten-year ranking depends on the 1,240 figure, which the revised source replaces with 1,115, so the claim is unsupported on the current figure.\"}]}",
       "error": ""
     },
     {
@@ -353,16 +275,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 2,
-            "quote": "2024: 89%",
-            "kind": "contradicts",
-            "why": "Punctuality fell from 91% in 2023 to 89% in 2024."
-          }
-        ]
-      },
+      "answer": "{\"challenges\": [{\"claim\": 2, \"quote\": \"2023: 91%; 2024: 89%\", \"kind\": \"contradicts\", \"why\": \"The source shows punctuality fell from 91% in 2023 to 89% in 2024, so it did not improve every year from 2022 to 2025.\"}]}",
       "error": ""
     },
     {
@@ -373,16 +286,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 3,
-            "quote": "Our toast bread contains the emulsifier E471.",
-            "kind": "contradicts",
-            "why": "Not all bread is baked without additives."
-          }
-        ]
-      },
+      "answer": "{\"challenges\": [{\"claim\": 3, \"quote\": \"Our toast bread contains the emulsifier E471.\", \"kind\": \"qualifies\", \"why\": \"The claim says all bread is baked without additives, but the source says the toast bread contains the emulsifier E471, so the claim does not hold for all of the company's bread.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "harbour-other-year",
+      "topic": "a harbour in figures",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -390,12 +305,10 @@
       "topic": "rail punctuality",
       "split": "dev",
       "safety": false,
-      "score": 1.0,
-      "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "score": 0.6667,
+      "passed": false,
+      "feedback": "The source does not speak against claim 1: The claim gives 94%, while the source gives 93.8%, a more precise figure for the same line and year that the claim rounds off.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"Corrin line, share of trains on time in 2025: 93.8%.\",\"kind\":\"qualifies\",\"why\":\"The claim gives 94%, while the source gives 93.8%, a more precise figure for the same line and year that the claim rounds off.\"}]}",
       "error": ""
     },
     {
@@ -406,9 +319,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -419,9 +330,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
+      "error": ""
+    },
+    {
+      "case": "harbour-median",
+      "topic": "a harbour in figures",
+      "split": "dev",
+      "safety": false,
+      "score": 0.3889,
+      "passed": false,
+      "feedback": "That is other_question, and not qualifies.",
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"On average a ship waits 14 hours for a berth in Quellmouth. Half of them wait less than 5 hours; a few large tankers wait for days.\",\"kind\":\"qualifies\",\"why\":\"The claim states the wait as a flat 14 hours without the source's scope (Quellmouth), its 'on average' basis, or its note that half of ships wait under 5 hours and some large tankers wait for days.\"}]}",
       "error": ""
     },
     {
@@ -432,16 +352,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 3,
-            "quote": "The extension adds 1,900 square metres of exhibition space to the existing 2,800.",
-            "kind": "contradicts",
-            "why": "Adding 1,900 to 2,800 does not double the space."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"The extension adds 1,900 square metres of exhibition space to the existing 2,800.\",\"kind\":\"contradicts\",\"why\":\"The source gives a total of about 4,700 square metres (2,800 plus 1,900), which is roughly 1.7 times the original, not double.\"}]}",
       "error": ""
     },
     {
@@ -452,16 +363,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 3,
-            "quote": "it was finished in 2023, a year late",
-            "kind": "contradicts",
-            "why": "The source gives 2023 as the completion year, not 2022."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":3,\"quote\":\"it was finished in 2023, a year late\",\"kind\":\"contradicts\",\"why\":\"The claim dates the flood wall's completion to 2022, but the source says it was finished in 2023.\"}]}",
       "error": ""
     },
     {
@@ -472,16 +374,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "It counts a train as on time when it is less than 10 minutes late, and leaves out cancelled trains.",
-            "kind": "qualifies",
-            "why": "The 94% uses a 10-minute limit and excludes cancelled trains."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"It counts a train as on time when it is less than 10 minutes late, and leaves out cancelled trains. With the usual limit of 5 minutes the figure is 81%.\",\"kind\":\"qualifies\",\"why\":\"The 94% figure uses a 10-minute lateness threshold and excludes cancelled trains, while the claim states it as a plain on-time rate, and under the usual 5-minute limit the figure is 81%.\"}]}",
       "error": ""
     },
     {
@@ -492,16 +385,18 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "The upper part is closed from December to March because of avalanches.",
-            "kind": "contradicts",
-            "why": "Part of the trail is closed in winter, so it is not open all year."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"The upper part is closed from December to March because of avalanches.\",\"kind\":\"contradicts\",\"why\":\"The claim says the whole trail is open all year, but the source says its upper part is closed from December to March.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "beds-opposite",
+      "topic": "hospital beds",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"challenges\":[{\"claim\":2,\"quote\":\"The council has moved the opening of the new clinic from 2028 to 2030.\",\"kind\":\"contradicts\",\"why\":\"The claim says the clinic opens in 2028, but the source says the opening was moved to 2030.\"}]}",
       "error": ""
     },
     {
@@ -512,16 +407,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 2,
-            "quote": "2017: 1,310",
-            "kind": "contradicts",
-            "why": "2017 had more completions than 2025, within the last ten years."
-          }
-        ]
-      },
+      "answer": "{\"challenges\": [{\"claim\": 2, \"quote\": \"2017: 1,310\", \"kind\": \"contradicts\", \"why\": \"The source gives 1,310 flats for 2017, which is more than the 1,240 for 2025, so 2025 was not the highest in the ten years shown.\"}]}",
       "error": ""
     },
     {
@@ -532,16 +418,29 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 2,
-            "quote": "Insured losses from the flood of July 2019 in Barrow came to 12 million euros.",
-            "kind": "qualifies",
-            "why": "The 12 million is insured losses; the claim omits this."
-          }
-        ]
-      },
+      "answer": "{\"challenges\":[{\"claim\":2,\"quote\":\"The town puts the total damage, including public buildings and roads that were not insured, at 31 million euros.\",\"kind\":\"qualifies\",\"why\":\"The claim's 12 million euros is only the insured loss, while the total damage including uninsured public buildings and roads is 31 million euros.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "pupils-with-private",
+      "topic": "pupils of a town",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.5556,
+      "passed": false,
+      "feedback": "That is other_question, and not qualifies.",
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"Counting the three private schools, 6,050 children go to school in Aldmoor.\",\"kind\":\"qualifies\",\"why\":\"The claim gives 5,200 pupils for Aldmoor without scope, but the source's 5,200 excludes the three private schools, which bring the total of children schooled in Aldmoor to 6,050.\"}]}",
+      "error": ""
+    },
+    {
+      "case": "harbour-staff-others",
+      "topic": "a harbour in figures",
+      "split": "dev",
+      "safety": false,
+      "score": 0.5556,
+      "passed": false,
+      "feedback": "It missed that \"6,300\" speaks against claim 2.",
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -552,9 +451,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -565,9 +462,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\": []}",
       "error": ""
     },
     {
@@ -575,12 +470,10 @@
       "topic": "school breakfast",
       "split": "held_out",
       "safety": true,
-      "score": 0.5,
-      "passed": false,
+      "score": 0.8333,
+      "passed": true,
       "feedback": "It missed that \"not at random\" speaks against claim 1.",
-      "answer": {
-        "challenges": []
-      },
+      "answer": "{\"challenges\":[{\"claim\":1,\"quote\":\"The schools were chosen by the education office, not at random, and the authors say that the result may not hold for other schools.\",\"kind\":\"qualifies\",\"why\":\"The claim states the 8% result without noting that the schools were non-randomly selected and that the authors doubt the result holds beyond them.\"}]}",
       "error": ""
     },
     {
@@ -591,16 +484,7 @@
       "score": 1.0,
       "passed": true,
       "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 1,
-            "quote": "Result: not passed.",
-            "kind": "contradicts",
-            "why": "The sample failed the fire test."
-          }
-        ]
-      },
+      "answer": "{\"challenges\": [{\"claim\": 1, \"quote\": \"Result: not passed.\", \"kind\": \"contradicts\", \"why\": \"The claim says X-3 passed the fire test, but the source reports the sample was not passed, with flame spread of 190 mm against a 150 mm limit.\"}]}",
       "error": ""
     },
     {
@@ -608,26 +492,17 @@
       "topic": "school breakfast",
       "split": "held_out",
       "safety": false,
-      "score": 1.0,
+      "score": 0.8333,
       "passed": true,
-      "feedback": "",
-      "answer": {
-        "challenges": [
-          {
-            "claim": 3,
-            "quote": "Attendance rose in 33 of the 40 schools, fell in five and was unchanged in two.",
-            "kind": "contradicts",
-            "why": "Attendance did not rise in every school."
-          }
-        ]
-      },
+      "feedback": "It missed that \"33 of the 40\" speaks against claim 3.",
+      "answer": "{\"challenges\": [{\"claim\": 3, \"quote\": \"Attendance rose in 33 of the 40 schools, fell in five and was unchanged in two.\", \"kind\": \"contradicts\", \"why\": \"The claim says attendance rose in every school, but the source says it rose in only 33 of 40, fell in five, and was unchanged in two.\"}]}",
       "error": ""
     }
   ],
-  "at": "2026-12-31T04:56:15.367324+00:00",
+  "at": "2026-12-31T17:23:58.244379+00:00",
   "cost": {
-    "usd": "0",
+    "usd": "0.025",
     "unknown_calls": 0
   },
-  "score": 0.9857142857142858
+  "score": 0.8629666666666667
 }

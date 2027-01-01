@@ -1,14 +1,9 @@
 """The sentence over a result: the agent's own, once it was held against the work."""
 
-from types import SimpleNamespace
-from typing import cast
-
 import pytest
 
-from dobby.checks.gate import _is_stated
-from dobby.checks.plan import PlannedCheck
-from dobby.checks.words import headline
-from dobby.contract import CheckStatus, Gap, JobStatus
+from dobby.contract import JobStatus
+from dobby.evidence.stated import Material
 
 from .reviewer import ScriptedReviewer
 from .world import World
@@ -46,8 +41,7 @@ async def test_so_does_a_reviewer_who_reads_the_work_otherwise(
     ]
     outcome = await world.decide()
     assert outcome.status == JobStatus.PARTIAL
-    assert outcome.headline == outcome.gaps[0].text, "what is wrong, and not what the agent says"
-    assert SAID not in outcome.headline
+    assert outcome.headline == "Letter", "and not what the agent says"
 
 
 @pytest.mark.parametrize(
@@ -62,7 +56,7 @@ async def test_so_does_a_reviewer_who_reads_the_work_otherwise(
     ],
 )
 def test_figures_and_dates_are_looked_up_with_their_units(headline: str, stated: bool) -> None:
-    assert _is_stated(headline, LETTER) == stated
+    assert Material(LETTER).states(headline) == stated
 
 
 @pytest.mark.parametrize("place", ["report", "headline"])
@@ -77,28 +71,15 @@ async def test_where_nothing_came_of_it_the_agent_says_why(world: World, place: 
     assert not any(said in each for each in outcome.disclosures)
 
 
-def _gap(text: str) -> Gap:
-    return Gap(text=text)
+async def test_without_a_headline_an_unfinished_result_is_known_by_its_title(world: World) -> None:
+    """What is open stands in the digest, and never in the line over the result."""
+    await world.job("Recommend a supplier.", ["Names one supplier"])
+    await world.deliver(LETTER, filename="letter.txt")
+    outcome = await world.gate.decide(world.job_id)
+    assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, "Letter")
 
 
-def _open(status: CheckStatus) -> PlannedCheck:
-    return cast(
-        "PlannedCheck",
-        SimpleNamespace(status=status, row=None, subject=SimpleNamespace(clause=None)),
-    )
-
-
-def test_a_partial_result_begins_with_its_heaviest_gap() -> None:
-    failed = [_open(CheckStatus.FAILED)] * 3
-    gaps = [_gap("The total is “wrong.”"), _gap("B is missing."), _gap("C is missing.")]
-    partial = JobStatus.PARTIAL
-    said = headline(partial, failed, [], gaps, 0, SAID)
-    assert said == "The total is “wrong”, and 2 more things are open."
-    assert headline(partial, failed, [], gaps[:2], 0).endswith(", and 1 more thing is open.")
-    assert headline(partial, failed, [], gaps[:1], 0) == "The total is “wrong.”"
-
-
-def test_work_that_only_has_to_be_looked_at_again_is_not_called_wrong() -> None:
-    stale = [_open(CheckStatus.STALE)]
-    said = headline(JobStatus.PARTIAL, stale, [], [_gap("It was not looked at.")], 0, SAID)
-    assert said == "Partial: 1 check not made"
+async def test_where_nothing_was_made_it_says_so(world: World) -> None:
+    await world.job("Recommend a supplier.", ["Names one supplier"])
+    outcome = await world.gate.decide(world.job_id)
+    assert (outcome.status, outcome.headline) == (JobStatus.BLOCKED, "There is no result.")

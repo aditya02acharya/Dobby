@@ -7,11 +7,13 @@ from mock_gateway.settings import Settings as MockSettings
 from mock_gateway.testing import running_gateway
 from pydantic import SecretStr
 
+from dobby.checks.gap_words import FINDING, GAP_WORDS, GapWords
 from dobby.contract import GatewayWrite
 from dobby.core.config import Settings
 from dobby.services import Services, build_services
 from tests.support.clock import FakeClock
 
+from .left import MADE_UP
 from .reviewer import ScriptedReviewer
 from .world import World
 
@@ -64,3 +66,11 @@ async def lab(
     await services.prepare()
     yield await _world(services, mock_url)
     await services.close()
+
+
+@pytest.fixture
+def made_up_words(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For the checks that `left` invents."""
+    for each in MADE_UP:
+        words = GapWords(FINDING, "it is right", "Look at it.")
+        monkeypatch.setitem(GAP_WORDS, each.key, words)

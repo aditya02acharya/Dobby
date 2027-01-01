@@ -9,8 +9,13 @@ from mock_gateway.reply import Reply
 from mock_gateway.request import ModelRequest
 from mock_gateway.scripting import answer
 
+from dobby.prompts.schemas import DigestAnswer
+
 REVIEWER = "checks/reviewer"
 WORKER = "checks/worker"
+SECOND = "checks/second"
+# Said here, because the mock would make up a picture.
+IN_WORDS: dict[str, Any] = {"picture": 0, "part": ""}
 
 
 class ScriptedReviewer:
@@ -21,10 +26,12 @@ class ScriptedReviewer:
         self.clause: Callable[[str, str], dict[str, Any]] = approve
         self.support: Callable[[str], dict[str, Any]] = lambda _: {"verdict": "supported"}
         self.problems: Callable[[str], list[dict[str, Any]]] = lambda _: []
+        self.placed: Callable[[str], dict[str, Any]] = holds
         self.rules: Callable[[str], list[dict[str, Any]]] = lambda _: []
         self.program = "print('{}')"
         self.steps: list[dict[str, Any]] = []
         self.solve: Callable[[str], list[dict[str, Any]]] = lambda _: []  # questions of a page
+        self.digest: Callable[[str], dict[str, Any]] = nothing_to_say
         self.failure: Exception | None = None
 
     def respond(self, request: ModelRequest) -> Reply:
@@ -34,11 +41,16 @@ class ScriptedReviewer:
         fields = _fields(request)
         text = "\n".join(message.text for message in request.messages if message.role == "user")
         if {"quote", "seen"} <= fields:
-            return answer(
-                request, **self.clause(_between(f"{text}\n", "Requirement: ", "\n"), shown(text))
-            )
+            said = self.clause(_between(f"{text}\n", "Requirement: ", "\n"), shown(text))
+            fair: dict[str, Any] = IN_WORDS | {"other_reading": ""} | said
+            return answer(request, **fair)
+        if {"holds", "picture"} <= fields:
+            return answer(request, **(IN_WORDS | self.placed(text)))
+        if "corrections" in fields:
+            whole = DigestAnswer.model_validate(self.digest(text))  # the mock fills gaps with words
+            return answer(request, **whole.model_dump())
         if "problems" in fields:
-            return answer(request, problems=self.problems(shown(text)))
+            return answer(request, problems=[IN_WORDS | e for e in self.problems(shown(text))])
         if "judgements" in fields:
             return answer(request, judgements=self.rules(shown(text)))
         if "program" in fields:
@@ -61,6 +73,7 @@ class ScriptedReviewer:
         return [
             Model(REVIEWER, REVIEWER, "", self.respond, vision=True),
             Model(WORKER, WORKER, "", self.respond, vision=False),
+            Model(SECOND, SECOND, "", self.respond, vision=True),
         ]
 
 
@@ -72,6 +85,16 @@ def approve(clause: str, content: str) -> dict[str, Any]:
 
 def reject(seen: str, quote: str = "") -> dict[str, Any]:
     return {"seen": seen, "quote": quote, "verdict": "not_met", "missing": "It has to be there."}
+
+
+def holds(_: str) -> dict[str, Any]:
+    """And still names no place."""
+    return {"seen": "", "holds": True, "where": ""}
+
+
+def nothing_to_say(_: str) -> dict[str, Any]:
+    """About ended work, so that code writes all of it."""
+    return {"asks": [], "corrections": [], "looks": []}
 
 
 def shown(text: str) -> str:

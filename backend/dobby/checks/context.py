@@ -67,6 +67,7 @@ class Bench:
 class Reviewer:
     model: str
     same_model: bool  # it would judge work of its own
+    second: str = ""  # another that may judge, for when the first cannot say what it means
 
 
 @dataclass

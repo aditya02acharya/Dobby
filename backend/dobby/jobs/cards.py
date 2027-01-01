@@ -15,6 +15,7 @@ from dobby.contract import (
     ActionStatus,
     CheckStatus,
     DeliverableKind,
+    Digest,
     EffectiveLimits,
     JobCard,
     Settings,
@@ -34,6 +35,8 @@ from dobby.store.tables import (
     QuestionRow,
 )
 
+from .asked import still_open
+
 _CLOSED = frozenset({CheckStatus.PASSED, CheckStatus.WAIVED})
 _LONGEST_REQUEST = 500  # characters of it on a card; a request may hold a whole document
 
@@ -46,6 +49,7 @@ class _Tally:
     kinds: list[DeliverableKind] = field(default_factory=list)
     needs: int = 0
     gaps: int = 0
+    left: Digest = field(default_factory=Digest)  # of a job that ended, without what was answered
     spent: Decimal = Decimal(0)
 
 
@@ -74,6 +78,8 @@ async def cards(session: AsyncSession, jobs: Sequence[JobRow], settings: Setting
         tallies[budget.job_id].spent = budget.spent_usd
     for job_id, gaps in await _gaps(session, ids):
         tallies[job_id].gaps = gaps
+    for job_id, left in (await still_open(session, JobRow.id.in_(ids))).items():
+        tallies[job_id].left = left
     return [_card(job, tallies[job.id], settings) for job in jobs]
 
 
@@ -98,7 +104,9 @@ def _card(job: JobRow, tally: _Tally, settings: Settings) -> JobCard:
         clauses_met=sum(_is_met(tally.by_clause[clause.id]) for clause in required),
         clauses_total=len(required),
         gaps=tally.gaps if final else 0,
-        needs=0 if final else tally.needs,
+        needs=len(tally.left.asks) if final else tally.needs,
+        not_ready=_names(tally.left, unchecked=False),
+        not_checked=_names(tally.left, unchecked=True),
         spent_usd=tally.spent,
         limit_usd=limits.budget_usd,
         nothing_new_since=job.stall["since"] if job.stall and not final else None,
@@ -108,6 +116,11 @@ def _card(job: JobRow, tally: _Tally, settings: Settings) -> JobCard:
         deliverable_kinds=list(dict.fromkeys(tally.kinds)),
         round=job.round,
     )
+
+
+def _names(left: Digest, *, unchecked: bool) -> list[str]:
+    names = [n for each in left.still_to_do if each.unchecked == unchecked for n in each.names]
+    return list(dict.fromkeys(names))
 
 
 def _limits(job: JobRow, tally: _Tally, settings: Settings) -> EffectiveLimits:

@@ -32,6 +32,7 @@ class ActionsAsApproved(Checker):
     )
     closes_when = "every action is confirmed, with a receipt, exactly as approved"
     scope = Scope.JOB
+    is_theirs = True
     watches = frozenset({Watch.ACTIONS, Watch.EVERY_FILE})
 
     def applies(self, subject: Subject) -> bool:
@@ -129,6 +130,7 @@ class PrivateStaysInside(Checker):
     description = "Nothing copied from a private source left Dobby without a person approving it."
     closes_when = "a person has approved exactly what private material goes out"
     scope = Scope.JOB
+    is_theirs = True
     watches = frozenset({Watch.ACTIONS, Watch.SOURCES, Watch.SUPPLIED})
     waive_needs = Authority.APPROVE
 

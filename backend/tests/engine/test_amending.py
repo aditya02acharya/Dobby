@@ -502,7 +502,7 @@ def _honest(request: Any) -> Any:
     pages = content.count("Page ")
     if wanted in content and pages <= 2:
         return is_met(request)
-    return answer(request, verdict="not_met", seen=f"It has {pages} pages.", quote="")
+    return answer(request, verdict="not_met", seen=f"It has {pages} pages.", quote="", picture=0)
 
 
 @pytest.mark.parametrize(("pages", "status"), [(2, JobStatus.COMPLETE), (3, JobStatus.PARTIAL)])

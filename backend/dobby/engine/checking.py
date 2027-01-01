@@ -1,15 +1,19 @@
 """The check phase: find out what is wrong, let the agent repair it, and hand over to the gate."""
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Check, CheckMethod, CheckStatus, Deliverable, Phase, StrandRole
 from dobby.core.errors import Conflict
 from dobby.store.tables import (
     CheckRow,
+    DeliverableRow,
     JobRow,
     MessageKind,
+    MessageRow,
     StrandRow,
     StrandStatus,
     ToolCallRow,
@@ -31,6 +35,10 @@ from .rules import read_rules
 from .waiting import carry_out_what_was_approved
 
 _OUTAGES = 3  # waited out before the result goes out with a check that could not be made
+# "2: ", "2. ", "1, 3: ", and with the marks of other scripts; but not "2.5 euros" or "2027-03"
+_NUMBERED = re.compile(
+    r"\W*\d+(?:\s*[,\u3001\uff0c]\s*\d+)*\s*[.):\uff0e\uff09\uff1a\u2013\u2014-](?!\d)\s*"
+)
 _READABLE = ("text", "table", "log")  # kinds of proof that are words
 
 
@@ -45,9 +53,9 @@ async def check(hold: Hold, job: JobRow) -> None:
         may_wait=job.closing_steps is None,  # nobody is asked for more at the end
         again=await _left_as_it_was(hold),
     )
-    async with hold.kit.database.session() as session:
-        if await received(session, hold.job_id):
-            return  # the person said something meanwhile, and that comes first
+    await _keep_reasons(hold, checks)
+    if await _has_mail(hold):
+        return
     strand = await lead_strand(hold)
     async with hold.kit.database.session() as session:
         is_new_work = await has_news(session, strand.id)
@@ -64,12 +72,21 @@ async def check(hold: Hold, job: JobRow) -> None:
     async with hold.write() as (session, row):
         await end_strands(session, row.id, StrandStatus.DONE, at=hold.kit.clock.now())
         why = await ended_by(session, row)
+    made = await hold.kit.digests.make(hold.job_id, why)
+    if await _has_mail(hold):  # a model can take minutes over it
+        return
     try:
-        await hold.kit.gate.decide(hold.job_id, epoch=hold.lease.epoch, ended_by=why)
+        await hold.kit.gate.decide(hold.job_id, epoch=hold.lease.epoch, ended_by=why, made=made)
     except Conflict as error:
         raise LeaseLost(hold.job_id) from error
     # The gate has reported what still waited for a decision. From here on it cannot be decided.
     await hold.kit.actions.void_open(hold.job_id, ENDED)
+
+
+async def _has_mail(hold: Hold) -> bool:
+    """Whether the person said something meanwhile, which comes first."""
+    async with hold.kit.database.session() as session:
+        return bool(await received(session, hold.job_id))
 
 
 def _can_be_repaired(check: Check) -> bool:
@@ -80,26 +97,15 @@ def _can_be_repaired(check: Check) -> bool:
 
 async def _left_as_it_was(hold: Hold) -> set[str]:
     """Reviews that failed, and for which the agent changed nothing before it handed in again. They
-    are judged once more by somebody who does not know its reason, which is kept with them."""
+    are judged once more by somebody who does not know its reason."""
     standing = await hold.kit.checks.list(hold.job_id)
     async with hold.write() as (session, job):
         if not job.repairs:
             return set()
-        handed_in = await session.scalar(
-            select(ToolCallRow)
-            .join(StrandRow, StrandRow.id == ToolCallRow.strand_id)
-            .where(
-                ToolCallRow.job_id == job.id,
-                StrandRow.role == StrandRole.LEAD,
-                ToolCallRow.tool == Submit.name,
-                ToolCallRow.state == ToolCallState.DONE,
-            )
-            .order_by(ToolCallRow.number.desc())
-            .limit(1)
-        )
+        handed_in = await _handed_in(session, job.id)
         if handed_in is None or handed_in.finished_at is None:
             return set()
-        left = {
+        return {
             check.id
             for check in standing
             if check.method == CheckMethod.REVIEW
@@ -107,10 +113,96 @@ async def _left_as_it_was(hold: Hold) -> set[str]:
             and check.ran_at is not None
             and check.ran_at < handed_in.finished_at
         }
-        for check_id in left:
-            row = await session.get_one(CheckRow, check_id)
-            row.objection = str(handed_in.data.get("report") or "")
-    return left
+
+
+async def _handed_in(session: AsyncSession, job_id: str) -> ToolCallRow | None:
+    """The last time that the lead submitted."""
+    return await session.scalar(
+        select(ToolCallRow)
+        .join(StrandRow, StrandRow.id == ToolCallRow.strand_id)
+        .where(
+            ToolCallRow.job_id == job_id,
+            StrandRow.role == StrandRole.LEAD,
+            ToolCallRow.tool == Submit.name,
+            ToolCallRow.state == ToolCallState.DONE,
+        )
+        .order_by(ToolCallRow.number.desc())
+        .limit(1)
+    )
+
+
+async def _keep_reasons(hold: Hold, checks: Sequence[Check]) -> None:
+    """Why the agent left a finding as it is stays with it, as long as the check still finds it.
+
+    Only when handing in was the last thing it did. If it went on and was cut off, its reasons are
+    about what it had been told before that, and about the work as it was.
+    """
+    async with hold.write() as (session, job):
+        handed_in = await _handed_in(session, job.id) if job.repairs else None
+        if handed_in is None or not (left := str(handed_in.data.get("left") or "")):
+            return
+        turn = await session.get_one(MessageRow, handed_in.message_id)
+        if await session.scalar(
+            select(MessageRow.id)
+            .where(
+                MessageRow.strand_id == turn.strand_id,
+                MessageRow.role == "assistant",
+                MessageRow.position > turn.position,
+            )
+            .limit(1)
+        ):
+            return
+        filenames = {
+            row.id: row.filename
+            for row in await session.scalars(
+                select(DeliverableRow).where(DeliverableRow.job_id == job.id)
+            )
+        }
+        headings = {
+            check.id: heading(check, filenames)
+            for check in checks
+            if check.status in (CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN)
+        }
+        numbers = await _numbers(session, turn, headings)
+        for check_id, name in headings.items():
+            reasons = [_reason(e, numbers.get(check_id, ""), name) for e in left.splitlines()]
+            if why := " ".join(filter(None, reasons)):
+                (await session.get_one(CheckRow, check_id)).objection = why
+
+
+async def _numbers(
+    session: AsyncSession, turn: MessageRow, headings: Mapping[str, str]
+) -> dict[str, str]:
+    """Which number each check had when its finding was last sent back before this turn."""
+    news = await session.scalars(
+        select(MessageRow)
+        .where(
+            MessageRow.strand_id == turn.strand_id,
+            MessageRow.kind == MessageKind.NEWS,
+            MessageRow.position < turn.position,
+        )
+        .order_by(MessageRow.position.desc())
+    )
+    for message in news:
+        told = str(message.raw["content"])
+        lines = {
+            check_id: re.search(rf"^(\d+)\. {re.escape(name)}: ", told, re.MULTILINE)
+            for check_id, name in headings.items()
+        }
+        if any(lines.values()):
+            return {check_id: line[1] for check_id, line in lines.items() if line}
+    return {}
+
+
+def _reason(line: str, number: str, heading: str) -> str:
+    """What the line says about this finding. Empty when it is about another."""
+    said, given = _plain(line), list[str]()
+    if numbered := _NUMBERED.match(said):
+        said, given = said[numbered.end() :], re.findall(r"\d+", numbered[0])
+    named = re.match(rf"{re.escape(heading)}(?!\w)(?: in [^:]*)?\W*", said, re.IGNORECASE)
+    if named:
+        return said[named.end() :]
+    return said if number in given else ""
 
 
 async def _time_remains(hold: Hold) -> bool:
@@ -144,15 +236,20 @@ async def _send_back(hold: Hold, strand: StrandRow, failed: Sequence[Check]) -> 
         await tell(session, strand, prompt.text, MessageKind.NEWS, step=job.step, at=now)
 
 
+def heading(check: Check, filenames: Mapping[str, str]) -> str:
+    """By which the agent can name it. `filenames` are those of the deliverables, by id."""
+    where = filenames.get(check.deliverable_id or "", "")
+    return _plain(f"{check.name} in {where}" if where else check.name)
+
+
 def failures_text(failed: Sequence[Check], deliverables: Sequence[Deliverable]) -> str:
     """Exactly what the checks said, with their proof, so that the agent need not guess."""
     names = {each.id: each.filename for each in deliverables}
     parts = []
     for number, each in enumerate(failed, 1):
-        where = names.get(each.deliverable_id or "", "")
         # On one line: the name of a file in a project may break it, and go on like words of ours.
         said = _plain(each.summary)
-        lines = [f"{number}. {each.name}{f' in {where}' if where else ''}: {said}"]
+        lines = [f"{number}. {heading(each, names)}: {said}"]
         for proof in each.proofs[:5]:
             if proof.kind not in _READABLE:
                 continue

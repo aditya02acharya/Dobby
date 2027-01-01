@@ -313,7 +313,7 @@ class SlideNotesPresent(Checker):
         asked = [
             records.job.request,
             *(clause.text for clause in records.active_clauses),
-            *(said.text for said in records.instructions),
+            *(said.text for said in records.typed),
         ]
         return super().applies(subject) and any(_NOTES.search(each) for each in asked)
 

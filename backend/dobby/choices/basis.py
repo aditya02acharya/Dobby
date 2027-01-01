@@ -15,8 +15,8 @@ from dobby.core.errors import Invalid
 from dobby.evidence.figures import figures, spelled_figures
 from dobby.evidence.normalise import normalise
 from dobby.evidence.records import ClaimRecord, load_claims
-from dobby.sources.said import answered, in_force, own_lines
-from dobby.store.tables import ClauseRow, CommandRow, JobRow, QuestionRow
+from dobby.sources.said import answered, own_lines, picked, standing, typed
+from dobby.store.tables import AskAnswerRow, ClauseRow, CommandRow, JobRow, QuestionRow
 
 from .matter import YES_OR_NO, Criterion, Value, named_in, shown
 
@@ -114,12 +114,14 @@ async def read_record(session: AsyncSession, job: JobRow) -> Record:
 
     instructions = [
         each
-        for each in in_force(await rows(CommandRow))
-        if each.kind in (CommandKind.STEER, CommandKind.REVISE) and each.text
+        for each in await rows(CommandRow)
+        if each.kind in (CommandKind.STEER, CommandKind.REVISE)
     ]
+    decisions = await rows(AskAnswerRow)
     said = [
         Said(job.request, job.created_at),
-        *(Said(each.text or "", each.at) for each in instructions),
+        *(Said(each.text, each.at) for each in typed(instructions, decisions)),
+        *(Said(picked(each), each.at) for each in standing(instructions, decisions)),
         *(
             Said(f"{each.text} {each.answer}", each.answered_at or each.asked_at)
             for each in answered(await rows(QuestionRow))

@@ -9,6 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Query
 
 from dobby.contract import (
+    AskAnswer,
     Brief,
     ClauseEdit,
     Command,
@@ -25,6 +26,7 @@ from dobby.contract import (
     Person,
     Question,
     QuestionAnswer,
+    RoundCreate,
     SpendEntry,
     TraceEvent,
     Verdict,
@@ -115,6 +117,33 @@ async def change_command(
     """Take an instruction back, or say that the brief covers it. Once a job has ended, this counts
     from its next round on."""
     return await services.commands.change(job_id, command_id, wanted, person)
+
+
+@router.post("/{job_id}/asks/{ask_id}/answer")
+async def answer_ask(
+    job_id: str, ask_id: str, wanted: AskAnswer, services: ServicesDep, person: Member
+) -> JobDetail:
+    """A question about a job that has ended. No round starts with it."""
+    await services.answers.answer(job_id, ask_id, wanted, person)
+    return await services.jobs.detail(job_id, person)
+
+
+@router.delete("/{job_id}/asks/{ask_id}/answer")
+async def take_back_answer(
+    job_id: str, ask_id: str, services: ServicesDep, person: Member
+) -> JobDetail:
+    """Until the next round has started."""
+    await services.answers.undo(job_id, ask_id, person)
+    return await services.jobs.detail(job_id, person)
+
+
+@router.post("/{job_id}/changes", status_code=201)
+async def start_changes(
+    job_id: str, wanted: RoundCreate, services: ServicesDep, person: Member
+) -> Command:
+    """One round for everything that was decided and all that is still to do. While that round is
+    under way, the same request returns what opened it."""
+    return await services.answers.start(job_id, wanted, person)
 
 
 @router.post("/{job_id}/clauses", status_code=201)

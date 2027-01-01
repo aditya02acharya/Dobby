@@ -69,9 +69,13 @@ class OpensInBrowser(WebChecker):
     key = "opens_in_browser"
     name = "It opens cleanly on a desktop and a phone"
     description = (
-        "Opened in a browser at two sizes: no script error, nothing missing or off-screen."
+        "Opened in a browser at two sizes, without the internet: no script error, nothing missing "
+        "or off-screen."
     )
-    closes_when = "the page opens at both sizes without errors, missing files or sideways scrolling"
+    closes_when = (
+        "the page opens at both sizes without errors, missing files, sideways scrolling or "
+        "anything from the internet"
+    )
 
     def applies(self, subject: Subject) -> bool:
         """A page for use has to do more than this: see `interactive.RunsAlone`."""
@@ -84,19 +88,15 @@ class OpensInBrowser(WebChecker):
         result = await visit(ctx)
         if result is None:
             return _no_page(ctx)
-        if found := problems(result.visits):
+        asked = [
+            f"It asks for {each}, which is not in the file." for each in outside(result.visits)
+        ]
+        if found := [*asked, *problems(result.visits)]:
             plain = found[0] if found[0].endswith(_PLAIN_TROUBLE) else ""
+            if asked:
+                plain = "The page needs something from the internet, which it cannot reach."
             return failed(found[0], text_proof("What the browser reported", found), plain=plain)
-        offline = outside(result.visits)
-        note = (
-            f" {count(len(offline), 'file')} from the internet could not be tried here."
-            if offline
-            else ""
-        )
-        proofs = [text_proof("Needs the internet", offline)] if offline else []
-        return passed(
-            f"No error at {listed(v.viewport.name for v in result.visits)} size.{note}", *proofs
-        )
+        return passed(f"No error at {listed(v.viewport.name for v in result.visits)} size.")
 
 
 def _no_page(ctx: CheckContext) -> CheckResult:

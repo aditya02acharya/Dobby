@@ -205,9 +205,11 @@ class SupportJudgement(Answer):
 class Challenge(Answer):
     claim: int = Field(description="Number of the claim.")
     quote: str = Field(description="The words of the source that challenge it, copied exactly.")
-    kind: Literal["contradicts", "qualifies"] = Field(
+    says: str = Field(default="", description="What the source has instead, in a few words.")
+    kind: Literal["contradicts", "qualifies", "other_question"] = Field(
         description="contradicts: both cannot be true. qualifies: the claim needs a condition, "
-        "date, definition or exception that it leaves out."
+        "an exception or a doubt that it leaves out. other_question: both are true, each for its "
+        "own date, definition or scope."
     )
     why: str = Field(description="One sentence that names what differs.")
 
@@ -216,7 +218,16 @@ class Challenges(Answer):
     challenges: list[Challenge] = Field(description="Empty when the source challenges nothing.")
 
 
-class ClauseJudgement(Answer):
+class Pictured(Answer):
+    """A place that no words of the content name."""
+
+    picture: int = Field(
+        default=0, description="Number of the attached picture that shows it. 0: the words do."
+    )
+    part: str = Field(default="", description="What in that picture, in a few words.")
+
+
+class ClauseJudgement(Pictured):
     seen: str = Field(
         description="One plain sentence on what in the deliverable decides it, quoted or counted, "
         'for a person who has not read your instructions: "It has four pages."'
@@ -225,14 +236,22 @@ class ClauseJudgement(Answer):
         default="",
         description="Words copied exactly from the content that show it: where the requirement is "
         "met, or where it is broken. Code looks them up. Empty only when what is asked for is "
-        "absent, or for cannot_tell.",
+        "absent, when only a picture shows it, or for cannot_tell.",
+    )
+    other_reading: str = Field(
+        default="",
+        description="The other fair reading of the requirement, if the verdict would be another "
+        "with it. Else empty.",
     )
     verdict: Literal["met", "not_met", "cannot_tell"]
     missing: str = Field(default="", description="What would make it met. Empty when it is met.")
 
 
-class Problem(Answer):
-    where: str = Field(description="Words copied from the deliverable, or the page or cell.")
+class Problem(Pictured):
+    where: str = Field(
+        description="Words copied from the deliverable, or the page or cell. Empty when only a "
+        "picture shows it."
+    )
     problem: str = Field(description="What is wrong there and why it matters to the reader.")
     fix: str = Field(description="The smallest change that puts it right.")
     must_fix: bool = Field(
@@ -246,6 +265,18 @@ class Review(Answer):
     @property
     def blocking(self) -> list[Problem]:
         return [problem for problem in self.problems if problem.must_fix]
+
+
+# One objection again, whose place was not there. Not a docstring: small models copy the
+# description of a schema into their answer.
+class Placed(Pictured):
+    seen: str = Field(description="What the work has at that place, in one sentence.")
+    holds: bool = Field(description="True only if the work itself shows that it is so.")
+    where: str = Field(
+        default="",
+        description="Words copied exactly from the content. Empty when only a picture shows it, "
+        "or when it does not hold.",
+    )
 
 
 class Recomputation(Answer):
@@ -339,3 +370,72 @@ class SolvedQuestion(Answer):
 
 class SolvedQuestions(Answer):
     solved: list[SolvedQuestion] = Field(description="One for each question, in their order.")
+
+
+# --- digest -----------------------------------------------------------------------------------
+
+
+class AnswerDraft(Answer):
+    label: str = Field(description="A few words, such as: Both, with their dates")
+    follows: str = Field(description="What the work is like then. One short sentence.")
+    act: Literal["settle", "change", "hand_over", "propose"] = Field(
+        description="settle: nothing in the work changes. change: the work changes. hand_over: the "
+        "person has to write or hand over something. propose: something that was prepared is put "
+        "before them again, to approve."
+    )
+    does: str = Field(default="", description="What has to be done in the work. Not for settle.")
+    says: str = Field(default="", description="The exact words that would then stand in the work.")
+    replaces: str = Field(
+        default="", description="The words that would go, copied exactly from the work."
+    )
+    reason: str = Field(
+        default="", description="Only for the first, and only if you would choose it: why."
+    )
+    working: str = Field(
+        default="", description="For a new result, the sum behind it, such as: 340 + 25 = 365 euros"
+    )
+
+
+class AskDraft(Answer):
+    causes: list[str] = Field(description="The findings that it settles, such as F1.")
+    question: str = Field(description="One short question.")
+    look_for: str = Field(description="What differs, and what the choice hangs on.")
+    where: list[str] = Field(
+        description="Words copied exactly from the work: what it is about, and all that an answer "
+        "would change."
+    )
+    answers: list[AnswerDraft] = Field(description="Two or three, or none.")
+    only_they_have_it: bool = Field(
+        default=False, description="Only the person has what is missing. Then without answers."
+    )
+
+
+class CorrectionDraft(Answer):
+    causes: list[str] = Field(description="The findings that it puts right, such as F2.")
+    names: list[str] = Field(description="What is wrong, a few words for each place.")
+    does: str = Field(description="What has to be done. One sentence.")
+    note: str = Field(description="What is right, and why.")
+    where: list[str] = Field(
+        description="Words copied exactly from the work, in the order of the names."
+    )
+
+
+class LookDraft(Answer):
+    where: str = Field(description="Words copied exactly from the work.")
+    head: str = Field(description="A few words.")
+    short: str = Field(default="", description="What it means for them. One short sentence.")
+    note: str = Field(default="", description="What they need to know beside it.")
+    by: str = Field(
+        default="", description="The day by which they have to do something: 2031-09-30"
+    )
+    working: str = Field(default="", description="For a new result, the sum behind it.")
+
+
+class DigestAnswer(Answer):
+    asks: list[AskDraft]
+    corrections: list[CorrectionDraft]
+    looks: list[LookDraft]
+    holds: str = Field(default="", description="What stays true whatever is decided, or empty.")
+    rests_on: str = Field(
+        default="", description="The words of the work that say so, copied exactly."
+    )

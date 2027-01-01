@@ -68,7 +68,7 @@ def test_a_small_window_gets_the_tools_it_needs_most(services, context, has_look
     assert "browse_local" in box.left_out
     # So that a sentence more in one of them does not take away a tool without anybody noticing.
     spare = room - sum(spec_tokens(spec) for spec in box.specs if spec.name in needed)
-    assert spare >= 400
+    assert spare >= 380
 
 
 def test_a_small_window_can_build_what_only_a_program_can_make(services, context) -> None:

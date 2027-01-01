@@ -142,10 +142,13 @@ async def test_a_project_that_cannot_run_here_ends_with_its_cause(engine: Engine
     )
     engine.start()
     outcome = await engine.until_done(job_id)
-    said = "Cause found, repair not run. It needs Django, which is not here."
+    said = "fare stopped at a space after the key. The repair was not run."
     assert (outcome.status, outcome.headline) == (JobStatus.PARTIAL, said), await about(
         engine, job_id, outcome
     )
+    [question] = outcome.digest.asks
+    assert "Django" in f"{question.text} {question.look_for}", "and why, in one question"
+    assert len(question.covers) == 4
     made, _, changes = await result(engine, job_id)
     assert [each.path for each in changes.files] == ["ferry/ferry/views.py"]
     assert await engine.services.changes.patch(job_id, made.id, made.current_version)

@@ -20,6 +20,7 @@ from dobby.budget.ledger import Budget
 from dobby.checks import Checks, Gate
 from dobby.checks.catalogue import REGISTRY
 from dobby.checks.context import Bench
+from dobby.checks.digest import Digests
 from dobby.choices.reading import ChoiceReader
 from dobby.connections.client import McpClient
 from dobby.connections.servers import Servers
@@ -52,6 +53,7 @@ from dobby.gateway.registry import ModelRegistry
 from dobby.gateway.sign_in.tokens import Tokens
 from dobby.gateway.starter import StarterModels
 from dobby.gateway.transport import Transport
+from dobby.jobs.answering import Answers
 from dobby.jobs.brief import Briefs
 from dobby.jobs.choices import ChoiceChanges
 from dobby.jobs.commands import Commands
@@ -166,12 +168,14 @@ class Services:
     evidences: Evidences
     checks: Checks
     gate: Gate
+    digests: Digests
     jobs: Jobs
     commands: Commands
     rounds: Rounds
     round_history: RoundHistory
     whys: Whys
     briefs: Briefs
+    answers: Answers
     choices: ChoiceChanges
     choice_reader: ChoiceReader
     terms: Terms
@@ -382,12 +386,14 @@ def build_services(settings: Settings, clock: Clock | None = None) -> Services:
         evidences=evidences,
         checks=checks,
         gate=gate,
+        digests=Digests(gate, model_client, prompts, preferences, blobs, clock),
         jobs=Jobs(database, preferences, creation, job_reader, removal, Sharing(database, events)),
         commands=commands,
         rounds=rounds,
         round_history=round_history,
         whys=Whys(database, preferences, REGISTRY),
         briefs=Briefs(database, events, clock, checks, materials, gate),
+        answers=Answers(database, events, clock, checks, gate, commands, rounds, materials),
         choices=ChoiceChanges(database, events, clock, checks, gate, choice_reader),
         choice_reader=choice_reader,
         terms=Terms(database, events, clock, preferences, policy, actions, checks, model_choices),

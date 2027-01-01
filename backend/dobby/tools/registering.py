@@ -26,12 +26,13 @@ from .workspace import given_items
 
 
 class RegisterFileArguments(Arguments):
-    path: str = Field(min_length=1, description="File or folder in the workspace.")
+    path: str = Field(min_length=1, description="In the workspace.")
     title: str = Field(default="", max_length=200, description="Of a new one.")
     kind: DeliverableKind | None = Field(default=None, description="Of a new one.")
     changes: str = Field(
-        default="", max_length=20, description="Letter of the file it is a changed copy of."
+        default="", max_length=20, description="Letter of the given file it is a changed copy of."
     )
+    same_as: str = Field(default="", description="The file it is another form of.")
     note: str = NOTE
 
 
@@ -58,6 +59,7 @@ class RegisterFile(BuiltIn):
 
     async def __call__(self, ctx: ToolContext, args: RegisterFileArguments) -> ToolResult:
         path = str(PurePosixPath(args.path.strip()))
+        other = await self._other_form(ctx.job_id, args.same_as) if args.same_as else None
         in_work = path.startswith(f"{WORK}/")
         # The sandbox may have forgotten it, and what comes back without its changes must not pass
         # for the repaired version.
@@ -87,11 +89,22 @@ class RegisterFile(BuiltIn):
             base_version=last_own(deliverable),
             copy_of=copy.item.name if copy else "",
         )
+        if other:
+            await self._deliverables.same(ctx.job_id, deliverable.id, other.id)
         if in_work:
             # A worker that stopped before it could: what was handed over is what comes back.
             with suppress(SandboxRefused):
                 await self._copies.keep(ctx.job_id, [path], epoch=ctx.epoch)
         return await stored(self._deliverables, ctx.job_id, deliverable, version)
+
+    async def _other_form(self, job_id: str, filename: str) -> Deliverable:
+        known = await self._deliverables.of_job(job_id)
+        if found := named_among(known, filename):
+            return found
+        names = ", ".join(each.filename for each in known) or "none yet"
+        raise ToolFailed(
+            f"Nothing was handed over. `same_as` names a file that is registered already: {names}."
+        )
 
     async def _copy(self, items: Sequence[Item], letter: str, path: str) -> _Copy | None:
         """What it is a changed copy of: what the agent says, or what lies in that place."""

@@ -166,5 +166,5 @@ async def _given(ctx: CheckContext) -> str:
     """What the person said and supplied. An address from there is theirs to vouch for."""
     records = ctx.records
     files = [each for each in records.sources if each.kind in {SourceKind.FILE, SourceKind.PERSON}]
-    said = [records.job.request, *(each.text for each in records.instructions)]
+    said = [records.job.request, *(each.text for each in records.typed)]
     return "\n".join([*said, *[await ctx.source_text(each) for each in files]])

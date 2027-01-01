@@ -36,6 +36,15 @@ def is_email(destination: str) -> bool:
     return "@" in destination and "://" not in destination
 
 
+def places(destination: str) -> dict[str, str]:
+    """Where it goes: every address of an email, or the one place. The key is for comparing,
+    because Ann@ and ann@ reach the same person."""
+    if not is_email(destination):
+        return {destination: destination}
+    written = (part.strip() for part in destination.split(","))
+    return {each.casefold(): each for each in written}
+
+
 def remarks(hosts: Iterable[str], own_domains: Sequence[str]) -> list[str]:
     """What a person might miss when reading these canonical hosts, most alarming first."""
     own = [plain_domain(domain) for domain in own_domains]

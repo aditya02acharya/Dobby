@@ -197,6 +197,20 @@ async def test_the_approved_attachment_goes_out_even_if_an_export_would_differ_n
     assert attachment.get_content() == b"%PDF the first version"
 
 
+async def test_the_same_version_laid_out_anew_is_the_same_letter(actions, report, server, job, ann):
+    """An upgrade can change the bytes of a file that nobody has changed."""
+    letter = an_email(attachments=[{"filename": "report.md"}])
+    action = await actions.propose(job, "email", letter)
+    await approve(actions, action, ann)
+    assert (await actions.run(action.id)).status == ActionStatus.CONFIRMED
+    report.data = b"%PDF the first version, as a newer Dobby writes it"
+    assert (await actions.propose(job, "email", letter, once_more=False)).id == action.id
+    other = an_email(attachments=[{"filename": "report.md", "format": "md"}])
+    assert (await actions.propose(job, "email", other, once_more=False)).id != action.id
+    moved = an_email(to=["Bob@example.com"], attachments=letter["attachments"])
+    assert (await actions.propose(job, "email", moved, once_more=False)).id == action.id
+
+
 async def test_a_new_version_of_an_attachment_ends_the_approval(
     services, actions, server, job, ann
 ):

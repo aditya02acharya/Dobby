@@ -2,9 +2,11 @@
 
 import asyncio
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
-from dobby.contract import FINAL_STATUSES, Check, CheckStatus, JobStatus, Person, Phase
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dobby.contract import FINAL_STATUSES, Check, CheckStatus, Digest, JobStatus, Person, Phase
 from dobby.core.errors import Conflict, DobbyError, Invalid, NotFound, Unavailable
 from dobby.organisation.access import Authority, require_job
 from dobby.organisation.preferences import Preferences
@@ -12,13 +14,14 @@ from dobby.store.events import EventLog
 from dobby.store.job_state import move
 from dobby.store.session import Database
 from dobby.store.tables import CheckRow, JobRow
+from dobby.store.tables.base import JsonDict
 
 from .basis import basis
+from .causes import are_one_cause, causes
 from .context import Bench, CheckContext, Round
 from .gate import Gate
-from .grouping import together
 from .plan import PlannedCheck, planned_checks
-from .records import JobRecords, load
+from .records import JobRecords, load, outcome_row
 from .registry import CheckResult, Registry, Stage
 from .reviewing import choose_reviewer
 from .running import make
@@ -27,6 +30,7 @@ from .words import shown, two_readings
 type _Checks = list[Check]  # a method below is called `list`
 type _Missing = list[DobbyError]
 
+_DECIDED = ("status", "basis", "version", "waived_by", "waived_reason")
 _AT_ONCE = {Stage.CODE: 4, Stage.SANDBOX: 2, Stage.REVIEW: 4}
 
 
@@ -115,6 +119,15 @@ class Checks:
         planned = planned_checks(self._registry, await self._records(job_id))
         return [shown(each, each.row) for each in planned if each.row]
 
+    async def closable(self, job_id: str) -> dict[str, Authority]:
+        """What it takes to accept each check that can be accepted, by its name in a digest."""
+        planned = planned_checks(self._registry, await self._records(job_id))
+        return {
+            f"check:{each.row.id}": each.checker.waive_needs
+            for each in planned
+            if each.row and not each.is_closed and each.status != CheckStatus.RUNNING
+        }
+
     async def waive(
         self, job_id: str, check_id: str, reason: str, person: Person, *, also: Sequence[str] = ()
     ) -> Check:
@@ -127,25 +140,62 @@ class Checks:
             await require_job(session, person, job_id, Authority.VIEW, lock=True)
             records = await load(session, settings, job_id)
             wanted = list(dict.fromkeys([check_id, *also]))
-            if len(wanted) > 1 and not self._is_one_gap(records, wanted):
+            if len(wanted) > 1 and not await self._is_one_gap(session, records, wanted):
                 raise Conflict("What is missing has changed meanwhile. Reload the page.")
-            for id_ in wanted:
-                planned = self._find(records, id_)
-                await require_job(session, person, job_id, planned.checker.waive_needs)
-                if planned.status == CheckStatus.PASSED:
-                    raise Conflict("This check passed, so there is nothing to accept.")
-                running = planned.status == CheckStatus.RUNNING
-                if running and records.job.status == JobStatus.RUNNING:
-                    raise Conflict("This check is running. Wait for its result, then decide.")
-                row = _row(planned)
-                row.status = CheckStatus.WAIVED
-                row.basis = planned.basis  # the work as it is now; a change needs a new decision
-                row.version = planned.subject.version
-                row.waived_by, row.waived_reason = person.name, reason
-                data = {"check_id": id_, "status": row.status, "reason": reason}
-                await self._events.append(session, job_id, "check.finished", data, person.name)
+            await self._accept(session, records, wanted, reason, person)
         await self._gate.reconsider(job_id)
         return await self._one(job_id, check_id)
+
+    async def accept_within(
+        self,
+        session: AsyncSession,
+        job: JobRow,
+        check_ids: Sequence[str],
+        reason: str,
+        person: Person,
+    ) -> dict[str, JsonDict]:
+        """The same as part of a larger change. The caller holds the lock on `job`, and has it
+        decided again. Returns what `take_back_within` needs."""
+        records = await load(session, await self._preferences.get(), job.id)
+        return await self._accept(session, records, check_ids, reason, person)
+
+    async def take_back_within(
+        self, session: AsyncSession, job_id: str, before: Mapping[str, JsonDict], person: Person
+    ) -> None:
+        for check_id, state in before.items():
+            row = await session.get(CheckRow, check_id)
+            if row is None or row.status != CheckStatus.WAIVED:
+                continue  # its line was taken out, or somebody had it made again
+            for name, value in state.items():
+                setattr(row, name, value)
+            data = {"check_id": check_id, "status": row.status}
+            await self._events.append(session, job_id, "check.finished", data, person.name)
+
+    async def _accept(
+        self,
+        session: AsyncSession,
+        records: JobRecords,
+        check_ids: Sequence[str],
+        reason: str,
+        person: Person,
+    ) -> dict[str, JsonDict]:
+        job_id, before = records.job.id, {}
+        for id_ in check_ids:
+            planned = self._find(records, id_)
+            await require_job(session, person, job_id, planned.checker.waive_needs)
+            if planned.status == CheckStatus.PASSED:
+                raise Conflict("This check passed, so there is nothing to accept.")
+            if planned.status == CheckStatus.RUNNING and records.job.status == JobStatus.RUNNING:
+                raise Conflict("This check is running. Wait for its result, then decide.")
+            row = _row(planned)
+            before[id_] = {name: getattr(row, name) for name in _DECIDED}
+            row.status = CheckStatus.WAIVED
+            row.basis = planned.basis  # the work as it is now; a change needs a new decision
+            row.version = planned.subject.version
+            row.waived_by, row.waived_reason = person.name, reason
+            data = {"check_id": id_, "status": row.status, "reason": reason}
+            await self._events.append(session, job_id, "check.finished", data, person.name)
+        return before
 
     async def rerun(self, job_id: str, check_id: str, person: Person) -> Check:
         """Ask for a check to be made again. A finished job goes back to its check phase."""
@@ -257,7 +307,8 @@ class Checks:
         first: Check | None = None,
     ) -> None:
         """`first`: what the same check said about the same work before."""
-        if first and result.status == CheckStatus.PASSED:
+        disagree = first is not None and result.status == CheckStatus.PASSED
+        if first and disagree:
             result = two_readings(first, result)
         checker = looked_at.checker
         settings = await self._preferences.get()
@@ -288,6 +339,10 @@ class Checks:
             row.shows, row.not_tried = result.shows, list(result.not_tried)
             row.resolution, row.lacks = result.resolution, list(result.lacks)
             row.plain, row.to_do = result.plain, result.to_do
+            row.own_fault = result.own_fault
+            if not disagree:  # else the fault that one of them found is still the question
+                row.spots = [spot.model_dump(mode="json") for spot in result.spots]
+                row.about, row.other_reading = list(result.about), result.other_reading
             row.reviewer = result.reviewer
             row.same_model_review = result.same_model_review
             row.waived_by = row.waived_reason = None
@@ -338,12 +393,22 @@ class Checks:
                 return each
         raise NotFound("This job has no such check. It may have been replaced; reload the page.")
 
-    def _is_one_gap(self, records: JobRecords, check_ids: Collection[str]) -> bool:
-        """Nobody accepts a fault under the words that a package is not here."""
-        return any(
-            {each.row.id for each in group if each.row}.issuperset(check_ids)
-            for group in together(planned_checks(self._registry, records))
-        )
+    async def _is_one_gap(
+        self, session: AsyncSession, records: JobRecords, check_ids: Collection[str]
+    ) -> bool:
+        """By its cause, or because they were shown it as one: a model may see that two are."""
+        planned = planned_checks(self._registry, records)
+        if are_one_cause(causes(each for each in planned if not each.is_closed), check_ids):
+            return True
+        stored = await outcome_row(session, records.job, records.job.round)
+        if stored is None or not stored.digest_basis:
+            return False
+        now = await self._gate.left_open(records.job.id, stored.ended_by)
+        if now.basis != stored.digest_basis:
+            return False  # they saw something else
+        digest = Digest.model_validate(stored.digest)
+        wanted = {f"check:{each}" for each in check_ids}
+        return any(wanted <= set(each.covers) for each in (*digest.asks, *digest.still_to_do))
 
     async def _one(self, job_id: str, check_id: str) -> Check:
         checks: Sequence[Check] = await self.list(job_id)

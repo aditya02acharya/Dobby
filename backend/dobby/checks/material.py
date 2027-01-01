@@ -2,18 +2,19 @@
 
 import re
 from collections.abc import Iterable, Sequence
+from html import unescape
 
 from dobby.contract import Check, CheckStatus, ClauseOrigin, DeliverableKind, Effect
 from dobby.core.errors import DobbyError
 from dobby.deliverables.content_block import own_code
 from dobby.evidence.marks import without_markers
 from dobby.jobs.guesses import open_guesses
-from dobby.sources.said import answered, in_force, own_lines
+from dobby.sources.said import answered, own_lines, picked
 from dobby.store.tables import ClauseRow, CommandRow, DeliverableRow
 from dobby.tools.pointed import pointed_at
 
 from .context import CannotCheck, CheckContext
-from .headings import ABOVE, of_file
+from .headings import ABOVE, NO_WORDS, of_file
 from .nature import WITHOUT_WORDS, kinds_of
 from .opening import suffix
 from .records import JobRecords
@@ -40,6 +41,8 @@ _FOCUS = {
 _OTHERS = 20_000  # characters of the other files
 _CHANGED = 12_000  # characters of the lines that differ from what the person gave
 _SIGNS = {"added": "+", "removed": "-"}
+_WRITING = re.compile(r"<(?:\w+:)?text\b[^>]*>(.*?)</(?:\w+:)?text>", re.DOTALL)
+_TAG = re.compile(r"<[^>]*>")
 _LINK = re.compile(r"\[([^\]\n]*)\]\([^)\s]*\)")  # in Markdown; no reader sees the address
 
 
@@ -60,7 +63,7 @@ async def shown_text(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) 
     for each in written:
         text = without_vouching(await _words(ctx, each)).strip()
         if not text:
-            text = "(this file has no words that can be read)"
+            text = NO_WORDS
         parts.append(text if len(written) == 1 else f"{of_file(described(each))}\n{text}")
     return "\n\n".join(parts)
 
@@ -79,7 +82,15 @@ async def _words(ctx: CheckContext, deliverable: DeliverableRow) -> str:
     if deliverable.kind == DeliverableKind.INTERACTIVE and suffix(deliverable.filename) != ".zip":
         # What it asks, explains and does stands in its scripts, and the words leave those out.
         return own_code((await ctx.data(deliverable)).decode("utf-8", "replace"))
-    return await ctx.text(deliverable)
+    text = await ctx.text(deliverable)
+    # The source of a drawing says nothing to a reader, and may be longer than any report.
+    return _words_in_drawing(text) if suffix(deliverable.filename) == ".svg" else text
+
+
+def _words_in_drawing(source: str) -> str:
+    """One line for each piece of writing in an SVG file."""
+    lines = (" ".join(_TAG.sub(" ", each[1]).split()) for each in _WRITING.finditer(source))
+    return "\n".join(unescape(line) for line in lines if line)
 
 
 async def other_files(ctx: CheckContext, besides: DeliverableRow) -> str:
@@ -200,8 +211,8 @@ def _mark(clause: ClauseRow) -> str:
 
 def later_words(records: JobRecords) -> str:
     """What the person said after the request, which takes precedence over it."""
-    said = [each for each in in_force(records.instructions) if each.text]
-    return "\n".join(filter(None, [instruction_words(records, said), agreed_words(records)]))
+    said = instruction_words(records, records.own_instructions)
+    return "\n".join(filter(None, [said, agreed_words(records)]))
 
 
 def instruction_words(records: JobRecords, said: Iterable[CommandRow]) -> str:
@@ -213,10 +224,14 @@ def instruction_words(records: JobRecords, said: Iterable[CommandRow]) -> str:
 
 
 def agreed_words(records: JobRecords) -> str:
-    """Answers, lines of their own, and what they no longer want."""
+    """Answers, decisions about a result, lines of their own, and what they no longer want."""
     lines = [
         f"Asked “{each.text}”, the person answered: {each.answer}"
         for each in answered(records.questions)
+    ]
+    lines += [
+        f"The person decided about the result of round {each.round}: {picked(each)}"
+        for each in records.ask_answers
     ]
     lines += [
         f"{'Written' if each.origin == ClauseOrigin.WRITTEN else 'Confirmed'} by them, line "

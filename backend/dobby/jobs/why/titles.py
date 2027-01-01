@@ -158,6 +158,8 @@ _TITLES: dict[str, Callable[[Moment], str]] = {
     "brief.read": lambda at: f"Dobby read what {at.words} means for the brief.",
     "question.asked": _asked,
     "question.answered": _answered,
+    "ask.answered": lambda at: f"{at.who} decided something about the result.",
+    "ask.taken_back": lambda at: f"{at.who} took back a decision about the result.",
     "command.received": lambda at: (
         f"{at.who} said: {at.words}" if at.is_by_a_person else "Dobby told this run to finish."
     ),

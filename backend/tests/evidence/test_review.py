@@ -133,6 +133,28 @@ async def test_the_cited_source_speaking_against_the_claim_changes_the_verdict(
     assert await _verdict(desk) is Support.CONTRADICTED
 
 
+async def test_a_source_that_answers_another_question_says_what_it_has_instead(
+    desk: Desk, reviewer: ScriptedReviewer, reviewer_ref: str
+) -> None:
+    await _claim(desk)
+    await desk.deliver("Only 104 buses carry passengers today.[^c1]")
+    reviewer.challenges = [
+        {
+            "claim": 1,
+            "quote": "the city had taken delivery of 120 electric buses",
+            "says": "120 delivered",
+            "kind": "other_question",
+            "why": "It counts deliveries.",
+        }
+    ]
+
+    await desk.services.evidences.review(desk.job.id, reviewer_ref)
+
+    [conflict] = await desk.services.conflicts.of_job(desk.job.id)
+    assert "answers another question than this statement" in conflict.summary
+    assert conflict.positions[-1].note == "120 delivered: It counts deliveries."
+
+
 async def test_the_worker_reviewing_itself_is_marked(
     desk: Desk, reviewer: ScriptedReviewer, reviewer_ref: str
 ) -> None:

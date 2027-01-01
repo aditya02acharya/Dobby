@@ -702,9 +702,11 @@ async def test_what_the_outcome_admits(world: World) -> None:
     await world.deliver("The price is not known.\n")
     await world.tool_call("search_web", {"query": "price"}, data={"dropped": 3})
     await world.add(point(world.job_id, MOMENT, text="Which currency?", assumption="Euros."))
-    told = " ".join((await world.decide()).disclosures)
+    outcome = await world.decide()
+    told = " ".join(outcome.disclosures)
     assert "3 search results published after 1 January 2026 were left out." in told
-    assert "assumed: Euros." in told
+    assert [each.text for each in outcome.guesses] == ["Euros."]
+    assert "Euros" not in told, "it is said once"
     assert "Not every" not in told
 
 

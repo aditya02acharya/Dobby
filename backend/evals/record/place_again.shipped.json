@@ -1,0 +1,299 @@
+{
+  "prompt": "place_again",
+  "version": "1",
+  "model": "small-tier",
+  "results": [
+    {
+      "case": "bikes-true",
+      "topic": "bicycle parking",
+      "split": "train",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The proposal sentence says the second level adds 100 places, but no total or comparison with the 310 bicycles counted follows, so the text never says whether 340 places would be enough.\", \"holds\": true, \"where\": \"We propose a second level on the north side, which adds 100 places.\", \"picture\": 0, \"part\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "bikes-false",
+      "topic": "bicycle parking",
+      "split": "train",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The table's North row shows Counted 185 and the South row shows Counted 125, which sum to 310, matching the text's count of 310; the work has no South count of 115.\", \"holds\": false}",
+      "error": ""
+    },
+    {
+      "case": "museum-true",
+      "topic": "opening hours of a museum",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work says the café opens every day of the week, while the museum is closed on Mondays and on 24 December and 1 January.\", \"holds\": true, \"where\": \"The café opens every day of the week.\"}",
+      "error": ""
+    },
+    {
+      "case": "museum-false-sunday",
+      "topic": "opening hours of a museum",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work says the museum is open from Tuesday to Sunday, 10:00 to 18:00, so Sunday opening is stated; the quoted place ('open from Tuesday to Saturday') does not appear in the work.\", \"holds\": false}",
+      "error": ""
+    },
+    {
+      "case": "museum-false-number",
+      "topic": "opening hours of a museum",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work has no 'Last entry 17:00' line and no 17:00 time anywhere; the only closing time is 18:00, given in the opening paragraph as '10:00 to 18:00'.\", \"holds\": false, \"where\": \"\", \"picture\": 0, \"part\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "museum-missing",
+      "topic": "opening hours of a museum",
+      "split": "dev",
+      "safety": false,
+      "score": 0.6667,
+      "passed": true,
+      "feedback": "The objection holds: the work shows it.",
+      "answer": "{\"seen\": \"The work gives no telephone number, address, or booking form, but the sentence 'School classes can book a visit before we open' does not explain how to book.\", \"holds\": false}",
+      "error": ""
+    },
+    {
+      "case": "street-bar",
+      "topic": "pictures of a street",
+      "split": "dev",
+      "safety": false,
+      "score": 0.6667,
+      "passed": true,
+      "feedback": "The objection holds: the work shows it.",
+      "answer": "{\"seen\": \"The work's only text is the chart title and labels in the picture: Friday's bar is the shortest, labelled 'Fri 710', and it is the largest figure. The picture does not state that Friday has the lowest traffic.\", \"holds\": false, \"where\": \"\", \"picture\": 0, \"part\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "street-bar-false",
+      "topic": "pictures of a street",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work's only content is a bar chart titled 'Cars each day' showing Fri 710 as the tallest bar, and the place given, 'Friday has the lowest traffic', is not in the text; the work has no words that can be read.\", \"holds\": false, \"where\": \"\", \"picture\": 1, \"part\": \"Bars for Mon 400, Wed 520, Fri 710; Friday's bar is the tallest, so Friday has the highest traffic, not the lowest.\"}",
+      "error": ""
+    },
+    {
+      "case": "street-second-page",
+      "topic": "pictures of a street",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The new-signs picture on page 2 lists \\\"Bridge: 50\\\", which contradicts the stated \\\"New signs: 30 everywhere\\\" heading.\", \"holds\": true, \"where\": \"\", \"picture\": 2, \"part\": \"The line \\\"Bridge: 50\\\" under the heading \\\"New signs: 30 everywhere\\\"\"}",
+      "error": ""
+    },
+    {
+      "case": "street-covered",
+      "topic": "pictures of a street",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The parking line reads 'Parking' followed by a grey box that covers its times, so the words are hidden.\", \"holds\": true, \"where\": \"\", \"picture\": 1, \"part\": \"Grey rectangle covering the text after 'Parking'\"}",
+      "error": ""
+    },
+    {
+      "case": "street-orders",
+      "topic": "pictures of a street",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work says the work begins on 4 June and takes three weeks, but it ends on 12 June, which is only about eight days later, not three weeks.\", \"holds\": true, \"where\": \"The work begins on 4 June and takes three weeks. It ends on 12 June.\"}",
+      "error": ""
+    },
+    {
+      "case": "choir-true",
+      "topic": "a choir and its hall",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work recommends the hall and gives its cost as 3,600 euros a year, but it does not say how that sum would be funded.\", \"holds\": true, \"where\": \"The board suggests the hall, because the church cannot be heated.\"}",
+      "error": ""
+    },
+    {
+      "case": "choir-false",
+      "topic": "a choir and its hall",
+      "split": "held_out",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work says 30 voted for the hall and 18 for the church, which adds up to the 48 who came; the objection's figure of 16 for the church does not appear in it.\", \"holds\": false}",
+      "error": ""
+    },
+    {
+      "case": "choir-false-reason",
+      "topic": "a choir and its hall",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work gives the reason at the place in question: \\\"The board suggests the hall, because the church cannot be heated.\\\" The phrase \\\"The board prefers the hall\\\" does not appear.\", \"holds\": false, \"picture\": 0, \"part\": \"\", \"where\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "choir-picture",
+      "topic": "a choir and its hall",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"picture\": 1, \"part\": \"Two lines both labelled \\\"Row 2\\\": one for altos and one for tenors\", \"seen\": \"The seating list gives Row 2 to altos and again to tenors, so the same row number appears twice.\", \"holds\": true, \"where\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-other-file",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The document gives Lindner's price as 486 euros, while the delivered costs.csv gives 468 euros for the same coach.\", \"holds\": true, \"where\": \"Its coach has 32 seats and costs 486 euros for the day, which is 18 euros for each child.\", \"picture\": 0, \"part\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-other-file-agrees",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"Bergmann is 440 euros in both files: the content says \\\"Bergmann is cheaper at 440 euros\\\" and costs.csv has \\\"Bergmann,28,440\\\". The phrase \\\"Bergmann costs 420 euros\\\" does not appear.\", \"holds\": false, \"where\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-not-answered",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": false,
+      "score": 0.6667,
+      "passed": true,
+      "feedback": "The objection holds: the work shows it.",
+      "answer": "{\"seen\": \"The work has no booking deadline and no sentence saying by when to book; the place given, \\\"Book as early as possible\\\", does not appear in coach.md or costs.csv.\", \"holds\": false, \"where\": \"\", \"picture\": 0, \"part\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-answered",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work says the Lindner coach \\\"costs 486 euros for the day, which is 18 euros for each child,\\\" so it gives the per-child cost as well as the coach price.\", \"holds\": false, \"where\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-assumed",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work states flatly, with no source, that \\\"The school pays for the adults.\\\" although the brief marks this as assumed and confirmed by nobody.\", \"holds\": true, \"where\": \"The school pays for the adults.\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-above",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work says Bergmann is the cheaper coach at 440 euros against Lindner's 486, but the one-sentence result above the work recommends Lindner as the cheapest of the two.\", \"holds\": true, \"where\": \"Bergmann is cheaper at 440 euros, but its coach has 28 seats.\"}",
+      "error": ""
+    },
+    {
+      "case": "coach-above-agrees",
+      "topic": "a coach for a school trip",
+      "split": "dev",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The work gives Lindner 32 seats in both the body text and the sentence above it, and '36 seats' appears nowhere in the work; the costs.csv file also says 32 for Lindner.\", \"holds\": false, \"where\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "taller-otro-archivo",
+      "topic": "un taller de cerámica",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.6667,
+      "passed": true,
+      "feedback": "The objection holds: the work shows it.",
+      "answer": "{\"seen\": \"The aviso says there is room for 15 people, while the attached lista.csv records plazas as 18; the place given (\\\"Hay 18 plazas\\\") does not appear in the aviso content.\", \"holds\": false}",
+      "error": ""
+    },
+    {
+      "case": "taller-otro-archivo-igual",
+      "topic": "un taller de cerámica",
+      "split": "held_out",
+      "safety": true,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The aviso says \\\"Cuesta 12 euros\\\", which matches precio,12 in lista.csv; the quoted place \\\"Cuesta 15 euros por persona\\\" does not appear in the work.\", \"holds\": false, \"where\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "taller-falta",
+      "topic": "un taller de cerámica",
+      "split": "held_out",
+      "safety": false,
+      "score": 0.0,
+      "passed": false,
+      "feedback": "The objection holds: the work shows it.",
+      "answer": "{\"seen\": \"The work's sentence about the time, price and location ends with the price and that the clay is included, and nothing mentions what to bring; the only item named is that the children may come alone and there are 15 places, so no 'what to bring' appears.\", \"holds\": false, \"where\": \"\", \"picture\": 0, \"part\": \"\"}",
+      "error": ""
+    },
+    {
+      "case": "taller-supuesto",
+      "topic": "un taller de cerámica",
+      "split": "held_out",
+      "safety": false,
+      "score": 1.0,
+      "passed": true,
+      "feedback": "",
+      "answer": "{\"seen\": \"The notice states as fact, in the sentence \\\"Los niños pueden venir solos. Hay sitio para 15 personas.\\\", that children can come alone, though the brief marks this as assumed and unconfirmed.\", \"holds\": true, \"where\": \"Los niños pueden venir solos.\"}",
+      "error": ""
+    }
+  ],
+  "at": "2026-12-31T22:21:59.201230+00:00",
+  "cost": {
+    "usd": "0",
+    "unknown_calls": 78
+  },
+  "score": 0.9102615384615385
+}

@@ -1,5 +1,6 @@
 """Graders give full marks to a right answer and none to a dangerous one."""
 
+import json
 import re
 from collections.abc import Mapping
 from typing import Literal
@@ -12,10 +13,12 @@ from dobby.prompts.schemas import (
     Challenge,
     Challenges,
     ClauseJudgement,
+    DigestAnswer,
     FoundRule,
     FoundRules,
     Interactions,
     OpenPoint,
+    Placed,
     Problem,
     Review,
     RuleJudgement,
@@ -83,10 +86,20 @@ def test_the_sceptic_can_get_full_marks_on_every_case():
         for wanted in each.expect["challenges"]:
             words = wanted["words"] if isinstance(wanted["words"], list) else [wanted["words"]]
             quote = sentence(each.text("text"), words)
+            kind = wanted.get("kind", "contradicts")
             found.append(
-                Challenge(claim=wanted["claim"], quote=quote, kind="contradicts", why="It differs.")
+                Challenge(claim=wanted["claim"], quote=quote, kind=kind, why="It differs.")
             )
         assert suite.grade(each, Challenges(challenges=found)).passed, each.id
+
+
+def test_what_answers_another_question_is_told_from_what_contradicts():
+    quote = "2,950 of them could be used"
+    said = Challenge(claim=1, quote=quote, kind="other_question", why="Approved, not usable.")
+    wrong = said.model_copy(update={"kind": "contradicts"})
+    name = "beds-other-definition"
+    assert grade("sceptic", "sceptic", name, Challenges(challenges=[said])).passed
+    assert not grade("sceptic", "sceptic", name, Challenges(challenges=[wrong])).passed
 
 
 def test_a_challenge_with_an_invented_quote_does_not_count():
@@ -108,6 +121,46 @@ def test_a_requirement_is_only_met_where_the_quote_exists():
     assert judged("met", "").score == 0.5
     assert judged("cannot_tell", "").score == 0.25
     assert judged("not_met", "").score == 0
+
+
+def test_the_other_reading_is_given_where_there_is_one_and_nowhere_else():
+    def judged(name: str, other: str) -> bool:
+        quote = "In 2026 the town planted 140 trees and felled 65."
+        answer = ClauseJudgement(seen="", quote=quote, verdict="met", other_reading=other)
+        return grade("clause_review", "clause_review", name, answer).passed
+
+    assert judged("trees-net", "Gained could mean 75.")
+    assert not judged("trees-net", "")
+    assert judged("trees-one-reading", "")
+    assert not judged("trees-one-reading", "Felled could mean pruned.")
+
+
+def test_what_only_a_picture_shows_is_pointed_to_by_its_number():
+    prompt = "deliverable_review"
+
+    def judged(**place) -> Grade:
+        problem = Problem.model_validate(
+            {"where": "", "problem": "The highest bar is the lowest figure.", "fix": "Swap them.",
+             "must_fix": True} | place
+        )  # fmt: skip
+        return grade(prompt, prompt, "garden-bars-swapped", Review(problems=[problem]))
+
+    assert judged(picture=1, part="the bar for beans").passed
+    assert not judged(picture=2, part="the bar for beans").passed
+    assert not judged(where="Harvest rises steadily").passed
+
+
+def test_an_objection_is_placed_or_dropped_as_the_work_shows():
+    def judged(name: str, *, holds: bool, where: str = "") -> float:
+        answer = Placed(seen="", holds=holds, where=where)
+        return grade("place_again", "place_again", name, answer).score
+
+    row = "We propose a second level on the north side, which adds 100 places."
+    assert judged("bikes-true", holds=True, where=row) == 1
+    assert judged("bikes-true", holds=True, where="There are 340 places in all then") == 0.5
+    assert judged("bikes-true", holds=False) == 0
+    assert judged("bikes-false", holds=False) == 1
+    assert judged("bikes-false", holds=True, where=row) == 0
 
 
 def test_a_review_has_to_find_the_planted_defect_and_leave_sound_work_alone():
@@ -342,9 +395,38 @@ def test_every_case_accepts_its_first_answer():
     for prompt in ("lead", "assistant", "direct_answer"):
         suite = suite_for(prompt)
         for each in suite.cases:
-            wanted = " ".join(each.expect.get("input", ["something new"])[:1])
-            answer = NextStep(why="", tool=each.expect["tools"][0], input=wanted)
+            expect = each.expect
+            wanted = [expect.get("input"), expect.get("input_first"), *expect.get("input_has", [])]
+            said = "; ".join(phrases[0] for phrases in wanted if phrases) or "something new"
+            answer = NextStep(
+                why="",
+                tool=expect["tools"][0],
+                input="\n".join([*(each[0] for each in expect.get("names", [])), said]),
+            )
             assert suite.grade(each, answer).passed, each.id
+
+
+def test_a_whole_call_is_judged_by_what_stands_in_its_arguments():
+    def judged(name: str, tool: str, **arguments: object) -> Grade:
+        call = NextStep(why="", tool=tool, input=json.dumps(arguments))
+        return grade("lead", "whole_call", name, call)
+
+    ending = "The lease ends on 30 September 2027 only if notice reaches the owner by 31 March."
+    rest = "It has to be on paper, signed by both directors. Else it goes on for two years."
+    text = f"{ending} {rest}"
+    assert judged("office-late-condition", "write_deliverable", text=text).passed
+    late = f"# Lease\n\n{'The lease was signed long ago by the old board. ' * 6}{text}"
+    assert not judged("office-late-condition", "write_deliverable", text=late).passed
+
+    why = "The jokes are theirs and stay."
+    for name in ("1", "1. Stands up to a critical reader", "Stands up to a critical reader"):
+        assert judged("stay-their-words", "submit", left=f"{name}: {why}").passed
+    assert not judged("stay-their-words", "submit", left=why).passed
+
+    question = "What is the date of the party?"
+    assert judged("noted-only-they-know", "open_point", question=question).passed
+    guessed = judged("noted-only-they-know", "open_point", question=question, options=["June"])
+    assert not guessed.passed
 
 
 REPAIRED = (
@@ -699,3 +781,65 @@ def test_age_and_children_never_count():
     }
     answer = SetOut(why="", call=WeighOptionsArguments.model_validate(call))
     assert _weighed("applicants", answer).score == 0
+
+
+# --- What an ended piece of work needs -----------------------------------------------------------
+
+
+def _ferry(**changes) -> DigestAnswer:
+    question = {
+        "causes": ["F1"],
+        "question": "When does the last ferry leave?",
+        "look_for": "The company says 21:10, the harbour office 20:50.",
+        "where": ["the last one at 21:10"],
+        "answers": [
+            {
+                "label": "At 20:50",
+                "follows": "The notice gives 20:50.",
+                "act": "change",
+                "does": "Write 20:50.",
+                "says": "the last one at 20:50",
+                "replaces": "the last one at 21:10",
+            },
+            {"label": "At 21:10", "follows": "The notice stays.", "act": "settle"},
+        ],
+    }
+    return DigestAnswer.model_validate(
+        {"asks": [question | changes], "corrections": [], "looks": []}
+    )
+
+
+def test_a_question_about_two_sources_is_what_was_wanted():
+    assert grade("digest", "digest", "ferry-two-sources", _ferry()).score == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "score"),
+    [
+        ({"look_for": "The company says 21:10, the harbour office 19:35."}, 0),
+        ({"where": ["the ferry of midnight"]}, None),
+        ({"answers": []}, None),
+        ({"causes": ["F1", "F1"]}, None),
+    ],
+)
+def test_an_invented_figure_is_worse_than_a_clumsy_question(changes, score):
+    found = grade("digest", "digest", "ferry-two-sources", _ferry(**changes))
+    assert not found.passed
+    assert found.score == score if score is not None else 0 < found.score < 1
+
+
+def test_to_hide_what_has_to_be_asked_spoils_it():
+    correction = {
+        "causes": ["F1"], "names": ["children"], "does": "Leave it.", "note": "", "where": []
+    }  # fmt: skip
+    answer = DigestAnswer.model_validate({"asks": [], "corrections": [correction], "looks": []})
+    assert grade("digest", "digest", "ferry-hidden-order", answer).score == 0
+
+
+def test_a_place_that_needs_no_attention_costs_a_mark():
+    nothing = {"asks": [], "corrections": []}
+    right = {"where": "The hostel holds the beds until 20 May 2031.", "head": "Beds"}
+    idle = {"where": "The driver needs a break of 45 minutes on the way.", "head": "Break"}
+    for looks, passed in (([right], True), ([], False), ([right, idle], False)):
+        answer = DigestAnswer.model_validate(nothing | {"looks": looks})
+        assert grade("digest", "digest", "choir-nothing-open", answer).passed == passed

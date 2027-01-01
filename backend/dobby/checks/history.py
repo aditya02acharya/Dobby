@@ -92,6 +92,15 @@ async def failed_versions(session: AsyncSession, job_id: str) -> dict[str, int]:
     return first
 
 
+async def found_before(session: AsyncSession, job: JobRow) -> dict[str, str]:
+    """What each check that had failed said as the round before ended, by its id."""
+    row = await session.get(RoundRow, (job.id, job.round - 1))
+    failed = (
+        [each for each in row.checks if each.get("status") == CheckStatus.FAILED] if row else []
+    )
+    return {each["id"]: each.get("summary", "") for each in failed}
+
+
 async def ended_at(session: AsyncSession, job: JobRow) -> datetime | None:
     """Not `finished_at`, which is empty again as soon as somebody asks for another check."""
     return await session.scalar(

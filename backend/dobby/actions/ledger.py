@@ -30,9 +30,9 @@ from .decisions import Decisions
 from .executors import Executors
 from .exposure import exposure_of, rows_of
 from .figures import too_old
-from .history import already, last_instruction, replaced_by
+from .history import already, is_repeat, last_instruction, replaced_by
 from .policy import Policy, for_action
-from .proposal import canonical_action
+from .proposal import as_repeat, canonical_action
 from .records import (
     APPROVAL_LASTS,
     BY_LIMITS,
@@ -83,6 +83,7 @@ class Actions:
         terms: str = "",
         strand_id: str | None = None,
         replaces_id: str | None = None,
+        once_more: bool | None = None,
         action_id: str | None = None,
         epoch: int | None = None,
     ) -> Action:
@@ -90,7 +91,9 @@ class Actions:
 
         The verb, destination, title and preview come from the executor, not from the model.
         The result is `proposed` (a person must decide), `approved` (call `run`) or `denied`.
-        Asking for the same thing twice returns the first record. Pass
+        Asking for the same thing twice returns the first record. What has happened is only
+        proposed again when `once_more` says that it is meant; its title then says so, and a person
+        always decides. Leave it out for a tool that cannot say. Pass
         `action_id=ctx.record_id("act")` so that a call repeated after a crash does too, and
         `epoch=ctx.epoch` so that a worker that lost the job proposes nothing.
         """
@@ -113,9 +116,12 @@ class Actions:
                 if row.id == action_id:
                     return await view(session, row, self._clock.now())
             instructed_at = await last_instruction(session, job_id)
-            if known := already(earlier, canonical, allowed, instructed_at):
+            if known := already(earlier, canonical, allowed, instructed_at, once_more=once_more):
                 return await view(session, known, self._clock.now())
-            replaced = replaced_by(earlier, tool, prepared, replaces_id)
+            replaced = replaced_by(earlier, tool, prepared, canonical, replaces_id)
+            if is_repeat(earlier, tool, canonical):
+                prepared = as_repeat(prepared)
+                canonical = canonical_action(tool, prepared, terms)
             now = self._clock.now()
             if replaced is not None and replaced.status in OPEN:
                 await self._record.close(

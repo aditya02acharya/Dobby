@@ -36,6 +36,7 @@ from dobby.store.blobs import Blobs
 from dobby.store.job_state import worked_in_round
 from dobby.store.session import Database
 from dobby.store.tables import (
+    AskAnswerRow,
     Base,
     BriefRow,
     CheckRow,
@@ -52,6 +53,7 @@ from dobby.store.tables import (
     SourceRow,
 )
 
+from .asked import with_answers
 from .snapshots import read_back
 
 _INSTRUCTIONS = (CommandKind.STEER, CommandKind.REVISE)
@@ -174,6 +176,7 @@ class _Records:
     commands: dict[int, list[CommandRow]]  # by round, without those that another overtook
     clauses: Sequence[ClauseRow]
     outcomes: dict[int, OutcomeRow]
+    answers: dict[int, list[AskAnswerRow]]  # by round, what was decided about its result
     materials: Sequence[JobFileRow]
     versions: dict[str, int]  # of what there is now
     texts: _Texts
@@ -188,6 +191,9 @@ async def _load(session: AsyncSession, job: JobRow) -> _Records:
     for command in await rows(CommandRow, CommandRow.number):
         if command.kind in _INSTRUCTIONS and command.status != CommandStatus.SUPERSEDED:
             commands[command.round].append(command)
+    answers: dict[int, list[AskAnswerRow]] = defaultdict(list)
+    for answer in await rows(AskAnswerRow, AskAnswerRow.at):
+        answers[answer.round].append(answer)
     row = RoundRow
     states = (
         row.clauses,
@@ -215,6 +221,7 @@ async def _load(session: AsyncSession, job: JobRow) -> _Records:
         commands=commands,
         clauses=await rows(ClauseRow, ClauseRow.number),
         outcomes={each.round: each for each in await rows(OutcomeRow, OutcomeRow.round)},
+        answers=answers,
         materials=await rows(JobFileRow, JobFileRow.added_at),
         versions=versions,
         texts={(deliverable_id, number): sha for deliverable_id, number, sha in texts if sha},
@@ -250,13 +257,19 @@ def _round(job: JobRow, row: RoundRow, records: _Records) -> Round:
             if item.added_at >= row.opened_at and (until is None or item.added_at < until)
         ],
         # What stands for a round that was set aside is the result before it.
-        outcome=Outcome.model_validate(outcome)
+        outcome=_as_answered(outcome, records.answers.get(row.number, []))
         if outcome and row.status == RoundStatus.DONE
         else None,
         model=row.model,
         spent_usd=row.spent_usd,
         working_seconds=round(row.working_seconds),
     )
+
+
+def _as_answered(row: OutcomeRow, answers: Sequence[AskAnswerRow]) -> Outcome:
+    outcome = Outcome.model_validate(row)
+    outcome.digest = with_answers(outcome.digest, answers)
+    return outcome
 
 
 async def _brief_of(session: AsyncSession, row: RoundRow, ended: datetime) -> Brief:

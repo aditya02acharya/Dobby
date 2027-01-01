@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import TYPE_CHECKING, ClassVar
 
-from dobby.contract import CheckMethod, CheckStatus, DeliverableKind, Proof
+from dobby.contract import CheckMethod, CheckStatus, DeliverableKind, Proof, Spot
 from dobby.core.errors import DobbyError
 from dobby.organisation.access import Authority
 
@@ -83,6 +83,12 @@ class CheckResult:
     # For the person who decides about it, where that says more than `gap_words` has for the check:
     plain: str = ""  # what is wrong in the result
     to_do: str = ""  # what they can do about it
+    spots: Sequence[Spot] = ()  # where in the files it is
+    # What it is about: "claim:12", "conflict:<id>", "fact:<key>". Findings that share one of these
+    # have one cause.
+    about: Sequence[str] = ()
+    other_reading: str = ""  # of its line, if the result hangs on it
+    own_fault: bool = False  # Dobby failed to make it, and nothing is known against the work
 
 
 def passed(summary: str, *proofs: Proof) -> CheckResult:
@@ -130,6 +136,10 @@ class Checker(ABC):
     disclosed: ClassVar[bool] = False  # what it found is told with the result, even if it passed
     proves_useful: ClassVar[bool] = False  # when it fails, the deliverable is worth nothing
     waive_needs: ClassVar[Authority] = Authority.CHANGE
+    is_theirs: ClassVar[bool] = False  # what it finds is about what may be used or done
+    # It reads the whole for whatever else may be wrong. When nobody could be had to do that, the
+    # job can still be complete, and says so.
+    is_second_opinion: ClassVar[bool] = False
     # The versions of the rules (`jobs.rules_version`) that ask for it. A job that ended under
     # earlier ones is still judged by those, whatever is added here.
     since: ClassVar[int] = 1

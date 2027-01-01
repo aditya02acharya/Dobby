@@ -24,6 +24,7 @@ _LONGEST_LISTED = 200_000  # bytes; longer files are data, or made by a program
 @dataclass(frozen=True)
 class Project:
     files: Mapping[str, bytes]  # by path
+    folder: str = ""  # that all of them are in, as "shop/". The paths leave it out
 
     @classmethod
     def read(cls, filename: str, data: bytes) -> Project:
@@ -39,7 +40,7 @@ class Project:
                 if path.is_absolute() or ".." in path.parts or _skipped(entry.filename):
                     continue
                 files[str(path)] = package.read(entry)
-        return cls(_without_common_folder(files))
+        return cls(*_without_common_folder(files))
 
     def text(self, path: str) -> str:
         return self.files[path].decode("utf-8", "replace")
@@ -47,11 +48,15 @@ class Project:
     @property
     def listing(self) -> str:
         """Every file that can be read, for a reviewer."""
-        return "\n\n".join(
-            f"## File {path}\n\n{self.text(path)}"
+        return "\n\n".join(f"## File {path}\n\n{text}" for path, text in self.texts.items())
+
+    @property
+    def texts(self) -> dict[str, str]:
+        return {
+            path: self.text(path)
             for path, data in self.files.items()
             if len(data) <= _LONGEST_LISTED and b"\0" not in data
-        )
+        }
 
     @property
     def code(self) -> list[str]:
@@ -108,9 +113,9 @@ def _skipped(path: str) -> bool:
     return any(part in f"{path}/" for part in _SKIP)
 
 
-def _without_common_folder(files: dict[str, bytes]) -> dict[str, bytes]:
+def _without_common_folder(files: dict[str, bytes]) -> tuple[dict[str, bytes], str]:
     """Archives often hold one folder with everything in it."""
     tops = {path.split("/", 1)[0] for path in files if "/" in path}
     if len(tops) != 1 or any("/" not in path for path in files):
-        return files
-    return {path.split("/", 1)[1]: data for path, data in files.items()}
+        return files, ""
+    return {path.split("/", 1)[1]: data for path, data in files.items()}, f"{tops.pop()}/"

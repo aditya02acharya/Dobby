@@ -46,7 +46,7 @@ def writes_comma(records: JobRecords) -> bool:
     said = "\n".join(
         [
             records.job.request,
-            *(each.text for each in records.instructions),
+            *(each.text for each in records.typed),
             *(each.text for each in records.active_clauses),
         ]
     )
@@ -56,15 +56,15 @@ def writes_comma(records: JobRecords) -> bool:
     return commas > points
 
 
-def plainly(words: str, *, comma: bool) -> str:
-    """The first sentence, without the notation of programs."""
+def plainly(words: str, *, comma: bool, most: int = _LONGEST) -> str:
+    """The first sentence, without the notation of programs. At most `most` characters of it."""
     words = _MARKER.sub("", " ".join(words.split()))
     said, at = [], 0
     for quoted in _QUOTED.finditer(words):  # what somebody wrote stays as they wrote it
         said += [_translated(words[at : quoted.start()], comma=comma), quoted[0]]
         at = quoted.end()
     words = "".join([*said, _translated(words[at:], comma=comma)])
-    return cut(ended(_first_sentence(words)), _LONGEST) if words else ""
+    return cut(ended(_first_sentence(words)), most) if words else ""
 
 
 def _translated(words: str, *, comma: bool) -> str:

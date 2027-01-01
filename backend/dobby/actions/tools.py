@@ -15,6 +15,9 @@ from .web_request import WebRequest, WebRequestExecutor
 
 _REASON = "One sentence for the person who decides: why this, and why now."
 _REPLACES = "The id of your earlier proposal that this one corrects."
+_ONCE_MORE = (
+    "True only when a person asked for something to be done again that has already been done."
+)
 
 
 class ProposeEmailArguments(EmailRequest):
@@ -23,6 +26,7 @@ class ProposeEmailArguments(EmailRequest):
         default="", max_length=2_000, description="Any price, date or promise the email commits to."
     )
     replaces_id: str | None = Field(default=None, description=_REPLACES)
+    once_more: bool = Field(default=False, description=_ONCE_MORE)
 
 
 class ProposeRequestArguments(WebRequest):
@@ -31,6 +35,7 @@ class ProposeRequestArguments(WebRequest):
         default="", max_length=2_000, description="Any price, amount or condition this agrees to."
     )
     replaces_id: str | None = Field(default=None, description=_REPLACES)
+    once_more: bool = Field(default=False, description=_ONCE_MORE)
 
 
 class ProposeEmail:
@@ -86,7 +91,7 @@ async def _propose(
     tool: str,
     args: ProposeEmailArguments | ProposeRequestArguments,
 ) -> ToolResult:
-    own = {"reason", "terms", "replaces_id"}
+    own = {"reason", "terms", "replaces_id", "once_more"}
     request = args.model_dump(exclude=own, exclude_unset=True)
     said = args.model_dump(include=own)
     return await propose(actions, ctx, tool, request, **said)

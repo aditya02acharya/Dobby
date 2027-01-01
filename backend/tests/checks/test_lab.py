@@ -369,6 +369,19 @@ async def test_a_page_with_defects(lab: World) -> None:
     assert checks["accessible_basics"].status == FAILED
 
 
+async def test_a_page_that_asks_for_the_internet(lab: World, reviewer: ScriptedReviewer) -> None:
+    reviewer.steps = STEPS
+    remote = '<script src="https://cdn.example/chart.js"></script></body>'
+    checks = await _page(lab, PAGE.replace("STEP", "1").replace("</body>", remote))
+    found = checks["opens_in_browser"]
+    assert found.status == FAILED
+    assert found.summary == "It asks for https://cdn.example/chart.js, which is not in the file."
+    # Where a link leads is only asked for when somebody follows it.
+    linked = '<a href="https://a.example/">More</a></body>'
+    checks = await _page(lab, PAGE.replace("STEP", "1").replace("</body>", linked))
+    assert checks["opens_in_browser"].status == PASSED, checks["opens_in_browser"].summary
+
+
 # --- Experiments ------------------------------------------------------------------------
 
 EXPERIMENT = """# Coins

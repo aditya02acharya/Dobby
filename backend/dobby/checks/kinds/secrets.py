@@ -91,7 +91,7 @@ class SecretsStayedHidden(Checker):
 
 def _said(records: JobRecords) -> list[str]:
     answers = [question.answer or "" for question in records.questions]
-    return [records.job.request, *(each.text for each in records.instructions), *answers]
+    return [records.job.request, *(each.text for each in records.typed), *answers]
 
 
 async def _parts(ctx: CheckContext, deliverable: DeliverableRow) -> list[tuple[str, str]]:

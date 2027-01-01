@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from dobby.contract import CheckStatus, CommandStatus, Guess, Look, StrandRole
+from dobby.contract import CommandStatus, Guess, Look, StrandRole
 from dobby.deliverables.looks.service import looks_read
 from dobby.jobs.guesses import guesses_of
 from dobby.sources.coverage import Reading, readings
@@ -16,7 +16,6 @@ from dobby.sources.quotable import why_gone, withdrawn
 from dobby.store.tables import (
     ActionRow,
     BriefRow,
-    CheckRow,
     ChoiceRow,
     ClaimRow,
     ClauseRow,
@@ -72,7 +71,6 @@ class StrandRecords(Agreed):
     decisions: Sequence[DecisionRow]
     actions: Sequence[ActionRow]
     guesses: Sequence[Guess]
-    checks: Sequence[CheckRow]  # that failed, or whose gap somebody accepted
     claims: Sequence[ClaimRow]
     facts: Sequence[FactRow]
     conflicts: Sequence[ConflictRow]  # still open
@@ -138,14 +136,6 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
 
     agreed = await load_agreed(session, job, strand)
     out_of_reach = await _out_of_reach(session, strand)
-    checks = await session.scalars(
-        select(CheckRow)
-        .where(
-            CheckRow.job_id == job.id,
-            CheckRow.status.in_((CheckStatus.FAILED, CheckStatus.WAIVED)),
-        )
-        .order_by(CheckRow.created_at, CheckRow.id)
-    )
     heavy = (RoundRow.clauses, RoundRow.answers, RoundRow.locks, RoundRow.facts, RoundRow.checks)
     rounds = await session.scalars(
         select(RoundRow)
@@ -171,7 +161,6 @@ async def load_strand(session: AsyncSession, job: JobRow, strand: StrandRow) -> 
         decisions=await rows(DecisionRow, DecisionRow.at),
         actions=await rows(ActionRow, ActionRow.proposed_at),
         guesses=await guesses_of(session, job.id),
-        checks=checks.all(),
         claims=await rows(ClaimRow, ClaimRow.number),
         facts=await rows(FactRow, FactRow.key),
         conflicts=[

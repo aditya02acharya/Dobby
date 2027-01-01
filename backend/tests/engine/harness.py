@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from dobby.checks import Checks, Gate
 from dobby.checks.context import Bench
+from dobby.checks.digest import Digests
 from dobby.checks.kinds import every_file, reviews
 from dobby.checks.registry import Checker, Registry
 from dobby.contract import (
@@ -30,6 +31,7 @@ from dobby.contract import (
 from dobby.core.config import Settings
 from dobby.engine.assembly import build_kit
 from dobby.engine.supervisor import Supervisor
+from dobby.jobs.answering import Answers
 from dobby.jobs.brief import Briefs
 from dobby.jobs.commands import Commands
 from dobby.jobs.models import ModelChoices
@@ -74,12 +76,17 @@ def with_few_checks(s: Services, *more: Checker) -> Services:
     gate = Gate(s.database, s.events, s.preferences, registry, s.clock, s.blobs)
     checks = Checks(s.database, s.events, s.preferences, registry, gate, bench)
     choices = ModelChoices(s.models)
+    commands = Commands(s.database, s.events, s.clock, s.materials, s.rounds, s.actions, checks)
     return replace(
         s,
         gate=gate,
         checks=checks,
         briefs=Briefs(s.database, s.events, s.clock, checks, s.materials, gate),
-        commands=Commands(s.database, s.events, s.clock, s.materials, s.rounds, s.actions, checks),
+        commands=commands,
+        digests=Digests(gate, s.model_client, s.prompts, s.preferences, s.blobs, s.clock),
+        answers=Answers(
+            s.database, s.events, s.clock, checks, gate, commands, s.rounds, s.materials
+        ),
         terms=Terms(
             s.database, s.events, s.clock, s.preferences, s.policy, s.actions, checks, choices
         ),

@@ -3,7 +3,7 @@
 import ast
 import operator
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from decimal import Decimal, DivisionByZero, InvalidOperation, localcontext
 from itertools import pairwise
 
@@ -27,21 +27,35 @@ _SCALES = {"thousand": 3, "million": 6, "billion": 9, "m": 6, "bn": 9, "k": 3}
 
 def working_warnings(working: str, inputs: str) -> list[str]:
     """`inputs` is the text of the claims and passages that the calculation starts from."""
+    return _warnings(working, figures(inputs) if inputs.strip() else None)
+
+
+def _warnings(working: str, inputs: Sequence[Figure] | None) -> list[str]:
     warnings = []
-    known = figures(inputs)
+    known = list(inputs or ())
     strangers: list[str] = []
     for part in _SEPARATORS.split(working):
         steps = part.split("=")
         for left, right in pairwise(steps):
             if warning := _sum_warning(left, right):
                 warnings.append(warning)
-        if inputs.strip():
+        if inputs is not None:
             strangers += [f.text for f in figures(steps[0]) if not _is_known(f, known)]
         known += [figure for step in steps[1:] for figure in figures(step)]
     if strangers:
         listed = ", ".join(dict.fromkeys(strangers))
         warnings.append(f"Not in the inputs: the working uses {listed}, which no input states.")
     return warnings
+
+
+def is_worked_out(working: str, inputs: Sequence[Figure]) -> bool:
+    """Whether every result in it follows from the inputs by a sum that code has done itself."""
+    parts = [part.split("=") for part in _SEPARATORS.split(working) if part.strip()]
+    return (
+        bool(parts)
+        and all(len(steps) > 1 and _evaluate(steps[0]) is not None for steps in parts)
+        and not _warnings(working, inputs)
+    )
 
 
 def _is_known(figure: Figure, known: list[Figure]) -> bool:

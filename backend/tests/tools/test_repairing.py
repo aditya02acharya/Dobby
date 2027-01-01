@@ -486,6 +486,18 @@ async def test_the_letter_says_what_a_file_with_another_name_is_a_copy_of(
         await use("register_file", path="final.docx", changes="Q")
 
 
+async def test_another_form_of_a_file_is_registered_as_one(services, job, use) -> None:
+    for name in ("plan.png", "plan.svg"):
+        await services.sandbox.put(job.id, name, b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    with pytest.raises(ToolFailed, match="none yet"):
+        await use("register_file", path="plan.svg", same_as="plan.png")
+    assert await services.deliverables.of_job(job.id) == []
+    await use("register_file", path="plan.png")
+    await use("register_file", path="plan.svg", same_as="plan.png")
+    picture, drawing = await services.deliverables.of_job(job.id)
+    assert (picture.same_as, drawing.same_as) == (None, picture.id)
+
+
 async def test_a_copy_keeps_its_line_ends(services, job, give, use) -> None:
     """A program that writes text changes them all, and then nobody sees what was changed."""
     mark = b"\xef\xbb\xbf"

@@ -50,6 +50,7 @@ def build_kit(services: Services, *, lease_seconds: float = 45) -> Kit:
         looks=services.looks,
         checks=services.checks,
         gate=services.gate,
+        digests=services.digests,
         rounds=services.rounds,
         kept=services.kept_in_jobs,
         sources=services.sources,

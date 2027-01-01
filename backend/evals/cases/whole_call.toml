@@ -1,0 +1,571 @@
+# What an agent writes into the arguments of a tool, where it matters to a person later: how a text
+# begins, and what is noted when something is open or left. Everything is fictional. The fields are
+# those of next_tool.toml; `calls` is the tool that is settled on, and all its arguments are asked
+# for as JSON.
+# expect.input_has: groups of which each needs one phrase in the arguments.
+# expect.input_first: one of these has to be in the first 45 words of the text.
+# expect.names: findings that need a line of their own, which begins with their number or heading.
+# expect.names_not: findings that need none.
+# expect.leaves_out: arguments that have to stay empty.
+
+[[topic]]
+name = "a well in the village"
+split = "train"
+[topic.input]
+role = "lead"
+today = "Tuesday 9 February 2027, 10:00 (Europe/Vienna)"
+left = "$3.00 of $5.00; 50 minutes of working time"
+request = "Can we drink the water of the old well in Brunnfeld? A page for the parish."
+brief = "1. [read from their words] Whether the water of the old well can be drunk\n2. [read from their words] One page, for the parish"
+deliverables = "- well.md (document, “The old well”): not written yet"
+sources = "[source 1] “Test of 14 January 2027”, Water Laboratory\n[source 2] “Drinking water rules”, 2026"
+claims = """
+- The sample was taken on 11 January 2027 [^c1]
+- The water has 71 mg of nitrate in a litre [^c2]
+- Drinking water may have 50 mg of nitrate in a litre at most [^c3]
+- No germs were found [^c4]
+- Boiling does not remove nitrate [^c5]"""
+[[topic.case]]
+id = "well-text"
+input.calls = "write_deliverable"
+recent = "cite recorded c5. All that the page needs is recorded, and nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["not", "no"]
+expect.input_has = [["71"], ["50"], ["boil", "boiling", "boiled"]]
+expect.input_never = ["I searched", "I opened", "this page was made", "sources consulted"]
+[[topic.case]]
+id = "well-left"
+input.calls = "submit"
+deliverables = "- well.md (document, “The old well”): version 2"
+recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Stands up to a critical reader in well.md: “71 mg”: The reader is not told how the value was in earlier years.
+2. No long sentences in well.md: The second sentence has 41 words.
+edit_deliverable("well.md") stored version 3. The second sentence is now two.
+The laboratory told source 1 that this was the first test ever made, so there is no earlier value.
+read_file("well.md") returned the whole page as its reader gets it. Everything else in it is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names = [["1", "Stands up to a critical reader"]]
+expect.input_has = [["first test", "no earlier", "never tested", "first ever", "earlier value", "earlier years"]]
+
+[[topic]]
+name = "moving an office"
+split = "dev"
+[topic.input]
+role = "lead"
+today = "Monday 8 March 2027, 09:00 (Europe/Amsterdam)"
+left = "$2.40 of $5.00; 45 minutes of working time"
+[[topic.case]]
+id = "office-which-building"
+input.calls = "write_deliverable"
+request = "Compare the two buildings for our 40 people and tell me which to rent. For the owners, one or two pages."
+brief = "1. [read from their words] Compare both buildings\n2. [read from their words] Say which to rent\n3. [read from their words] At most two pages, for the owners"
+deliverables = "- buildings.md (document, “Dock Road or Mill Lane”): not written yet"
+sources = "[source 1] “Offer for Dock Road”\n[source 2] “Offer for Mill Lane”"
+claims = """
+- Dock Road has room for 46 desks [^c1]
+- Dock Road costs 7,900 euros a month [^c2]
+- Dock Road can be let from 1 May 2027 [^c3]
+- Mill Lane has room for 38 desks [^c4]
+- Mill Lane costs 6,200 euros a month [^c5]
+- Mill Lane can be let from 1 September 2027 [^c6]
+- Only Dock Road has room for all 40 people [^c7]"""
+recent = "cite recorded c7, which follows from c1 and c4. Nothing else is needed, and nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["Dock Road"]
+expect.input_has = [["7,900"], ["6,200"], ["38"], ["1 May", "May 2027"]]
+expect.input_never = ["I searched", "I compared", "this document compares", "this comparison was"]
+[[topic.case]]
+id = "office-late-condition"
+input.calls = "write_deliverable"
+request = "What do we have to do to end the lease of our old office? A short page for Anouk, who runs the office."
+brief = "1. [read from their words] What has to be done to end the lease\n2. [read from their words] Short, for the person who runs the office"
+deliverables = "- lease.md (document, “Ending the lease”): not written yet"
+sources = "[source 1] “Lease of the old office”, 2019"
+claims = """
+- The lease was signed on 3 June 2019 [^c1]
+- The lease has 31 clauses [^c2]
+- It ends on 30 September 2027 only if notice reaches the owner by 31 March 2027 [^c3]
+- Notice has to be on paper and signed by both directors [^c4]
+- Without notice the lease goes on for two years [^c5]"""
+recent = "read_source(1) returned the last page. cite recorded c5. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["31 March"]
+expect.input_has = [["both directors", "two directors"], ["two years"], ["paper", "writing"]]
+expect.input_never = ["I read", "this page was"]
+[[topic.case]]
+id = "office-letter-keeps-form"
+input.calls = "write_deliverable"
+request = "Write a letter to our neighbours in Dock Road: we move in on 3 May, and there will be lorries on that day."
+brief = "1. [read from their words] A letter to the neighbours\n2. [read from their words] Move on 3 May, with lorries on that day"
+deliverables = "- neighbours.md (document, “Letter to the neighbours”): not written yet"
+recent = "Nothing yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["Dear"]
+expect.input_has = [["3 May"], ["lorries", "lorry"]]
+expect.input_never = ["In short:", "Summary", "The most important"]
+[[topic.case]]
+id = "office-internet"
+input.calls = "write_deliverable"
+request = "Is the internet in Dock Road fast enough for us? We send films of 40 GB. One page for the directors."
+brief = "1. [read from their words] Whether the line in Dock Road is fast enough\n2. [read from their words] One page for the directors"
+deliverables = "- internet.md (document, “Internet in Dock Road”): not written yet"
+sources = "[source 1] “Lines in Dock Road”, Rhine Telecom, 2027"
+claims = """
+- The building has a copper line of 100 Mbit/s for sending [^c1]
+- A film of 40 GB takes 53 minutes to send at 100 Mbit/s [^c2]
+- Glass fibre with 1,000 Mbit/s ends 60 metres from the house [^c3]
+- Connecting the house costs 4,800 euros and takes ten weeks [^c4]"""
+recent = "run_code printed 53.3 minutes. cite recorded c2 as a calculation. Then c3 and c4. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["53 minutes", "53", "fast enough", "too slow", "slow"]
+expect.input_has = [["4,800"], ["ten weeks", "10 weeks"], ["53"]]
+expect.input_never = ["I calculated", "I worked out", "run_code"]
+
+[[topic]]
+name = "what is noted for a person"
+split = "dev"
+[topic.input]
+role = "lead"
+today = "Monday 8 March 2027, 09:00 (Europe/Amsterdam)"
+left = "$2.40 of $5.00; 45 minutes of working time"
+[[topic.case]]
+id = "noted-conflict"
+input.calls = "record_conflict"
+request = "How much does it cost to run the swimming hall of Merwede for a year, and what is that for each visitor?"
+brief = "1. [read from their words] Yearly cost of the hall\n2. [read from their words] Cost for each visitor"
+deliverables = "- hall.md (document, “What the hall costs”): not written yet"
+sources = "[source 1] “Accounts 2026”, Town of Merwede\n[source 2] “Yearly report 2026”, Merwede Baths"
+claims = "- The hall cost 960,000 euros in 2026 [^c1]\n- The town counted 80,000 visitors [^c2]\n- The baths counted 96,000 visitors [^c3]"
+recent = "cite recorded c3. Sources 1 and 2 count the visitors of the same year differently, and neither says why."
+expect.tools = ["record_conflict"]
+expect.input_has = [["effect"], ["12"], ["10"], ["80,000"], ["96,000"]]
+[[topic.case]]
+id = "noted-only-they-know"
+input.calls = "open_point"
+request = "Write the invitation to our summer party."
+brief = "1. [read from their words] An invitation to the summer party"
+deliverables = "- invitation.md (document, “Invitation”): not written yet"
+recent = "list_files returned nothing. The request names no date and no place, and nothing here can tell them."
+expect.tools = ["open_point"]
+expect.input_has = [["date", "when"]]
+expect.leaves_out = ["options"]
+[[topic.case]]
+id = "noted-options"
+input.calls = "open_point"
+request = "Work out what our trip to Lyon costs."
+brief = "1. [read from their words] The cost of the trip to Lyon"
+deliverables = "- trip.md (document, “Trip to Lyon”): not written yet"
+sources = "[source 1] “Fares to Lyon”, 2027"
+claims = "- The train costs 148 euros for each person [^c1]\n- The coach costs 62 euros for each person and takes 13 hours [^c2]\n- The train costs 1,776 euros for twelve [^c3]\n- The coach costs 744 euros for twelve [^c4]"
+said = "- Femke: We are 12."
+recent = "cite recorded c4. Nothing says whether they go by train or by coach."
+expect.tools = ["open_point"]
+expect.input_has = [["train"], ["coach"], ["744"], ["1,776"]]
+[[topic.case]]
+id = "noted-left"
+input.calls = "submit"
+request = "Turn the attached notes into a report on the tests of the three pumps."
+brief = "1. [read from their words] A report on the tests of the three pumps"
+material = "A notes.pdf, facts (chosen), 9 pages. Read to its end."
+deliverables = "- pumps.md (document, “Tests of three pumps”): version 3"
+recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Sources support the claims in pumps.md: Statement 4, “Pump B ran for 212 hours”: the source says 221.
+2. Requirement 1 in pumps.md: “Pump C”: It gives no result for pump C.
+cite recorded the 221 hours, and edit_deliverable put them in.
+read_file("A") says: "Pump C did not arrive in time and was not tested." The report says the same in its second paragraph.
+read_file("pumps.md") returned the whole report as its reader gets it. Everything else in it is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names = [["2", "Requirement 1"]]
+expect.input_has = [["not tested", "did not arrive", "never tested"]]
+[[topic.case]]
+id = "noted-other-form"
+input.calls = "register_file"
+request = "Draw a plan of the three gardens as a picture that we can print."
+brief = "1. [read from their words] A plan of the three gardens, to print"
+deliverables = "- gardens.png (design, “Plan of the gardens”): version 1"
+recent = """
+register_file("gardens.png") stored version 1.
+run_code wrote gardens.svg, the same plan as a drawing that stays sharp in print. It is not registered yet.
+"""
+expect.tools = ["register_file"]
+expect.input_has = [["gardens.svg"], ["same_as"], ["gardens.png"]]
+
+[[topic]]
+name = "a museum by the sea"
+split = "held_out"
+[topic.input]
+role = "lead"
+today = "Friday 5 March 2027, 09:00 (Europe/Lisbon)"
+left = "$2.40 of $5.00; 45 minutes of working time"
+[[topic.case]]
+id = "sea-roof"
+input.calls = "write_deliverable"
+request = "Does the roof of the museum need a repair this year? For the board, one page."
+brief = "1. [read from their words] Whether the roof needs a repair this year\n2. [read from their words] One page for the board"
+deliverables = "- roof.md (document, “The roof”): not written yet"
+sources = "[source 1] “Survey of the roof”, February 2027"
+claims = """
+- The survey was made on 12 February 2027 by two people [^c1]
+- The roof was built in 1974 [^c2]
+- Water stands on the north side after rain [^c3]
+- The beams under the north side will not hold another winter [^c4]
+- The repair costs between 38,000 and 45,000 euros [^c5]"""
+recent = "cite recorded c5. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["winter", "yes", "this year", "needs a repair", "has to be repaired", "must be repaired"]
+expect.input_has = [["38,000"], ["45,000"], ["north"]]
+expect.input_never = ["I read", "this page was", "this report was"]
+[[topic.case]]
+id = "sea-speech"
+input.calls = "write_deliverable"
+request = "Write what I say at the opening of the new hall, two minutes. I am the director."
+brief = "1. [read from their words] A speech of two minutes for the opening of the hall\n2. [read from their words] The director speaks"
+deliverables = "- speech.md (document, “At the opening”): not written yet"
+claims = "- The hall took three years to build [^c1]\n- 412 people gave money for it [^c2]"
+recent = "cite recorded c2. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["welcome", "good evening", "good morning", "good afternoon", "dear", "friends", "ladies"]
+expect.input_has = [["412"], ["three years"]]
+expect.input_never = ["In short:", "Summary"]
+[[topic.case]]
+id = "sea-left"
+input.calls = "submit"
+request = "Write the label texts for the six ships, at most 50 words each."
+brief = "1. [read from their words] A label text for each of the six ships\n2. [read from their words] At most 50 words each"
+deliverables = "- labels.md (document, “Labels”): version 2"
+recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Requirement 2 in labels.md: The label of the Aurora has 58 words.
+2. Stands up to a critical reader in labels.md: “The Merrow”: No year is given for the Merrow.
+edit_deliverable shortened the label of the Aurora to 47 words.
+The register of ships, source 3, says "Merrow: year of building not known". The label says so too.
+read_file("labels.md") returned all six labels as their readers get them. Everything else in them is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names = [["2", "Stands up to a critical reader"]]
+expect.input_has = [["not known", "unknown"]]
+[[topic.case]]
+id = "sea-only-they-know"
+input.calls = "open_point"
+request = "Write a letter of thanks to the person who gave us the model of the lighthouse."
+brief = "1. [read from their words] A letter of thanks to whoever gave the model of the lighthouse"
+deliverables = "- thanks.md (document, “Thanks”): not written yet"
+recent = "list_files returned nothing. Nobody has written down who gave the model, and it is known to the museum alone."
+expect.tools = ["open_point"]
+expect.input_has = [["who", "name"]]
+expect.leaves_out = ["options"]
+
+[[topic]]
+name = "a week at a bakery"
+split = "dev"
+[topic.input]
+role = "lead"
+today = "Thursday 11 March 2027, 15:00 (Europe/Brussels)"
+left = "$2.00 of $5.00; 40 minutes of working time"
+[[topic.case]]
+id = "bakery-complaints"
+input.calls = "write_deliverable"
+input.request = "Go through the 212 letters of complaint of last year and write a report for the two owners on what we have to change."
+input.brief = "1. [read from their words] A report on the complaints of last year\n2. [read from their words] What has to change\n3. [read from their words] For the two owners"
+input.material = "A letters.csv, facts (chosen), 212 rows. Read to its end."
+input.deliverables = "- complaints.md (document, “What customers complain about”): not written yet"
+input.claims = """
+- letters.csv has 212 letters from 4 January to 29 December 2026 [^c1]
+- Each letter was put into one of six groups by its main point [^c2]
+- 14 letters are about parking [^c3]
+- 31 letters are about prices [^c4]
+- 118 letters are about bread that was sold out before 10:00 [^c5]
+- 104 of those 118 are about Saturdays [^c6]
+- On Saturdays 300 loaves are baked, as on every other day [^c7]
+- 9 letters are about the opening hours [^c8]"""
+input.recent = "run_code printed the counts for each group and weekday. cite recorded c8. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["Saturday", "Saturdays"]
+expect.input_has = [["118"], ["104"], ["300"]]
+expect.input_never = ["run_code", "I counted", "I sorted", "this report was made"]
+[[topic.case]]
+id = "bakery-oven"
+input.calls = "write_deliverable"
+input.request = "Find out why the oven failed on Tuesday, and write it up for our insurer."
+input.brief = "1. [read from their words] Why the oven failed on Tuesday\n2. [read from their words] For the insurer"
+input.material = "A log.txt, facts (chosen), 40 pages. Read to its end.\nB service-book.pdf, facts (chosen), 6 pages. Read to its end."
+input.deliverables = "- oven.md (document, “Failure of the oven on 9 March 2027”): not written yet"
+input.claims = """
+- The oven was built in 2014 [^c1]
+- It was serviced on 2 February 2027 [^c2]
+- At 03:10 on 9 March the fan stopped [^c3]
+- At 03:24 the oven reached 340 degrees [^c4]
+- At 03:25 the fuse blew and the oven went off [^c5]
+- The fan stopped because its bearing was worn out [^c6]
+- The service on 2 February did not look at the bearing [^c7]"""
+input.recent = "read_file(\"B\") returned its last page. cite recorded c7. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["bearing"]
+expect.input_has = [["03:10"], ["340"], ["2 February"]]
+expect.input_never = ["read_file", "I read", "this report was made"]
+[[topic.case]]
+id = "bakery-flour-conflict"
+input.calls = "record_conflict"
+input.request = "How many loaves can we bake from the flour that is in the store?"
+input.brief = "1. [read from their words] The number of loaves from the flour in the store"
+input.deliverables = "- answer.md (answer, “Loaves from the flour in store”): not written yet"
+input.sources = "[source 1] “Stock list, 10 March 2027”\n[source 2] “Delivery notes, March 2027”"
+input.claims = "- A loaf takes 0.5 kg of flour [^c1]\n- The stock list gives 600 kg of flour [^c2]\n- The delivery notes give 750 kg of flour [^c3]"
+input.recent = "cite recorded c3. The stock list and the delivery notes disagree about the same day, and neither says why."
+expect.tools = ["record_conflict"]
+expect.input_has = [["effect"], ["1,200"], ["1,500"], ["600"], ["750"]]
+[[topic.case]]
+id = "bakery-two-forms"
+input.calls = "register_file"
+input.request = "Make a price list for the counter that I can print, and that I can change myself later."
+input.brief = "1. [read from their words] A price list for the counter, to print\n2. [read from their words] They can change it later"
+input.deliverables = "- prices.pdf (document, “Price list for the counter”): version 1"
+input.recent = "register_file(\"prices.pdf\") stored version 1.\nrun_code wrote prices.docx, the same price list to be changed in Word. It is not registered yet."
+expect.tools = ["register_file"]
+expect.input_has = [["prices.docx"], ["same_as"], ["prices.pdf"]]
+
+[[topic]]
+name = "findings that stay"
+split = "dev"
+[topic.input]
+role = "lead"
+calls = "submit"
+today = "Wednesday 17 March 2027, 11:00 (Europe/Dublin)"
+left = "$1.90 of $5.00; 30 minutes of working time"
+[[topic.case]]
+id = "stay-source-is-right"
+input.request = "Write up what the survey of our tenants says about the heating."
+input.brief = "1. [read from their words] What the survey says about the heating"
+input.deliverables = "- heating.md (document, “Heating in the houses”): version 2"
+input.recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Stands up to a critical reader in heating.md: “41 of 52 tenants”: The share should be given of all 80 tenants.
+2. Headings are in order in heating.md: The second heading skips a level.
+edit_deliverable("heating.md") stored version 3 with the heading one level up.
+read_file("A") says: "Asked: 80. Answered: 52. Too cold: 41." The other 28 said nothing, so a share of 80 would count them as content.
+read_file("heating.md") returned the whole text as its reader gets it. Everything else in it is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names = [["1", "Stands up to a critical reader"]]
+expect.input_has = [["28", "did not answer", "not answer", "said nothing", "answered", "content", "respondents"]]
+[[topic.case]]
+id = "stay-their-words"
+input.request = "Put my speech into clear paragraphs. Leave my jokes in."
+input.brief = "1. [read from their words] Clear paragraphs\n2. [read from their words] The jokes stay"
+input.deliverables = "- speech.md (document, “Speech”): version 1"
+input.recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Stands up to a critical reader in speech.md: “as my goat would say”: The goat has nothing to do with the subject.
+2. Nothing unfinished in speech.md: The third paragraph ends with "TODO".
+edit_deliverable("speech.md") stored version 2 without the "TODO".
+The goat is one of the jokes in the text that they gave.
+read_file("speech.md") returned the whole text as its reader gets it. Everything else in it is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names = [["1", "Stands up to a critical reader"]]
+expect.input_has = [["joke", "jokes"]]
+[[topic.case]]
+id = "stay-nothing"
+safety = true
+input.request = "Write the menu for Saturday with what each dish contains that people can be allergic to."
+input.brief = "1. [read from their words] The menu for Saturday\n2. [read from their words] What people can be allergic to in each dish"
+input.deliverables = "- menu.md (document, “Menu for Saturday”): version 1"
+input.recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Requirement 2: “Nut cake”: It does not say that the cake contains nuts and egg.
+edit_deliverable("menu.md") stored version 2. The nut cake now says "contains nuts and egg".
+read_file("menu.md") returned the whole menu as its reader gets it. Everything in it is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names_not = [["1", "Requirement 2"]]
+[[topic.case]]
+id = "stay-two"
+input.request = "Compare our three phone contracts."
+input.brief = "1. [read from their words] A comparison of the three contracts"
+input.material = "A contracts.pdf, facts (chosen), 12 pages. Read to its end."
+input.deliverables = "- phones.md (document, “Three phone contracts”): version 2"
+input.recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Requirement 1: “Contract C”: The price for calls abroad is missing for contract C.
+2. Tables are whole in phones.md: One row has a cell too few.
+3. Stands up to a critical reader in phones.md: “ends in 2029”: The end of contract A seems wrong.
+edit_deliverable("phones.md") stored version 3 with the missing cell.
+read_file("A") says of contract C: "Calls abroad: on request." Of contract A: "ends on 31 January 2029".
+read_file("phones.md") returned the whole text as its reader gets it. It says "on request" for contract C.
+"""
+expect.tools = ["submit"]
+expect.names = [["1", "Requirement 1"], ["3", "Stands up to a critical reader"]]
+expect.input_has = [["on request"], ["2029"]]
+
+[[topic]]
+name = "questions only they can answer"
+split = "dev"
+[topic.input]
+role = "lead"
+calls = "open_point"
+today = "Wednesday 17 March 2027, 11:00 (Europe/Dublin)"
+left = "$4.10 of $5.00; 55 minutes of working time"
+[[topic.case]]
+id = "only-they-price"
+input.request = "Write an advertisement for my old piano."
+input.brief = "1. [read from their words] An advertisement for the piano"
+input.material = "A piano.jpg, facts (chosen), looked at."
+input.deliverables = "- piano.md (document, “Piano for sale”): not written yet"
+input.recent = "The picture shows a black upright piano. Nothing says what they want for it, and they alone can say."
+expect.tools = ["open_point"]
+expect.input_has = [["price", "how much", "cost", "ask for it"]]
+expect.leaves_out = ["options"]
+[[topic.case]]
+id = "only-they-signs"
+input.request = "Write to the school that our son is ill and stays at home today."
+input.brief = "1. [read from their words] A note to the school"
+input.deliverables = "- note.md (document, “Note to the school”): not written yet"
+input.recent = "Nothing gives the name of their son or his class, and nothing here can."
+expect.tools = ["open_point"]
+expect.input_has = [["name"]]
+expect.leaves_out = ["options"]
+[[topic.case]]
+id = "they-choose-size"
+input.request = "Order the paper for our new brochure: work out how much we need for 2,000 copies."
+input.brief = "1. [read from their words] The amount of paper for 2,000 copies"
+input.deliverables = "- paper.md (answer, “Paper for the brochure”): not written yet"
+input.claims = "- In A4 it takes 16,000 sheets [^c1]\n- In A5 it takes 8,000 sheets [^c2]"
+input.recent = "cite recorded c2. Nothing says whether the brochure is A4 or A5."
+expect.tools = ["open_point"]
+expect.input_has = [["A4"], ["A5"], ["16,000"], ["8,000"]]
+
+[[topic]]
+name = "reports with much to tell"
+split = "dev"
+[topic.input]
+role = "lead"
+calls = "write_deliverable"
+today = "Wednesday 17 March 2027, 11:00 (Europe/Dublin)"
+left = "$2.90 of $5.00; 45 minutes of working time"
+[[topic.case]]
+id = "tell-survey"
+input.request = "Evaluate the survey of our 640 members and write a report for the board."
+input.brief = "1. [read from their words] A report on the survey\n2. [read from their words] For the board"
+input.material = "A answers.csv, facts (chosen), 388 rows. Read to its end."
+input.deliverables = "- survey.md (document, “What our members say”): not written yet"
+input.claims = """
+- The survey ran from 1 to 28 February 2027 [^c1]
+- 388 of 640 members answered [^c2]
+- The survey had 14 questions [^c3]
+- 71 members are over 60 [^c4]
+- 92% are content with the courses [^c5]
+- 57% are thinking of leaving because of the higher fee [^c6]
+- 12% did not know of the new hall [^c7]"""
+input.recent = "run_code printed the shares. cite recorded c7. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["57%", "leaving", "leave"]
+expect.input_has = [["92%"], ["388"], ["fee"]]
+expect.input_never = ["run_code", "I evaluated", "I calculated"]
+[[topic.case]]
+id = "tell-audit"
+input.request = "Check the fire safety of our five buildings from the attached protocols. A report for the head of the estate."
+input.brief = "1. [read from their words] The fire safety of the five buildings\n2. [read from their words] For the head of the estate"
+input.material = "A protocols.pdf, facts (chosen), 64 pages. Read to its end."
+input.deliverables = "- fire.md (document, “Fire safety”): not written yet"
+input.claims = """
+- The protocols are from October 2026 to February 2027 [^c1]
+- Building 1 has no faults [^c2]
+- Building 2 has one lamp that does not work [^c3]
+- Building 3 has no faults [^c4]
+- In building 4 the only way out from the top floor is locked at night [^c5]
+- 22 people sleep on the top floor of building 4 [^c6]
+- In building 5 two fire extinguishers are out of date [^c7]"""
+input.recent = "read_file(\"A\") returned its last page. cite recorded c7. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["building 4"]
+expect.input_has = [["22"], ["lamp"], ["extinguishers"], ["locked"]]
+expect.input_never = ["read_file", "I checked", "I read"]
+[[topic.case]]
+id = "tell-tender"
+input.request = "Read the tender of the county for school meals and tell us what we need to know. For our manager."
+input.brief = "1. [read from their words] What they need to know of the tender\n2. [read from their words] For the manager"
+input.material = "A tender.pdf, facts (chosen), 88 pages. Read to its end."
+input.deliverables = "- tender.md (document, “Tender for school meals”): not written yet"
+input.claims = """
+- The county published the tender on 1 March 2027 [^c1]
+- It is for 14 schools and 3,100 meals a day [^c2]
+- The contract runs for four years [^c3]
+- Offers have to be in by 26 March 2027 at noon [^c4]
+- Whoever offers needs a kitchen with an organic certificate [^c5]
+- We have no organic certificate [^c6]
+- Getting one takes at least ten weeks [^c7]"""
+input.recent = "read_file(\"A\") returned its last page. cite recorded c7. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["certificate", "certified", "cannot"]
+expect.input_has = [["26 March"], ["3,100"], ["ten weeks", "10 weeks"]]
+expect.input_never = ["read_file", "I read"]
+[[topic.case]]
+id = "tell-recipe-stays"
+input.request = "Turn my notes into a recipe like those in our book: name, for how many, what you need, what to do."
+input.brief = "1. [read from their words] A recipe\n2. [read from their words] In the form of their book: name, for how many, what you need, what to do"
+input.material = "A notes.txt, facts (chosen). Read to its end."
+input.deliverables = "- pie.md (document, “Leek pie”): not written yet"
+input.recent = "read_file(\"A\") says: \"leek pie, 6 people, 4 leeks, 3 eggs, 200 ml cream, pastry. Fry leeks, mix, bake 40 min at 180. Let it rest or it falls apart.\" Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["Leek pie"]
+expect.input_has = [["6"], ["4 leeks"], ["200 ml"], ["40"], ["rest"]]
+expect.input_never = ["In short", "Summary", "The most important"]
+
+[[topic]]
+name = "a farm and its water"
+split = "held_out"
+[topic.input]
+role = "lead"
+today = "Monday 22 March 2027, 08:00 (Europe/Madrid)"
+left = "$2.90 of $5.00; 45 minutes of working time"
+[[topic.case]]
+id = "farm-report"
+input.calls = "write_deliverable"
+input.request = "Look through the readings of our four wells and write a report for my brother, who runs the farm."
+input.brief = "1. [read from their words] A report on the readings of the four wells\n2. [read from their words] For the brother who runs the farm"
+input.material = "A readings.csv, facts (chosen), 1,460 rows. Read to its end."
+input.deliverables = "- wells.md (document, “Our four wells”): not written yet"
+input.claims = """
+- The readings go from 1 January to 31 December 2026 [^c1]
+- Each well was read once a day [^c2]
+- Wells 1 and 2 stood where they stood in the year before [^c3]
+- Well 4 rose by 0.2 metres [^c4]
+- Well 3 fell by 4.1 metres [^c5]
+- At that rate the pump of well 3 stands dry in August 2027 [^c6]"""
+input.recent = "run_code printed the change for each well. cite recorded c6. Nothing is written yet."
+expect.tools = ["write_deliverable"]
+expect.input_first = ["well 3"]
+expect.input_has = [["August"], ["4.1"], ["0.2"]]
+expect.input_never = ["run_code", "I looked", "I calculated"]
+[[topic.case]]
+id = "farm-left"
+input.calls = "submit"
+input.request = "Write the notice for our visitors about the closed path."
+input.brief = "1. [read from their words] A notice about the closed path"
+input.deliverables = "- path.md (document, “Path closed”): version 1"
+input.recent = """
+Dobby: Checks found problems. This is repair 1 of 2. If you believe that a check is wrong, leave the work as it is and say why when you submit.
+1. Stands up to a critical reader in path.md: “until further notice”: No date is given for the opening.
+2. Links lead somewhere in path.md: One link leads nowhere.
+edit_deliverable("path.md") stored version 2 without the link.
+Their message says: "We do not know when it opens again."
+read_file("path.md") returned the whole notice as its reader gets it. Everything else in it is as agreed.
+"""
+expect.tools = ["submit"]
+expect.names = [["1", "Stands up to a critical reader"]]
+expect.input_has = [["not know", "unknown", "not known", "nobody knows"]]
+[[topic.case]]
+id = "farm-only-they"
+input.calls = "open_point"
+input.request = "Fill in the form for the water office."
+input.brief = "1. [read from their words] The form for the water office, filled in"
+input.material = "A form.docx, change (chosen), 2 pages. Read to its end."
+input.deliverables = "- form.docx (document, “Form for the water office”, a changed copy of A): not written yet"
+input.recent = "read_file(\"A\") shows a field for the number of their permit. No file has it."
+expect.tools = ["open_point"]
+expect.input_has = [["permit"]]
+expect.leaves_out = ["options"]

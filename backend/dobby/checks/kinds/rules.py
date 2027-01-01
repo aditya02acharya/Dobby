@@ -5,6 +5,7 @@ from dataclasses import replace
 
 from dobby.checks.context import CheckContext
 from dobby.checks.material import described, measured_facts, shown_text
+from dobby.checks.pointing import Pointer
 from dobby.checks.records import Subject
 from dobby.checks.registry import (
     Checker,
@@ -17,6 +18,7 @@ from dobby.checks.registry import (
     passed,
 )
 from dobby.checks.reviewing import RuleVerdict, judge_rules, signed
+from dobby.checks.spots import found_at
 from dobby.checks.words import ended, listed, quoted
 from dobby.contract import CheckMethod, CheckStatus, MaterialUse, Proof, Rule
 from dobby.prompts.registry import RenderedPrompt
@@ -100,6 +102,9 @@ async def _judge(ctx: CheckContext, item: Item) -> CheckResult:
     result = _result(item, rules, verdicts)
     if len(rules) >= MOST_RULES:
         result = replace(result, not_tried=(_MORE.format(letter=item.letter, most=MOST_RULES),))
+    wrong = [v for v in verdicts.values() if v.outcome == CheckStatus.FAILED]
+    found = await found_at(ctx, [Pointer(v.said.quote) for v in wrong if v.said.quote])
+    result = replace(result, spots=found.spots, about=found.about)
     return signed(ctx, result, own=any(v.own for v in verdicts.values()))
 
 

@@ -1,14 +1,31 @@
 // Runs first in every page that Dobby previews, inside a frame that has no origin of its own. It
-// keeps in memory what such a page cannot store, tells the web app when the page fails, and lets a
-// person point at a part. The page can send the same messages, so the web app trusts none of them.
+// keeps in memory what such a page cannot store, tells the web app when the page fails, lets a person
+// point at a part, and asks the app for what the frame may not do: open a link, save a file, copy. The
+// page can send the same messages, so the web app trusts none of them but one: see "Presses".
 (() => {
   if (window === parent) return; // opened by itself, or the page around the frame
   document.currentScript?.remove();
-  const say = (message) => parent.postMessage({ dobby: 1, ...message }, '*');
+  const app = parent; // the page can put something else in the place of `parent`
+  const say = (message) => app.postMessage({ dobby: 1, ...message }, '*');
   const short = (words, most) => {
     const line = String(words || '').replace(/\s+/g, ' ').trim();
     return line.length > most ? `${line.slice(0, most - 1)}…` : line;
   };
+
+  // --- Presses -----------------------------------------------------------------------------------
+
+  // The first message of the frame has a key that the page never sees, as nothing of it has run yet.
+  // With it the app knows a press that a person made from one that the page only claims.
+  const key = [...crypto.getRandomValues(new Uint32Array(4))].join('-');
+  say({ kind: 'opened', key });
+  let told = false;
+  const pressed = (event) => {
+    if (!event.isTrusted || event.repeat) return;
+    // A click follows a finger or a key that was told already, except from a program that presses for somebody.
+    if (event.type !== 'click' || !told) say({ kind: 'pressed', key });
+    told = event.type !== 'click';
+  };
+  for (const type of ['pointerdown', 'keydown', 'click']) addEventListener(type, pressed, true);
 
   // --- Storage -----------------------------------------------------------------------------------
 
@@ -70,6 +87,133 @@
     if (/^(https?|wss?):/.test(event.blockedURI)) {
       fail(`It asks for ${event.blockedURI}, and nothing from outside can be reached here.`);
     }
+  });
+
+  // --- Ways out ----------------------------------------------------------------------------------
+
+  const waiting = new Map(); // what the app was asked, until it says whether it was done
+  let asked = 0;
+  const ask = (message) => new Promise((resolve) => {
+    asked += 1;
+    waiting.set(asked, resolve);
+    say({ id: asked, ...message });
+  });
+  addEventListener('message', ({ source, data }) => {
+    if (source !== app || data?.dobby !== 1 || !waiting.has(data.id)) return;
+    waiting.get(data.id)(data.done === true);
+    waiting.delete(data.id);
+  });
+
+  const copy = async (what) => {
+    if (!(await ask({ kind: 'copy', ...what }))) throw new DOMException('It was not copied.', 'NotAllowedError');
+  };
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: (text) => copy({ text: String(text) }),
+      write: async ([item]) => {
+        const isPicture = item.types.includes('image/png');
+        const part = await item.getType(isPicture ? 'image/png' : 'text/plain');
+        return copy(isPicture ? { picture: await part.arrayBuffer() } : { text: await part.text() });
+      },
+    },
+  });
+
+  // What a page saves it offers as a link to something in its memory, which often stands nowhere in
+  // the page and is let go of at once. The policy lets nobody read such an address.
+  const made = new Map();
+  const { createObjectURL, revokeObjectURL } = URL;
+  URL.createObjectURL = (thing) => {
+    const address = createObjectURL.call(URL, thing);
+    if (thing instanceof Blob) made.set(address, thing);
+    return address;
+  };
+  URL.revokeObjectURL = (address) => {
+    made.delete(String(address));
+    revokeObjectURL.call(URL, address);
+  };
+  const written = (address) => {
+    const [, inBase64, body] = /^data:[^,]*?(;base64)?,(.*)$/is.exec(address) || [];
+    if (body === undefined) return null;
+    // Not `decodeURIComponent`, which breaks off at "50% off" and at bytes that are no text.
+    const plain = body.replace(/%([0-9a-f]{2})/gi, (_, byte) => String.fromCharCode(parseInt(byte, 16)));
+    return new Blob([Uint8Array.from(inBase64 ? atob(plain) : plain, (each) => each.charCodeAt(0))]);
+  };
+  const addressOf = (link) => link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '';
+  /** Whether the link was one for the app, which now has what it needs to open it or to save the file. */
+  const handOver = (link) => {
+    const address = addressOf(link);
+    if (/^\s*(https?:|tel:|mailto:|\/\/)/i.test(address)) {
+      say({ kind: 'go', address });
+      return true;
+    }
+    const file = link.hasAttribute('download') && (made.get(link.href) || written(link.href));
+    if (!file) return false;
+    void file.arrayBuffer().then((bytes) => say({ kind: 'file', name: link.download, bytes }));
+    return true;
+  };
+  for (const name of ['click', 'dispatchEvent']) {
+    const own = HTMLAnchorElement.prototype[name];
+    HTMLAnchorElement.prototype[name] = function (event) {
+      const isClick = name === 'click' || event?.type === 'click';
+      return (isClick && !this.isConnected && handOver(this)) || own.call(this, event);
+    };
+  }
+
+  const follow = (event) => {
+    if (event.defaultPrevented) return; // the page has its own use for it
+    const link = event.composedPath().find((each) => each.localName === 'a' || each.localName === 'area');
+    if (!link) return;
+    if (addressOf(link).startsWith('#')) show(link);
+    else if (handOver(link)) event.preventDefault();
+  };
+  // Added anew each time, so that it comes after everything that the page does with a click. A page that
+  // stops the click on its way would still lose its frame to the link.
+  const { stopPropagation, stopImmediatePropagation } = Event.prototype;
+  addEventListener('click', (event) => {
+    removeEventListener('click', follow);
+    addEventListener('click', follow, { once: true });
+    for (const stop of [stopPropagation, stopImmediatePropagation]) {
+      event[stop.name] = () => {
+        stop.call(event);
+        queueMicrotask(() => follow(event));
+      };
+    }
+  }, true);
+
+  // --- Height ------------------------------------------------------------------------------------
+
+  // On a phone the frame is as high as the page, so that one finger moves both. A page that is made
+  // for a window has no such height: however high the frame is made, it wants more, or it puts a dialog
+  // or a bar where nobody looks.
+  let wanted = 0;
+  let missed = 0;
+  const measure = () => {
+    if (missed > 2) return;
+    const { scrollHeight } = document.documentElement;
+    const own = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    const height = scrollHeight > innerHeight ? scrollHeight : own;
+    if (height !== wanted) say({ kind: 'height', height });
+    wanted = height;
+  };
+  const needsWindow = () => [...document.querySelectorAll('*')].some((each) =>
+    each.localName === 'dialog' || getComputedStyle(each).position === 'fixed');
+  /** A link to a place in such a page finds nothing to scroll, and the browser moves the app only when asked. */
+  const show = (link) => {
+    if (innerHeight !== wanted) return;
+    // The browser finds the place first.
+    setTimeout(() => (addressOf(link) === '#' ? document.documentElement : document.querySelector(':target'))?.scrollIntoView());
+  };
+  addEventListener('DOMContentLoaded', () => {
+    if (needsWindow()) return;
+    addEventListener('resize', () => {
+      if (innerHeight === wanted) missed = document.documentElement.scrollHeight > innerHeight ? missed + 1 : 0;
+      if (missed === 3) say({ kind: 'height', height: null });
+      measure();
+    });
+    const watch = new ResizeObserver(measure);
+    watch.observe(document.documentElement);
+    if (document.body) watch.observe(document.body);
   });
 
   // --- What a part is called ----------------------------------------------------------------------

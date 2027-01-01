@@ -52,7 +52,9 @@ company proxy that alone can look a name up, the proxy decides.
 **The web app.** The API answers only to names it knows (`localhost` and `DOBBY_ALLOWED_HOSTS`),
 and accepts changes only from its own page, so another website open in your browser cannot drive
 it. The page loads nothing from other hosts. Websites and HTML that a job made are shown in a
-frame without access to the page around them or to your session.
+frame without access to the page around them or to your session. For one press in such a page the
+app opens one link that stands in its file, saves one file of data or copies once. A link can carry
+in its address what the job had read, so look where it leads if the job has met hostile pages.
 
 **Credentials.** Keys of gateways, tokens of MCP servers and webhook tokens are encrypted in the
 database with AES-256-GCM. Each is bound to its row and its host, so one that is copied elsewhere

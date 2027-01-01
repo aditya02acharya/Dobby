@@ -8,7 +8,9 @@ that the same question can also be given to a person or an agent without that ma
 from collections.abc import Mapping
 from functools import cache
 from types import ModuleType
-from typing import Any
+from typing import Any, get_args
+
+from pydantic.fields import FieldInfo
 
 from dobby.actions import tools as effects
 from dobby.contract import StrandRole
@@ -41,7 +43,7 @@ _MODULES: tuple[ModuleType, ...] = (
 )  # fmt: skip
 CASES = (
     "next_tool", "repair_first_step", "looks_first_step", "assistant", "state", "kept", "view",
-    "notices",
+    "notices", "whole_call",
 )  # fmt: skip
 OPENINGS = ("state", "kept", "view")  # what they expect hangs on what only the opening has
 STANDS = ("opening", "now")
@@ -56,6 +58,11 @@ _AGENTS = {"lead": "lead", "lead.guided": "lead", "direct_answer": "direct_answe
 }
 
 
+_MAIN = "Which one tool do you call next, and with what as its main argument?"
+_CALL = (
+    "You call {tool} now. `input` is one JSON object with all of its arguments by name, and not "
+    "only the main one. Leave out those that you would not use."
+)
 _LACKS = {"lead.guided": {"keep_in_view", "direct_assistants"}}  # not given to such a model
 
 
@@ -133,7 +140,8 @@ def ask(prompts: Mapping[str, PromptFile], case: Case, measured: str) -> tuple[s
         parts.append(render(prompts["stall"], stall).text)
     if notice := case.text("notice"):
         parts.append(render(prompts[notice], {}).text)
-    parts.append("Which one tool do you call next, and with what as its main argument?")
+    calls = case.text("calls")
+    parts.append(_CALL.format(tool=calls) if calls else _MAIN)
     system = prompts[agent].system
     if "(interactive" in case.text("deliverables"):
         system += f"\n\n{prompts['interactive_page'].system}"
@@ -145,9 +153,22 @@ def _request(case: Case) -> str:
     return f"<{what}>\n{case.text(what)}\n</{what}>"
 
 
+def _field(name: str, field: FieldInfo, case: Case) -> str:
+    """With what its schema says, where all of the arguments are asked for."""
+    if not case.text("calls"):
+        return name
+    parts = [
+        each.model_fields for each in get_args(field.annotation) if hasattr(each, "model_fields")
+    ]
+    holds = f" (a list of objects with {', '.join(parts[0])})" if parts else ""
+    return f"{name}{holds}: {field.description}" if field.description else f"{name}{holds}"
+
+
 def _described(prompts: Mapping[str, PromptFile], name: str, case: Case) -> str:
     has_look = ", look (" in case.text("material")
     is_writing = name == writing.WriteInALook.name
     tool = writing.WriteInALook if has_look and is_writing else toolset()[name]
-    fields = ", ".join(tool.schema.model_fields)
+    fields = ", ".join(
+        _field(field, about, case) for field, about in tool.schema.model_fields.items()
+    )
     return f"- {name}({fields}): {prompts[f'tool.{name}'].system}"

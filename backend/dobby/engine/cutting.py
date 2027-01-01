@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 
 from dobby.contract import StrandRole
+from dobby.jobs.last_results import with_last_results
 from dobby.store.tables import CutRow, MessageKind, StrandRow
 from dobby.store.tables.base import JsonDict
 
@@ -23,7 +24,7 @@ from .opening import opening_message, writer
 from .planning import FULL, Ground, Sizes, plan
 from .previous import previous_result
 from .records import View, load_strand
-from .stand_of_work import what_stands
+from .stand_of_work import done_outside, what_stands
 from .view import WIDE
 
 _FULL_IN_SMALL = 0.90
@@ -124,17 +125,22 @@ async def _ground(
     async with hold.write() as (session, job):
         records = await load_strand(session, job, strand)
     deliverables = await kit.deliverables.for_the_agent(job.id)
+    checks = await kit.checks.list(job.id)
+    async with kit.database.session() as session:
+        checks = await with_last_results(session, job.id, checks)
     rows, kept = await load_kept(hold, agent, new_round=reason == "round")
+    zone = (await kit.preferences.get()).timezone
     binding = agreement(
         records,
         agent.turn.ctx.limits,
         agent.window.room,
-        zone=(await kit.preferences.get()).timezone,
+        zone=zone,
         previous=await previous_result(hold, job) if is_lead else "",
         kept=await kit.kept.beside(job.id) if is_lead else [],
         deliverables=deliverables,
+        done=done_outside(records.actions, zone, agent.window.room) if is_lead else "",
     )
-    known = what_stands(records, deliverables)
+    known = what_stands(records, deliverables, checks)
     if agent.found:
         known = [each for each in known if each.section in _AT_THE_END]
     ground = Ground(

@@ -5,7 +5,6 @@ their verdict. Without any of these there is nothing to learn from, and no model
 """
 
 import asyncio
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -14,9 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dobby.contract import CheckStatus, CommandKind
 from dobby.core.characters import cut
 from dobby.deliverables.passages import compare
+from dobby.sources.said import Typed, typed
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import (
+    AskAnswerRow,
     CommandRow,
     DeliverableRow,
     DeliverableVersionRow,
@@ -73,8 +74,9 @@ async def read_record(database: Database, blobs: Blobs, job: JobRow) -> JobRecor
         if verdict is not None and (verdict.note or not verdict.correct):
             judged = "right" if verdict.correct else "wrong"
             found.append(_said(job, verdict.by, f"judged the result {judged}", verdict.note))
-        for command in await _instructions(session, job.id):
-            found.append(_said(job, command.by, "said", command.text))
+        found += [
+            _said(job, each.by, "said", each.text) for each in await _instructions(session, job.id)
+        ]
         found += [Happening(each) for each in await _checks(session, job.id)]
         edits = await _edits(session, job.id)
     for edit in edits:
@@ -134,14 +136,13 @@ async def _checks(session: AsyncSession, job_id: str) -> list[str]:
     ]
 
 
-async def _instructions(session: AsyncSession, job_id: str) -> Sequence[CommandRow]:
+async def _instructions(session: AsyncSession, job_id: str) -> list[Typed]:
     corrections = (CommandKind.STEER, CommandKind.REVISE)
-    query = (
-        select(CommandRow)
-        .where(CommandRow.job_id == job_id, CommandRow.kind.in_(corrections), CommandRow.text != "")
-        .order_by(CommandRow.at)
+    commands = await session.scalars(
+        select(CommandRow).where(CommandRow.job_id == job_id, CommandRow.kind.in_(corrections))
     )
-    return (await session.scalars(query)).all()
+    decisions = await session.scalars(select(AskAnswerRow).where(AskAnswerRow.job_id == job_id))
+    return typed(commands, decisions)
 
 
 async def _edits(session: AsyncSession, job_id: str) -> list[_Edit]:

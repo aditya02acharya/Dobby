@@ -10,6 +10,7 @@ from dobby.api import changes, deliverables, previews, sources
 from dobby.contract import ChangedFile, CodeChanges, DeliverableKind, SourceKind
 from dobby.core.preview_policy import FRAME
 from dobby.store.tables import DeliverableVersionRow, JobGrantRow, SourceRow
+from tests.support import documents
 from tests.support.company import add_job, become, model, need_sign_in, owner, people
 from tests.support.rows import MOMENT, job_file
 
@@ -30,6 +31,7 @@ ROUTES = [
     ("GET", f"{PART}/versions/1/pictures/map.png", None, SEES),
     ("GET", f"{PART}/versions/1/download?format=md", None, SEES),
     ("GET", "/jobs/{job_id}/deliverables/{site}/versions/1/site/index.html", None, SEES),
+    ("GET", "/jobs/{job_id}/deliverables/{site}/versions/1/links", None, SEES),
     ("GET", "/jobs/{job_id}/deliverables/{lesson}/versions/1/content-block", None, SEES),
     ("GET", f"{COPY}/changes", None, SEES),
     ("GET", f"{COPY}/changes.patch", None, SEES),
@@ -264,6 +266,20 @@ async def test_a_site_address_is_good_for_one_version_and_a_while(ann, ids, cloc
 
 async def test_a_text_is_no_website(ann, ids):
     assert (await ann.get(_path(ids, "/versions/1/site/index.html"))).status_code == 404
+
+
+async def test_the_links_of_a_site_are_those_of_all_its_pages(ann, ids, services):
+    make = services.deliverables
+    pages = {
+        "index.html": '<a href="https://a.example/x?b=1&amp;c=2">A</a><a href="more.html">More</a>',
+        "more.html": '<a href="tel:+44 1">Call</a><a href="https://a.example/x?b=1&amp;c=2">A</a>',
+        "links.js": 'at = `<a href="https://script.example">`',
+    }
+    zipped = await make.create(ids["job_id"], DeliverableKind.DESIGN, "Pages", "pages.zip")
+    await make.write(ids["job_id"], zipped.id, documents.zipped(pages))
+    found = await ann.get(_path(ids | {"zipped": zipped.id}, "/versions/1/links", "zipped"))
+    assert found.json() == ["https://a.example/x?b=1&c=2", "tel:+44 1"]
+    assert (await ann.get(_path(ids, "/versions/1/links"))).status_code == 404, "a text has none"
 
 
 async def test_the_questions_of_a_page_are_a_list_too(ann, ids):

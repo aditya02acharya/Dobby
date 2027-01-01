@@ -41,7 +41,7 @@ class FactsAgree(Checker):
         late = [each for each in records.deliverables if each.stale_reason]
         problems = [f"{each.title} was not updated: {each.stale_reason}" for each in late]
         plain = [f"“{each.title}” is behind the other files." for each in late]
-        places = 0
+        places, wrong = 0, dict[str, None]()
         for deliverable in records.deliverables:
             facts = [fact for fact in records.facts if deliverable.id in fact.deliverable_ids]
             if not facts or not records.version(deliverable):
@@ -51,13 +51,15 @@ class FactsAgree(Checker):
             places += len(facts)
             for fact in facts:
                 if why := _difference(text, fact, workbook=workbook):
+                    wrong[f"fact:{fact.key}"] = None
                     problems.append(f"{deliverable.title} {why}")
                     plain.append(
                         f"“{deliverable.title}” does not have the figure for {quoted(fact.key)} "
                         "that was agreed for all files."
                     )
         if problems:
-            return failed(problems[0], text_proof("Differences", problems), plain=plain[0])
+            result = failed(problems[0], text_proof("Differences", problems), plain=plain[0])
+            return replace(result, about=tuple(wrong))
         return passed(f"{count(len(records.facts), 'shared figure')} compared in {places} places.")
 
 
@@ -79,6 +81,7 @@ class SourcesAllowed(Checker):
     description = "Every source keeps to the limits on where information comes from and its dates."
     closes_when = "the work rests only on sources that your limits allow"
     scope = Scope.JOB
+    is_theirs = True
     watches = frozenset({Watch.SOURCES, Watch.LIMITS, Watch.CLAIMS})
     waive_needs = Authority.APPROVE
     disclosed = True  # that a page gives no date

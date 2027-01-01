@@ -33,6 +33,7 @@ from dobby.gateway.types import ModelCall
 from dobby.jobs.accepted import accept_no_longer
 from dobby.jobs.agreement import add_version, points_give_way
 from dobby.prompts.schemas import Amendment, ReadLine, WantedDeliverable
+from dobby.sources.said import PUT_TOGETHER
 from dobby.store.tables import ClauseRow, CommandRow, DecisionRow, JobRow
 from dobby.tools.pointed import pointed_at
 
@@ -181,6 +182,8 @@ def _waiting(job_id: str) -> Select[CommandRow]:
             CommandRow.kind.in_((CommandKind.STEER, CommandKind.REVISE)),
             CommandRow.status == CommandStatus.APPLIED,
             CommandRow.lines_read_at.is_(None),
+            # What was decided stands beside the lines already, and a finding is not a wish.
+            ~CommandRow.text.startswith(PUT_TOGETHER),
         )
         .order_by(CommandRow.number)
     )

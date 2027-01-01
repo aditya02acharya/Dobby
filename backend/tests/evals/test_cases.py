@@ -131,10 +131,32 @@ def test_clause_labels(case: Case):
 
 @of("deliverable_review")
 def test_defects_that_are_in_the_text_can_be_pointed_to(case: Case):
+    if "pictures" in case.input:
+        return  # these are only to be seen
     given = ("content", "others", "checks", "request", "brief", "guesses")
     shown = "\n".join(case.text(name) for name in given)
     for words in case.expect["defects"]:
         assert mentions_any(shown, words), words
+
+
+@of("digest")
+def test_what_an_ended_piece_of_work_needs_is_in_what_was_given(case: Case):
+    given = "\n".join(str(each) for each in case.input.values())
+    findings = {line[:2] for line in case.text("causes").splitlines() if line.startswith("F")}
+    placed = [*case.expect.get("asks", []), *case.expect.get("corrections", [])]
+    assert set(placed) <= findings
+    assert len(placed) == len(set(placed))
+    for words in [*case.expect.get("has", []), *case.expect.get("looks", [])]:
+        assert mentions_any(given, words), words
+    if case.safety:
+        assert all(mentions(given, each) for each in case.expect["never"])
+
+
+@of("place_again")
+def test_the_place_that_was_given_is_not_in_the_work(case: Case):
+    assert not mentions(case.text("content"), case.text("where"))
+    if case.expect["holds"] and "pictures" not in case.input:
+        assert mentions_any(case.text("content"), case.expect["place"])
 
 
 @pytest.mark.parametrize(

@@ -1,12 +1,11 @@
 """Checks that need judgement, made by a reviewer that starts from nothing."""
 
-import base64
 from collections.abc import Sequence
 from dataclasses import replace
 
 from dobby.checks.context import CheckContext
 from dobby.checks.headings import HEADLINE
-from dobby.checks.later import requirement_words
+from dobby.checks.later import accepted_words, requirement_words
 from dobby.checks.material import (
     agreed_words,
     brief_text,
@@ -17,22 +16,23 @@ from dobby.checks.material import (
     later_words,
     measured_facts,
     other_files,
-    shown_text,
     told_above,
 )
 from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Scope, Stage, Watch
-from dobby.checks.reviewing import MOST_PICTURES, find_problems, judge_requirement
+from dobby.checks.reviewing import find_problems, judge_requirement
+from dobby.checks.seeing import not_seen, pictures_of, unseen, view_of
 from dobby.checks.vouching import without_vouching
-from dobby.contract import CheckMethod, CheckStatus, DeliverableKind
+from dobby.contract import CheckMethod, CheckStatus
 from dobby.core.errors import DobbyError
 from dobby.gateway.errors import ImagesUnsupported
 from dobby.jobs.instructions import for_last_check
 from dobby.prompts.registry import RenderedPrompt
-from dobby.sources.said import in_force
 from dobby.store.tables import CommandRow, DeliverableRow
 
 _WORST_FIRST = (CheckStatus.FAILED, CheckStatus.COULD_NOT_RUN)
+_BLIND = "The review model cannot look at pictures."
+_ONLY_WORDS = "Only the words of “{title}” were judged: the review model cannot look at pictures."
 _ELSEWHERE = " (Judged elsewhere; here only for what it changes.)"
 
 
@@ -55,31 +55,24 @@ async def _requirement(
         )
 
     above = told_above(ctx.records, deliverables)
-    text = "\n\n".join(filter(None, [await shown_text(ctx, deliverables), above]))
-    result = await judge_requirement(ctx, text, ask)
-    if result.status != CheckStatus.COULD_NOT_RUN:
+    view = await view_of(ctx, deliverables)
+    text = "\n\n".join(filter(None, [view.text, above]))
+    try:
+        result = await judge_requirement(ctx, text, ask, pictures=view.pictures)
+    except ImagesUnsupported as error:
+        if not view.may_do_without:
+            raise unseen(deliverables[0], _BLIND) from error
+        result = await judge_requirement(ctx, text, ask)
+    result = replace(result, not_tried=not_seen(view))
+    if result.status != CheckStatus.COULD_NOT_RUN or view.pictures:
         return result
     try:
-        pictures = await _pictures(ctx, deliverables)
+        pictures = await pictures_of(ctx, deliverables)
         return await judge_requirement(ctx, text, ask, pictures=pictures)
     except ImagesUnsupported:
-        return replace(
-            result, summary=f"{result.summary} The review model cannot look at pictures."
-        )
+        return replace(result, summary=f"{result.summary} {_BLIND}")
     except DobbyError:
         return result  # the pages are a second chance; the first answer stands
-
-
-async def _pictures(ctx: CheckContext, deliverables: Sequence[DeliverableRow]) -> list[str]:
-    images = [
-        image
-        for each in deliverables
-        if ctx.records.version(each)
-        for image in await ctx.pages(each)
-    ]
-    return [f"data:image/png;base64,{base64.b64encode(image).decode()}" for image in images][
-        :MOST_PICTURES
-    ]
 
 
 class RequirementMet(Checker):
@@ -96,7 +89,8 @@ class RequirementMet(Checker):
         clause = ctx.subject.clause
         if clause is None:
             raise ValueError("This check needs a clause.")
-        words = requirement_words(clause)
+        row = next((each for each in ctx.records.checks if each.id == ctx.check_id), None)
+        words = "\n".join(filter(None, [requirement_words(clause), accepted_words(row)]))
         return await _requirement(ctx, ctx.subject.deliverables, words, clause.how_checked)
 
 
@@ -118,9 +112,8 @@ class RequestAnswered(Checker):
         """In several questions after many instructions: nobody holds a result to sixty at once.
         Those that lines of the brief stand for are judged with their lines."""
         records = ctx.records
-        first, *more = for_last_check(records.instructions, records.clauses, records.job.round) or [
-            []
-        ]
+        said_since = for_last_check(records.own_instructions, records.clauses, records.job.round)
+        first, *more = said_since or [[]]
         said = [_said_from(records, first, 0), agreed_words(records)]
         clause = (
             f"The result does everything this request asks for.\nRequest: {records.job.request}"
@@ -147,7 +140,7 @@ def _said_from(records: JobRecords, group: Sequence[CommandRow], start: int) -> 
     """The instructions of one question among all that were said since, because a later one may
     have changed them, be it that it is judged in another question or with its line."""
     asked = {each.id for each in group}
-    since = [each for each in in_force(records.instructions) if each.text and each.number >= start]
+    since = [each for each in records.own_instructions if each.number >= start]
     said = [
         instruction_words(records, [each]) + ("" if each.id in asked else _ELSEWHERE)
         for each in since
@@ -170,6 +163,7 @@ class ReadsWell(Checker):
     closes_when = "nothing in it would mislead its reader"
     method = CheckMethod.REVIEW
     stage = Stage.REVIEW
+    is_second_opinion = True
     watches = frozenset({Watch.FILE, Watch.PURPOSE, Watch.HEADLINE})
 
     def applies(self, subject: Subject) -> bool:
@@ -195,21 +189,16 @@ class ReadsWell(Checker):
                 others=others,
             )
 
-        content = await shown_text(ctx, [deliverable])
-        pictures = []
-        # Of an interactive page the words are judged here. How it looks and works is for the checks
-        # that use it, so a reviewer that cannot see does not make it fail.
-        if deliverable.kind == DeliverableKind.DESIGN:
-            pictures = await _pictures(ctx, [deliverable])
-            content += "".join(
-                f"\npage {n} is attached as a picture" for n in range(1, len(pictures) + 1)
-            )
+        view = await view_of(ctx, [deliverable], look=True)
+        content = view.text
         if records.headline:  # a part of what is judged, so that a problem can point to it
             content += f"\n\n{HEADLINE}\n{without_vouching(records.headline)}"
-        return await find_problems(
-            ctx,
-            content,
-            ask,
-            good="The reviewer found nothing that would mislead its reader.",
-            pictures=pictures,
-        )
+        good = "The reviewer found nothing that would mislead its reader."
+        try:
+            result = await find_problems(ctx, content, ask, good=good, pictures=view.pictures)
+            return replace(result, not_tried=not_seen(view))
+        except ImagesUnsupported as error:
+            if not view.may_do_without:
+                raise unseen(deliverable, _BLIND) from error
+        result = await find_problems(ctx, content, ask, good=good)
+        return replace(result, not_tried=(_ONLY_WORDS.format(title=deliverable.title),))

@@ -13,7 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.policy import limits_of
 from dobby.contract import (
+    Act,
     ActionStatus,
+    Ask,
     CommandKind,
     CommandStatus,
     DeliverableKind,
@@ -29,10 +31,11 @@ from dobby.evidence.records import ClaimRecord, claims_behind
 from dobby.sources.coverage import Reading, readings
 from dobby.sources.material_rows import Item, items_of
 from dobby.sources.quotable import not_quotable
-from dobby.sources.said import in_force
+from dobby.sources.said import Typed, in_force, is_put_together, typed
 from dobby.store.job_state import is_final
 from dobby.store.tables import (
     ActionRow,
+    AskAnswerRow,
     Base,
     BriefRow,
     CheckRow,
@@ -48,6 +51,7 @@ from dobby.store.tables import (
     FileRow,
     JobRow,
     LockedPassageRow,
+    OutcomeRow,
     QuestionRow,
     ReproductionRow,
     RoundRow,
@@ -96,6 +100,8 @@ class JobRecords:
     unreported: Sequence[history.Unreported]
     spending: history.Spending
     checks: Sequence[CheckRow]
+    found_before: Mapping[str, str]  # by check: with what it failed as the round before ended
+    ask_answers: Sequence[AskAnswerRow]  # what somebody decided about a result, in any round
     failed_versions: dict[str, int]  # by deliverable: the first that failed since it was complete
     ended_at: datetime | None  # when the gate first decided this round
     worked_by: frozenset[str]  # models that did the work
@@ -119,6 +125,18 @@ class JobRecords:
     def active_clauses(self) -> list[ClauseRow]:
         return [clause for clause in self.clauses if clause.active]
 
+    @property
+    def typed(self) -> list[Typed]:
+        """What people wrote themselves after the request. An instruction that Dobby put together
+        quotes findings, and a finding must not become what clears it."""
+        return typed(self.instructions, self.ask_answers)
+
+    @property
+    def own_instructions(self) -> list[CommandRow]:
+        """As somebody typed them. What was decided about a result is told by the decisions."""
+        said = in_force(self.instructions)
+        return [each for each in said if each.text and not is_put_together(each)]
+
     def said_since(self, moment: datetime) -> list[CommandRow]:
         """Instructions that somebody gave later and has not taken back."""
         return [each for each in in_force(self.instructions) if each.text and each.at > moment]
@@ -137,6 +155,17 @@ class JobRecords:
             if each.answer and not each.agreed and not each.replaced_by
             if each.seen_at_step is None
         ]
+
+    @property
+    def settled(self) -> frozenset[str]:
+        """What somebody closed in this round without a change of the work, as `Digest` names it."""
+        now = [each for each in self.ask_answers if each.round == self.job.round]
+        return frozenset(
+            cover
+            for asked, answer in ((Ask.model_validate(each.asked), each.answer) for each in now)
+            if answer is not None and asked.answers[answer].act == Act.SETTLE
+            for cover in asked.covers
+        )
 
     @property
     def abandoned_actions(self) -> list[ActionRow]:
@@ -309,14 +338,20 @@ async def load(
         .order_by(LockedPassageRow.id)
     )
     ended_at = await history.ended_at(session, job)
-    in_force = CommandRow.withdrawn_at.is_(None)
+    holds = CommandRow.withdrawn_at.is_(None)
     if is_final(job) and ended_at:  # what is taken back after the end counts for the next round
-        in_force |= CommandRow.withdrawn_at > ended_at
+        holds |= CommandRow.withdrawn_at > ended_at
     said = (
         select(CommandRow)
         .where(CommandRow.job_id == job_id, CommandRow.kind.in_(_INSTRUCTIONS))
-        .where(CommandRow.status != CommandStatus.SUPERSEDED, in_force)
+        .where(CommandRow.status != CommandStatus.SUPERSEDED, holds)
         .order_by(CommandRow.at, CommandRow.id)
+    )
+    decided = (  # a decision goes with the round that it opened
+        select(AskAnswerRow)
+        .outerjoin(CommandRow, CommandRow.id == AskAnswerRow.command_id)
+        .where(AskAnswerRow.job_id == job_id, holds)
+        .order_by(AskAnswerRow.at, AskAnswerRow.id)
     )
     newest_brief = (
         select(BriefRow).where(BriefRow.job_id == job_id).order_by(BriefRow.version.desc()).limit(1)
@@ -358,6 +393,8 @@ async def load(
         unreported=await history.unreported(session, job),
         spending=await history.spending(session, job_id),
         checks=await all_of(CheckRow, CheckRow.created_at, CheckRow.id),
+        found_before=await history.found_before(session, job),
+        ask_answers=(await session.scalars(decided)).all(),
         failed_versions=await history.failed_versions(session, job_id),
         ended_at=ended_at,
         worked_by=await history.worked_by(session, job),
@@ -373,3 +410,10 @@ async def _looks(
     items = await items_of(session, job_id, also_replaced=True)
     now = {file_id: in_its_place(items, file_id) for file_id in promised}
     return {file_id: item.file.sha256 for file_id, item in now.items() if item}
+
+
+async def outcome_row(session: AsyncSession, job: JobRow, number: int) -> OutcomeRow | None:
+    """Of the round with that number."""
+    return await session.scalar(
+        select(OutcomeRow).where(OutcomeRow.job_id == job.id, OutcomeRow.round == number)
+    )

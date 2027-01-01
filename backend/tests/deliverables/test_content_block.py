@@ -11,7 +11,7 @@ from dobby.core.errors import Invalid
 from dobby.core.preview_policy import FRAME
 from dobby.deliverables import libraries
 from dobby.deliverables.content_block import content_of, number_in, own_code
-from dobby.deliverables.preview import prepared, script
+from dobby.deliverables.preview import leads_to, prepared, script
 
 _ROOT = Path(__file__).parents[3]
 SHELF = _ROOT / "sandbox" / "shelf" / "libraries.json"
@@ -149,3 +149,29 @@ def test_the_web_app_frames_a_page_as_the_check_does() -> None:
     if not SHEET.exists():
         pytest.skip("The web app is not here.")
     assert f'sandbox="{FRAME}"' in SHEET.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("page", "links"),
+    [
+        ("", []),
+        ('<a href=" HTTPS://a.example/?b=1&amp;c=2 ">x</a>', ["HTTPS://a.example/?b=1&c=2"]),
+        (
+            '<a href="tel:+44 1"><area href="mailto:a@b.example">',
+            ["tel:+44 1", "mailto:a@b.example"],
+        ),
+        ('<svg><a xlink:href="https://a.example"></a></svg>', ["https://a.example"]),
+        (
+            '<a href="https://a.example">1</a><a href="https://a.example">2</a>',
+            ["https://a.example"],
+        ),
+        ('<a href="http://a.example"><a href="//a.example"><a href="more.html"><a href="#x">', []),
+        ('<a href="javascript:alert(1)"><a href="data:text/html,x"><a href="file:///etc">', []),
+        ('<!-- <a href="https://a.example"> --><img src="https://a.example">', []),
+        ("<script>x = '<a href=\"https://a.example\">'</script>", []),
+        (f'<a href="https://a.example/{"x" * 2_000}">', []),
+        (f'<img src="data:,{"x" * 12_000_000}"><a href="tel:1">', ["tel:1"]),
+    ],
+)
+def test_the_addresses_that_stand_in_a_page(page: str, links: list[str]) -> None:
+    assert leads_to(page.encode()) == links

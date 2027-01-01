@@ -39,6 +39,11 @@ def _action(title: str, destination: str) -> ActionRow:
             "https://api.example.com/orders",
             "“POST request” to https://api.example.com/orders",
         ),
+        (
+            "Email “Offer” to b@example.com, once more",
+            "b@example.com",
+            "“Email ‘Offer’, once more” to b@example.com",
+        ),
         ("Offer", "b@example.com", "“Offer” to b@example.com"),
         ("Move it to lane", "harrow-lane", "“Move it to lane” to harrow-lane"),
         ("Tidy up", "", "Tidy up"),

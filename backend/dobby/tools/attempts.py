@@ -20,9 +20,10 @@ from dobby.sources.languages import language_of
 from dobby.sources.material_rows import Item
 from dobby.sources.projects import open_project, top_folder
 from dobby.sources.quotable import why_not_read
+from dobby.sources.said import typed
 from dobby.sources.traces import Trace
 from dobby.store.blobs import Blobs
-from dobby.store.tables import CommandRow, JobRow
+from dobby.store.tables import AskAnswerRow, CommandRow, JobRow
 
 from .failures import Target, reported_in
 from .workcopy import copy_path, lay_out
@@ -71,8 +72,9 @@ async def attempt(
 async def reports(session: AsyncSession, job_id: str) -> list[str]:
     """What the person wrote, where a trace may be quoted."""
     job = await session.get_one(JobRow, job_id)
-    later = select(CommandRow.text).where(CommandRow.job_id == job_id).order_by(CommandRow.number)
-    return [job.request, *await session.scalars(later)]
+    commands = await session.scalars(select(CommandRow).where(CommandRow.job_id == job_id))
+    decisions = await session.scalars(select(AskAnswerRow).where(AskAnswerRow.job_id == job_id))
+    return [job.request, *(each.text for each in typed(commands, decisions))]
 
 
 async def traces_about(

@@ -1,13 +1,15 @@
 """Running a website that a job delivers inside a frame of the web app."""
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 
 from dobby.core.errors import Invalid, NotFound
 from dobby.core.preview_policy import policy
 from dobby.deliverables.content_block import Content, content_of
-from dobby.deliverables.formats import media_type
-from dobby.deliverables.preview import prepared
+from dobby.deliverables.formats import WEB_PAGES, ending, media_type
+from dobby.deliverables.preview import leads_to, prepared
 
 from .dependencies import ServicesDep, job_viewer
 
@@ -70,6 +72,16 @@ async def open_site(
     }
     target = request.url_for("site_file", **parts).path
     return RedirectResponse(target, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/versions/{version}/links", dependencies=[Depends(job_viewer)])
+async def links(job_id: str, deliverable_id: str, version: int, services: ServicesDep) -> list[str]:
+    """The addresses outside that the pages lead to. The app opens these for them, after a press."""
+    await services.deliverables.require(job_id, deliverable_id)
+    site = await services.sites.open(deliverable_id, version)
+    pages = [data for name, data in site.files.items() if ending(name) in WEB_PAGES]
+    found = await asyncio.to_thread(lambda: [link for page in pages for link in leads_to(page)])
+    return list(dict.fromkeys(found))
 
 
 @router.get("/versions/{version}/content-block", dependencies=[Depends(job_viewer)])

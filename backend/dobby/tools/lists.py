@@ -16,6 +16,7 @@ from dobby.store.tables import (
     CommandRow,
     ConflictRow,
     DecisionRow,
+    DeliverableRow,
     FactRow,
     JobRow,
     NoteRow,
@@ -55,8 +56,20 @@ async def _conflicts(session: AsyncSession, ctx: ToolContext) -> list[str]:
 
 async def _checks(session: AsyncSession, ctx: ToolContext) -> list[str]:
     rows = await _rows(session, ctx, CheckRow, CheckRow.created_at, CheckRow.id)
+    files = await _rows(session, ctx, DeliverableRow, DeliverableRow.created_at)
+    now = {file.id: file.current_version for file in files}
+
+    def about(row: CheckRow) -> str:
+        """The row keeps its status until the checks are planned again."""
+        if not row.version:
+            return ""
+        newer = now.get(row.deliverable_id or "", row.version)
+        later = f"; version {newer} is not checked yet" if newer != row.version else ""
+        return f", of version {row.version}{later}"
+
     return [
-        f"- {row.name}, {row.status.replace('_', ' ')}: {in_one_line(row.summary, _LONGEST_LINE)}"
+        f"- {row.name}, {row.status.replace('_', ' ')}{about(row)}: "
+        f"{in_one_line(row.summary, _LONGEST_LINE)}"
         for row in rows
         if row.status != CheckStatus.NOT_RUN
     ]

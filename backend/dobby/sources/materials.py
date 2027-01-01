@@ -1,9 +1,9 @@
 """What people hand over to a job: adding to it, and saying what each item is for."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import PurePosixPath
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import (
@@ -50,15 +50,17 @@ class Materials:
         person: Person,
         *,
         command_id: str | None = None,
+        vetted: Collection[str] = (),
     ) -> list[str]:
         """Add files in the caller's transaction, which holds the lock on `job`.
 
         Returns their letters, in order. A file that the job has already keeps its letter, and one
         that comes with a letter gets that one or nothing: the person's words mean it by it.
+        `vetted`: as for `require_own`.
         """
         if not wanted:
             return []
-        files = await require_own(session, person, [each.file_id for each in wanted])
+        files = await require_own(session, person, [each.file_id for each in wanted], vetted)
         rows = list(await session.scalars(select(JobFileRow).where(JobFileRow.job_id == job.id)))
         now = self._clock.now()
         letters = []
@@ -163,9 +165,10 @@ def infer_use(item: Item, use: MaterialUse, *, is_said: bool = False) -> None:
 
 
 async def require_own(
-    session: AsyncSession, person: Person, ids: Sequence[str]
+    session: AsyncSession, person: Person, ids: Sequence[str], vetted: Collection[str] = ()
 ) -> dict[str, FileRow]:
     """Only what the person added. Reading someone's job does not include reusing its files.
+    `vetted` are those that somebody else, who added them, has handed over to the job.
 
     None of them can be deleted until the transaction ends.
     """
@@ -173,7 +176,7 @@ async def require_own(
         raise Invalid(_TOO_MANY)
     query = select(FileRow).where(FileRow.id.in_(ids)).order_by(FileRow.id)
     if person.role != Role.OWNER:
-        query = query.where(FileRow.uploaded_by_id == person.id)
+        query = query.where(or_(FileRow.uploaded_by_id == person.id, FileRow.id.in_(vetted)))
     found = {row.id: row for row in await session.scalars(query.with_for_update(key_share=True))}
     if missing := set(ids) - found.keys():
         raise Invalid(

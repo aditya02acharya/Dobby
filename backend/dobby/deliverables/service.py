@@ -33,6 +33,7 @@ from .locks import released_locks, settled
 from .originals import Loaded, Originals
 from .pages import Pages, Pdf
 from .passages import compare
+from .present import present
 from .records import Record, free_name, load_record, load_records, lock_job
 from .versions import AGENT, Versions, Writing
 from .words import as_text, previews
@@ -132,6 +133,26 @@ class Deliverables:
                 if row.current_version:
                     record.version().rendered_at = None  # the same words look different now
             data = {"deliverable_id": row.id}
+            await self._events.append(session, job_id, "deliverable.promised", data)
+
+    async def same(self, job_id: str, deliverable_id: str, other_id: str) -> None:
+        """One is another form of the other, which stands for both. Never a chain: what already
+        belonged to either belongs to that one as well."""
+        async with self._database.session() as session:
+            await lock_job(session, job_id)
+            rows = {each.id: each for each in await present(session, job_id)}
+            if not {deliverable_id, other_id} <= rows.keys():
+                raise NotFound("There is no such deliverable in this job.")
+            main = rows[other_id].same_as or other_id
+            if main not in rows:
+                main = other_id
+            rows[main].same_as = None
+            if main == deliverable_id:
+                return
+            for row in rows.values():
+                if deliverable_id in (row.id, row.same_as) and row.id != main:
+                    row.same_as = main
+            data = {"deliverable_id": deliverable_id}
             await self._events.append(session, job_id, "deliverable.promised", data)
 
     async def write(

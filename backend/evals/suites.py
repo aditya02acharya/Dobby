@@ -24,6 +24,7 @@ from .drawing import data_url
 from .graders import (
     amend,
     choices,
+    digest,
     figures,
     memory,
     pages,
@@ -78,7 +79,16 @@ def measured() -> list[str]:
 
 def _directly(prompt: PromptFile, case: Case) -> Question:
     rendered = render(prompt, {name: case.text(name) for name in prompt.inputs})
-    return Question(rendered.text, rendered.user)
+    pictures = tuple(data_url(each) for each in case.input.get("pictures", []))
+    return Question(rendered.text, rendered.user, pictures)
+
+
+def _placing(prompt: PromptFile, case: Case) -> Question:
+    """One objection, and all that the reviewer who made it was shown."""
+    asked = _directly(shipped()["deliverable_review"], case)
+    values = {"problem": case.text("problem"), "where": case.text("where"), "shown": asked.user}
+    rendered = render(prompt, values)
+    return Question(rendered.text, rendered.user, asked.pictures)
 
 
 def _leaving(prompt: PromptFile, case: Case) -> Question:
@@ -140,7 +150,7 @@ def _weighing(prompt: PromptFile, case: Case) -> Question:
 def _repair(prompt: PromptFile, case: Case) -> Question:
     """The repair notice as the agent gets it, except that it answers with the corrected text."""
     values = {"attempt": "1", "attempts": str(MAX_REPAIRS)}
-    values |= {name: case.text(name) for name in ("failures", "locked")}
+    values |= {name: case.text(name) for name in prompt.inputs if name not in values}
     notice = render(prompt, values).text
     material = (
         f"Sources you have read:\n{case.text('sources')}\n\n<text>\n{case.text('text')}\n</text>"
@@ -185,6 +195,8 @@ SUITES: dict[str, _Entry] = {
     "sceptic": ("sceptic", schemas.Challenges, _directly, reviews.grade_challenges),
     "clause_review": ("clause_review", schemas.ClauseJudgement, _directly, reviews.grade_clause),
     "deliverable_review": ("deliverable_review", schemas.Review, _directly, reviews.grade_review),
+    "digest": ("digest", schemas.DigestAnswer, _directly, digest.grade),
+    "place_again": ("place_again", schemas.Placed, _placing, reviews.grade_placed),
     "repair": ("repair", CorrectedText, _repair, steps.grade_correction),
     "closing": ("closing", CorrectedText, _closing, steps.grade_correction),
     "findings": ("findings", None, _leaving, memory.grade_findings),

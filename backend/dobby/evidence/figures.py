@@ -112,7 +112,7 @@ def _round_like(value: Decimal, example: Decimal) -> Decimal:
 
 def figures(text: str) -> list[Figure]:
     """Numbers written in digits. Dates and years are left to `dates`."""
-    text = _without_dates(values_apart(text))
+    text = without_dates(values_apart(text))
     found = []
     for match in _NUMBER.finditer(text):
         unit = _unit(match["currency"]) or _unit(match["unit"])
@@ -226,7 +226,7 @@ def dates(text: str) -> list[Moment]:
         for match in _DATE.finditer(text)
         if (readings := _date_readings(match))
     ]
-    rest = _without_dates(text)
+    rest = without_dates(text)
     found += [
         Moment(match.group(), frozenset({(int(match.group()), 0, 0)}))
         for match in _YEAR.finditer(rest)
@@ -253,7 +253,8 @@ def _date_readings(match: re.Match[str]) -> frozenset[tuple[int, int, int]]:
     return frozenset({(year, month, day)})
 
 
-def _without_dates(text: str) -> str:
+def without_dates(text: str) -> str:
+    """With blanks for every date that is read here, so that all else keeps its place."""
     return _DATE.sub(lambda match: " " * len(match.group()), text)
 
 

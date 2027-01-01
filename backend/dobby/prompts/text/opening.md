@@ -1,8 +1,8 @@
 ---
 name: opening
-version: 1
+version: 2
 purpose: What an agent starts from when its view was made small again.
-inputs: request, previous, obstacle, brief, rules, limits, said, questions, choices, lessons, deliverables, kept, dropped, material, gaps, accepted, assistants, guesses, claims, facts, conflicts, decisions, actions, sources, notes, rounds, findings, trail, found, reports, files
+inputs: request, previous, obstacle, brief, rules, limits, said, questions, choices, lessons, done, deliverables, kept, dropped, material, gaps, accepted, assistants, guesses, claims, facts, conflicts, decisions, actions, sources, notes, rounds, findings, trail, found, reports, files
 ---
 {{#request}}
 {{request}}
@@ -50,6 +50,11 @@ Choices worked out so far. What a person set in them stays:
 Kept from earlier work. Go by it where it fits. The brief and the person's words come first, and it changes no limit, permission or check:
 {{lessons}}
 {{/lessons}}
+{{#done}}
+
+Already done outside, and it cannot be taken back. Do not propose any of it again, not in other words either, unless a person asks for it to be done once more:
+{{done}}
+{{/done}}
 {{#deliverables}}
 
 Deliverables:
@@ -62,7 +67,7 @@ Files from the person. What the steps below opened is not counted yet:
 {{/material}}
 {{#gaps}}
 
-The last checks found, and it is not corrected yet:
+What the last checks found. Where a line says that the work has changed since, look at the work as it is now before you change anything for it:
 {{gaps}}
 {{/gaps}}
 {{#accepted}}
@@ -102,7 +107,7 @@ Decisions:
 {{/decisions}}
 {{#actions}}
 
-Proposals to act outside:
+Proposals to act outside that have not been carried out:
 {{actions}}
 {{/actions}}
 {{#sources}}

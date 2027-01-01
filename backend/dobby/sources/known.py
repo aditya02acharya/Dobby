@@ -25,6 +25,7 @@ from dobby.store.blobs import Blobs
 from dobby.store.session import Database
 from dobby.store.tables import (
     ActionRow,
+    AskAnswerRow,
     ClauseRow,
     CommandRow,
     FileRow,
@@ -184,8 +185,14 @@ async def _said(session: AsyncSession, job: JobRow) -> list[str]:
     commands = await session.scalars(select(CommandRow).where(CommandRow.job_id == job.id))
     questions = await session.scalars(select(QuestionRow).where(QuestionRow.job_id == job.id))
     clauses = await session.scalars(select(ClauseRow).where(ClauseRow.job_id == job.id))
+    decisions = await session.scalars(select(AskAnswerRow).where(AskAnswerRow.job_id == job.id))
     return said_by_people(
-        job.request, commands.all(), questions.all(), clauses.all(), confirmed=False
+        job.request,
+        commands.all(),
+        questions.all(),
+        clauses.all(),
+        decisions.all(),
+        confirmed=False,
     )
 
 

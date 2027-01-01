@@ -195,7 +195,7 @@ async def _changed_tests(ctx: CheckContext) -> list[dict[str, str]]:
 
 async def _reported(ctx: CheckContext, target: Target) -> Sequence[Trace]:
     records = ctx.records
-    written = [records.job.request, *(each.text for each in records.instructions)]
+    written = [records.job.request, *(each.text for each in records.typed)]
     return await traces_about(ctx.bench.blobs, written, records.material, target)
 
 
@@ -240,11 +240,12 @@ async def _told_again(ctx: CheckContext, item: Item, tried: Sequence[_Tried]) ->
         return any(is_same(failure, trace, target) for failure in mended for trace in shown)
 
     brought = [each for each in records.material if each.letter in letters]
-    if not await is_shown([each.text for each in later], brought):
+    written = records.typed
+    if not await is_shown([each.text for each in written if each.at > made_at], brought):
         return False
     if made_at < records.opened_at:
         return True
-    earlier = [each.text for each in in_force(records.instructions) if each.at <= made_at]
+    earlier = [each.text for each in written if each.at <= made_at]
     there = [each for each in records.material if each.row.added_at <= made_at]
     return await is_shown([records.job.request, *earlier], there)
 

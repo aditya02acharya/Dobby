@@ -1,6 +1,6 @@
 """What a person must be told with a result, whether or not it is complete."""
 
-from collections.abc import Sequence
+import re
 from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
 
@@ -8,16 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.actions.records import BY_LIMITS
-from dobby.contract import (
-    ActionStatus,
-    CheckStatus,
-    Guess,
-    Limits,
-    Support,
-    Verb,
-)
+from dobby.contract import Act, ActionStatus, Ask, CheckStatus, Limits, Support, Verb
 from dobby.core.characters import cut
-from dobby.jobs.guesses import told
 from dobby.store.tables import (
     ActionRow,
     EvidenceRow,
@@ -26,7 +18,7 @@ from dobby.store.tables import (
     ToolCallState,
 )
 
-from .grouping import together
+from .causes import closed_as_one
 from .plan import PlannedCheck
 from .records import JobRecords
 from .words import count, effect, ended, listed, quoted, unreported
@@ -44,6 +36,13 @@ _LIMITS = {
     "blocked_domains": "the forbidden sites",
     "permissions": "what may be done outside",
 }
+
+
+@dataclass(frozen=True)
+class Told:
+    key: str  # "told:<key>", as in `Digest`
+    text: str
+    weighs: bool = False  # whoever uses the result must not read past it
 
 
 @dataclass(frozen=True)
@@ -79,33 +78,35 @@ async def looked(session: AsyncSession, job: JobRow) -> Looked:
     return Looked(left_out, tuple(failed), tuple(unopened))
 
 
-def disclosures(
-    records: JobRecords,
-    planned: list[PlannedCheck],
-    seen: Looked,
-    guesses: Sequence[Guess],
-) -> list[str]:
+def disclosures(records: JobRecords, planned: list[PlannedCheck], seen: Looked) -> list[Told]:
     return [
         *went_back(records),
         *_unchanged(records),
         *_waivers(planned),
+        *_settled(records),
         *_found(planned),
         *_actions(records),
-        *_assumptions(guesses),
         *_costs(records),
         *_left_out(records, seen.left_out),
-        *_not_looked_at(seen),
-        *unreported(records),
+        *_not_looked_at(records, seen),
+        *(
+            Told(f"told:unreported:{number}", each, weighs=True)
+            for number, each in enumerate(unreported(records), start=1)
+        ),
     ]
 
 
-def went_back(records: JobRecords) -> list[str]:
+def went_back(records: JobRecords) -> list[Told]:
     """What going back to an earlier round could not take back, and what is no longer as it was."""
     then = records.went_back_to
     if then is None or then.closed_at is None:
         return []
     said = [
-        ended(f"This was done after round {then.number} and stays done: {effect(action)}")
+        Told(
+            f"told:done:{action.id}",
+            ended(f"This was done after round {then.number} and stays done: {effect(action)}"),
+            weighs=True,
+        )
         for action in records.done_behind
     ]
     before = Limits.model_validate(then.limits)
@@ -115,11 +116,12 @@ def went_back(records: JobRecords) -> list[str]:
         if getattr(before, field) != getattr(records.limits, field)
     ]
     if changed:
-        said.append(f"Changed since round {then.number}, and it holds now: {listed(changed)}.")
+        since = f"Changed since round {then.number}, and it holds now: {listed(changed)}."
+        said.append(Told("told:limits", since))
     return said
 
 
-def _unchanged(records: JobRecords) -> list[str]:
+def _unchanged(records: JobRecords) -> list[Told]:
     """Somebody asked for a change, and the same files stand there as complete as before."""
     now = records.round
     if now is None or not now.versions_before or now.from_round:
@@ -128,19 +130,40 @@ def _unchanged(records: JobRecords) -> list[str]:
         return []  # the round was about something else than the files
     if now.versions_before != {each.id: each.current_version for each in records.deliverables}:
         return []
-    return ["Nothing in the result was changed in this round."]
+    said = "Nothing in the result was changed in this round."
+    return [Told("told:unchanged", said, weighs=True)]
 
 
-def _waivers(planned: list[PlannedCheck]) -> list[str]:
+def _waivers(planned: list[PlannedCheck]) -> list[Told]:
     return [
-        f"{first.row.waived_by} accepted this gap: {listed(each.name.lower() for each in group)} "
-        f"({first.row.waived_reason}). {first.row.summary}".strip()
-        for group in together(each for each in planned if each.status == CheckStatus.WAIVED)
-        if (first := group[0]).row
+        Told(
+            f"told:accepted:{first.id}",
+            f"{first.waived_by} accepted this gap: {listed(each.name.lower() for each in group)} "
+            f"({first.waived_reason}). {' '.join(dict.fromkeys(row.summary for row in rows))}",
+        )
+        for group in closed_as_one(each for each in planned if each.status == CheckStatus.WAIVED)
+        if (rows := [each.row for each in group if each.row]) and (first := rows[0])
     ]
 
 
-def _found(planned: list[PlannedCheck]) -> list[str]:
+def _settled(records: JobRecords) -> list[Told]:
+    """What somebody closed although no check speaks of it."""
+    said = []
+    for row in records.ask_answers:
+        ask = Ask.model_validate(row.asked)
+        if row.round != records.job.round or row.answer is None:
+            continue
+        chosen = ask.answers[row.answer]
+        if chosen.act == Act.SETTLE and not any(each.startswith("check:") for each in ask.covers):
+            said.append(
+                Told(
+                    f"told:decided:{row.id}", f"{row.by} decided: {ask.text} {ended(chosen.label)}"
+                )
+            )
+    return said
+
+
+def _found(planned: list[PlannedCheck]) -> list[Told]:
     found = []
     for each in planned:
         if (
@@ -150,29 +173,34 @@ def _found(planned: list[PlannedCheck]) -> list[str]:
             and each.status == CheckStatus.PASSED
         ):
             about = each.subject.deliverable
-            found.append(f"{about.title}: {each.row.summary}" if about else each.row.summary)
+            said = f"{about.title}: {each.row.summary}" if about else each.row.summary
+            found.append(Told(f"told:found:{each.row.id}", said))
     return found
 
 
-def _actions(records: JobRecords) -> list[str]:
-    said = [
-        f"{ended(f'This was proposed and not done: {effect(action)}')} {action.receipt}".strip()
-        for action in records.abandoned_actions
-        if not records.cut_short(action)  # which is a gap
-    ]
-    said += dict.fromkeys(  # the same one can have been proposed and refused again
-        _refused(action) for action in records.refused_actions
-    )
+def _actions(records: JobRecords) -> list[Told]:
+    said = []
+    for action in records.abandoned_actions:
+        if not records.cut_short(action):  # which is a gap
+            not_done = ended(f"This was proposed and not done: {effect(action)}")
+            key, text = f"told:action:{action.id}", f"{not_done} {action.receipt}".strip()
+            said.append(Told(key, text, weighs=True))
+    refused: dict[str, str] = {}  # the same one can have been proposed and refused again
+    for action in records.refused_actions:
+        refused.setdefault(_refused(action), action.id)
+    said += [Told(f"told:action:{id_}", text, weighs=True) for text, id_ in refused.items()]
     for action in records.actions:
-        where = effect(action)
+        key, where = f"told:action:{action.id}", effect(action)
         match action.status:
             case ActionStatus.UNKNOWN:
                 unknown = ended(f"This may or may not have happened: {where}")
-                said.append(f"{unknown} It was not repeated.")
+                said.append(Told(key, f"{unknown} It was not repeated.", weighs=True))
             case ActionStatus.EXECUTING:
-                said.append(ended(f"This was still under way: {where}"))
+                under_way = ended(f"This was still under way: {where}")
+                said.append(Told(key, under_way, weighs=True))
             case ActionStatus.FAILED:
-                said.append(ended(f"This was attempted and did not happen: {where}"))
+                failed = ended(f"This was attempted and did not happen: {where}")
+                said.append(Told(key, failed, weighs=True))
             case _:
                 pass
     return said
@@ -183,11 +211,6 @@ def _refused(action: ActionRow) -> str:
     who = "The limits of this job" if not by or by == BY_LIMITS else by
     result = "Nothing was sent." if action.verb == Verb.SHARE else "It was not done."
     return f"{ended(f'{who} refused: {effect(action)}')} {result}"
-
-
-def _assumptions(guesses: Sequence[Guess]) -> list[str]:
-    sentences, more = told(guesses)
-    return [*sentences, *([f"Dobby assumed {count(more, 'other thing')} besides."] if more else [])]
 
 
 def judged_alone(records: JobRecords, planned: list[PlannedCheck]) -> list[str]:
@@ -209,47 +232,80 @@ def _judged(records: JobRecords) -> list[EvidenceRow]:
     return records.evidence_of(records.claims)
 
 
-def _costs(records: JobRecords) -> list[str]:
+def _costs(records: JobRecords) -> list[Told]:
     said = []
     spending = records.spending
     if spending.unsettled_calls:
         cents = spending.unsettled_usd.quantize(Decimal("0.01"), rounding=ROUND_UP)
         said.append(
-            f"The final cost of {count(spending.unsettled_calls, 'call')} is not known yet. "
-            f"It is at most ${cents}."
+            Told(
+                "told:cost",
+                f"The final cost of {count(spending.unsettled_calls, 'call')} is not known yet. "
+                f"It is at most ${cents}.",
+            )
         )
     if spending.calls_without_cost:
         said.append(
-            f"Nobody reported what {count(spending.calls_without_cost, 'call')} cost, so the "
-            "amount spent is a lower bound."
+            Told(
+                "told:unknown_cost",
+                f"Nobody reported what {count(spending.calls_without_cost, 'call')} cost, so the "
+                "amount spent is a lower bound.",
+            )
         )
     return said
 
 
-def _left_out(records: JobRecords, dropped: int) -> list[str]:
+def _left_out(records: JobRecords, dropped: int) -> list[Told]:
     if not dropped or records.limits.as_of is None:
         return []
     return [
-        f"{count(dropped, 'search result')} published after {records.limits.as_of:%-d %B %Y} "
-        "were left out."
+        Told(
+            "told:left_out",
+            f"{count(dropped, 'search result')} published after "
+            f"{records.limits.as_of:%-d %B %Y} were left out.",
+        )
     ]
 
 
-def _not_looked_at(seen: Looked) -> list[str]:
-    """A search that failed is not a search that found nothing, and the reader must know which."""
+def _not_looked_at(records: JobRecords, seen: Looked) -> list[Told]:
+    """A search that failed is not a search that found nothing, and the reader must know which. It
+    weighs when they had named the page themselves."""
     said = []
     if seen.failed_searches:
-        said.append(
+        searches = (
             f"Not every search could be made: {len(seen.failed_searches)} failed "
             f"({_some(seen.failed_searches)}). Where this result says that nothing was found, it "
             "may only mean that nobody could look."
         )
+        said.append(Told("told:searches", searches))
     if seen.unopened:
-        said.append(
+        pages = (
             f"Not every page could be opened: {len(seen.unopened)} stayed closed "
             f"({_some(seen.unopened)}). Nothing on them was read."
         )
+        theirs = _bare(_words_of_theirs(records))
+        named = any(_bare(each) in theirs for each in seen.unopened)
+        said.append(Told("told:pages", pages, weighs=named))
     return said
+
+
+def _words_of_theirs(records: JobRecords) -> str:
+    """All that people wrote about this job, and what it watches for them."""
+    watched = str(records.standing.trigger.get("url", "")) if records.standing else ""
+    return "\n".join(
+        [
+            records.job.request,
+            watched,
+            *(each.text for each in records.typed),
+            *(each.answer or "" for each in records.questions),
+            *(each.words for each in records.clauses),
+        ]
+    )
+
+
+def _bare(words: str) -> str:
+    """Addresses without what people leave out when they write them."""
+    return re.sub(r"https?://(?:www\.)?|\bwww\.|/+(?=\s|$)", "", words.casefold())
 
 
 def handed_in_with(report: str) -> str:

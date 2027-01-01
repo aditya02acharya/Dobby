@@ -13,6 +13,7 @@ from itertools import count
 from typing import Any
 
 from dobby.checks import Gate
+from dobby.checks.gate import Made
 from dobby.contract import EndedBy, Outcome
 from dobby.core.config import Settings
 from dobby.engine import assistant, inbox, work
@@ -56,11 +57,15 @@ def _dying_around(gate: Gate, moment: str) -> None:
     decide = gate.decide
 
     async def decide_and_die(
-        job_id: str, *, epoch: int | None = None, ended_by: EndedBy = EndedBy.HANDED_IN
+        job_id: str,
+        *,
+        epoch: int | None = None,
+        ended_by: EndedBy = EndedBy.HANDED_IN,
+        made: Made | None = None,
     ) -> Outcome:
         if moment == "before_gate":
             _die()
-        outcome = await decide(job_id, epoch=epoch, ended_by=ended_by)
+        outcome = await decide(job_id, epoch=epoch, ended_by=ended_by, made=made)
         _die()
         return outcome
 

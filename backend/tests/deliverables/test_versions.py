@@ -18,7 +18,7 @@ from dobby.contract import (
 )
 from dobby.core.errors import Conflict, Invalid, NotFound
 from dobby.deliverables.locks import LockedPassageMissing
-from dobby.store.tables import DeliverableRow, JobRow
+from dobby.store.tables import JobRow
 from tests.support.buses import Desk
 from tests.support.documents import pdf
 
@@ -56,14 +56,18 @@ async def test_versions_are_never_overwritten(desk: Desk) -> None:
         await deliverables.data(job, report, 3)
 
 
-async def test_two_forms_of_one_thing_say_so(desk: Desk) -> None:
-    services, job = desk.services, desk.job.id
-    first = await desk.deliver(DRAFT)
-    second = await desk.deliver(DRAFT, filename="buses-again.md")
-    async with services.database.session() as session:
-        (await session.get_one(DeliverableRow, second)).same_as = first
-
-    assert [each.same_as for each in await services.deliverables.of_job(job)] == [None, first]
+async def test_several_forms_of_one_thing_belong_to_one_file(desk: Desk) -> None:
+    deliverables, job = desk.services.deliverables, desk.job.id
+    first, second, third = [
+        await desk.deliver(DRAFT, filename=name) for name in ("a.md", "b.md", "c.md")
+    ]
+    await deliverables.same(job, third, second)
+    await deliverables.same(job, second, first)
+    assert [each.same_as for each in await deliverables.of_job(job)] == [None, first, first]
+    await deliverables.same(job, first, third)
+    assert [each.same_as for each in await deliverables.of_job(job)] == [None, first, first]
+    with pytest.raises(NotFound):
+        await deliverables.same(job, first, "dlv_none")
 
 
 async def test_versions_stored_at_once_each_get_a_number(desk: Desk) -> None:
