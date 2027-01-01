@@ -116,7 +116,10 @@ def _embedded(filename: str, data: bytes) -> list[_Link]:
         page = etree.fromstring(data, etree.HTMLParser(encoding="utf-8", huge_tree=True))
         # None: there is nothing in it, or only a comment.
         targets = page.xpath(_TARGETS) if page is not None else []
-        found = [each.strip() for each in map(str, targets) if each.strip().startswith(_WEB)]
+        # A page can be a part of a site that has the others. A drawing stands alone.
+        followed = _WEB if kind != ".svg" else (*_WEB, "")
+        found = [each for each in (str(target).strip() for target in targets) if each]
+        found = [each for each in found if each[0] != "#" and each.startswith(followed)]
     elif kind == ".pdf":
         notes = [
             note.get_object()
