@@ -114,6 +114,7 @@ scanned. `page()` looks through the drawings in its HTML by itself. `python -m d
 opens a finished page at 1440 and at 390 wide, tries its values, prints `dobby.faults` with the values at
 which each was seen, and saves pictures. A sheet for paper it prints as well, with a picture of each side. It
 leaves the page open for 20 minutes, and a line with a time that has to go on and stands still is a fault.
+So is a script that leaves for another address although nobody pressed anything.
 What only the maker can decide it says as `LOOK AT`: fields whose result is out of sight on a phone, a page
 to fill in that no single press empties, a class that the shelf gives to its own parts, and words of the shelf
 that are not in the language of the page. The interface's `/browse` is for the product and its checks: it

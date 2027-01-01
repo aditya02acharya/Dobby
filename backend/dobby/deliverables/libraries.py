@@ -5,7 +5,7 @@ The same hashes are in `sandbox/shelf/libraries.json`; a test compares the two.
 
 BLOCKS = {
     "7f094f40d79a24ca2f2624ef9ab8698281a7d80fc5c7cc10b2fae23e275d6cb9": "Dobby's page 1",
-    "bf7e932e8cb6df776cfc2c06a58f99630bf8964e48121beda7b64b8366448e02": "Dobby's page styles 1",
+    "a5496b1ae9b5886caf014a55937c5e0da8d4b7e06b3d3eee510e041a394ac096": "Dobby's page styles 1",
     "3b959f6babbf95d174a89b1e375df63854959cbe12cdb2507d93780c843e1ba2": "Chart.js 4.6.4",
     "79b27a511baf3cb5bd1d724031c78588ec490472d6b9598b43d45c5f9db898bd": "D3 7.9.2",
     "186581a8fa42e7ec67845c4e7da119308a5c8150770292c1715a821820fdce5e": "uPlot 1.6.32",

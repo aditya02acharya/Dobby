@@ -57,7 +57,7 @@ def _assumed(asked: str) -> list[dict[str, object]]:
     """What the rehearsed job does although nobody asked for it."""
     return [
         {
-            "question": f"Is this wanted: {clause.text}?",
+            "question": clause.question,
             "assumption": clause.text,
             "why": "A committee would expect it.",
             "changes": "little",

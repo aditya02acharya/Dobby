@@ -287,9 +287,7 @@ async def test_the_questions_of_a_page_are_a_list_too(ann, ids):
     assert questions.json()["items"][1]["answer"] == ["$30"]
     assert questions.json()["for"] == "Children of ten to twelve"
     none = await ann.get(_path(ids, "/versions/1/content-block", "site"))
-    assert (none.status_code, none.json()["error"]["message"]) == (
-        404, "This page has no list of its questions."
-    )  # fmt: skip
+    assert (none.status_code, none.json()) == (200, None)
 
 
 async def test_a_page_is_prepared_in_the_frame_only(ann, ids):

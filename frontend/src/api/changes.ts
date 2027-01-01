@@ -65,14 +65,7 @@ export interface PageContent {
 export function usePageContent(job: string, deliverable: string, version: number, enabled: boolean) {
   return useQuery({
     queryKey: [...keys.content(job, deliverable, version), "content-block"],
-    queryFn: async ({ signal }) => {
-      try {
-        return await api.get<PageContent>([...base(job, deliverable, version), "content-block"], { signal });
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
-        throw error;
-      }
-    },
+    queryFn: ({ signal }) => api.get<PageContent | null>([...base(job, deliverable, version), "content-block"], { signal }),
     enabled,
   });
 }

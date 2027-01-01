@@ -393,6 +393,18 @@ test('a sheet: white in the dark, as wide as the window, without the line beside
   await alone.context().close();
 });
 
+test('a paragraph keeps its distance from the table before it, on a sheet and in a box that scrolls', async () => {
+  const table = '<table><tr><th>Fern<td>200 ml</table>';
+  const { frame, end } = await show.open(
+    `${table}<p>Water in the morning.</p><div class="dobby-scroll">${table}</div><p>Not at noon.</p>`,
+    { as: 'class="dobby-paper"' });
+  const gaps = await frame.evaluate(() => [...document.querySelectorAll('table')].map((each) =>
+    ((each.closest('.dobby-scroll') ?? each).nextElementSibling?.getBoundingClientRect().top ?? 0)
+      - each.getBoundingClientRect().bottom));
+  assert.deepEqual(gaps, [16, 16]);
+  await end();
+});
+
 test('on paper a page keeps its words, folds nothing away and leaves the buttons out', async () => {
   const { page } = await show.fromDisk('loan', { colorScheme: 'dark' });
   await page.emulateMedia({ media: 'print', colorScheme: 'dark' });

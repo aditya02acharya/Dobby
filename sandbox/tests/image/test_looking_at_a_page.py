@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from dobby_page import page
 from PIL import Image
 
 RANGE = '<input type="range" name="n" min="1" max="5" step="1" value="2" aria-label="N">'
+FIELD = '<label>Name <input type="text" name="who"></label>'
 
 
 def _look(path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
@@ -49,7 +51,7 @@ def test_a_sound_page_and_its_pictures(tmp_path: Path, capsys: pytest.CaptureFix
         (
             "<h1>One</h1><script>dobby.on(({n}) => { if (n === 4) location.href = 'about:blank' })"
             "</script>",
-            "The page breaks off",
+            "A script leaves the page for about:blank",
         ),
         ('<h1>One</h1><a data-show=\'{"n": 5}\'>Five</a><p data-c="c9">1</p>', "c9"),
     ],
@@ -62,6 +64,78 @@ def test_faults_and_where_they_are(
     code, said = _look(path, capsys)
     assert code == 1 and fault in said, said
     assert said.count("MEND") == 1, said
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "location.href = 'ADDRESS'",
+        "setTimeout(() => { location.href = 'ADDRESS' }, 90_000)",
+        "addEventListener('change', () => { location.href = 'ADDRESS' })",
+    ],
+)
+@pytest.mark.parametrize("address", ["https://example.org/", "about:blank", "other.html"])
+@pytest.mark.parametrize("make", [page, lambda path, html: path.write_text(html)])
+def test_a_script_that_leaves_for_another_address(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    make: Callable[[Path, str], object],
+    address: str,
+    script: str,
+) -> None:
+    (tmp_path / "other.html").write_text("<h1>Two</h1>")
+    script = script.replace("ADDRESS", address)
+    make(tmp_path / "one.html", f"<main><h1>One</h1>{FIELD}</main><script>{script}</script>")
+    code, said = _look(tmp_path / "one.html", capsys)
+    assert (code, said.count("MEND")) == (1, 1), said
+    assert "A script leaves the page for" in said and address in said, said
+
+
+@pytest.mark.parametrize(
+    "way",
+    [
+        "location.reload()",
+        "location.search = 'again'",
+        "location.href = 'https://example.org/'",
+        "location.href = 'about:blank'",
+        "window.open('https://example.org/')",
+    ],
+)
+def test_a_press_may_open_another_address(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], way: str
+) -> None:
+    fields = TICKS + AMOUNT.format("")  # so many that the buttons are pressed
+    button = f'<button onclick="{way}">Go</button>'
+    page(tmp_path / "one.html", f"<main><h1>One</h1>{fields}{button}</main>")
+    code, said = _look(tmp_path / "one.html", capsys)
+    assert (code, "MEND" in said) == (0, False), said
+
+
+@pytest.mark.parametrize(
+    "way",
+    [
+        "location.reload()",
+        "location.href = 'https://example.org/'",
+        "window.open('https://example.org/')",
+    ],
+)
+def test_a_press_on_an_item_may_open_another_address(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], way: str
+) -> None:
+    items = f'<li data-place="a" onclick="{way}">A</li><li data-place="b">B</li>'
+    page(tmp_path / "one.html", f'<main><h1>One</h1><ol data-pick="place">{items}</ol></main>')
+    code, said = _look(tmp_path / "one.html", capsys)
+    assert (code, "MEND" in said) == (0, False), said
+
+
+def test_a_page_that_opens_itself_by_its_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "plan (1).html"
+    path.write_text(
+        "<h1>One</h1><script>if (!location.search) location.href = 'plan (1).html?a'</script>"
+    )
+    assert _look(path, capsys)[0] == 0
 
 
 def test_a_fault_at_one_step_of_many(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

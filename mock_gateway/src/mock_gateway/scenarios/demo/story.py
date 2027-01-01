@@ -135,6 +135,7 @@ class Clause:
     """A line of the brief, and how the scripted reviewer recognises that the result meets it."""
 
     text: str
+    question: str  # asked when no words of the request say it, with `text` as the guess
     how_checked: str
     stated_by: tuple[str, ...]  # words of a request that make this line "stated"
     shown_by: tuple[str, ...]  # words that one sentence or row of the result must all have
@@ -144,6 +145,7 @@ class Clause:
 
 EVERY_FIGURE_CITED = Clause(
     "Every figure in the briefing carries a citation",
+    "How should the briefing back up its figures?",
     "Look for a citation marker after each sentence with a figure.",
     ("source", "citation", "cite"),
     (),
@@ -153,6 +155,7 @@ EVERY_FIGURE_CITED = Clause(
 CLAUSES = (
     Clause(
         "Say how many electric buses carry passengers, and on which date",
+        "What should the briefing say about the size of the fleet?",
         "Look for the number and its date in the briefing.",
         ("how many", "bus"),
         (str(COUNTS[1]), "passenger service", "2026"),
@@ -161,6 +164,7 @@ CLAUSES = (
     ),
     Clause(
         "Give the forecast cost and compare it with the approved budget",
+        "What should the briefing say about money?",
         "Look for both amounts and the difference between them.",
         ("cost", "budget"),
         (str(FORECAST_COST), str(BUDGET)),
@@ -169,6 +173,7 @@ CLAUSES = (
     ),
     Clause(
         "Explain why the published counts differ",
+        "What should the briefing say about the published counts?",
         "Look for both counts and for what each of them counts.",
         ("differ",),
         ("counts a bus",),
@@ -178,6 +183,7 @@ CLAUSES = (
     EVERY_FIGURE_CITED,
     Clause(
         "A workbook shows the fleet by depot and the cost against the budget, with totals",
+        "What should the workbook show?",
         "Open the workbook and look for the depots, the two amounts and the totals.",
         ("workbook", "spreadsheet", "excel"),
         ("Total",),

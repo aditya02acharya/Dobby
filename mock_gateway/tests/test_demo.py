@@ -230,7 +230,9 @@ def test_a_request_about_something_else_is_told_so_at_once(client: Client) -> No
     job = form(client, "demo/lead", other, **TRIAGE)
     assert job["title"].startswith("Not your request: this demonstration knows only")
     assert job["clauses"] == [], "nobody said any of it"
-    assert len(job["open_points"]) == 1 + len(story.CLAUSES)
+    asked = [each["question"] for each in job["open_points"]]
+    assert len(set(asked)) == 1 + len(story.CLAUSES), "Dobby asks the same thing only once"
+    assert not [each for each in job["open_points"] if each["assumption"] in each["question"]]
 
 
 @pytest.mark.parametrize(

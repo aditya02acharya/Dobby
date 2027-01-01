@@ -433,3 +433,23 @@ test("a page without a list of questions is not asked for one", async ({ page })
   await page.waitForLoadState("networkidle").catch(() => undefined);
   expect(asked).toEqual([]);
 });
+
+test("a page that holds data but no list of questions opens without an error in the console", async ({ page }) => {
+  await page.route("**/versions/1", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), text: '<script type="application/json" id="sources">{}</script>' } });
+  });
+  await page.route("**/api/jobs/job_plants", async (route) => {
+    const response = await route.fetch();
+    const job = await response.json();
+    job.mode = "substantial"; // a short answer has no bench, which is what asks
+    await route.fulfill({ response, json: job });
+  });
+  const errors: string[] = [];
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  const asked = page.waitForResponse("**/content-block");
+  await open(page, "/jobs/job_plants", { scenario: "forms" });
+  await (await asked).finished();
+  await expect(frame(page).getByRole("heading", { name: /Water the plants/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});

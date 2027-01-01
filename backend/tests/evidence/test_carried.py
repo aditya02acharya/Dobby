@@ -46,6 +46,36 @@ def test_lines_that_say_more_are_guesses(text: str, words: str):
 @pytest.mark.parametrize(
     ("text", "words"),
     [
+        ("Names how much each plant gets", "cactus nothing"),
+        ("Names how much each plant gets", "Fern 200 ml, nothing for the cactus."),
+        ("Nennt, wie viel jede Pflanze bekommt", "der Kaktus nichts"),
+        ("Names how much each plant gets", "Say how much each gets. Fern: 200 ml\nCactus: nothing"),
+    ],
+)
+def test_nothing_is_an_amount_where_a_line_asks_how_much(text: str, words: str):
+    assert carried_by(text, words, words)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("Say how much it costs", "Nothing about the cost"),
+        ("Say how much it costs", "do not say what it costs"),
+        ("Say how much it costs", "nothing for the press, and never name the cost"),
+        ("Say how much it costs", "About the cost say nothing"),
+        ("Say how much it costs", "About the cost: nothing"),
+        ("Nennt die Menge", "Zur Menge sagt ihr nichts"),
+        ("Name the amounts", "None"),
+        ("Change the layout", "Change nothing"),
+    ],
+)
+def test_a_wish_for_nothing_is_still_denied(text: str, words: str):
+    assert not carried_by(text, words, words)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
         ("Auf Deutsch, ohne Fachwörter", "Auf Deutsch, u. bitte keine Fachwörter"),
         ("Rédiger sans jargon", "pas de jargon"),
         ("In het Nederlands, zonder jargon", "In het Nederlands en geen jargon"),

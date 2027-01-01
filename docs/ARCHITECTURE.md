@@ -376,7 +376,7 @@ Code that enforces limits, permissions and checks never reads what is kept, so n
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/pictures/{name}` | → a picture that the Markdown shows |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/site/{path}` | → redirect to `/site/~{token}/{path}`: the site with a sandboxing CSP, for a frame that sends no cookies |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/links` | → `list[str]`, the https, telephone and e-mail addresses that links in its pages lead to. The app opens no others for a page |
-| `GET /jobs/{id}/deliverables/{did}/versions/{n}/content-block` | → `Content`, the questions and answers of an interactive page. 404 when it has none |
+| `GET /jobs/{id}/deliverables/{did}/versions/{n}/content-block` | → `Content`, the questions and answers of an interactive page. `null` when it has none |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/download?format=` | → file; 409 `not_ready` while the worker is still making the PDF: ask again a little later |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/changes` · `GET /jobs/{id}/deliverables/{did}/versions/{n}/changes.patch` | → `CodeChanges`, what differs from the file it is a changed copy of · → the same for `git apply`. 409 `not_ready` while the worker compares them |
 | `GET /jobs/{id}/deliverables/{did}/versions/{n}/files` · `GET /jobs/{id}/deliverables/{did}/versions/{n}/files/{path}` | → `list[Member]` · → `ProjectText`; a single file is a project of one |

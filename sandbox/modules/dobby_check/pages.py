@@ -7,20 +7,25 @@ order-1440-changed.png and order-390-changed.png after its values were changed. 
 sheet for paper is printed too: order-print.pdf, with a picture of each sheet. It leaves the page
 open for 20 minutes, and looks for the press that empties it for the next case.
 
+A script that leaves for another address by itself is a fault; a press may open one.
+
 MEND is a fault. LOOK AT is something that only whoever makes the page can decide.
 """
 
 import json
 import os
+import re
 import signal
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
-from playwright.sync_api import Browser, Error, Page, sync_playwright
+from playwright.sync_api import Browser, Error, Frame, Page, Request, Route, sync_playwright
 
 from .emptying import never_emptied
-from .left_open import standing_still
+from .left_open import A_MOMENT_MS, standing_still
 from .printing import print_sheets, said_of
 
 _SIZES = [(1440, 900), (390, 844)]
@@ -31,6 +36,7 @@ _MOST_NAMES = 6  # of fields, in one line
 _PATIENCE_S = 30  # for one set of values
 
 _IN_THE_PAGE = Path(__file__).with_name("in_the_page.js").read_text(encoding="utf-8")
+_BREAKS_OFF = "The page breaks off"
 _FAULTS = "() => window.dobby?.faults ?? []"
 
 
@@ -46,6 +52,7 @@ class _Look:
         self._kept: list[str] = []  # fields that no press empties
         self._shared: list[str] = []  # classes with styles of the page and of the shelf
         self._english: dict[str, None] = {}  # words of the shelf without a translation
+        self._left = False  # for another address
         self._language = ""
         self._where = ""
 
@@ -55,19 +62,49 @@ class _Look:
             viewport={"width": width, "height": height}, is_mobile=phone, has_touch=phone
         )
         self._go_to(f"{width} wide")
+        self._watch(page)
         page.on("pageerror", lambda error: self._note(f"A script stops: {error.message}"))
-        page.on("requestfailed", lambda request: self._note(f"{request.url[:200]} does not load"))
+        page.on("requestfailed", self._not_loaded)
         try:
             self._try(page, width, phone=phone)
-        except Error as error:  # such as a script that leaves for another page
+        except Error as error:
             self._break_off(error)
+        with suppress(Error):  # a page that has crashed
+            page.wait_for_timeout(A_MOMENT_MS)
         page.close()
+
+    def _watch(self, page: Page) -> None:
+        """Nobody has pressed anything on this page, so whatever leaves it is a script. An address
+        that cannot be reached shows only as it is asked for, and about:blank is never asked for."""
+        page.on("request", self._asked_for)
+        page.on("framenavigated", self._opened)
+
+    def _asked_for(self, request: Request) -> None:
+        if _opens_a_page(request):
+            self._is_at(request.url)
+
+    def _opened(self, frame: Frame) -> None:
+        if frame.parent_frame is None:
+            self._is_at(frame.url)
+
+    def _is_at(self, address: str) -> None:
+        file = unquote(re.split("[?#]", address)[0])
+        own = unquote(self._path.resolve().as_uri())
+        if self._left or file == own or address.startswith("chrome-error:"):
+            return
+        self._left = True
+        self._faults.pop(_BREAKS_OFF, None)  # which only follows from it
+        self._note(f"A script leaves the page for {address[:200]}, and nobody pressed anything")
+
+    def _not_loaded(self, request: Request) -> None:
+        if not _opens_a_page(request):
+            self._note(f"{request.url[:200]} does not load")
 
     def in_use(self, browser: Browser) -> None:
         """What shows only once somebody works with the page."""
         self._go_to("left open for 20 minutes")
         try:
-            if line := standing_still(browser, self._path, _IN_THE_PAGE):
+            if line := standing_still(browser, self._path, _IN_THE_PAGE, self._watch):
                 self._note(
                     f"“{line}” stands still. Draw it again with setInterval, unless it "
                     "says when something happened"
@@ -85,7 +122,8 @@ class _Look:
 
     def _break_off(self, error: Error) -> None:
         why = error.message.splitlines()[0]
-        self._faults.setdefault("The page breaks off", f"{self._where}: {why}")
+        if not self._left:
+            self._faults.setdefault(_BREAKS_OFF, f"{self._where}: {why}")
 
     def _try(self, page: Page, width: int, *, phone: bool) -> None:
         page.goto(self._path.resolve().as_uri())
@@ -109,13 +147,19 @@ class _Look:
             self._see(page)
             if not index:
                 self._take(page, f"{width}-changed")
+        self._pick(page, width)
+        self._language = page.evaluate("document.documentElement.lang")
+        self._english |= dict.fromkeys(page.evaluate("dobby.english ?? []"))
+
+    def _pick(self, page: Page, width: int) -> None:
+        """These are presses, which may open another address. The page stays for the next item."""
+        page.remove_listener("request", self._asked_for)
+        page.route("**", _stay)
         items = page.locator("[data-pick] > li")
         for index in range(items.count()):
             self._go_to(f"{width} wide, item {index + 1} of its lists chosen")
             items.nth(index).evaluate("item => item.click()")
             self._see(page)
-        self._language = page.evaluate("document.documentElement.lang")
-        self._english |= dict.fromkeys(page.evaluate("dobby.english ?? []"))
 
     def _go_to(self, where: str) -> None:
         self._where = where
@@ -173,6 +217,18 @@ class _Look:
             print("PRINTED:", said_of(self._sheets))
         print("LOOK AT:", ", ".join(map(str, self._pictures)))
         return 1 if faults else 0
+
+
+def _opens_a_page(request: Request) -> bool:
+    """And not one inside of it, in a frame."""
+    return request.is_navigation_request() and request.frame.parent_frame is None
+
+
+def _stay(route: Route) -> None:
+    if _opens_a_page(route.request):
+        route.abort("aborted")
+    else:
+        route.fallback()
 
 
 def _height(page: Page) -> int:

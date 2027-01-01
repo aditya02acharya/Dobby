@@ -4,7 +4,7 @@
    "sha256": "7f094f40d79a24ca2f2624ef9ab8698281a7d80fc5c7cc10b2fae23e275d6cb9"},
   {"file": "dobby.css", "name": "Dobby's page styles", "global": "", "use": "with dobby.js, or alone for a text; the fonts are inside",
    "ours": "page/styles/main.css", "version": "1",
-   "sha256": "bf7e932e8cb6df776cfc2c06a58f99630bf8964e48121beda7b64b8366448e02"},
+   "sha256": "a5496b1ae9b5886caf014a55937c5e0da8d4b7e06b3d3eee510e041a394ac096"},
   {"file": "chart.js", "name": "Chart.js", "global": "Chart", "use": "ordinary charts",
    "package": "chart.js", "version": "4.6.4", "from": "dist/chart.umd.min.js", "licence": "LICENSE.md",
    "integrity": "sha512-gY/VvLgTTN1lLn3CPDjkaNp3SGj8rYbE0mQy3DAGJO4Gi8wyRz3045j8srUntjZpJCwErHBJ/bww1X9OGnZdAQ==",

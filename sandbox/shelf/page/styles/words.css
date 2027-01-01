@@ -89,6 +89,7 @@ a.dobby-call {
 }
 table {
   width: 100%;
+  margin: 0 0 1em;
   border-collapse: collapse;
   font-size: 1rem;
   line-height: 1.35;

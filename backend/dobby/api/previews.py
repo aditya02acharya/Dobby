@@ -87,14 +87,12 @@ async def links(job_id: str, deliverable_id: str, version: int, services: Servic
 @router.get("/versions/{version}/content-block", dependencies=[Depends(job_viewer)])
 async def content_block(
     job_id: str, deliverable_id: str, version: int, services: ServicesDep
-) -> Content:
-    """The questions and answers that an interactive page carries, for a person to look through."""
+) -> Content | None:
+    """The questions and answers that an interactive page carries, for a person to look through.
+    Most pages have none."""
     await services.deliverables.require(job_id, deliverable_id)
     site = await services.sites.open(deliverable_id, version)
     try:
-        content = content_of(site.file(site.start).decode("utf-8", "replace"))
+        return content_of(site.file(site.start).decode("utf-8", "replace"))
     except Invalid as error:
         raise NotFound(error.message) from error
-    if content is None:
-        raise NotFound("This page has no list of its questions.")
-    return content
