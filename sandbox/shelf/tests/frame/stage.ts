@@ -66,7 +66,6 @@ export async function stage() {
   mkdirSync(join(folder, 'shelf'));
   cpSync(join(SHELF, 'tests', 'pages'), pages, { recursive: true });
   copyFileSync(join(SHELF, 'inline-libs'), join(folder, 'bin', 'inline-libs'));
-  copyFileSync(join(SHELF, 'page', 'phrases.json'), join(folder, 'shelf', 'phrases.json'));
   const listed = JSON.parse(readFileSync(join(SHELF, 'libraries.json'), 'utf8'));
   writeFileSync(join(folder, 'shelf', 'libraries.json'), JSON.stringify(listed));
   for (const library of listed) {

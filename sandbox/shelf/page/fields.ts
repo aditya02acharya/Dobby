@@ -69,15 +69,13 @@ export function nearestIn(field: HTMLInputElement, value: number): number {
   return stepped(Math.min(inside, lastStep(first, high, step)), step, first);
 }
 
-/** What a person has just put in, or nothing while a figure is half typed or the field cannot have
- *  it: a page would show it beside the results of another one. */
+/** What a person has just put in. It is NaN where no figure stands that the field can have, as the
+ *  result of another one would else stand beside it. */
 function entered(field: Field): unknown {
   if (field.type === 'checkbox') return (field as HTMLInputElement).checked;
   if (!isNumber(field)) return field.value;
   const value = field.valueAsNumber;
-  const isOne = Math.abs(value - nearestIn(field, value)) <= stepOf(field) * 1e-6;
-  if (isOne) return value;
-  return beginsEmpty(field) ? null : undefined;
+  return Math.abs(value - nearestIn(field, value)) <= stepOf(field) * 1e-6 ? value : NaN;
 }
 
 /** Values that were kept, as the fields can have them. The page may have changed since, and anybody
@@ -87,6 +85,7 @@ export function asFieldsHaveThem(kept: Values): Values {
     const group = fields().filter((field) => field.name === name);
     const [field] = group;
     if (field && isNumber(field)) {
+      if (value === null && field.type === 'number') return [[name, null]];
       return typeof value === 'number' ? [[name, nearestIn(field, value)]] : [];
     }
     return !field || canHave(field, group, value) ? [[name, value]] : [];
@@ -101,23 +100,21 @@ function canHave(field: Field, group: Field[], value: unknown): boolean {
 
 let typing: Field | undefined; // while the page follows what is typed, the field keeps it as it is
 
-export function listenToFields(state: State, set: (to: Values) => void): void {
+export function listenToFields(set: (to: Values) => void): void {
   for (const field of fields()) {
     field.addEventListener('input', () => {
-      const value = entered(field);
-      if (value === undefined) return;
       typing = field;
       try {
-        set({ [field.name]: value });
+        set({ [field.name]: entered(field) });
       } finally {
         typing = undefined;
       }
     });
-    // Whoever leaves a field reads in it the figure that the page counts with.
+    // Whoever leaves a field that had a figure finds the nearest one in it. One that waited for its
+    // figure gets none that nobody gave.
     field.addEventListener('change', () => {
-      if (entered(field) !== undefined || !isNumber(field)) return;
-      if (Number.isNaN(field.valueAsNumber)) field.value = String(state.now[field.name]);
-      else set({ [field.name]: nearestIn(field, field.valueAsNumber) });
+      if (!isNumber(field) || beginsEmpty(field) || Number.isNaN(field.valueAsNumber)) return;
+      set({ [field.name]: nearestIn(field, field.valueAsNumber) });
     });
   }
 }
@@ -131,6 +128,6 @@ export function showInFields(state: State, values: Values): void {
     } else if (field !== typing && String(isNumber(field) ? field.valueAsNumber : field.value) !== String(value)) {
       field.value = String(value ?? '');
     }
-    field.classList.toggle('set', state.changed.has(field.name));
+    field.classList.toggle('dobby-set', state.changed.has(field.name));
   }
 }

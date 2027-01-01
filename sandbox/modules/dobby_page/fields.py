@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from bs4 import BeautifulSoup, Tag
 
-type Value = bool | int | float | str | None  # None: nothing stands in a number field yet
+type Value = bool | int | float | str | None  # None: nothing stands in a number field
 
 MOST_VALUES = 3000  # of one field, and of all fields together
 _WHERE = ["main", "aside"]  # where the shelf looks for fields
@@ -77,7 +77,7 @@ def _steps(field: Tag, name: str) -> list[Value]:
         # The page would show this value, and the results of the step beside it.
         raise ValueError(f"The field {name} begins with {start}, which is none of its steps.")
     steps: list[Value] = [_plain(low + index * step) for index in range(count)]
-    return steps if field.get("value") or field["type"] == "range" else [None, *steps]
+    return steps if field["type"] == "range" else [None, *steps]
 
 
 def _number(written: object) -> Decimal:

@@ -31,6 +31,13 @@ _LOOK_UP = """<script>function calc(now) {
   return Object.fromEntries(names.map((name, i) => [name, rows[at][i]]));
 }</script>"""
 
+_EMPTY = (
+    "None means that nothing stands in the field {}: anybody can empty a number field, also one "
+    'with a value. Return the same names for None, one of them such as "known": False, and let '
+    'data-when="known" show the result and data-when="!known" the question. Or use type="range", '
+    "which is never empty."
+)
+
 
 def worked_out(html: BeautifulSoup, work: Work) -> str:
     """The table of all results, and the few lines that look them up."""
@@ -105,6 +112,8 @@ def _result(work: Work, at: dict[str, Value]) -> dict[str, Any]:
         result = work(**at)
     except Exception as error:
         error.add_note(f"This happened in work() for {where}.")
+        if empty := [name for name, value in at.items() if value is None]:
+            error.add_note(_EMPTY.format(" and ".join(empty)))
         raise
     if not isinstance(result, Mapping):
         raise ValueError(f"work() has to return a dict, and returns {result!r} for {where}.")

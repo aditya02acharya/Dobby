@@ -79,7 +79,7 @@ function itemOf(item: HTMLElement, index: number): Item {
     id: String(index + 1),
     beside: item.dataset.as === 'beside',
     word: item.dataset.word ?? '',
-    unsure: item.querySelector('.unsure') !== null,
+    unsure: item.querySelector('.dobby-unsure') !== null,
   };
 }
 
@@ -110,13 +110,13 @@ function paint(
   for (const each of chosenLast) {
     const { d, at, anchor } = way(each, items, layout, place);
     const press = { d, onclick: () => choose(each.id) };
-    const state = `${each.id === chosen ? ' on' : ''}${each.unsure ? ' doubtful' : ''}`;
+    const state = `${each.id === chosen ? ' dobby-on' : ''}${each.unsure ? ' dobby-doubtful' : ''}`;
     svg.append(
-      make('path', { ...press, class: 'links-finger' }),
-      make('path', { ...press, class: `links-line${state}` }),
+      make('path', { ...press, class: 'dobby-links-finger' }),
+      make('path', { ...press, class: `dobby-links-line${state}` }),
     );
     if (each.word) {
-      words.push(make('text', { x: at[0], y: at[1], 'text-anchor': anchor, class: 'halo links-word' }, each.word));
+      words.push(make('text', { x: at[0], y: at[1], 'text-anchor': anchor, class: 'dobby-halo dobby-links-word' }, each.word));
     }
   }
   const room = Math.min(150, width / (turned ? rows : wide) - 14);
@@ -126,11 +126,11 @@ function paint(
     const [x, y] = place(id);
     const on = lit && [lit.from, lit.with, lit.to].includes(id);
     const said = [
-      make('text', { x, y: y - 3, 'text-anchor': 'middle', class: 'links-name' }, name),
-      make('text', { x, y: y + 14, 'text-anchor': 'middle', class: 'links-more' }, more),
+      make('text', { x, y: y - 3, 'text-anchor': 'middle', class: 'dobby-links-name' }, name),
+      make('text', { x, y: y + 14, 'text-anchor': 'middle', class: 'dobby-links-more' }, more),
     ];
     svg.append(
-      make('rect', { x: x - room / 2, y: y - 22, width: room, height: 44, class: `links-thing${on ? ' on' : ''}` }),
+      make('rect', { x: x - room / 2, y: y - 22, width: room, height: 44, class: `dobby-links-thing${on ? ' dobby-on' : ''}` }),
       ...said,
     );
     for (const text of said) shorten(text, room - 6);

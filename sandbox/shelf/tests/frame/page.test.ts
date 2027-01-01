@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { after, before, test } from 'node:test';
 import type { Frame } from 'playwright-core';
-import { type Stage, stage } from './stage.ts';
+import { calc, type Stage, stage } from './stage.ts';
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const PHONE = { viewport: { width: 390, height: 844 } };
@@ -40,14 +40,14 @@ for (const name of GOOD) {
 test('a value in the headline: words, chart and colour follow it', async () => {
   const { page, frame } = await show.framed('loan');
   assert.match(await headline(frame), /^Take ten years, if you expect about −\s*4\.0 %/);
-  assert.equal(await frame.locator('output[name=later].set').count(), 0);
+  assert.equal(await frame.locator('output[name=later].dobby-set').count(), 0);
   for (let i = 0; i < 4; i += 1) await frame.getByRole('button', { name: 'More' }).click();
   assert.match(await headline(frame), /^Take fifteen years.*6\.0 %/s);
-  assert.equal(await frame.locator('output[name=later].set').count(), 1);
+  assert.equal(await frame.locator('output[name=later].dobby-set').count(), 1);
   await frame.getByText('At 7 percent').click();
   assert.equal(await frame.getByText('At 7 percent').getAttribute('aria-pressed'), 'true');
   assert.equal(await frame.locator('[type=range]').inputValue(), '7');
-  assert.equal(await frame.locator('output[name=gap] .v').innerText(), '15,750');
+  assert.equal(await frame.locator('output[name=gap] .dobby-v').innerText(), '15,750');
   const box = await frame.locator('figure svg').boundingBox();
   assert.ok(box);
   await page.mouse.click(box.x + 66, box.y + 100); // the left end of the axis
@@ -55,11 +55,15 @@ test('a value in the headline: words, chart and colour follow it', async () => {
   await page.context().close();
 });
 
-test('a half typed figure changes nothing, and "That is right" makes a guess the person’s', async () => {
+test('a half typed figure is no figure yet, and "That is right" makes a guess the person’s', async () => {
   const { page, frame } = await show.framed('loan');
   const pay = frame.locator('[name=pay]');
-  await pay.fill('');
-  assert.equal(await frame.evaluate(() => window.dobby.values().pay), 1500);
+  for (const words of ['', '15']) {
+    await pay.fill(words);
+    assert.equal(await frame.evaluate(() => window.dobby.values().pay), null);
+    assert.equal(await pay.isVisible(), true, 'the question stays until it is answered');
+  }
+  await frame.evaluate(() => window.dobby.set({ pay: null }));
   await frame.getByRole('button', { name: 'More' }).click();
   assert.equal(await pay.inputValue(), '1500');
   await frame.getByText('That is right').click();
@@ -75,6 +79,7 @@ test('a field that begins empty has no result until it has a figure, and can be 
   const type = async (words: string) => { await field.fill(''); await field.pressSequentially(words); };
   assert.deepEqual(await faults(frame), []);
   assert.equal(await result.isVisible(), false);
+  assert.equal(await frame.getByRole('button', { name: 'Next' }).getAttribute('aria-pressed'), null);
   await type('8');
   assert.equal(await field.inputValue(), '8', 'what is half typed stays');
   assert.equal(await result.isVisible(), false);
@@ -89,6 +94,91 @@ test('a field that begins empty has no result until it has a figure, and can be 
   assert.equal(await result.isVisible(), false);
   assert.deepEqual(await faults(frame), []);
   await page.context().close();
+});
+
+test('a field that began with a figure stays empty when it is emptied, until somebody gives it one', async () => {
+  const main = `<h1>How much?</h1><p>Take <output name="n" data-step="1"></output> of these.</p>
+    <label>N <input type="number" name="n" min="10" max="50" step="1" value="20"></label>
+    <label>M <input type="number" name="m" min="1" max="9" step="1" value="2"></label>
+    <p id="result" data-when="known">So <output name="sum"></output></p>
+    <figure data-chart="across" data-x="n" data-y="sum"></figure>`;
+  const more = calc('const known = now.n !== null && now.m !== null; return { known, sum: known ? now.n * now.m : null };');
+  const { frame, faults: found, end } = await show.open(main, { more });
+  const [n, m] = [frame.locator('input[name=n]'), frame.locator('[name=m]')];
+  const line = frame.locator('figure path[stroke="var(--text)"]');
+  assert.equal(await line.count(), 1);
+  for (const field of [n, m]) {
+    await field.fill('');
+    await field.press('Tab');
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await frame.locator('#result').isVisible(), false);
+    assert.equal(await line.count(), 0, 'a line without a figure would be made up');
+    assert.deepEqual(await found(), []);
+    if (field === m) break;
+    await m.fill('3');
+    assert.equal(await n.inputValue(), '', 'another field does not bring the old figure back');
+    await frame.getByRole('button', { name: 'More' }).click();
+    assert.equal(await frame.locator('#result').innerText(), 'So 30');
+  }
+  await end();
+  const { page: alone } = await show.fromDisk('made');
+  await alone.locator('input[name=n]').fill('');
+  await alone.reload();
+  assert.equal(await alone.locator('input[name=n]').inputValue(), '', 'nor does opening the page again');
+  assert.deepEqual(await alone.evaluate(() => window.dobby.faults), []);
+  await alone.context().close();
+});
+
+test('no result stands beside a figure that it was not worked out for', async () => {
+  const main = `<h1>How much?</h1><p>Take <output name="n" data-step="2"></output></p>
+    <label>N <input type="number" name="n" min="1" max="81" step="2" value="47"></label>
+    <p id="result" data-when="known">So <output name="twice"></output></p>`;
+  const { frame, end } = await show.open(main, { more: calc('return { known: now.n !== null, twice: now.n * 2 };') });
+  const [field, result] = [frame.locator('input[name=n]'), frame.locator('#result')];
+  await field.fill('500');
+  assert.equal(await field.inputValue(), '500', 'what is typed stays while it is typed');
+  assert.equal(await result.isVisible(), false);
+  await field.press('Tab');
+  assert.deepEqual([await field.inputValue(), await result.innerText()], ['81', 'So 162']);
+  for (const [name, figure] of [['More', '3'], ['Less', '1']] as const) {
+    await field.fill('');
+    await frame.getByRole('button', { name }).click();
+    assert.equal(await field.inputValue(), figure, 'a step of the field, also from nothing');
+  }
+  await end();
+});
+
+test('the classes of a page mean what the page says, on a phone and on paper', async () => {
+  const names = ['slip', 'open', 'on', 'no', 'by', 'near', 'box', 'line', 'n', 'broken', 'set', 'paper', 'more'];
+  const parts = names.map((name) => `<p class="${name}">${name}</p>`).join('');
+  const { frame, page, end } = await show.open(`<h1>Mine</h1><p>plain</p>${parts}`, { width: 390 });
+  for (const media of ['screen', 'print'] as const) {
+    await page.emulateMedia({ media });
+    const looks: string[] = await frame.evaluate(() => [...document.querySelectorAll('p')].map((part) => {
+      const { display, position, border, padding, margin, fontSize, textAlign } = getComputedStyle(part);
+      return [display, position, border, padding, margin, fontSize, textAlign].join();
+    }));
+    assert.equal(new Set(looks).size, 1, `${media}: ${looks.join('\n')}`);
+  }
+  await end();
+});
+
+test('the shelf names the words that it does not have in the language of a page, and only those', async () => {
+  const main = `<h1>Montako?</h1><p><output name="n" data-step="1"></output></p>
+    <label>N <input type="range" name="n" min="1" max="5" value="2"></label>
+    <button data-copy="h1">Kopioi</button>`;
+  const words = async (lang: string, data = {}) => {
+    const { frame, end } = await show.open(main, { lang, data });
+    const found = await frame.evaluate(() => window.dobby.english);
+    await end();
+    return found.sort();
+  };
+  assert.deepEqual(await words('fi'), ['Copied', 'Less', 'More']);
+  assert.deepEqual(await words('fi', { 'shelf-words': { Copied: 'Kopioitu', Less: 'Vähemmän' } }), ['More']);
+  // One that lost its number, or was never written, would be read by somebody.
+  assert.deepEqual(await words('fi', { 'shelf-words': { Copied: 'Kopioitu #', Less: '…', More: 3 } }), ['Copied', 'Less', 'More']);
+  assert.deepEqual(await words('pt-BR'), []);
+  assert.deepEqual(await words('en'), []);
 });
 
 test('a source: the app shows it, and where no app answers the page does', async () => {
@@ -156,11 +246,11 @@ test('a file and a picture go to the app as they are, in the words of the page',
 
 test('a script of the page draws regions and years, and both follow the state', async () => {
   const { page, frame } = await show.framed('own');
-  await frame.locator('.map-region').last().click();
-  assert.equal(await frame.locator('.map-region.on title').textContent(), 'South');
+  await frame.locator('.dobby-map-region').last().click();
+  assert.equal(await frame.locator('.dobby-map-region.dobby-on title').textContent(), 'South');
   await frame.locator('#map svg').focus();
   await page.keyboard.press('ArrowRight');
-  assert.equal(await frame.locator('.map-region.on title').textContent(), 'North');
+  assert.equal(await frame.locator('.dobby-map-region.dobby-on title').textContent(), 'North');
   const late = () => frame.locator('#years rect[fill="var(--one)"]').count();
   assert.equal(await late(), 3);
   await frame.locator('input').fill('2019');
@@ -170,9 +260,9 @@ test('a script of the page draws regions and years, and both follow the state', 
 
 test('places: a way to the chosen one, no point for one that is not known, a sentence for none', async () => {
   const { page, frame } = await show.framed('places');
-  assert.deepEqual((await frame.locator('.map-mark text').allTextContents()).sort(), ['1', '2']);
-  assert.equal(await frame.locator('.map-walk').count(), 1);
-  assert.equal(await frame.locator('.map-area').count(), 1);
+  assert.deepEqual((await frame.locator('.dobby-map-mark text').allTextContents()).sort(), ['1', '2']);
+  assert.equal(await frame.locator('.dobby-map-walk').count(), 1);
+  assert.equal(await frame.locator('.dobby-map-area').count(), 1);
   assert.match(await frame.locator('figure svg').innerHTML(), /somewhere in here/);
   assert.match(await frame.locator('figure svg').innerHTML(), /Invented for this test/);
   assert.match(await frame.locator('[data-place=lost]').innerText(), /Not on the map/);
@@ -182,10 +272,10 @@ test('places: a way to the chosen one, no point for one that is not known, a sen
   await frame.locator('[data-place=old]').click();
   // This is what somebody hears who does not see the page.
   await frame.locator('[aria-live]', { hasText: 'Another bench will do at 18:00' }).waitFor({ state: 'attached' });
-  assert.equal(await frame.locator('.map-walk').count(), 0);
+  assert.equal(await frame.locator('.dobby-map-walk').count(), 0);
   await frame.locator('figure svg').focus();
   await page.keyboard.press('ArrowRight');
-  assert.equal(await frame.locator('li.on h3').innerText(), 'The oak');
+  assert.equal(await frame.locator('li.dobby-on h3').innerText(), 'The oak');
   await page.context().close();
 });
 
@@ -209,18 +299,18 @@ test('of 400 places nine have numbers, and the others can be found', async () =>
   });
   show.write('many', `<!doctype html><html lang="en"><title>Many</title>
     <link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
-    <main><h1>Many</h1><figure data-map="#list" data-ground="all"></figure><ol class="places" id="list" data-pick="one">
+    <main><h1>Many</h1><figure data-map="#list" data-ground="all"></figure><ol class="dobby-places" id="list" data-pick="one">
     ${ids.map((id) => `<li data-place="${id}"><h3>Shop ${id}</h3>`).join('')}</ol></main>
     <!-- record many.json as all --></html>`);
   const { page, frame } = await show.framed('many');
   assert.deepEqual(await faults(frame), []);
-  assert.equal(await frame.locator('.map-mark').count(), 9);
-  assert.equal(await frame.locator('.map-dot').count(), 391);
+  assert.equal(await frame.locator('.dobby-map-mark').count(), 9);
+  assert.equal(await frame.locator('.dobby-map-dot').count(), 391);
   await frame.getByText('The other 391').click();
   await frame.getByRole('searchbox').fill('shop P123');
-  assert.equal(await frame.locator('.more li:visible').count(), 1);
-  await frame.locator('.more li:visible').click();
-  assert.equal(await frame.locator('.map-mark.on').count(), 1);
+  assert.equal(await frame.locator('.dobby-more li:visible').count(), 1);
+  await frame.locator('.dobby-more li:visible').click();
+  assert.equal(await frame.locator('.dobby-map-mark.dobby-on').count(), 1);
   await page.context().close();
 });
 
@@ -239,7 +329,7 @@ test('right to left: words turn, telephone numbers and drawings do not', async (
   const { page, frame } = await show.framed('arabic', PHONE);
   const style = (selector: string) =>
     frame.locator(selector).first().evaluate((element) => getComputedStyle(element).direction);
-  assert.deepEqual(await Promise.all(['h1', 'a.call', 'figure svg'].map(style)), ['rtl', 'ltr', 'ltr']);
+  assert.deepEqual(await Promise.all(['h1', 'a.dobby-call', 'figure svg'].map(style)), ['rtl', 'ltr', 'ltr']);
   assert.match(await frame.locator('figure svg').innerHTML(), /في مكان ما هنا/);
   await frame.locator('[data-c]').click();
   assert.match(await frame.getByRole('dialog').innerText(), /يستند إلى/);
@@ -248,11 +338,11 @@ test('right to left: words turn, telephone numbers and drawings do not', async (
 
 test('how things hang together: a doubt is dashed, and pressing says which link', async () => {
   const { page, frame } = await show.framed('family');
-  assert.equal(await frame.locator('.links-line').count(), 4);
-  assert.equal(await frame.locator('.links-line.doubtful').count(), 1);
+  assert.equal(await frame.locator('.dobby-links-line').count(), 4);
+  assert.equal(await frame.locator('.dobby-links-line.dobby-doubtful').count(), 1);
   await frame.getByRole('button', { name: 'whose son' }).click();
-  assert.equal(await frame.locator('.links-line.on.doubtful').count(), 1);
-  assert.equal(await frame.locator('li.on h3').innerText(), 'Emil was Otto’s son');
+  assert.equal(await frame.locator('.dobby-links-line.dobby-on.dobby-doubtful').count(), 1);
+  assert.equal(await frame.locator('li.dobby-on h3').innerText(), 'Emil was Otto’s son');
   await page.context().close();
 });
 
@@ -263,7 +353,7 @@ test('a sheet: white in the dark, as wide as the window, without the line beside
   assert.equal(await sheet.evaluate((main) => getComputedStyle(main).color), 'rgb(35, 41, 45)');
   const width = (await sheet.boundingBox())?.width ?? 0;
   assert.ok(width > 340 && width <= 390, `${width}px`);
-  assert.equal(await frame.locator('sup.c').count(), 0);
+  assert.equal(await frame.locator('sup.dobby-c').count(), 0);
   await page.context().close();
 
   const { page: alone, wrong } = await show.fromDisk('sheet', { colorScheme: 'dark' });

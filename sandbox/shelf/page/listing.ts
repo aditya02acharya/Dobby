@@ -9,8 +9,8 @@ export function pickOf(list: HTMLElement): string {
 
 /** Two drawings may belong to one list, and its items have one number each. */
 export function numberItem(item: HTMLElement, number: string): void {
-  if (item.firstElementChild?.matches('.no')) return;
-  item.prepend(html('span', { class: 'no', 'aria-hidden': 'true' }, number));
+  if (item.firstElementChild?.matches('.dobby-no')) return;
+  item.prepend(html('span', { class: 'dobby-no', 'aria-hidden': 'true' }, number));
 }
 
 /** An item is chosen by a press, or with the Enter key. */
@@ -26,7 +26,7 @@ export function pressToChoose(item: HTMLElement, choose: () => void): void {
 }
 
 export function showChosen(item: HTMLElement, isChosen: boolean): void {
-  item.classList.toggle('on', isChosen);
+  item.classList.toggle('dobby-on', isChosen);
   if (isChosen) item.setAttribute('aria-current', 'true');
   else item.removeAttribute('aria-current');
 }

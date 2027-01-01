@@ -31,7 +31,7 @@ export function drawPlaces(
   for (const { id, name, at, small, on } of known) {
     if (!small || on || !at) continue;
     const [cx, cy] = view.to(at);
-    g.append(make('circle', { cx, cy, r: 3.5, ...press(id), class: 'map-dot' }, make('title', {}, name)));
+    g.append(make('circle', { cx, cy, r: 3.5, ...press(id), class: 'dobby-map-dot' }, make('title', {}, name)));
   }
   const main = known.filter(({ small, on }) => !small || on);
   const marks = (which: Place[]): Mark[] => which.map((place) => ({
@@ -46,11 +46,11 @@ export function drawPlaces(
   if (way) {
     keepClear(way.map(view.to), room);
     const d = outline(view, way);
-    g.append(make('path', { d, class: 'map-walk-under' }), make('path', { d, class: 'map-walk' }));
+    g.append(make('path', { d, class: 'dobby-map-walk-under' }), make('path', { d, class: 'dobby-map-walk' }));
   }
   for (const { place, at: [cx, cy] } of unsure) {
     const r = Math.max(24, (place.about ?? 0) * view.size);
-    g.append(make('circle', { cx, cy, r, ...press(place.id), class: `map-area${place.on ? ' on' : ''}` }));
+    g.append(make('circle', { cx, cy, r, ...press(place.id), class: `dobby-map-area${place.on ? ' dobby-on' : ''}` }));
   }
   const words = make('g'); // below the marks, or a name or its line hides the number of another place
   g.append(words);
@@ -92,10 +92,10 @@ function numbered(
   { place: { id, number, on, note }, at: [cx, cy], radius }: Mark,
   press: (id: string) => { onclick: () => void },
 ): SVGElement {
-  const state = `${on ? ' on' : ''}${note ? ' doubtful' : ''}`;
-  if (!number) return make('g', { class: 'map-start' }, make('circle', { cx, cy, r: 7 }));
-  return make('g', { ...press(id), class: `map-mark${state}` },
-    make('circle', { cx, cy, r: radius + 7, class: 'map-finger' }),
+  const state = `${on ? ' dobby-on' : ''}${note ? ' dobby-doubtful' : ''}`;
+  if (!number) return make('g', { class: 'dobby-map-start' }, make('circle', { cx, cy, r: 7 }));
+  return make('g', { ...press(id), class: `dobby-map-mark${state}` },
+    make('circle', { cx, cy, r: radius + 7, class: 'dobby-map-finger' }),
     make('circle', { cx, cy, r: 14 }),
     make('text', { x: cx, y: cy + 5, 'text-anchor': 'middle' }, String(number)));
 }

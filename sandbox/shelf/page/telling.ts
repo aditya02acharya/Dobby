@@ -1,6 +1,6 @@
 import { html } from './dom.ts';
 
-const live = html('div', { class: 'sr', 'aria-live': 'polite' });
+const live = html('div', { class: 'dobby-sr', 'aria-live': 'polite' });
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
 /** Says something to somebody who does not see the page change, once it has come to rest. */

@@ -22,7 +22,7 @@ export class State {
   begin(fields: Values, kept: Values): void {
     Object.assign(this.#first, fields);
     Object.assign(this.now, fields, kept);
-    for (const name of Object.keys(kept)) this.changed.add(name);
+    for (const name of Object.keys(kept)) if (kept[name] !== null) this.changed.add(name);
   }
 
   /** What would follow if some values were others. */
@@ -39,29 +39,31 @@ export class State {
     return Object.assign(Object.create(null), this.#made, this.now) as Values;
   }
 
-  /** A person changes values; null goes back to what the page says. Another value than a pick
-   *  forgets what was picked, because the answer to it may be another one. */
+  /** A person changes values; null goes back to what the page says. NaN is a field without a figure:
+   *  its value is null, and the person has not said anything yet. Another value than a pick forgets what was picked, because
+   *  the answer to it may be another one. */
   set(to: Values): void {
     const names = Object.keys(to);
     if (!names.some((name) => this.picks.has(name))) {
       for (const name of this.picks) delete this.now[name];
     }
     for (const name of names) {
-      if (to[name] !== null && to[name] !== undefined) {
+      if (to[name] !== null && to[name] !== undefined && !Number.isNaN(to[name])) {
         this.now[name] = to[name];
         this.changed.add(name);
         continue;
       }
-      if (Object.hasOwn(this.#first, name)) this.now[name] = this.#first[name];
+      if (Number.isNaN(to[name])) this.now[name] = null;
+      else if (Object.hasOwn(this.#first, name)) this.now[name] = this.#first[name];
       else delete this.now[name];
       this.changed.delete(name);
     }
   }
 
-  /** What the person set, for the next time. */
+  /** What the person set or took out, for the next time. */
   kept(): Values {
-    return Object.fromEntries(
-      [...this.changed].map((name) => [name, this.now[name]]),
-    );
+    const emptied = Object.keys(this.#first).filter((name) =>
+      this.now[name] === null && this.#first[name] !== null);
+    return Object.fromEntries([...this.changed, ...emptied].map((name) => [name, this.now[name]]));
   }
 }

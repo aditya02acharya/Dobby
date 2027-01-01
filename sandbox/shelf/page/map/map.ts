@@ -34,9 +34,9 @@ export function map(box: HTMLElement, options: MapOptions): Drawing {
   const { ground, places, pick } = options;
   if (!ground.credit) throw new Error('the record does not say whose streets these are');
   let closer = false;
-  const says = html('p', { class: 'small map-says' });
+  const says = html('p', { class: 'dobby-small dobby-map-says' });
   const button = html('button', {
-    class: 'box noprint near',
+    class: 'dobby-box dobby-noprint dobby-near',
     onclick: () => {
       closer = !closer;
       button.textContent = phrase(closer ? 'All of it' : 'Closer');
@@ -59,7 +59,7 @@ export function map(box: HTMLElement, options: MapOptions): Drawing {
     drawStreets(g, ground, view);
     drawScale(g, view, room, width, height);
     drawPlaces(g, now, view, room, pick);
-    g.append(make('text', { x: 8, y: height - 8, class: 'halo', style: 'font-size:12px' }, ground.credit));
+    g.append(make('text', { x: 8, y: height - 8, class: 'dobby-halo', style: 'font-size:12px' }, ground.credit));
     nameStreets(g, ground, view, room);
   }, options.label);
   drawn.svg.after(says);
@@ -79,8 +79,8 @@ function placeButton(
     x > left - MARK && x < left + wide + MARK && y > CORNER - MARK && y < CORNER + tall + MARK);
   const [right, left] = [width - CORNER - wide, CORNER];
   const free = [right, left].find((each) => !hides(each));
-  button.classList.toggle('other', free === left);
-  button.classList.toggle('below', free === undefined);
+  button.classList.toggle('dobby-other', free === left);
+  button.classList.toggle('dobby-below', free === undefined);
   if (free !== undefined) room.take([free, CORNER, free + wide, CORNER + tall]);
 }
 
@@ -90,7 +90,7 @@ function sayWays(places: Place[]): Node[] {
   if (!chosen || places.filter(({ walk }) => walk).length < 2) return [];
   return [
     html('span', {}, `${phrase('Only the way to # is drawn.', chosen.number ?? chosen.name)} `),
-    html('span', { class: 'noprint' }, `${phrase('Press another place to see its way.')} `),
+    html('span', { class: 'dobby-noprint' }, `${phrase('Press another place to see its way.')} `),
   ];
 }
 

@@ -7,7 +7,7 @@ export function smallWords(): string[] {
   const small: [size: number, words: string][] = [];
   for (const part of parts()) {
     // A sheet that keeps its layout can be made larger: what counts is how large it gets.
-    const larger = part.matches('.kept') ? 1 / Number(getComputedStyle(part).zoom) : 1;
+    const larger = part.matches('.dobby-kept') ? 1 / Number(getComputedStyle(part).zoom) : 1;
     for (const [element, text] of textsIn(part)) {
       const size = parseFloat(getComputedStyle(element).fontSize) * scaleOf(element) * larger;
       if (size < LEAST - 0.05) small.push([size, text.data]);

@@ -43,7 +43,7 @@ export function drawStreets(g: SVGElement, ground: Streets, view: View): void {
   const lines = (points: Point[][], closed = false) =>
     points.map((each) => outline(view, each, closed)).join('');
   const add = (d: string, stroke: string, wide: number, dashes?: string) =>
-    g.append(make('path', { d, stroke, 'stroke-width': wide, 'stroke-dasharray': dashes, class: 'map-line' }));
+    g.append(make('path', { d, stroke, 'stroke-width': wide, 'stroke-dasharray': dashes, class: 'dobby-map-line' }));
 
   // Where the record ends, the map says so: an empty land would look like one without streets.
   const [[left, top], [right, bottom]] = [view.to([-ground.half, ground.half]), view.to([ground.half, -ground.half])];
@@ -82,7 +82,7 @@ export function nameStreets(g: SVGElement, ground: Streets, view: View, room: Ro
     if (!room.take([middleX - wide, middleY - tall, middleX + wide, middleY + tall])) continue;
     g.append(make('text', {
       x: middleX, y: middleY + 4, transform: `rotate(${turn} ${middleX} ${middleY})`,
-      'text-anchor': 'middle', class: 'map-name',
+      'text-anchor': 'middle', class: 'dobby-map-name',
     }, name));
   }
 }
@@ -92,7 +92,7 @@ export function drawScale(g: SVGElement, view: View, room: Room, width: number, 
   const start = width - 14 - metres * view.size;
   room.block(width - 60, height - 20, 60);
   g.append(
-    make('path', { d: `M${start} ${height - 18}v6h${metres * view.size}v-6`, class: 'lead' }),
-    make('text', { x: width - 16, y: height - 21, 'text-anchor': 'end', class: 'halo', style: 'font-size:13px' }, `${metres} m`),
+    make('path', { d: `M${start} ${height - 18}v6h${metres * view.size}v-6`, class: 'dobby-lead' }),
+    make('text', { x: width - 16, y: height - 21, 'text-anchor': 'end', class: 'dobby-halo', style: 'font-size:13px' }, `${metres} m`),
   );
 }

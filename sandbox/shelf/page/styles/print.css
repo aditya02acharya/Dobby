@@ -14,9 +14,9 @@
     font-size: 11pt;
   }
   main,
-  .framed main,
-  main.paper,
-  main.paper.whole {
+  .dobby-framed main,
+  main.dobby-paper,
+  main.dobby-paper.dobby-whole {
     width: auto;
     max-width: none;
     min-height: 0;
@@ -25,24 +25,24 @@
     outline: 0;
     zoom: 1;
   }
-  main.paper ~ main.paper {
+  main.dobby-paper ~ main.dobby-paper {
     break-before: page;
   }
   aside,
-  .slip,
-  .noprint,
-  .by,
-  button.line:not([data-show]) {
+  .dobby-slip,
+  .dobby-noprint,
+  .dobby-by,
+  button.dobby-line:not([data-show]) {
     display: none !important;
   }
   button[data-show] {
     text-decoration: none !important;
   }
-  .beside {
+  .dobby-beside {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .beside > .stay {
+  .dobby-beside > .dobby-stay {
     position: relative;
     top: 0;
   }

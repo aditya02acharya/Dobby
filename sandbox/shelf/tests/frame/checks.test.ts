@@ -24,7 +24,7 @@ const TOWN = {
 };
 const map = (figure = 'data-from="Home"', around = '') => `<h1>One</h1><div style="${around}">
   <figure data-map="#list" data-ground="town" ${figure}></figure></div>
-  <ol class="places" id="list" data-pick="one"><li data-place="yard"><h3>The yard</h3><li data-place="farm"><h3>The farm</h3></ol>`;
+  <ol class="dobby-places" id="list" data-pick="one"><li data-place="yard"><h3>The yard</h3><li data-place="farm"><h3>The farm</h3></ol>`;
 const chosen = calc('return { one: "yard" };');
 
 test('a chart has nothing to mend at any of its values, at any width', async () => {
@@ -65,14 +65,14 @@ test('a map on a phone holds every goal, names its start and says that it shows 
   const page = await show.open(map(), { data: { town: TOWN }, more: chosen, width: PHONE });
   const { frame } = page;
   assert.deepEqual(await page.faults(), []);
-  for (const mark of await frame.locator('.map-mark circle:not(.map-finger), .map-start circle').all()) {
+  for (const mark of await frame.locator('.dobby-map-mark circle:not(.dobby-map-finger), .dobby-map-start circle').all()) {
     const box = await mark.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= PHONE, JSON.stringify(box));
   }
   // The record has no place `from`, but its ways begin somewhere.
-  assert.equal(await frame.locator('.map-start').count(), 1);
+  assert.equal(await frame.locator('.dobby-map-start').count(), 1);
   assert.ok((await frame.locator('figure svg text').allTextContents()).includes('Home'));
-  const says = frame.locator('.map-says');
+  const says = frame.locator('.dobby-map-says');
   assert.equal(await says.innerText(), 'Only the way to 1 is drawn. Press another place to see its way.');
   await frame.locator('#list li').last().click();
   assert.match(await says.innerText(), /^Only the way to 2/);
@@ -90,7 +90,7 @@ test('on a small map nothing hides a goal or is cut off', async () => {
   };
   const list = Object.keys(places).slice(1).map((id) => `<li data-place="${id}"><h3>${long}</h3>`).join('');
   const page = await show.open(`<h1>One</h1><figure data-map="#list" data-ground="town" data-from="Home"></figure>
-    <ol class="places" id="list" data-pick="one">${list}</ol>`, {
+    <ol class="dobby-places" id="list" data-pick="one">${list}</ol>`, {
     data: { town: { half: 4000, credit: 'Invented by somebody', places } },
     more: calc('return { one: "around" };'), lang: 'de', width: 320,
   });
@@ -103,7 +103,7 @@ test('on a small map nothing hides a goal or is cut off', async () => {
         const { left, right } = each.getBoundingClientRect();
         return left < map.left || right > map.right;
       }).map(({ textContent }) => textContent),
-      hidden: [...document.querySelectorAll('.map-mark')].filter((mark) => {
+      hidden: [...document.querySelectorAll('.dobby-map-mark')].filter((mark) => {
         const { left, top, width, height } = (mark.querySelector('text') as SVGElement).getBoundingClientRect();
         return !mark.contains(document.elementFromPoint(left + width / 2, top + height / 2));
       }).map(({ textContent }) => textContent),
@@ -128,7 +128,7 @@ test('a map whose ways begin nowhere, and one whose goals are cut off, are fault
 test('on a phone a sheet of text flows, though it is written as whole', async () => {
   const page = await show.open(`<h1>Rules</h1><p>Agree first how the votes are counted.</p>
     <table><tr><th>Way<th>Winner</tr><tr><td>Points<td>The tern</tr></table><ol><li>Agree.<li>Vote.</ol>`,
-  { as: 'class="paper whole"', width: PHONE });
+  { as: 'class="dobby-paper dobby-whole"', width: PHONE });
   assert.equal(await page.frame.locator('main').evaluate((main) => getComputedStyle(main).zoom), '1');
   const size = await page.frame.locator('p').first().evaluate((words) => words.getBoundingClientRect().height);
   assert.ok(size > 20, `${size}px for a line`);
@@ -138,7 +138,7 @@ test('on a phone a sheet of text flows, though it is written as whole', async ()
 });
 
 test('a sheet with a layout keeps it on a phone, and comes closer by a finger and by a key', async () => {
-  const page = await show.open(board(6), { as: 'class="paper whole"', width: PHONE });
+  const page = await show.open(board(6), { as: 'class="dobby-paper dobby-whole"', width: PHONE });
   const { frame } = page;
   const wide = async () => (await frame.locator('main').boundingBox())?.width ?? 0;
   const tooWide = () => frame.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -177,11 +177,11 @@ test('a sheet keeps its layout on a phone if it has one on paper, however late i
     ['<div id="late" style="display:grid;grid-template-columns:1fr 1fr"></div>',
       `<script>addEventListener('DOMContentLoaded', () => { document.querySelector('#late').innerHTML = '${box('').repeat(2)}'; });</script>`],
   ] as const) {
-    const page = await show.open(`<h1>Seats</h1>${main}`, { more, as: 'class="paper whole"', width: PHONE });
+    const page = await show.open(`<h1>Seats</h1>${main}`, { more, as: 'class="dobby-paper dobby-whole"', width: PHONE });
     // By itself on a phone, the window grows as soon as something is wider than it.
     const { page: alone } = await show.fromDisk('made', { viewport: { width: PHONE, height: 900 }, isMobile: true });
     for (const where of [page.frame, alone]) {
-      assert.equal(await where.locator('main.kept').count(), 1, main);
+      assert.equal(await where.locator('main.dobby-kept').count(), 1, main);
       assert.ok(await where.evaluate(() => document.documentElement.scrollWidth <= innerWidth), main);
     }
     await alone.context().close();
@@ -213,12 +213,12 @@ test('a list is copied and handed on with the numbers that a reader sees', async
 test('a sheet prints the same, from a phone and from a wide window', async () => {
   const boxes: unknown[] = [];
   for (const width of [PHONE, 1280]) {
-    const page = await show.open(board(6), { as: 'class="paper whole"', width });
+    const page = await show.open(board(6), { as: 'class="dobby-paper dobby-whole"', width });
     await page.end();
     const { page: alone } = await show.fromDisk('made', { viewport: { width, height: 900 } });
     await alone.emulateMedia({ media: 'print' });
     await alone.setViewportSize({ width: 688, height: 1000 });
-    assert.equal(await alone.locator('.nearer').isVisible(), false);
+    assert.equal(await alone.locator('.dobby-nearer').isVisible(), false);
     boxes.push(await alone.locator('#board > div').last().boundingBox());
     await alone.context().close();
   }
@@ -248,7 +248,7 @@ test('a line through a word is a fault; one below it, beside it, or covered is n
     line('M50 54H130') + word, // under the word
     line('M20 0V100H200') + word, // around it
     line(through) + cover + word,
-    line(through) + word.replace('<text', '<text class="halo"'),
+    line(through) + word.replace('<text', '<text class="dobby-halo"'),
     `<path d="${through}" stroke="transparent" fill="none"/>${word}`,
     `<path d="M0 45H300" stroke="silver" stroke-width="24"/>${word}`, // a bar with its name on it
     `<g stroke-width="0">${line(through)}</g><path d="${through}" stroke="black" stroke-opacity="0"/>${word}`,
@@ -318,27 +318,27 @@ test('a drawing in a font of the reader’s machine is a fault, inside of a pict
 test('what lands alone on another printed page is a fault, as the printer has it', async () => {
   const text = (lines: number) => `<h1>Rules</h1>${'<p>One rule of the club.</p>'.repeat(lines)}<p>The last word</p>`;
   const cases = [
-    [board(12), 'class="paper whole"', 1, null],
-    [board(21), 'class="paper whole"', 2, /^print: sheet 1 needs 2 pages, and “Card” would stand alone on the last\. .*two sheets$/],
-    [text(20), 'class="paper"', 1, null],
-    [text(32), 'class="paper"', 2, /^print: sheet 1 needs 2 pages, and .*“The last word”.* would stand alone on the last/],
-    [text(45), 'class="paper"', 2, null], // a second page with enough on it
+    [board(12), 'class="dobby-paper dobby-whole"', 1, null],
+    [board(21), 'class="dobby-paper dobby-whole"', 2, /^print: sheet 1 needs 2 pages, and “Card” would stand alone on the last\. .*two sheets$/],
+    [text(20), 'class="dobby-paper"', 1, null],
+    [text(32), 'class="dobby-paper"', 2, /^print: sheet 1 needs 2 pages, and .*“The last word”.* would stand alone on the last/],
+    [text(45), 'class="dobby-paper"', 2, null], // a second page with enough on it
   ] as const;
   const tall = '<div class="tall">For the screen</div>';
   const styled = (rule: string, main: string) => `<style>${rule}</style>${main}`;
   const more = [
     // what holds in print and what does not, wherever it is written
-    [styled('.tall{height:260mm;@media print{display:none}}', tall), 'class="paper whole"', 1, null],
-    [styled('.tall{height:260mm}@media not screen{.tall{display:none}}', tall), 'class="paper whole"', 1, null],
-    [`<style media="print">.tall{display:none!important}</style>${styled('.tall{height:270mm}', tall)}`, 'class="paper whole"', 1, null],
-    [styled('@media (min-width:900px){.tall{height:270mm}}', tall), 'class="paper whole"', 1, null],
-    [styled('@media (max-width:900px){.tall{height:270mm}}', tall), 'class="paper whole"', 2, /^print: sheet 1 needs 2 pages/],
+    [styled('.tall{height:260mm;@media print{display:none}}', tall), 'class="dobby-paper dobby-whole"', 1, null],
+    [styled('.tall{height:260mm}@media not screen{.tall{display:none}}', tall), 'class="dobby-paper dobby-whole"', 1, null],
+    [`<style media="print">.tall{display:none!important}</style>${styled('.tall{height:270mm}', tall)}`, 'class="dobby-paper dobby-whole"', 1, null],
+    [styled('@media (min-width:900px){.tall{height:270mm}}', tall), 'class="dobby-paper dobby-whole"', 1, null],
+    [styled('@media (max-width:900px){.tall{height:270mm}}', tall), 'class="dobby-paper dobby-whole"', 2, /^print: sheet 1 needs 2 pages/],
     // a page that somebody began on purpose
-    [`<h1>One</h1><p>Few</p><h2 style="page-break-before:always">Two</h2><p>Words</p>`, 'class="paper whole"', 2, /“Two”, “Words” would stand alone/],
-    [`<h1>One</h1><p>Few</p><h2 style="page-break-before:always">Answers</h2><p>Words</p>`, 'class="paper"', 2, null],
+    [`<h1>One</h1><p>Few</p><h2 style="page-break-before:always">Two</h2><p>Words</p>`, 'class="dobby-paper dobby-whole"', 2, /“Two”, “Words” would stand alone/],
+    [`<h1>One</h1><p>Few</p><h2 style="page-break-before:always">Answers</h2><p>Words</p>`, 'class="dobby-paper"', 2, null],
     // another kind of paper
-    [styled('@page{size:letter}.tall{height:255mm}', tall), 'class="paper whole"', 2, /^print: sheet 1 needs 2 pages/],
-    [styled('@page{size:A5}.tall{height:200mm}', tall), 'class="paper whole"', 2, /^print: sheet 1 needs 2 pages/],
+    [styled('@page{size:letter}.tall{height:255mm}', tall), 'class="dobby-paper dobby-whole"', 2, /^print: sheet 1 needs 2 pages/],
+    [styled('@page{size:A5}.tall{height:200mm}', tall), 'class="dobby-paper dobby-whole"', 2, /^print: sheet 1 needs 2 pages/],
   ] as const;
   for (const [main, as, pages, fault] of [...cases, ...more]) {
     const page = await show.open(main, { as });
@@ -359,7 +359,7 @@ test('more things than one drawing can hold are a fault, and a group for each dr
   const ids = Array.from({ length: 30 }, (_, index) => `t${index}`);
   const things = Object.fromEntries(ids.map((id) => [id, id.toUpperCase()]));
   const list = (name: string, of: string[]) => `<figure data-links="#${name}"></figure>
-    <ol class="places" id="${name}" data-pick="${name}one">${of.slice(1).map((id, index) =>
+    <ol class="dobby-places" id="${name}" data-pick="${name}one">${of.slice(1).map((id, index) =>
       `<li data-link="${of[Math.floor(index / 3)]} ${id}"><h3>${id}</h3>`).join('')}</ol>`;
   const one = await show.open(`<h1>One</h1>${list('all', ids)}`, { data: { data: { things } } });
   assert.deepEqual(await one.faults(), ['data-links: 30 things are too many for one drawing, because their lines cross. ' +
@@ -370,6 +370,6 @@ test('more things than one drawing can hold are a fault, and a group for each dr
   const two = await show.open(`<h1>One</h1>${list('left', ids.slice(0, 15))}${list('right', ids.slice(15))}`, { data: { data: { things } } });
   assert.deepEqual(await two.faults(), []);
   assert.deepEqual(await two.frame.locator('figure').evaluateAll((all) =>
-    all.map((figure) => figure.querySelectorAll('.links-thing').length)), [15, 15]);
+    all.map((figure) => figure.querySelectorAll('.dobby-links-thing').length)), [15, 15]);
   await two.end();
 });

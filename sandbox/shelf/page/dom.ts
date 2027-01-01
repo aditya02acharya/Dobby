@@ -31,7 +31,7 @@ function filled<Made extends Element>(made: Made, settings: Settings, children: 
   return made;
 }
 
-/** An element: `html('button', { class: 'box', onclick: go }, 'Go')`. */
+/** An element: `html('button', { class: 'dobby-box', onclick: go }, 'Go')`. */
 export const html = <Tag extends keyof HTMLElementTagNameMap>(
   tag: Tag,
   settings: Settings = {},

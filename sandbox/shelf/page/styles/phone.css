@@ -5,7 +5,7 @@
     font-size: 1.0625rem;
   }
   main,
-  .framed main {
+  .dobby-framed main {
     margin: 0;
     padding: 22px 18px 40px;
     outline: 0;
@@ -14,28 +14,28 @@
     font-size: 1.6875rem;
   }
   aside,
-  .framed aside {
+  .dobby-framed aside {
     margin: 18px 18px 14px;
   }
-  .beside {
+  .dobby-beside {
     display: block;
   }
-  .beside > .stay {
+  .dobby-beside > .dobby-stay {
     position: relative; /* and not static: a button may stand on it */
     top: 0;
     margin-block: 8px 20px;
   }
 
   /* room for a finger */
-  button.line {
+  button.dobby-line {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
   }
-  button.box {
+  button.dobby-box {
     min-height: 44px;
   }
-  .by {
+  .dobby-by {
     width: 44px;
     height: 44px;
   }
@@ -43,7 +43,7 @@
     min-height: 44px;
     padding: 10px 0;
   }
-  a.call {
+  a.dobby-call {
     padding: 10px 0;
   }
 
@@ -51,20 +51,20 @@
   figure[data-map] {
     margin-inline: -18px;
   }
-  figure[data-map] :is(figcaption, .map-says, .near.below) {
+  figure[data-map] :is(figcaption, .dobby-map-says, .dobby-near.dobby-below) {
     margin-inline: 18px;
   }
-  .places {
+  .dobby-places {
     margin-top: 16px;
   }
-  .links-name {
+  .dobby-links-name {
     font-size: 14px;
   }
-  svg .links-more {
+  svg .dobby-links-more {
     font-size: 12px;
   }
 
-  .slip {
+  .dobby-slip {
     position: fixed;
     /* `left` and `top` were set for a slip beside its words. */
     inset: auto 0 0 !important;
@@ -75,34 +75,34 @@
     border-width: 2px 0 0;
   }
 
-  body:has(main.paper) {
+  body:has(main.dobby-paper) {
     background: var(--booth);
   }
-  main.paper:not(.kept),
-  .framed main.paper:not(.kept) {
+  main.dobby-paper:not(.dobby-kept),
+  .dobby-framed main.dobby-paper:not(.dobby-kept) {
     width: auto;
     max-width: none;
     min-height: 0;
     padding: 24px 20px 36px;
     zoom: 1;
   }
-  .closer {
+  .dobby-closer {
     height: 100%;
     overflow: hidden;
   }
-  .closer body {
+  .dobby-closer body {
     height: 100%;
     overflow: auto;
   }
-  .closer .nearer {
+  .dobby-closer .dobby-nearer {
     position: fixed;
     z-index: 8;
     top: 8px;
     right: 8px;
     margin: 0;
   }
-  main.paper.kept,
-  .framed main.paper.kept {
+  main.dobby-paper.dobby-kept,
+  .dobby-framed main.dobby-paper.dobby-kept {
     margin: 0 auto 24px;
     padding: 17mm 18mm;
   }

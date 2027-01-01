@@ -103,16 +103,16 @@ test('a copied text has what stands in its fields, and no numbers of sources', a
 test('a figure beyond the limits of its field is not counted with, and does not stay there', async () => {
   const page = await open(`<h1>It costs <output name="cost"></output></h1>
     <input type="number" name="guests" min="1" max="100" value="5" aria-label="Guests">`,
-  { more: calc('return { cost: now.guests * 10 };') });
+  { more: calc('return { cost: now.guests ? now.guests * 10 : "?" };') });
   await page.frame.locator('input').fill('99999');
-  assert.equal(await page.frame.locator('h1').innerText(), 'It costs 50');
+  assert.equal(await page.frame.locator('h1').innerText(), 'It costs ?');
   await page.page.keyboard.press('Tab');
   assert.equal(await page.frame.locator('h1').innerText(), 'It costs 1,000');
   assert.equal(await page.frame.locator('input').inputValue(), '100');
   await page.page.keyboard.press('Shift+Tab');
   await page.page.keyboard.press('Backspace');
   await page.page.keyboard.press('Tab');
-  assert.equal(await page.frame.locator('input').inputValue(), '100');
+  assert.equal(await page.frame.locator('input').inputValue(), '');
   await page.end();
 });
 
@@ -159,10 +159,10 @@ test('a chart asks only for values that its field can have, and names no other',
 
 test('a figure that no step leads to is not counted with, typed or from the address', async () => {
   const field = '<input type="number" name="n" min="0" max="100" step="5" value="50" aria-label="N">';
-  const page = await open(`<h1>It is <output name="twice"></output></h1>${field}`, { more: calc('return { twice: 2 * now.n };') });
+  const page = await open(`<h1>It is <output name="twice"></output></h1>${field}`, { more: calc('return { twice: now.n === null ? "?" : 2 * now.n };') });
   const n = page.frame.locator('input');
   await n.focus();
-  for (const [key, shows, counts] of [['3', '3', 100], ['5', '35', 70], ['7', '357', 70]] as const) {
+  for (const [key, shows, counts] of [['3', '3', '?'], ['5', '35', 70], ['7', '357', '?']] as const) {
     if (key === '3') await n.press('ControlOrMeta+a');
     await n.press(key);
     assert.deepEqual([await n.inputValue(), await page.frame.locator('h1').innerText()], [shows, `It is ${counts}`]);
@@ -209,16 +209,16 @@ test('a drawing that is given no number is named and left out, now and after a c
 
 test('things with a plain or a long name, chosen with the keys', async () => {
   const page = await open(`<h1>One</h1><figure data-links="#list"></figure>
-    <ol class="places" id="list" data-pick="link"><li data-link="ada bo"><h3>Ada and Bo</h3><li data-link="ada cy"><h3>Ada and Cy</h3></ol>
+    <ol class="dobby-places" id="list" data-pick="link"><li data-link="ada bo"><h3>Ada and Bo</h3><li data-link="ada cy"><h3>Ada and Cy</h3></ol>
     <figure data-links="#none"></figure><ol id="none" data-pick="other"></ol>`,
   { data: { data: { things: { ada: 'Ada', bo: ['Bartholomäus Featherstonehaugh-Cholmondeley', 'born in 1899'], cy: ['北京市朝阳区人民公园东门的朋友', 'writes until 1919'] } } } });
   assert.equal(await page.frame.locator('figure').count(), 1);
-  assert.equal(await page.frame.locator('.links-name').first().textContent(), 'Ada');
-  assert.equal(await page.frame.locator('.links-more').last().textContent(), 'writes until 1919');
-  const tooWide = await page.frame.evaluate(() => [...document.querySelectorAll<SVGTextElement>('.links-name')]
+  assert.equal(await page.frame.locator('.dobby-links-name').first().textContent(), 'Ada');
+  assert.equal(await page.frame.locator('.dobby-links-more').last().textContent(), 'writes until 1919');
+  const tooWide = await page.frame.evaluate(() => [...document.querySelectorAll<SVGTextElement>('.dobby-links-name')]
     .filter((name) => name.getBBox().width > 150).map((name) => name.textContent));
   assert.deepEqual(tooWide, []);
-  assert.match(await page.frame.locator('.links-name title').first().innerHTML(), /^Bartholomäus Featherstonehaugh-Cholmondeley$/);
+  assert.match(await page.frame.locator('.dobby-links-name title').first().innerHTML(), /^Bartholomäus Featherstonehaugh-Cholmondeley$/);
   await page.frame.locator('li').nth(1).focus();
   await page.page.keyboard.press('Enter');
   assert.equal(await page.frame.locator('li[aria-current]').innerText(), '2\nAda and Cy');
@@ -228,15 +228,15 @@ test('things with a plain or a long name, chosen with the keys', async () => {
 
 test('two maps on one page: each has its own choice, or one list with one set of numbers', async () => {
   const figure = (list: string) => `<figure data-map="#${list}" data-ground="town"></figure>`;
-  const list = (id: string) => `<ol class="places" id="${id}" data-pick="${id}one">
+  const list = (id: string) => `<ol class="dobby-places" id="${id}" data-pick="${id}one">
     <li data-place="a"><h3>人民公园</h3><li data-place="b"><h3>المكتبة</h3></ol>`;
   const page = await open(`<h1>One</h1>${figure('x')}${figure('x')}${list('x')}${figure('y')}${list('y')}`,
     { data: { town: { half: 100, credit: 'Invented', places: { a: { at: [0, 0] }, b: { at: [50, 20] } } } } });
   assert.deepEqual(await page.faults(), []);
-  assert.deepEqual(await page.frame.locator('#x .no').allTextContents(), ['1', '2']);
+  assert.deepEqual(await page.frame.locator('#x .dobby-no').allTextContents(), ['1', '2']);
   await page.frame.locator('#x li').first().click();
   await page.frame.locator('#y li').last().click();
-  assert.deepEqual(await page.frame.locator('.map-mark.on text').allTextContents(), ['1', '1', '2']);
+  assert.deepEqual(await page.frame.locator('.dobby-map-mark.dobby-on text').allTextContents(), ['1', '1', '2']);
   await page.end();
 });
 
@@ -244,7 +244,7 @@ test('5,000 rows and 5,000 places answer in time', async () => {
   const ids = Array.from({ length: 5000 }, (_, index) => `p${index}`);
   const places = Object.fromEntries(ids.map((id, index) => [id, { at: [((index * 37) % 760) - 380, ((index * 91) % 760) - 380] }]));
   const page = await open(`<h1>One</h1><figure data-map="#list" data-ground="town"></figure>
-    <ol class="places" id="list" data-pick="one">${ids.map((id) => `<li data-place="${id}"><h3>${id}</h3>`).join('')}</ol>
+    <ol class="dobby-places" id="list" data-pick="one">${ids.map((id) => `<li data-place="${id}"><h3>${id}</h3>`).join('')}</ol>
     <table>${ids.map((id) => `<tr><td>${id}<td>1</tr>`).join('')}</table>`,
   { data: { town: { half: 400, credit: 'Invented', places } } });
   const took = await page.frame.evaluate(() => {

@@ -44,7 +44,7 @@ export function wordsToCopy(from: HTMLElement): string {
   all('*', twin).filter(isField).forEach((field, index) => {
     field.replaceWith(wordsInField(fields[index] ?? field)); // a copy does not know what was chosen
   });
-  for (const each of all('sup.c, .no, .sr, .noprint, button:not([data-show])', twin)) each.remove();
+  for (const each of all('sup.dobby-c, .dobby-no, .dobby-sr, .dobby-noprint, button:not([data-show])', twin)) each.remove();
   from.after(twin); // in its place it has its breaks and lines, and nobody sees it before it goes
   for (const list of [twin, ...all('*', twin)].filter((each) => each.matches('ul, ol'))) {
     for (const [item, mark] of marksOf(list)) {

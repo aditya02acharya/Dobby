@@ -21,7 +21,7 @@ export function drawRegions(
     g.append(make('path', {
       d: region.shape.map((ring) => outline(view, ring, true)).join(''),
       fill: look.colour(region.id),
-      class: `map-region${edged.includes(region) ? ' on' : ''}`,
+      class: `dobby-map-region${edged.includes(region) ? ' dobby-on' : ''}`,
       onclick: () => look.pick(region.id),
     }, make('title', {}, region.name)));
   }

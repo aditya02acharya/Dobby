@@ -137,12 +137,190 @@ def test_a_sheet_is_printed(
 ) -> None:
     path = tmp_path / "one.html"
     (tmp_path / "one-print-3.png").touch()
-    page(
-        path, f'{style}<main class="paper"><h1>One</h1></main><main class="paper"><p>Two</p></main>'
-    )
+    sheet = '<main class="dobby-paper">{}</main>'
+    page(path, style + sheet.format("<h1>One</h1>") + sheet.format("<p>Two</p>"))
     code, said = _look(path, capsys)
     assert code == 0 and f"one-print.pdf, 2 sheets of {size}" in said, said
     assert sorted(each.name for each in tmp_path.glob("one-print-*.png")) == [
         "one-print-1.png",
         "one-print-2.png",
     ]
+
+
+def _own(calc: str, more: str = "") -> str:
+    return f"<script>function calc(now) {{ {calc} }}</script>{more}"
+
+
+@pytest.mark.parametrize(
+    ("field", "result", "is_named"),
+    [
+        ('type="text" inputmode="decimal" name="kg"', "Number(now.kg) * 3", True),
+        ('type="number" name="kg"', "now.kg * 3", True),
+        ('type="time" name="kg"', "now.kg.slice(0, 2) + ' h'", True),
+        ('type="text" name="kg"', "now.kg", False),  # a name that is only repeated in a letter
+        ('type="text" name="kg"', "3", False),
+    ],
+)
+def test_results_of_a_field_that_is_typed_freely(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], field: str, result: str, is_named: bool
+) -> None:
+    path = tmp_path / "one.html"
+    other = '<label>Who <input type="text" name="who"></label>'
+    body = f"""<main><h1>One</h1><label>Kg <input {field}></label>{other}
+<div style="height:2000px"></div><p data-when="known"><output name="sum"></output></p></main>"""
+    script = _own(f"return {{known: Boolean(now.kg && now.who), sum: {result}}}")
+    page(path, body + script)
+    code, said = _look(path, capsys)
+    assert code == 0, said
+    assert ("out of sight while somebody sets kg." in said) is is_named, said
+    assert ("out of sight" in said) is is_named, said
+
+
+@pytest.mark.parametrize(
+    ("shown", "fault"),
+    [
+        ('<output name="n"></output> pieces', "output n: no value (1440 wide, with n emptied)"),
+        ('<span data-when="known"><output name="n"></output> pieces</span>', ""),
+    ],
+)
+def test_a_number_field_that_is_emptied(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], shown: str, fault: str
+) -> None:
+    path = tmp_path / "one.html"
+    body = f"<main><h1>One</h1>{RANGE.replace('range', 'number')}<p>{shown}</p></main>"
+    page(path, body, work=lambda n: {"known": n is not None})
+    code, said = _look(path, capsys)
+    assert (code, fault in said, said.count("MEND")) == (int(bool(fault)), True, code), said
+
+
+CLOCK = """
+const words = () => {
+  const now = new Date(), minutes = now.getHours() * 60 + now.getMinutes();
+  const at = document.querySelector('[type=time]')?.value ?? '12:00';
+  return at ? `${Number(at.slice(0, 2)) * 60 + Number(at.slice(3)) - minutes} min to go` : '';
+};
+const draw = () => { document.querySelector('#left').textContent = words(); };
+addEventListener('DOMContentLoaded', draw); addEventListener('input', draw);
+"""
+
+
+@pytest.mark.parametrize(
+    ("body", "script", "stands_still"),
+    [
+        ("", CLOCK, "120 min to go"),
+        ("", CLOCK + "setInterval(draw, 1000);", ""),
+        ('<label>Curtain <input type="time" name="at"></label>', CLOCK, "119 min to go"),
+        # What does not hang on the clock, and what notes the moment of a tick.
+        ("<p>Read at 10:01</p><p>Take 5</p>", "", ""),
+        ("", "left.textContent = `Card ${Math.floor(Math.random() * 1e6)}`", ""),
+        (
+            '<label><input type="checkbox" name="in"> In</label>',
+            "document.querySelector('[name=in]').oninput = () => "
+            "{ left.textContent = `In at ${new Date().toTimeString()}`; }",
+            "",
+        ),
+        (
+            '<label>Kg <input name="kg"></label>',
+            "document.querySelector('[name=kg]').oninput = () => "
+            "{ left.textContent = `Weighed at ${new Date().toTimeString()}`; }",
+            "",
+        ),
+        ("", "left.textContent = `No. ${crypto.randomUUID()}`", ""),
+        ("", "left.textContent = `No. ${crypto.getRandomValues(new Uint8Array(9))}`", ""),
+        ("", "left.textContent = (30 - new Date().getMinutes()).toLocaleString('ar-EG')", "٣٠"),
+    ],
+)
+def test_a_page_that_is_left_open(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+    script: str,
+    stands_still: str,
+) -> None:
+    path = tmp_path / "one.html"
+    page(path, f'<main><h1>One</h1>{body}<p id="left"></p></main><script>{script}</script>')
+    code, said = _look(path, capsys)
+    assert (code, said.count("MEND")) == ((1, 1) if stands_still else (0, 0)), said
+    assert not stands_still or f"MEND: “{stands_still}” stands still." in said, said
+
+
+def test_a_page_with_more_buttons_than_there_is_time_for(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("dobby_check.emptying._SECONDS", 0)
+    page(tmp_path / "one.html", f"<main><h1>One</h1>{TICKS}{AMOUNT.format('')}</main>")
+    code, said = _look(tmp_path / "one.html", capsys)
+    assert code == 0 and "no press empties" not in said, said
+
+
+NULLS = """data-show='{"a": null, "b": null, "c": null, "d": null}'"""
+TICKS = "".join(f'<label><input type="checkbox" name="{name}"> {name}</label>' for name in "abc")
+AMOUNT = '<label>D <input type="number" name="d"{}></label>'
+SETTINGS = "".join(
+    f'<label>{name} <select name="{name}"><option>1<option>2</select></label>' for name in "efgh"
+)
+
+
+@pytest.mark.parametrize(
+    ("body", "is_named"),
+    [
+        (TICKS + AMOUNT.format(""), True),
+        (TICKS, False),
+        (SETTINGS + RANGE, False),
+        (TICKS + AMOUNT.format("") + f"<button {NULLS}>Next</button>", False),
+        # What comes back is the case before, and one of four is not enough.
+        (AMOUNT.format(' value="7"') + TICKS.replace('"> ', '" checked> ')
+         + f"<button {NULLS}>Next</button>", True),
+        (TICKS + AMOUNT.format("") + """<button data-show='{"a": null}'>Not a</button>""", True),
+        # One that asks again, by itself or by the browser.
+        (TICKS + AMOUNT.format("") + """<button onclick="this.dataset.sure ? dobby.set({a: null,
+         b: null, c: null, d: null}) : this.dataset.sure = 1">New</button>""", False),
+        (TICKS + AMOUNT.format("") + """<button onclick="if (confirm('Sure?')) dobby.set({a: null,
+         b: null, c: null, d: null})">New</button>""", False),
+        (f"<form>{TICKS}{AMOUNT.format('')}<button type='reset'>New</button></form>", False),
+        # By opening the page anew, in a window of its own, with a link, or the last of many.
+        (TICKS + AMOUNT.format("") + "<button onclick='history.replaceState(null, ``, "
+         "location.pathname); location.reload()'>New</button>", False),
+        (TICKS + AMOUNT.format("") + "<button onclick='location.reload()'>New</button>", True),
+        (TICKS + AMOUNT.format("") + "<button onclick='sure.showModal()'>New</button>"
+         f"<dialog id='sure'><p>Sure?</p><button {NULLS}>Yes</button></dialog>", False),
+        (TICKS + AMOUNT.format("") + f"<a href='#' {NULLS}>New</a>", False),
+        (TICKS + AMOUNT.format("") + "<button>1</button>" * 70 + f"<button {NULLS}>New</button>",
+         False),
+    ],
+)  # fmt: skip
+def test_a_press_that_empties_the_page(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], body: str, is_named: bool
+) -> None:
+    path = tmp_path / "one.html"
+    page(path, f"<main><h1>One</h1>{body}</main>")
+    code, said = _look(path, capsys)
+    assert (code, "no press empties what is filled in: " in said) == (0, is_named), said
+
+
+def test_a_class_that_the_shelf_gives_to_its_own_parts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "one.html"
+    style = "<style>{}{{color:var(--text)}}</style><main><h1>One</h1></main>"
+    page(path, style.format("@media print{p .dobby-slip") + "<style>}</style>")
+    code, said = _look(path, capsys)
+    assert code == 0 and "styles for the class dobby-slip, which" in said, said
+    page(path, style.format(".slip, main.dobby-paper, [href='.dobby-slip']"))
+    assert "styles for the class" not in _look(path, capsys)[1]
+
+
+def test_a_language_that_the_shelf_does_not_know(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "one.html"
+    body = f'<main><h1>Yksi</h1><output name="n" data-step="1"></output>{RANGE}</main>'
+    page(path, body, lang="fi")
+    code, said = _look(path, capsys)
+    assert code == 0, said
+    assert """does not know fi. These words""" in said, said
+    assert """records={"shelf-words": {"Less": "…", "More": "…"}}""" in said, said
+    page(path, body, lang="fi", records={"shelf-words": {"Less": "Vähemmän", "More": "Enemmän"}})
+    assert "shelf-words" not in _look(path, capsys)[1]
+    page(path, body.replace("Yksi", "Uno"), lang="it")
+    assert "shelf-words" not in _look(path, capsys)[1]

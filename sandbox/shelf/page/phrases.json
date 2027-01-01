@@ -1,98 +1,174 @@
 {
   "Copied": {
-    "ar": "نُسخ", "de": "Kopiert", "es": "Copiado", "fr": "Copié"
+    "ar": "نُسخ", "de": "Kopiert", "es": "Copiado", "fr": "Copié",
+    "it": "Copiato", "nl": "Gekopieerd", "pl": "Skopiowano", "pt": "Copiado"
   },
   "Saved": {
-    "ar": "حُفظ", "de": "Gespeichert", "es": "Guardado", "fr": "Enregistré"
+    "ar": "حُفظ", "de": "Gespeichert", "es": "Guardado", "fr": "Enregistré",
+    "it": "Salvato", "nl": "Opgeslagen", "pl": "Zapisano", "pt": "Guardado"
   },
   "Close": {
-    "ar": "إغلاق", "de": "Schließen", "es": "Cerrar", "fr": "Fermer"
+    "ar": "إغلاق", "de": "Schließen", "es": "Cerrar", "fr": "Fermer",
+    "it": "Chiudi", "nl": "Sluiten", "pl": "Zamknij", "pt": "Fechar"
   },
   "Less": {
-    "ar": "أقل", "de": "Weniger", "es": "Menos", "fr": "Moins"
+    "ar": "أقل", "de": "Weniger", "es": "Menos", "fr": "Moins",
+    "it": "Meno", "nl": "Minder", "pl": "Mniej", "pt": "Menos"
   },
   "More": {
-    "ar": "أكثر", "de": "Mehr", "es": "Más", "fr": "Plus"
+    "ar": "أكثر", "de": "Mehr", "es": "Más", "fr": "Plus",
+    "it": "Più", "nl": "Meer", "pl": "Więcej", "pt": "Mais"
   },
   "Closer": {
-    "ar": "أقرب", "de": "Näher heran", "es": "Más cerca", "fr": "Plus près"
+    "ar": "أقرب", "de": "Näher heran", "es": "Más cerca", "fr": "Plus près",
+    "it": "Più vicino", "nl": "Dichterbij", "pl": "Bliżej", "pt": "Mais perto"
   },
   "All of it": {
-    "ar": "الكل", "de": "Alles zeigen", "es": "Verlo todo", "fr": "Tout voir"
+    "ar": "الكل", "de": "Alles zeigen", "es": "Verlo todo", "fr": "Tout voir",
+    "it": "Mostra tutto", "nl": "Alles tonen", "pl": "Pokaż całość", "pt": "Ver tudo"
   },
   "Only the way to # is drawn.": {
     "ar": "لا يُرسم إلا الطريق إلى #.",
     "de": "Eingezeichnet ist nur der Weg zu #.",
     "es": "Solo está dibujado el camino a #.",
-    "fr": "Seul le chemin vers # est tracé."
+    "fr": "Seul le chemin vers # est tracé.",
+    "it": "È disegnato solo il percorso verso #.",
+    "nl": "Alleen de weg naar # is getekend.",
+    "pl": "Narysowana jest tylko droga do: #.",
+    "pt": "Só está desenhado o caminho para #."
   },
   "Press another place to see its way.": {
     "ar": "اضغط على مكان آخر لترى الطريق إليه.",
     "de": "Ein Druck auf einen anderen Ort zeigt dessen Weg.",
     "es": "Pulsa otro lugar para ver su camino.",
-    "fr": "Appuyez sur un autre lieu pour voir son chemin."
+    "fr": "Appuyez sur un autre lieu pour voir son chemin.",
+    "it": "Premi un altro luogo per vederne il percorso.",
+    "nl": "Druk op een andere plek om de weg ernaartoe te zien.",
+    "pl": "Naciśnij inne miejsce, aby zobaczyć drogę do niego.",
+    "pt": "Toque noutro lugar para ver o caminho."
   },
   "Not in this view: #": {
     "ar": "خارج هذا الجزء: #",
     "de": "Nicht in diesem Ausschnitt: #",
     "es": "Fuera de esta vista: #",
-    "fr": "Hors de cette vue : #"
+    "fr": "Hors de cette vue : #",
+    "it": "Fuori da questa vista: #",
+    "nl": "Niet in deze weergave: #",
+    "pl": "Poza tym widokiem: #",
+    "pt": "Fora desta vista: #"
   },
   "somewhere in here": {
-    "ar": "في مكان ما هنا", "de": "irgendwo hier", "es": "en algún punto de aquí", "fr": "quelque part ici"
+    "ar": "في مكان ما هنا",
+    "de": "irgendwo hier",
+    "es": "en algún punto de aquí",
+    "fr": "quelque part ici",
+    "it": "da qualche parte qui",
+    "nl": "ergens hier",
+    "pl": "gdzieś tutaj",
+    "pt": "algures aqui"
   },
   "Not on the map: where it is was not found": {
     "ar": "ليس على الخريطة: لم يُعثر على مكانه",
     "de": "Nicht auf der Karte: Der Ort wurde nicht gefunden",
     "es": "No está en el mapa: no se encontró dónde queda",
-    "fr": "Absent de la carte : l’emplacement n’a pas été trouvé"
+    "fr": "Absent de la carte : l’emplacement n’a pas été trouvé",
+    "it": "Non è sulla mappa: non si è trovato dove si trova",
+    "nl": "Niet op de kaart: niet gevonden waar het is",
+    "pl": "Nie ma na mapie: nie znaleziono, gdzie to jest",
+    "pt": "Não está no mapa: não se encontrou onde fica"
   },
   "Find a name": {
-    "ar": "ابحث عن اسم", "de": "Einen Namen finden", "es": "Buscar un nombre", "fr": "Chercher un nom"
+    "ar": "ابحث عن اسم", "de": "Einen Namen finden", "es": "Buscar un nombre", "fr": "Chercher un nom",
+    "it": "Cerca un nome", "nl": "Een naam zoeken", "pl": "Znajdź nazwę", "pt": "Procurar um nome"
   },
   "The other #": {
-    "ar": "البقية (#)", "de": "Die anderen #", "es": "Los otros #", "fr": "Les # autres"
+    "ar": "البقية (#)", "de": "Die anderen #", "es": "Los otros #", "fr": "Les # autres",
+    "it": "Gli altri #", "nl": "De andere #", "pl": "Pozostałe (#)", "pt": "Os outros #"
   },
   "Map of # places. Arrow keys go from one to the next. The list says the same in words.": {
     "ar": "خريطة الأماكن (#). تنتقل مفاتيح الأسهم من مكان إلى آخر. وتقول القائمة الشيء نفسه بالكلمات.",
     "de": "Karte mit # Orten. Die Pfeiltasten gehen von einem zum nächsten. Die Liste sagt dasselbe in Worten.",
     "es": "Mapa de # lugares. Las flechas van de uno al siguiente. La lista dice lo mismo con palabras.",
-    "fr": "Carte de # lieux. Les flèches passent de l’un à l’autre. La liste dit la même chose en mots."
+    "fr": "Carte de # lieux. Les flèches passent de l’un à l’autre. La liste dit la même chose en mots.",
+    "it": "Mappa di # luoghi. I tasti freccia passano da uno all’altro. L’elenco dice lo stesso a parole.",
+    "nl": "Kaart met # plekken. De pijltjestoetsen gaan van de ene naar de volgende. De lijst zegt hetzelfde in woorden.",
+    "pl": "Mapa miejsc (#). Klawisze strzałek przechodzą od jednego do następnego. Lista mówi to samo słowami.",
+    "pt": "Mapa de # lugares. As setas passam de um para o seguinte. A lista diz o mesmo por palavras."
   },
   "How # things hang together. The list says the same in words.": {
     "ar": "كيف ترتبط هذه الأشياء (#) بعضها ببعض. وتقول القائمة الشيء نفسه بالكلمات.",
     "de": "Wie # Dinge zusammenhängen. Die Liste sagt dasselbe in Worten.",
     "es": "Cómo se relacionan # elementos. La lista dice lo mismo con palabras.",
-    "fr": "Comment # éléments sont liés. La liste dit la même chose en mots."
+    "fr": "Comment # éléments sont liés. La liste dit la même chose en mots.",
+    "it": "Come sono legati # elementi. L’elenco dice lo stesso a parole.",
+    "nl": "Hoe # dingen samenhangen. De lijst zegt hetzelfde in woorden.",
+    "pl": "Jak łączą się te rzeczy (#). Lista mówi to samo słowami.",
+    "pt": "Como se ligam # coisas. A lista diz o mesmo por palavras."
   },
   "#, for every value of the field. The words say the same for the value that is set.": {
     "ar": "#، لكل قيمة من قيم الحقل. وتقول الكلمات الشيء نفسه للقيمة المختارة.",
     "de": "#, für jeden Wert des Feldes. Die Worte sagen dasselbe für den eingestellten Wert.",
     "es": "#, para cada valor del campo. El texto dice lo mismo para el valor elegido.",
-    "fr": "#, pour chaque valeur du champ. Le texte dit la même chose pour la valeur choisie."
+    "fr": "#, pour chaque valeur du champ. Le texte dit la même chose pour la valeur choisie.",
+    "it": "#, per ogni valore del campo. Il testo dice lo stesso per il valore impostato.",
+    "nl": "#, voor elke waarde van het veld. De woorden zeggen hetzelfde voor de ingestelde waarde.",
+    "pl": "#, dla każdej wartości pola. Słowa mówią to samo dla ustawionej wartości.",
+    "pt": "#, para cada valor do campo. As palavras dizem o mesmo para o valor escolhido."
   },
   "#: no difference": {
-    "ar": "#: لا فرق", "de": "#: kein Unterschied", "es": "#: ninguna diferencia", "fr": "# : aucune différence"
+    "ar": "#: لا فرق",
+    "de": "#: kein Unterschied",
+    "es": "#: ninguna diferencia",
+    "fr": "# : aucune différence",
+    "it": "#: nessuna differenza",
+    "nl": "#: geen verschil",
+    "pl": "#: bez różnicy",
+    "pt": "#: sem diferença"
   },
   "#: here it turns": {
-    "ar": "#: هنا ينقلب الأمر", "de": "#: hier kippt es", "es": "#: aquí cambia", "fr": "# : ici, cela bascule"
+    "ar": "#: هنا ينقلب الأمر",
+    "de": "#: hier kippt es",
+    "es": "#: aquí cambia",
+    "fr": "# : ici, cela bascule",
+    "it": "#: qui si inverte",
+    "nl": "#: hier slaat het om",
+    "pl": "#: tu się odwraca",
+    "pt": "#: aqui inverte-se"
   },
   "What this rests on": {
-    "ar": "ما يستند إليه هذا", "de": "Worauf das beruht", "es": "En qué se basa esto", "fr": "Sur quoi cela repose"
+    "ar": "ما يستند إليه هذا",
+    "de": "Worauf das beruht",
+    "es": "En qué se basa esto",
+    "fr": "Sur quoi cela repose",
+    "it": "Su che cosa si basa",
+    "nl": "Waarop dit berust",
+    "pl": "Na czym się to opiera",
+    "pt": "Em que se baseia isto"
   },
   "What this rests on (#)": {
-    "ar": "ما يستند إليه هذا (#)", "de": "Worauf das beruht (#)", "es": "En qué se basa esto (#)", "fr": "Sur quoi cela repose (#)"
+    "ar": "ما يستند إليه هذا (#)",
+    "de": "Worauf das beruht (#)",
+    "es": "En qué se basa esto (#)",
+    "fr": "Sur quoi cela repose (#)",
+    "it": "Su che cosa si basa (#)",
+    "nl": "Waarop dit berust (#)",
+    "pl": "Na czym się to opiera (#)",
+    "pt": "Em que se baseia isto (#)"
   },
   "Worked out": {
-    "ar": "طريقة الحساب", "de": "So berechnet", "es": "Cómo se calculó", "fr": "Mode de calcul"
+    "ar": "طريقة الحساب", "de": "So berechnet", "es": "Cómo se calculó", "fr": "Mode de calcul",
+    "it": "Come è calcolato", "nl": "Zo berekend", "pl": "Jak to obliczono", "pt": "Como foi calculado"
   },
   "Rests on": {
-    "ar": "يستند إلى", "de": "Beruht auf", "es": "Se basa en", "fr": "Repose sur"
+    "ar": "يستند إلى", "de": "Beruht auf", "es": "Se basa en", "fr": "Repose sur",
+    "it": "Si basa su", "nl": "Berust op", "pl": "Opiera się na", "pt": "Baseia-se em"
   },
   "read": {
-    "ar": "قُرئ", "de": "gelesen", "es": "leído", "fr": "lu"
+    "ar": "قُرئ", "de": "gelesen", "es": "leído", "fr": "lu",
+    "it": "letto", "nl": "gelezen", "pl": "odczytano", "pt": "lido"
   },
   "If wrong": {
-    "ar": "إن لم يصحّ", "de": "Falls falsch", "es": "Si es erróneo", "fr": "Si c’est faux"
+    "ar": "إن لم يصحّ", "de": "Falls falsch", "es": "Si es erróneo", "fr": "Si c’est faux",
+    "it": "Se è sbagliato", "nl": "Als het niet klopt", "pl": "Jeśli to błąd", "pt": "Se estiver errado"
   }
 }

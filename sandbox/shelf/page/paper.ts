@@ -9,18 +9,18 @@ const CONTROLS = 'a, button, input, select, textarea, label, summary, [data-c], 
 /** A sheet that is written as `whole` keeps its layout on a phone if it has one, and is made as
  *  small as the window until somebody comes closer. One that is only text flows. */
 export function fitPaper(): void {
-  const sheets = all('main.paper.whole');
+  const sheets = all('main.dobby-paper.dobby-whole');
   if (!sheets.length) return;
   let isLarge = false;
   let fittedAt = 0;
   const root = document.documentElement;
-  const button = html('button', { class: 'box', onclick: () => press() });
-  const bar = html('div', { class: 'nearer noprint' }, button);
+  const button = html('button', { class: 'dobby-box', onclick: () => press() });
+  const bar = html('div', { class: 'dobby-nearer dobby-noprint' }, button);
 
   const small = () => Math.min(1, (root.clientWidth - 36) / SHEET);
   const size = () => {
     root.style.setProperty('--fit', String(isLarge ? 1 : small()));
-    root.classList.toggle('closer', isLarge);
+    root.classList.toggle('dobby-closer', isLarge);
     button.textContent = phrase(isLarge ? 'All of it' : 'Closer');
   };
   const fit = () => {
@@ -30,9 +30,9 @@ export function fitPaper(): void {
     // made small, because a phone zooms out as soon as something is wider than it is.
     const scale = small();
     root.style.setProperty('--fit', String(scale));
-    for (const sheet of sheets) sheet.classList.toggle('kept', isPhone);
+    for (const sheet of sheets) sheet.classList.toggle('dobby-kept', isPhone);
     const kept = isPhone ? sheets.filter((sheet) => hasLayout(sheet, ICON * scale) || !fits(sheet)) : [];
-    for (const sheet of sheets) sheet.classList.toggle('kept', kept.includes(sheet));
+    for (const sheet of sheets) sheet.classList.toggle('dobby-kept', kept.includes(sheet));
     if (!kept[0]) {
       isLarge = false;
       bar.remove();
@@ -51,7 +51,7 @@ export function fitPaper(): void {
       now.left + across * now.width - x, now.top + down * now.height - y);
   };
   const press = () => {
-    const kept = sheets.filter((sheet) => sheet.matches('.kept'));
+    const kept = sheets.filter((sheet) => sheet.matches('.dobby-kept'));
     const middle = innerHeight / 2;
     const seen = kept.find((sheet) => sheet.getBoundingClientRect().bottom > middle) ?? kept.at(-1);
     if (!seen) return;
@@ -61,7 +61,7 @@ export function fitPaper(): void {
   };
   for (const sheet of sheets) {
     sheet.addEventListener('click', ({ target, clientX, clientY }) => {
-      if (isLarge || !sheet.matches('.kept') || (target as Element).closest(CONTROLS)) return;
+      if (isLarge || !sheet.matches('.dobby-kept') || (target as Element).closest(CONTROLS)) return;
       change(true, sheet, clientX, clientY);
     });
   }
@@ -74,11 +74,11 @@ export function fitPaper(): void {
 
 /** Whether something on the sheet has a place of its own that it would lose. */
 const hasLayout = (sheet: HTMLElement, icon: number): boolean =>
-  all('*:not(svg *, .sr)', sheet).some((element) => hasItsPlace(element, icon));
+  all('*:not(svg *, .dobby-sr)', sheet).some((element) => hasItsPlace(element, icon));
 
 /** Whether the sheet needs no more room than the window has, once it flows. */
 function fits(sheet: HTMLElement): boolean {
-  sheet.classList.remove('kept');
+  sheet.classList.remove('dobby-kept');
   return sheet.scrollWidth <= sheet.clientWidth;
 }
 
@@ -101,7 +101,7 @@ function standsAbreast(children: Element[]): boolean {
 export function unfoldForPaper(): void {
   let opened: HTMLDetailsElement[] = [];
   addEventListener('beforeprint', () => {
-    opened = all<HTMLDetailsElement>('details:not([open], .more)');
+    opened = all<HTMLDetailsElement>('details:not([open], .dobby-more)');
     for (const each of opened) each.open = true;
   });
   addEventListener('afterprint', () => {

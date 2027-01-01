@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Which loan</title><link rel="stylesheet" href="shelf/dobby.css"><script src="shelf/dobby.js"></script>
-<aside><p>The rates are from an invented offer.</p><button class="box" data-copy="#letter">Copy the letter</button></aside>
-<main><div class="beside"><div>
+<aside><p>The rates are from an invented offer.</p><button class="dobby-box" data-copy="#letter">Copy the letter</button></aside>
+<main><div class="dobby-beside"><div>
 <h1><span data-when="ten">Take ten years</span><span data-when="!ten">Take fifteen years</span>, if you expect about <output name="later" data-places="1" data-step="0.5" data-unit=" %"></output></h1>
-<p>That leaves you <b>€<output name="gap" data-why="Debt of the one less the debt of the other."></output> better off</b>. <button class="line" data-show='{"later":7}'>At 7 percent it is the other way round.</button></p>
-<p data-when="!sure">I guessed that you pay €<input class="blank" type="number" name="pay" min="1000" max="3000" step="50" value="1500" aria-label="Paid each month"> a month. <button class="line" data-keep="pay" data-when="!sure">That is right</button></p>
+<p>That leaves you <b>€<output name="gap" data-why="Debt of the one less the debt of the other."></output> better off</b>. <button class="dobby-line" data-show='{"later":7}'>At 7 percent it is the other way round.</button></p>
+<p data-when="!sure">I guessed that you pay €<input class="dobby-blank" type="number" name="pay" min="1000" max="3000" step="50" value="1500" aria-label="Paid each month"> a month. <button class="dobby-line" data-keep="pay" data-when="!sure">That is right</button></p>
 </div>
-<figure class="stay" data-chart="across" data-x="later" data-y="ahead" data-up="Ten years is cheaper" data-down="Fifteen is cheaper" data-title="Better off with ten years, €" data-unit="€" data-xunit=" %"><label><span class="sr">Later rate, in percent</span><input type="range" name="later" min="1" max="9" step="0.5" value="4"></label></figure>
-<div><table><thead><tr><th>What<th class="n">10 years</thead><tr><td data-c="c1">Rate now<td class="n">3.45 %</table>
-<p><span data-c="c2 c1">You may leave after ten years</span>, <a href="https://bank.example/terms">say the terms</a>. Ring <a class="call" href="tel:+4400001234">0000 1234</a>.</p>
-<div class="words"><p id="letter">Dear Kestrel Bank, please send the offer again.</p></div></div>
+<figure class="dobby-stay" data-chart="across" data-x="later" data-y="ahead" data-up="Ten years is cheaper" data-down="Fifteen is cheaper" data-title="Better off with ten years, €" data-unit="€" data-xunit=" %"><label><span class="dobby-sr">Later rate, in percent</span><input type="range" name="later" min="1" max="9" step="0.5" value="4"></label></figure>
+<div><table><thead><tr><th>What<th class="dobby-n">10 years</thead><tr><td data-c="c1">Rate now<td class="dobby-n">3.45 %</table>
+<p><span data-c="c2 c1">You may leave after ten years</span>, <a href="https://bank.example/terms">say the terms</a>. Ring <a class="dobby-call" href="tel:+4400001234">0000 1234</a>.</p>
+<div class="dobby-words"><p id="letter">Dear Kestrel Bank, please send the offer again.</p></div></div>
 </div></main>
 <script type="application/json" id="data">{"turn":5.5}</script>
 <script>

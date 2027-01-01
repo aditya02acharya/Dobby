@@ -145,11 +145,11 @@ export function written(placed: Placed | null, from: readonly [x: number, y: num
       x: placed.x,
       y: placed.y + 13 + index * LINE,
       'text-anchor': placed.anchor,
-      class: 'halo',
+      class: 'dobby-halo',
       style: `font-size:${size}px;font-weight:${weight};pointer-events:none` +
         (italic ? ';font-style:italic' : ''),
     }, text));
   if (placed.lead === undefined) return words;
-  const lead = { d: `M${from[0]} ${from[1]}V${placed.lead}`, class: 'lead' };
+  const lead = { d: `M${from[0]} ${from[1]}V${placed.lead}`, class: 'dobby-lead' };
   return [make('path', lead), ...words];
 }

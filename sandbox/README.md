@@ -64,7 +64,9 @@ What Landlock does not cover, even when it is on:
 
 A page is ordinary HTML that asks for `shelf/dobby.js` and `shelf/dobby.css`. They read a few attributes
 and give it values that a person can change, sources, a map, charts, a sheet for paper, and the ways out
-of the sealed frame. `page/main.ts` lists what a script of a page may use. A part that cannot be drawn
+of the sealed frame. All its classes begin with `dobby-`, so a page can name its own as it likes. Its few
+words are in nine languages (`page/phrases.json`), and stay English in any other until the page brings them.
+`page/main.ts` lists what a script of a page may use. A part that cannot be drawn
 is left out and named in `dobby.faults`, and the rest of the page stands.
 
 ```bash
@@ -98,7 +100,8 @@ mislead is refused in a sentence while the page is written: NaN, a result that i
 that begins or ends between its steps, decimals that the page would cut off, a whole number that a
 browser would round. The shelf keeps to the same steps: a figure that is typed or comes from the address
 of a page goes to the nearest one, and a chart over a field names only values that were worked out. A
-number field may begin empty: `work()` then gets `None`, and also for a figure that the field cannot have.
+number field can be empty at the start, and anybody can empty it: `work()` then gets `None`, and also for a
+figure that the field cannot have. A `work()` that cannot take it is refused with a sentence on what to do.
 
 **`dobby_draw`** sets words as large as their box allows, saves SVG as PNG, JPEG, WebP, PDF or a short
 film, and prints what to mend: words that are cut off, covered, faint, too small for a phone, or in a font
@@ -109,8 +112,11 @@ size and may have small words. What the picture shows is left to whoever draws i
 draws only in part, bars that do not add up, a solid that is open or inside out, a code that cannot be
 scanned. `page()` looks through the drawings in its HTML by itself. `python -m dobby_check.pages page.html`
 opens a finished page at 1440 and at 390 wide, tries its values, prints `dobby.faults` with the values at
-which each was seen, and saves pictures. A sheet for paper it prints as well, with a picture of each side, and it
-says for which fields the result is out of sight on a phone. The interface's `/browse` is for the product and its checks: it
+which each was seen, and saves pictures. A sheet for paper it prints as well, with a picture of each side. It
+leaves the page open for 20 minutes, and a line with a time that has to go on and stands still is a fault.
+What only the maker can decide it says as `LOOK AT`: fields whose result is out of sight on a phone, a page
+to fill in that no single press empties, a class that the shelf gives to its own parts, and words of the shelf
+that are not in the language of the page. The interface's `/browse` is for the product and its checks: it
 tries steps and controls, and knows nothing of the shelf.
 
 A new module of our own is a folder in `modules/`. The image takes all of them, and their tests are in

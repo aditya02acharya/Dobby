@@ -1,5 +1,5 @@
 /* A sheet of A4, white in both modes, as it comes out of the printer. */
-main.paper {
+main.dobby-paper {
   color-scheme: light;
   --sheet: #fff;
   width: 210mm;
@@ -11,22 +11,22 @@ main.paper {
   color: var(--text);
   outline: 1px solid var(--edge);
 }
-.framed body:has(main.paper) {
+.dobby-framed body:has(main.dobby-paper) {
   background: var(--booth);
 }
-main.paper ~ main.paper {
+main.dobby-paper ~ main.dobby-paper {
   margin-top: 24px;
 }
-aside:has(~ main.paper) {
+aside:has(~ main.dobby-paper) {
   width: min(210mm, 100vw - 36px);
   margin-inline: auto;
 }
 /* `whole` keeps its layout and is made smaller, by page/paper.ts. On a phone only one that is `kept`
    is, and the others flow. */
-main.paper.whole {
+main.dobby-paper.dobby-whole {
   max-width: none;
   zoom: var(--fit, 1);
 }
-.nearer {
+.dobby-nearer {
   margin: 0 18px 12px;
 }

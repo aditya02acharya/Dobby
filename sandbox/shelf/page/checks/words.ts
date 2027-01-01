@@ -7,7 +7,7 @@ export function* textsIn(where: Element): Generator<[Element, Text]> {
     const text = walk.currentNode as Text;
     const element = text.parentElement;
     if (!element || !/[\p{L}\p{N}]/u.test(text.data)) continue;
-    if (element.closest('.sr, title, desc, defs, script, style')) continue;
+    if (element.closest('.dobby-sr, title, desc, defs, script, style')) continue;
     if (element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) yield [element, text];
   }
 }

@@ -18,24 +18,24 @@ button:disabled {
   text-decoration: none;
   cursor: auto;
 }
-button.line {
+button.dobby-line {
   padding: 6px 0;
   text-decoration: underline 1px var(--text-2);
   text-underline-offset: 3px;
 }
-button.line:disabled {
+button.dobby-line:disabled {
   text-decoration: none;
 }
-button.box {
+button.dobby-box {
   min-height: 42px;
   padding: 9px 14px;
   border: 1px solid var(--text-2);
   background: var(--sheet);
 }
-button.box:hover {
+button.dobby-box:hover {
   background: var(--tint);
 }
-button.box[aria-pressed='true'] {
+button.dobby-box[aria-pressed='true'] {
   background: var(--strong);
   color: var(--sheet);
 }
@@ -45,7 +45,7 @@ button.box[aria-pressed='true'] {
 }
 
 /* A value inside a sentence: blue while Dobby guessed it, ink once the person set it. */
-.blank {
+.dobby-blank {
   padding: 0 2px;
   border: 0;
   border-bottom: 1.5px dashed var(--guess-line);
@@ -57,16 +57,16 @@ button.box[aria-pressed='true'] {
   font-weight: 600;
   field-sizing: content;
 }
-.blank.set {
+.dobby-blank.dobby-set {
   border-bottom-style: solid;
   border-color: var(--ink);
   color: var(--ink);
 }
-select.blank {
+select.dobby-blank {
   appearance: none;
   cursor: pointer;
 }
-h1 .blank {
+h1 .dobby-blank {
   font-size: 0.94em;
   font-weight: 700;
 }
@@ -75,19 +75,19 @@ h2 output {
   font-family: inherit;
 }
 /* With buttons beside it, only the figure is underlined. */
-output.blank:has(.by) {
+output.dobby-blank:has(.dobby-by) {
   padding: 0;
   border: 0;
   white-space: nowrap;
 }
-output.blank:has(.by) .v {
+output.dobby-blank:has(.dobby-by) .dobby-v {
   border-bottom: 2px dashed var(--guess-line);
 }
-output.blank.set:has(.by) .v {
+output.dobby-blank.dobby-set:has(.dobby-by) .dobby-v {
   border-bottom-style: solid;
   border-color: var(--ink);
 }
-.by {
+.dobby-by {
   width: 34px;
   height: 34px;
   margin: 0 7px;
@@ -96,7 +96,7 @@ output.blank.set:has(.by) .v {
   text-align: center;
   vertical-align: 0.12em;
 }
-.by:hover {
+.dobby-by:hover {
   background: var(--tint);
 }
 
@@ -110,7 +110,7 @@ input[type='range'] {
   cursor: pointer;
   outline-offset: -3px;
 }
-input[type='range'].set {
+input[type='range'].dobby-set {
   --handle: var(--ink);
 }
 input[type='range']::-webkit-slider-thumb {
@@ -128,10 +128,10 @@ input[type='range']::-moz-range-thumb {
   border-radius: 0;
   background: var(--sheet);
 }
-input[type='range'].set::-webkit-slider-thumb {
+input[type='range'].dobby-set::-webkit-slider-thumb {
   background: var(--ink);
 }
-input[type='range'].set::-moz-range-thumb {
+input[type='range'].dobby-set::-moz-range-thumb {
   background: var(--ink);
 }
 input[type='search'] {

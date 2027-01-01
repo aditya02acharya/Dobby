@@ -4,7 +4,10 @@
 
 Beside the page it leaves pictures: order-1440.png and order-390.png as the page opens, and
 order-1440-changed.png and order-390-changed.png after its values were changed. A page that is a
-sheet for paper is printed too: order-print.pdf, with a picture of each sheet.
+sheet for paper is printed too: order-print.pdf, with a picture of each sheet. It leaves the page
+open for 20 minutes, and looks for the press that empties it for the next case.
+
+MEND is a fault. LOOK AT is something that only whoever makes the page can decide.
 """
 
 import json
@@ -16,81 +19,18 @@ from typing import Any
 
 from playwright.sync_api import Browser, Error, Page, sync_playwright
 
+from .emptying import never_emptied
+from .left_open import standing_still
 from .printing import print_sheets, said_of
 
 _SIZES = [(1440, 900), (390, 844)]
 _PHONE = 600
 _TALLEST = 12_000  # a page without an end would need a picture of any size
 _MOST = 12  # faults that are printed
+_MOST_NAMES = 6  # of fields, in one line
 _PATIENCE_S = 30  # for one set of values
 
-# What can be set, one thing at a time, at most 61 values of each. First everything at once, each at
-# the end that is further from where it begins. A press on an item of a list chooses it.
-_TRY = """() => {
-  const fields = [...document.querySelectorAll(':is(main, aside) :is(input, select)[name]')];
-  const spread = (last) =>
-    [...new Set(Array.from({length: 61}, (_, n) => Math.round(last * n / 60)))];
-  const valuesOf = (field) => {
-    if (field.type === 'checkbox') return [false, true];
-    if (field.type === 'radio') return [field.value];
-    if (field.localName === 'select') {
-      return spread(field.options.length - 1).map((at) => field.options[at]?.value ?? '');
-    }
-    const [low, high] = [Number(field.min), Number(field.max)];
-    if (!['range', 'number'].includes(field.type) || !(high > low)) return [];
-    const step = Number(field.step) || (high - low) / 60;
-    const count = Math.floor((high - low) / step + 1e-6);
-    return spread(count).map((n) => Number((low + n * step).toPrecision(14)));
-  };
-  const all = {}, single = [];
-  for (const field of fields) {
-    const values = valuesOf(field), now = dobby.now[field.name];
-    for (const value of values) if (value !== now) single.push({[field.name]: value});
-    const far = typeof now === 'number' && now - values[0] > values.at(-1) - now
-      ? values[0] : values.at(-1);
-    if (values.length && far !== now) all[field.name] = far;
-  }
-  const said = [...document.querySelectorAll('[data-show]:not([disabled])')]
-    .map((each) => JSON.parse(each.dataset.show));
-  return [...(Object.keys(all).length ? [all] : []), ...said, ...single];
-}"""
-_SET = """(to) => {
-  dobby.set(Object.fromEntries([...dobby.changed].map((name) => [name, null])));
-  dobby.set(to);
-}"""
-# Whether somebody who sets this field on a phone sees what comes of it: something that the headline
-# says too, if the headline changes, and else anything that changes. The other fields have a value
-# meanwhile, as a page may wait for all of them before it shows a result.
-_IS_SEEN = """({filled, name, values}) => {
-  const field = [...document.querySelectorAll(':is(main, aside) :is(input, select)')]
-    .find((each) => each.name === name);
-  if (!field) return true;
-  dobby.set(filled);
-  const place = field.closest('label') ?? field;
-  if (!place.getClientRects().length) return true;
-  place.scrollIntoView({block: 'center', behavior: 'instant'});
-  const parts = [...document.querySelectorAll('output[name], [data-when], main svg')]
-    .filter((each) => each.getAttribute('name') !== name);
-  const look = () => parts.map((part) => {
-    const {top, bottom, height} = part.getBoundingClientRect();
-    const words = part.localName === 'svg' ? part.outerHTML : part.textContent;
-    return {says: height ? words : '', seen: height > 0 && bottom > 0 && top < innerHeight};
-  });
-  const about = (part) => part.getAttribute('name') ?? part.dataset.when;
-  const before = look();
-  const changed = new Set(), seen = new Set();
-  for (const value of values) {
-    dobby.set({[name]: value});
-    for (const [at, now] of look().entries()) {
-      if (now.says === before[at].says) continue;
-      changed.add(parts[at]);
-      if (now.seen || before[at].seen) seen.add(parts[at]);
-    }
-  }
-  const inHeadline = [...changed].filter((part) => part.closest('h1')).map(about);
-  if (!inHeadline.length) return seen.size > 0 || !changed.size;
-  return [...seen].some((part) => inHeadline.includes(about(part)));
-}"""
+_IN_THE_PAGE = Path(__file__).with_name("in_the_page.js").read_text(encoding="utf-8")
 _FAULTS = "() => window.dobby?.faults ?? []"
 
 
@@ -103,6 +43,10 @@ class _Look:
         self._pictures: list[Path] = []
         self._sheets: Path | None = None
         self._unseen: list[str] = []  # fields whose results are out of sight on a phone
+        self._kept: list[str] = []  # fields that no press empties
+        self._shared: list[str] = []  # classes with styles of the page and of the shelf
+        self._english: dict[str, None] = {}  # words of the shelf without a translation
+        self._language = ""
         self._where = ""
 
     def at(self, width: int, height: int, browser: Browser) -> None:
@@ -116,27 +60,52 @@ class _Look:
         try:
             self._try(page, width, phone=phone)
         except Error as error:  # such as a script that leaves for another page
-            why = error.message.splitlines()[0]
-            self._faults.setdefault("The page breaks off", f"{self._where}: {why}")
+            self._break_off(error)
         page.close()
+
+    def in_use(self, browser: Browser) -> None:
+        """What shows only once somebody works with the page."""
+        self._go_to("left open for 20 minutes")
+        try:
+            if line := standing_still(browser, self._path, _IN_THE_PAGE):
+                self._note(
+                    f"“{line}” stands still. Draw it again with setInterval, unless it "
+                    "says when something happened"
+                )
+            self._go_to("while its buttons are pressed")
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.on("pageerror", lambda error: self._note(f"A script stops: {error.message}"))
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.add_init_script(_IN_THE_PAGE)
+            page.goto(self._path.resolve().as_uri())
+            self._kept = never_emptied(page)
+            page.close()
+        except Error as error:
+            self._break_off(error)
+
+    def _break_off(self, error: Error) -> None:
+        why = error.message.splitlines()[0]
+        self._faults.setdefault("The page breaks off", f"{self._where}: {why}")
 
     def _try(self, page: Page, width: int, *, phone: bool) -> None:
         page.goto(self._path.resolve().as_uri())
         page.evaluate("document.fonts.ready.then(() => 0)")
         self._see(page)
         self._take(page, str(width))
-        if not phone and page.locator("main.paper").count():
+        if not phone and page.locator("main.dobby-paper").count():
             sheets = self._path.with_name(f"{self._path.stem}-print.pdf")
             self._pictures += print_sheets(page, sheets)
             self._sheets = sheets
         if not page.evaluate("typeof dobby === 'object'"):
             return
-        tries = page.evaluate(_TRY)
+        page.evaluate(_IN_THE_PAGE)
+        self._shared = page.evaluate("dobbyCheck.sharedClasses()")
         if phone:
-            self._look_for_results(page, width, tries)
-        for index, values in enumerate(tries):
-            self._go_to(f"{width} wide, with {_said(values)}")
-            page.evaluate(_SET, values)
+            self._go_to(f"{width} wide, while its fields are set")
+            self._unseen = page.evaluate("dobbyCheck.unseen()")
+        for index, attempt in enumerate(page.evaluate("dobbyCheck.tries()")):
+            self._go_to(f"{width} wide, with {_said(attempt)}")
+            page.evaluate("dobbyCheck.attempt", attempt)
             self._see(page)
             if not index:
                 self._take(page, f"{width}-changed")
@@ -145,18 +114,8 @@ class _Look:
             self._go_to(f"{width} wide, item {index + 1} of its lists chosen")
             items.nth(index).evaluate("item => item.click()")
             self._see(page)
-
-    def _look_for_results(self, page: Page, width: int, tries: list[dict[str, Any]]) -> None:
-        each: dict[str, list[Any]] = {}
-        for name, value in (next(iter(one.items())) for one in tries if len(one) == 1):
-            if value is not None:
-                each.setdefault(name, []).append(value)
-        filled = {name: values[len(values) // 2] for name, values in each.items()}
-        for name, values in each.items():
-            self._go_to(f"{width} wide, while {name} is set")
-            ends = [values[0], values[-1]]
-            if not page.evaluate(_IS_SEEN, {"filled": filled, "name": name, "values": ends}):
-                self._unseen.append(name)
+        self._language = page.evaluate("document.documentElement.lang")
+        self._english |= dict.fromkeys(page.evaluate("dobby.english ?? []"))
 
     def _go_to(self, where: str) -> None:
         self._where = where
@@ -190,7 +149,25 @@ class _Look:
         if self._unseen:
             print(
                 f"LOOK AT: on a phone the result is out of sight while somebody sets "
-                f"{', '.join(self._unseen)}. The same <output> may stand a second time, beside it."
+                f"{_some(self._unseen)}. The same <output> may stand a second time, beside it."
+            )
+        if self._kept:
+            print(
+                f"LOOK AT: no press empties what is filled in: {_some(self._kept)}. If a next case "
+                "follows, let all of this begin empty, and set it back with one button: "
+                """data-show='{"weight": null, …}'."""
+            )
+        if self._shared:
+            print(
+                f"LOOK AT: the page has styles for the class {_some(self._shared)}, which the "
+                "shelf gives to parts of its own. Name yours otherwise."
+            )
+        if self._english:
+            words = json.dumps(dict.fromkeys(self._english, "…"), ensure_ascii=False)
+            print(
+                f"LOOK AT: the shelf does not know {self._language}. These words of its own stay "
+                f'English until you give them: records={{"shelf-words": {words}}}. For # it puts '
+                "in a number or a name."
             )
         if self._sheets:
             print("PRINTED:", said_of(self._sheets))
@@ -202,8 +179,15 @@ def _height(page: Page) -> int:
     return page.evaluate("document.documentElement.scrollHeight")
 
 
-def _said(values: dict[str, Any]) -> str:
-    return ", ".join(f"{name}={json.dumps(value)}" for name, value in values.items())
+def _said(attempt: dict[str, Any]) -> str:
+    if name := attempt.get("empty"):
+        return f"{name} emptied"
+    return ", ".join(f"{name}={json.dumps(value)}" for name, value in attempt["set"].items())
+
+
+def _some(names: list[str]) -> str:
+    more = len(names) - _MOST_NAMES
+    return ", ".join(names[:_MOST_NAMES]) + (f" and {more} more" if more > 0 else "")
 
 
 def main(path: Path) -> int:
@@ -216,6 +200,7 @@ def main(path: Path) -> int:
         browser = playwright.chromium.launch(chromium_sandbox=False)
         for width, height in _SIZES:
             look.at(width, height, browser)
+        look.in_use(browser)
         signal.alarm(0)
         browser.close()
     return look.report()

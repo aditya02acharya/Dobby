@@ -4,16 +4,16 @@
 }
 [data-c]:hover,
 [data-why]:hover,
-.open:is([data-c], [data-why]) {
+.dobby-open:is([data-c], [data-why]) {
   background: var(--now);
   box-shadow: 0 0 0 2px var(--now);
 }
-sup.c {
+sup.dobby-c {
   margin-inline-start: 0.12em;
   color: var(--text-2);
   font: 600 max(11px, 0.72em) / 0 var(--sans);
 }
-.slip {
+.dobby-slip {
   position: absolute;
   z-index: 9;
   width: min(360px, calc(100vw - 24px));
@@ -22,20 +22,20 @@ sup.c {
   background: var(--sheet);
   font: 400 0.9375rem/1.4 var(--sans);
 }
-.slip dl {
+.dobby-slip dl {
   margin: 0;
 }
-.slip dt {
+.dobby-slip dt {
   font-weight: 600;
 }
-.slip dd {
+.dobby-slip dd {
   margin: 0 0 8px;
 }
-.slip q,
-.notes q {
+.dobby-slip q,
+.dobby-notes q {
   font-family: var(--serif);
 }
-.notes li {
+.dobby-notes li {
   max-width: 46em;
   margin: 0;
   padding: 8px 0;

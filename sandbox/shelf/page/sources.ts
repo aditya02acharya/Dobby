@@ -23,7 +23,7 @@ export function showSources(): void {
   const order: string[] = [];
   const main = document.querySelector<HTMLElement>('main');
   if (!main) return;
-  const onPaper = main.classList.contains('paper');
+  const onPaper = main.classList.contains('dobby-paper');
 
   const mark = (words: HTMLElement) => {
     if (words.hasAttribute('role')) return;
@@ -33,12 +33,12 @@ export function showSources(): void {
       if (!known[id]) fault(`source ${id}: not on record`);
       else if (!order.includes(id)) order.push(id);
     }
-    if (words.localName === 'output' && !words.querySelector('.v')) {
+    if (words.localName === 'output' && !words.querySelector('.dobby-v')) {
       // Its figure changes, and the number beside it stays.
-      words.replaceChildren(html('span', { class: 'v' }, ...words.childNodes));
+      words.replaceChildren(html('span', { class: 'dobby-v' }, ...words.childNodes));
     }
     const numbers = idsOf(words).filter((id) => known[id]).map((id) => order.indexOf(id) + 1);
-    if (numbers.length && !onPaper) words.append(html('sup', { class: 'c' }, numbers.join(' ')));
+    if (numbers.length && !onPaper) words.append(html('sup', { class: 'dobby-c' }, numbers.join(' ')));
   };
   const markAll = () => all(MARKED).map(insideCell).forEach(mark);
   markAll();
@@ -49,7 +49,7 @@ export function showSources(): void {
     const pressed = event.target as Element;
     const words = pressed.closest<HTMLElement>(MARKED);
     if (words && !pressed.closest('a[href]')) open(words, slip);
-    else if (!pressed.closest('.slip')) slip.shut();
+    else if (!pressed.closest('.dobby-slip')) slip.shut();
   });
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && slip.isOpen) {
@@ -118,7 +118,7 @@ class Slip {
   shut(): void {
     this.#slip?.remove();
     this.#slip = null;
-    this.#from?.classList.remove('open');
+    this.#from?.classList.remove('dobby-open');
   }
 
   shutAndReturn(): void {
@@ -130,10 +130,10 @@ class Slip {
     const { why } = words.dataset;
     const sources = idsOf(words).flatMap((id) => this.#known[id] ?? []);
     if (!why && !sources.length) return;
-    words.classList.add('open');
+    words.classList.add('dobby-open');
     this.#from = words;
     this.#slip = html('div', {
-      class: 'slip', role: 'dialog', 'aria-label': phrase('What this rests on'), tabindex: -1,
+      class: 'dobby-slip', role: 'dialog', 'aria-label': phrase('What this rests on'), tabindex: -1,
     },
     html('dl', {},
       why ? [html('dt', {}, phrase('Worked out')), html('dd', {}, why)] : null,
@@ -144,7 +144,7 @@ class Slip {
           ? [html('dt', {}, phrase('If wrong')), html('dd', {}, source.wrong)]
           : null,
       ])),
-    html('button', { class: 'line', onclick: () => this.shutAndReturn() }, phrase('Close')));
+    html('button', { class: 'dobby-line', onclick: () => this.shutAndReturn() }, phrase('Close')));
     document.body.append(this.#slip);
     this.#place(this.#slip, words.getBoundingClientRect());
     this.#slip.focus({ preventScroll: true });
@@ -160,7 +160,7 @@ class Slip {
 
 /** For a page that stands alone: all sources at its end, which is also what is printed. */
 const listOf = (sources: Source[]): HTMLElement =>
-  html('details', { class: 'rests' },
+  html('details', { class: 'dobby-rests' },
     html('summary', {}, phrase('What this rests on (#)', sources.length)),
-    html('ol', { class: 'notes' }, sources.map((source, index) =>
+    html('ol', { class: 'dobby-notes' }, sources.map((source, index) =>
       html('li', {}, html('b', {}, `${index + 1} `), quoted(source)))));

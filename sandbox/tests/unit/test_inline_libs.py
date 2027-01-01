@@ -7,9 +7,6 @@ from pathlib import Path
 
 import pytest
 
-OWN_WORDS = '<script id="shelf-words" type="application/json">{}</script>'
-DOBBY = '<html lang="{}"><script src="shelf/dobby.js"></script>'
-
 
 def _run(shelf: Path, page: str) -> tuple[int, str, str]:
     path = shelf / "page.html"
@@ -115,19 +112,3 @@ def test_every_way_to_load_something(shelf: Path, part: str) -> None:
 def test_what_only_looks_like_loading(shelf: Path, part: str) -> None:
     code, said, _ = _run(shelf, part % FAR if "%s" in part else part)
     assert code == 0, said
-
-
-@pytest.mark.parametrize(
-    ("page", "missing"),
-    [
-        (DOBBY.format("fi-FI"), True),
-        (DOBBY.format("de-AT"), False),
-        (DOBBY.format("en"), False),
-        (DOBBY.format("fi") + OWN_WORDS, False),
-        ('<html lang="fi"><p>1', False),
-    ],
-)
-def test_a_language_that_the_shelf_does_not_speak(shelf: Path, page: str, missing: bool) -> None:
-    code, said, _ = _run(shelf, page)
-    assert code == 0
-    assert ("Translate them" in said and '"Copied": ""' in said) is missing

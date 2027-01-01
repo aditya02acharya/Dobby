@@ -26,22 +26,22 @@ svg text {
   font-family: var(--sans);
   unicode-bidi: plaintext;
 }
-.halo {
+.dobby-halo {
   paint-order: stroke;
   stroke: var(--sheet);
   stroke-width: 4px;
   stroke-linejoin: round;
 }
-.lead {
+.dobby-lead {
   fill: none;
   stroke: var(--text);
   stroke-width: 1.5;
 }
 
-svg .chart-axis {
+svg .dobby-chart-axis {
   fill: var(--text-2);
 }
-.chart-pull {
+.dobby-chart-pull {
   cursor: ew-resize;
   touch-action: pan-y;
 }
@@ -49,42 +49,42 @@ svg .chart-axis {
   direction: ltr;
 }
 
-.links-finger,
-.links-line {
+.dobby-links-finger,
+.dobby-links-line {
   fill: none;
   cursor: pointer;
 }
-.links-finger {
+.dobby-links-finger {
   stroke: transparent;
   stroke-width: 18;
 }
-.links-line {
+.dobby-links-line {
   stroke: var(--text-2);
   stroke-width: 1.75;
 }
-.links-line.on {
+.dobby-links-line.dobby-on {
   stroke: var(--own);
   stroke-width: 4;
 }
-.links-line.doubtful {
+.dobby-links-line.dobby-doubtful {
   stroke-dasharray: 6 5;
 }
-.links-word {
+.dobby-links-word {
   font-style: italic;
 }
-.links-thing {
+.dobby-links-thing {
   fill: var(--sheet);
   stroke: var(--text-2);
 }
-.links-thing.on {
+.dobby-links-thing.dobby-on {
   stroke: var(--own);
   stroke-width: 3;
 }
-.links-name {
+.dobby-links-name {
   font-size: 15px;
   font-weight: 700;
 }
-svg .links-more {
+svg .dobby-links-more {
   fill: var(--text-2);
   font-size: 13px;
 }

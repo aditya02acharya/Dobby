@@ -30,7 +30,7 @@ li > :is(ul, ol) {
   margin-bottom: 0;
 }
 /* These have numbers of their own. */
-:is(.places, .notes, [data-pick]) {
+:is(.dobby-places, .dobby-notes, [data-pick]) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -44,47 +44,47 @@ a {
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
-.ui,
-.small,
+.dobby-ui,
+.dobby-small,
 output,
 table,
 label,
 summary {
   font-family: var(--sans);
 }
-.small {
+.dobby-small {
   color: var(--text-2);
   font-size: 0.9375rem;
   line-height: 1.4;
 }
 /* Something to know at this place, and a word that nobody is sure of. */
-.unsure {
+.dobby-unsure {
   padding-inline-start: 10px;
   border-inline-start: 3px solid var(--strong);
   font: 400 0.9375rem/1.4 var(--sans);
 }
-.doubt {
+.dobby-doubt {
   border-bottom: 2px dashed var(--text-2);
 }
 /* A text to send. */
-.words {
+.dobby-words {
   margin: 16px 0;
   padding: 16px 18px;
   border: 1px solid var(--rule);
   background: var(--tint);
 }
-.words p {
+.dobby-words p {
   margin: 0;
 }
 /* Read in this direction in every language, as it is dialled or typed. */
 a[href^='tel:'],
-.as-is {
+.dobby-as-is {
   display: inline-block;
   direction: ltr;
   unicode-bidi: isolate;
   white-space: nowrap;
 }
-a.call {
+a.dobby-call {
   font: 700 1.0625rem/1.2 var(--sans);
 }
 table {
@@ -105,11 +105,11 @@ thead th {
   border-bottom: 2px solid var(--strong);
   font-weight: 600;
 }
-.n {
+.dobby-n {
   padding-inline: 12px 0;
   text-align: end;
 }
-.scroll {
+.dobby-scroll {
   overflow-x: auto;
 }
 details {
@@ -126,7 +126,7 @@ summary {
   cursor: pointer;
 }
 /* For somebody who listens to the page. */
-.sr {
+.dobby-sr {
   position: absolute;
   width: 1px;
   height: 1px;

@@ -1,5 +1,5 @@
 [hidden],
-.broken {
+.dobby-broken {
   display: none !important;
 }
 *,
@@ -25,28 +25,28 @@ main {
   outline: 1px solid var(--edge);
 }
 /* In Dobby the desk is around the page already. */
-.framed body {
+.dobby-framed body {
   background: var(--sheet);
 }
-.framed main {
+.dobby-framed main {
   max-width: none;
   margin: 0;
   padding: 32px 36px;
   outline: 0;
 }
 
-/* The words, then `.stay` (the thing itself), then at most one more block. This is also the order
-   on a phone. */
-.beside {
+/* The words, then `.dobby-stay` (the thing itself), then at most one more block. This is also
+   the order on a phone. */
+.dobby-beside {
   display: grid;
   grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr);
   gap: 0 44px;
   align-items: start;
 }
-.beside > * {
+.dobby-beside > * {
   grid-column: 1;
 }
-.beside > .stay {
+.dobby-beside > .dobby-stay {
   position: sticky;
   top: 20px;
   grid-area: 1 / 2 / span 2;
@@ -62,7 +62,7 @@ aside {
   margin: 28px auto -8px;
   font: 400 1.0625rem/1.4 var(--sans);
 }
-.framed aside {
+.dobby-framed aside {
   margin-inline: 36px;
 }
 aside p {
@@ -70,9 +70,9 @@ aside p {
   max-width: 46em;
   margin: 0;
 }
-aside button.box {
+aside button.dobby-box {
   flex: none;
 }
-aside p + button.box {
+aside p + button.dobby-box {
   margin-inline-start: auto;
 }

@@ -70,8 +70,21 @@ export function drawAcross(box: HTMLElement, page: Page): void {
     return [phrase('#: here it turns', steps), steps];
   };
 
+  /** Nothing comes out while a field is empty that this rests on. Then only the axis stands there. */
+  const isKnown = () => state.now[name] !== null && state.values()[result] !== null;
+  const over = (svg: SVGSVGElement) => svg.append(make('text', { x: 0, y: 14 }, title));
   let reach = 0; // of the axis up and down. It stays while a person tries values, or nothing compares
   const chart = plot(box, (width) => {
+    const frame = {
+      label: phrase('#, for every value of the field. The words say the same for the value that is set.', title),
+      x: [low, high] as const,
+      height: isSmall(width) ? 320 : 460,
+      top: 38,
+      left: leftOf(width),
+      right: RIGHT,
+      xWords,
+    };
+    if (!isKnown()) return { ...frame, y: [-1, 1], yTicks: [], over };
     const line = lineOver(0, count, Math.ceil(count / MOST));
     const most = Math.max(...line.map(([, y]) => Math.abs(y))) || 1;
     if (most > reach || most < reach / 2.5) reach = most * 1.12;
@@ -82,15 +95,9 @@ export function drawAcross(box: HTMLElement, page: Page): void {
       { x: here, y: resultAt(here), radius: 8, colour: state.changed.has(name) ? 'var(--ink)' : 'var(--guess-line)' },
     ];
     return {
-      label: phrase('#, for every value of the field. The words say the same for the value that is set.', title),
-      x: [low, high],
+      ...frame,
       y: [-reach, reach],
-      height: isSmall(width) ? 320 : 460,
-      top: 38,
-      left: leftOf(width),
-      right: RIGHT,
       yWords: (value, places) => (value ? amount(value, places) : '0'),
-      xWords,
       lines: [{ points: line }],
       marks,
       under: (svg, x, y) => {
@@ -116,14 +123,14 @@ export function drawAcross(box: HTMLElement, page: Page): void {
             x: place.x, y: place.box[1] + 14 + ROW * index, 'text-anchor': place.anchor, class: look, style,
           }, row)));
         };
-        svg.append(make('text', { x: 0, y: 14 }, title));
+        over(svg);
         const result = resultAt(here);
         const beside = placesBeside([x(here), y(result)], amount(result, placesFor(reach)), drawn, within, taken);
-        write(beside.clear[0] ?? beside.all[0], 'font-weight:700;font-size:16px', 'halo');
+        write(beside.clear[0] ?? beside.all[0], 'font-weight:700;font-size:16px', 'dobby-halo');
         if (turn) {
           const [place] = turnWords(turn.between).flatMap((words) =>
             placesBeside([x(turn.at), y(0)], words, drawn, within, taken).clear);
-          write(place, 'font-weight:500;font-size:14px', 'halo');
+          write(place, 'font-weight:500;font-size:14px', 'dobby-halo');
         }
         for (const [words, colour, below] of [[up, '--b3', -1], [down, '--a3', 1]] as const) {
           write(placeForSide(drawn, words, below, y(0), [y(reach), y(-reach)], taken),
@@ -135,7 +142,7 @@ export function drawAcross(box: HTMLElement, page: Page): void {
 
   if (box.contains(field)) lineUp(box, field);
   const { svg } = chart;
-  svg.classList.add('chart-pull');
+  svg.classList.add('dobby-chart-pull');
   const pull = (event: PointerEvent) => {
     const { left, width } = svg.getBoundingClientRect();
     const start = left + leftOf(width);

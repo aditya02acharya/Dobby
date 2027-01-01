@@ -50,7 +50,7 @@ test('the address of a page gives values, or nothing', () => {
 
 test('every phrase is there in every language, with its place for a number', () => {
   const languages = Object.keys(phrases.Close);
-  assert.deepEqual(languages, ['ar', 'de', 'es', 'fr']);
+  assert.deepEqual(languages, ['ar', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt']);
   for (const [phrase, words] of Object.entries(phrases)) {
     assert.deepEqual(Object.keys(words), languages, phrase);
     for (const each of Object.values(words)) {

@@ -148,13 +148,17 @@ def test_fields_that_a_table_cannot_follow(target: Path, fields: str, named: str
     assert not target.exists()
 
 
-def test_a_figure_that_is_typed(target: Path) -> None:
-    page(target, BODY.format(RANGE.replace("range", "number")), work=_twice)
-    assert _table(target)["fields"] == [["n", [1, 2, 3]]]
+def test_work_that_forgets_that_a_number_can_be_taken_out(target: Path) -> None:
+    with pytest.raises(TypeError) as failed:
+        page(target, BODY.format(RANGE.replace("range", "number")), work=_twice)
+    where, what = failed.value.__notes__
+    assert where == "This happened in work() for n=None."
+    assert "nothing stands in the field n" in what and 'use type="range"' in what
+    assert not target.exists()
 
 
-@pytest.mark.parametrize("value", ["", ' value=""'])
-def test_a_figure_that_nobody_gave_yet(target: Path, value: str) -> None:
+@pytest.mark.parametrize("value", ["", ' value=""', ' value="2"'])
+def test_a_number_field_may_be_empty(target: Path, value: str) -> None:
     field = f'<input type="number" name="n" min="1" max="3" step="1"{value}>'
     page(target, BODY.format(field), work=lambda n: {"twice": n and 2 * n, "late": n is None})
     table = _table(target)

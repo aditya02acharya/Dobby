@@ -4,8 +4,9 @@ import { all } from './dom.ts';
 import { isField, wordsInField } from './fields.ts';
 import { marksOf } from './lists.ts';
 
-const NOT_WORDS = 'figure, svg, canvas, script, style, sup.c, .no, .sr, .noprint, .broken, [hidden]';
-const NOT_BLOCKS = `aside, .slip, .notes, .rests, ${NOT_WORDS}`;
+const NOT_WORDS = 'figure, svg, canvas, script, style, sup.dobby-c, .dobby-no, .dobby-sr, .dobby-noprint, ' +
+  '.dobby-broken, [hidden]';
+const NOT_BLOCKS = `aside, .dobby-slip, .dobby-notes, .dobby-rests, ${NOT_WORDS}`;
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, ul, ol, dl, dt, dd, table, blockquote, details, section, article, ' +
   'header, footer, form, fieldset, div, label, summary, pre';
 
@@ -46,7 +47,7 @@ function blocksIn(where: Element): string[] {
     else if (block.matches('ul, ol')) blocks.push(resting(block, listIn(block)));
     else if (block.localName === 'table') blocks.push(...tableIn(block as HTMLTableElement));
     else if (block.localName === 'pre') blocks.push(`\`\`\`\n${block.textContent?.trim()}\n\`\`\``);
-    else if (block.matches('blockquote, .unsure')) blocks.push(`> ${inline(block)}`);
+    else if (block.matches('blockquote, .dobby-unsure')) blocks.push(`> ${inline(block)}`);
     else if (block.matches('label') && block.querySelector('[type=checkbox]')) {
       const line = `- ${inline(block)}`;
       if (blocks.at(-1)?.startsWith('- ')) blocks.push(`${blocks.pop()}\n${line}`);
@@ -87,7 +88,7 @@ function sentences(item: Element): string {
 }
 
 function tableIn(table: HTMLTableElement): string[] {
-  const rows = [...table.rows].filter((row) => !row.closest('[hidden], .broken')).map((row) =>
+  const rows = [...table.rows].filter((row) => !row.closest('[hidden], .dobby-broken')).map((row) =>
     [...row.cells].filter((cell) => !cell.hidden).flatMap((cell) =>
       [inline(cell).replaceAll('|', '\\|'), ...Array<string>(cell.colSpan - 1).fill('')]));
   const [head, ...body] = rows;
@@ -134,7 +135,7 @@ function decorated(element: HTMLElement, words: string): string {
   if (!plain) return words;
   // Spaces stand outside of the marks, or they are no marks.
   const around = (marked: string) => words.replace(plain, () => marked);
-  if (element.matches('b, strong') && !element.matches('.v')) return around(`**${plain}**`);
+  if (element.matches('b, strong') && !element.matches('.dobby-v')) return around(`**${plain}**`);
   if (element.matches('em, i')) return around(`*${plain}*`);
   const address = element.getAttribute('href');
   if (address && !/^(tel:|#)/.test(address)) return around(`[${plain}](${address})`);

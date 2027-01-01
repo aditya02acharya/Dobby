@@ -38,9 +38,9 @@ export function drawMap(box: HTMLElement, page: Page): void {
     if (!rest.includes(item)) numberItem(item, String(index + 1));
     if (!place) fault(`map: ${item.dataset.place} is not on record`);
     if (!place?.at) {
-      item.append(html('p', { class: 'unsure' }, phrase('Not on the map: where it is was not found')));
+      item.append(html('p', { class: 'dobby-unsure' }, phrase('Not on the map: where it is was not found')));
     }
-    item.classList.toggle('about', Boolean(place?.about));
+    item.classList.toggle('dobby-about', Boolean(place?.about));
     pressToChoose(item, () => page.set({ [pick]: item.dataset.place }));
   });
   if (rest.length) list.after(theOthers(rest));
@@ -87,6 +87,6 @@ function theOthers(rest: HTMLElement[]): HTMLElement {
       }
     },
   });
-  return html('details', { class: 'more' },
-    html('summary', {}, phrase('The other #', rest.length)), find, html('ol', { class: 'places' }, rest));
+  return html('details', { class: 'dobby-more' },
+    html('summary', {}, phrase('The other #', rest.length)), find, html('ol', { class: 'dobby-places' }, rest));
 }

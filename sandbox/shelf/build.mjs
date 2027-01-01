@@ -7,7 +7,7 @@
 // Dobby's own two blocks are made by bundle.mjs from the files in page/.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { bundled } from './bundle.mjs';
@@ -69,5 +69,3 @@ for (const library of libraries) {
 }
 if (wrong.length) throw new Error(`These differ from libraries.json:\n${wrong.join('\n')}`);
 writeFileSync(join(target, 'libraries.json'), JSON.stringify(libraries));
-// inline-libs names the words that a page in another language has to bring.
-copyFileSync(new URL('page/phrases.json', import.meta.url), join(target, 'phrases.json'));

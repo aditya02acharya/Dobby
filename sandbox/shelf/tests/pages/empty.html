@@ -4,5 +4,5 @@
 <main><h1>How much?</h1>
 <label>Weight <input type="number" name="weight" min="40" max="200" step="1"></label>
 <p id="result" data-when="known">Give <output name="dose"></output></p>
-<button class="box" data-show='{"weight": null}'>Next</button></main>
+<button class="dobby-box" data-show='{"weight": null}'>Next</button></main>
 <script>function calc({ weight }) { return { known: weight !== null, dose: weight && weight * 2 }; }</script>

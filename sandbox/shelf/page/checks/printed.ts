@@ -20,7 +20,7 @@ interface Paper {
 
 /** Parts of a sheet that land alone on another printed page. */
 export function leftAlone(): string[] {
-  const sheets = all('main.paper');
+  const sheets = all('main.dobby-paper');
   if (!sheets.length) return [];
   const [across, down] = [scrollX, scrollY];
   dispatchEvent(new Event('beforeprint'));
@@ -48,7 +48,7 @@ function faultOf(sheet: HTMLElement, number: number, { width, height }: Paper): 
     const rects = all('*', sheet).flatMap((each) => [...each.getClientRects()]).filter((rect) => rect.height);
     const last = rects.reduce((most, rect) => Math.max(most, pageOf(rect)), 0);
     if (!last) return [];
-    const isWhole = sheet.matches('.whole');
+    const isWhole = sheet.matches('.dobby-whole');
     if (!isWhole && begins.some((part) => pageOf(part.getBoundingClientRect()) === last)) return [];
     const filled = rects.reduce((most, rect) => pageOf(rect) === last ? Math.max(most, rect.bottom - top) : most, 0);
     if (!isWhole && filled > height * LITTLE) return [];

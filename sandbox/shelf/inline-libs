@@ -31,8 +31,6 @@ _STYLED = {
 _LOADS_NOTHING = re.compile(r"/\*.*?\*/|@namespace[^;]*;", re.I | re.S)
 _IN_STYLES = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)|@import\s+(['\"])(.*?)\3", re.I | re.S)
 _IN_SRCSET = re.compile(r"(\S*[^\s,])(?:,|\s[^,]*(?:,|$)|$)")
-_LANGUAGE = re.compile(r"<html\b[^>]*?\blang\s*=\s*[\"']?([a-z]+)", re.I)
-_OWN_WORDS = re.compile(r"<script\b[^>]*?\bid\s*=\s*[\"']?shelf-words\b", re.I)
 
 
 def main(pages: list[str]) -> int:
@@ -92,25 +90,7 @@ def _inline(page: Path) -> int:
     wrong += [f"it still loads {each[:200]}. Put it into the page." for each in loads.addresses]
     for each in wrong:
         print(f"{page}: {each}")
-    if "dobby.js" in put_in and (missing := _words_missing(text)):
-        print(f"{page}: {missing}")
     return 1 if wrong else 0
-
-
-def _words_missing(text: str) -> str:
-    """The page works without them, so this is no fault: a few of its words stay English."""
-    found = _LANGUAGE.search(text)
-    language = found[1].lower() if found else "en"
-    phrases = json.loads((SHELF / "phrases.json").read_text(encoding="utf-8"))
-    known = {"en", *(each for words in phrases.values() for each in words)}
-    if language in known or _OWN_WORDS.search(text):
-        return ""
-    empty = json.dumps(dict.fromkeys(phrases, ""), ensure_ascii=False)
-    return (
-        f"dobby.js has its own few words in {', '.join(sorted(known))}, and not in {language}. "
-        "Translate them in this block, where # is a number or a name: "
-        f'<script type="application/json" id="shelf-words">{empty}</script>'
-    )
 
 
 class _Loads(HTMLParser):

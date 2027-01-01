@@ -16,6 +16,7 @@ import { Page } from './page.ts';
 import { look } from './checks/look.ts';
 import { fitPaper, unfoldForPaper } from './paper.ts';
 import { onPhone } from './phone.ts';
+import { leftInEnglish, phrase } from './phrases.ts';
 import { plot } from './plot.ts';
 import { addSteppers, shownBy } from './saying.ts';
 import { showSources } from './sources.ts';
@@ -33,9 +34,12 @@ const FIGURES = [
 function start(): void {
   page.data = part('data', () => read('data'));
   state.begin(firstValues(), framed ? {} : asFieldsHaveThem(fromAddress(location.hash)));
-  listenToFields(state, set);
+  listenToFields(set);
   addSteppers(state, set);
-  for (const button of all('[data-copy]')) part('data-copy', () => wanted(button.dataset.copy, 'data-copy'));
+  for (const button of all('[data-copy]')) {
+    part('data-copy', () => wanted(button.dataset.copy, 'data-copy'));
+    phrase('Copied'); // so that one which is missing is known before the button is pressed
+  }
   state.work(); // the figures look at what is chosen
   for (const [attribute, draw] of FIGURES) {
     for (const box of all(`figure[${attribute}]`)) {
@@ -66,7 +70,7 @@ function press(event: MouseEvent): void {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // On a phone the thing stands above or below the words, and may be out of sight.
     if (onPhone()) {
-      document.querySelector('.stay')?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+      document.querySelector('.dobby-stay')?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     }
   }
   const right = within('[data-keep]')?.dataset.keep?.trim().split(/\s+/);
@@ -77,7 +81,7 @@ function press(event: MouseEvent): void {
   if (words) copy(wordsToCopy(words), button);
 }
 
-if (framed) document.documentElement.classList.add('framed');
+if (framed) document.documentElement.classList.add('dobby-framed');
 addEventListener('DOMContentLoaded', start);
 addEventListener('click', press);
 
@@ -105,6 +109,10 @@ const dobby = {
   get faults(): string[] {
     const seen = look();
     return [...faults, ...seen];
+  },
+  /** Words of the shelf on this page that are not in its language. */
+  get english(): string[] {
+    return [...leftInEnglish];
   },
 };
 Object.assign(window, { dobby });

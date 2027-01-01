@@ -63,7 +63,7 @@ export function plot(box: HTMLElement, get: (width: number) => PlotOptions): Dra
           stroke: 'var(--sheet)', 'stroke-width': 2,
         }),
         make('text', {
-          x: at + (before ? -13 : 13), y: y(mark.y) - 12, class: 'halo',
+          x: at + (before ? -13 : 13), y: y(mark.y) - 12, class: 'dobby-halo',
           'text-anchor': before ? 'end' : 'start',
           style: `font-weight:${mark.bold ? 700 : 500};font-size:${mark.bold ? 16 : 14}px`,
         }, mark.words),
@@ -84,12 +84,12 @@ function drawAxes(
         x1: left, x2: width - right, y1: y(value), y2: y(value),
         stroke: 'var(--rule)', 'stroke-width': value ? 0.6 : 1.6,
       }),
-      make('text', { x: left - 8, y: y(value) + 5, 'text-anchor': 'end', class: 'chart-axis' }, yWords(value, placesOf(yTicks))),
+      make('text', { x: left - 8, y: y(value) + 5, 'text-anchor': 'end', class: 'dobby-chart-axis' }, yWords(value, placesOf(yTicks))),
     );
   }
   const xTicks = options.xTicks ?? ticks(options.x, width / 90);
   for (const value of xTicks) {
     svg.append(
-      make('text', { x: x(value), y: height - 6, 'text-anchor': 'middle', class: 'chart-axis' }, xWords(value, placesOf(xTicks))));
+      make('text', { x: x(value), y: height - 6, 'text-anchor': 'middle', class: 'dobby-chart-axis' }, xWords(value, placesOf(xTicks))));
   }
 }

@@ -6,11 +6,11 @@ const SLACK = 4; // pixels of a mark that may be cut
  *  that somebody looks at from near says itself what is not in sight. */
 export function goalsOutside(): string[] {
   return all<SVGSVGElement>('main svg:not([data-closer])').flatMap((svg) => {
-    const marks = all<SVGGElement>(':is(.map-mark, .map-start)', svg);
+    const marks = all<SVGGElement>(':is(.dobby-map-mark, .dobby-map-start)', svg);
     if (!marks.length || !svg.checkVisibility()) return [];
     const frame = seenOf(svg);
     const outside = marks.filter((mark) => {
-      const at = (mark.querySelector('circle:not(.map-finger)') ?? mark).getBoundingClientRect();
+      const at = (mark.querySelector('circle:not(.dobby-map-finger)') ?? mark).getBoundingClientRect();
       return at.left < frame.left - SLACK || at.right > frame.right + SLACK ||
         at.top < frame.top - SLACK || at.bottom > frame.bottom + SLACK;
     }).map((mark) => mark.textContent || 'the start');
