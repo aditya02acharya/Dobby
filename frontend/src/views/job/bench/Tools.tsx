@@ -205,11 +205,11 @@ interface Ways {
 
 /**
  * Every form in which a version can be taken along. The same in another file is one of them, for the
- * newest version: an earlier one has none that is known to agree with it. A page for paper is printed
- * where it runs, by the page itself.
+ * newest version: an earlier one has none that is known to agree with it, nor is one offered that was
+ * left behind by a change. A page for paper is printed where it runs, by the page itself.
  */
 export function waysOf({ id: job, deliverables }: Pick<JobDetail, "id" | "deliverables">, file: Deliverable, version: number): Ways {
-  const others = version === file.current_version ? deliverables.filter((each) => each.same_as === file.id && each.current_version > 0) : [];
+  const others = version === file.current_version ? deliverables.filter((each) => each.same_as === file.id && each.current_version > 0 && !each.stale_reason) : [];
   const own = (file.formats.length > 0 ? file.formats : [undefined]).map((format) => ({
     format,
     href: downloadUrl(job, file.id, version, format),

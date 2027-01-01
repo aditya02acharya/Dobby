@@ -119,7 +119,7 @@ export const kitchen: JobFixture = {
           clause_id: null,
           check_id: "ck_kitchen11",
           also: [],
-          resolution: "every file has the current value of each shared figure",
+          resolution: "every file says the same as the others, with the current figures",
         },
       ],
       disclosures: [

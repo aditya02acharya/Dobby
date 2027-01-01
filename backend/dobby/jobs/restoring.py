@@ -249,7 +249,9 @@ async def _put_back_file(back: _Back, blobs: Blobs, row: DeliverableRow, then: i
         row.current_version = 0
         await link_claims(back.session, row, set())
         return 0
+    text = await blobs.get_text(before.text_sha256) if before.text_sha256 else ""
     if now is not None and now.sha256 == before.sha256:
+        await link_new_version(back.session, row, text)  # what it was behind has gone back as well
         return row.current_version
     version = DeliverableVersionRow(
         deliverable_id=row.id,
@@ -262,7 +264,6 @@ async def _put_back_file(back: _Back, blobs: Blobs, row: DeliverableRow, then: i
     )
     back.session.add(version)
     row.current_version = version.number
-    text = await blobs.get_text(before.text_sha256) if before.text_sha256 else ""
     await link_new_version(back.session, row, text)
     named = claims_in(row.filename, await blobs.get(before.sha256), text)
     await link_claims(back.session, row, named)

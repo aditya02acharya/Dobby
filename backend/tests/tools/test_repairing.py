@@ -8,7 +8,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from dobby.contract import DeliverableKind, MaterialUse, Used
+from dobby.contract import DeliverableKind, JobMode, MaterialUse, Used
 from dobby.core.errors import Invalid
 from dobby.core.ids import new_id
 from dobby.engine.assembly import built_in_tools
@@ -496,6 +496,32 @@ async def test_another_form_of_a_file_is_registered_as_one(services, job, use) -
     await use("register_file", path="plan.svg", same_as="plan.png")
     picture, drawing = await services.deliverables.of_job(job.id)
     assert (picture.same_as, drawing.same_as) == (None, picture.id)
+
+
+async def test_another_form_keeps_no_promise_of_its_own(services, job, use) -> None:
+    """A PDF of the page took the place of the letter that was still to be written."""
+    deliverables = services.deliverables
+    await services.sandbox.put(job.id, "sheet.svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    await services.sandbox.put(job.id, "sheet.pdf", documents.pdf("Water the plants"))
+    await use("register_file", path="sheet.svg")
+    await deliverables.create(job.id, DeliverableKind.DOCUMENT, "A letter")
+    await use("register_file", path="sheet.pdf", same_as="sheet.svg")
+    made = await deliverables.of_job(job.id)
+    assert [each.current_version for each in made] == [1, 0, 1]
+
+
+@pytest.mark.parametrize("kind", [None, "design"])
+async def test_a_picture_is_the_short_answer_that_was_asked_for(services, job, use, kind) -> None:
+    """Otherwise the PDF beside it became the answer, and the promise of paper was lost."""
+    async with services.database.session() as session:
+        (await session.get_one(JobRow, job.id)).mode = JobMode.DIRECT
+    deliverables = services.deliverables
+    await deliverables.create(job.id, DeliverableKind.ANSWER, "Owl", "answer.md", used=Used.PAPER)
+    for name in ("owl.svg", "owl.pdf"):
+        await services.sandbox.put(job.id, name, b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    await use("register_file", path="owl.svg", kind=kind)
+    [owl] = await deliverables.of_job(job.id)
+    assert (owl.filename, owl.kind, owl.used) == ("owl.svg", DeliverableKind.ANSWER, Used.PAPER)
 
 
 async def test_a_file_says_where_it_is_used_and_what_to_know_beside_it(services, job, use) -> None:

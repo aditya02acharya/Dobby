@@ -19,6 +19,7 @@ from dobby.store.session import Database
 from .base import ToolContext, ToolFailed, ToolResult, in_one_line
 from .builtin import Arguments, BuiltIn
 from .delivering import NOTE, find_deliverable, last_own, promised, stored
+from .finishing import words_name
 from .workspace import given_items
 
 _NAME = Field(min_length=1, max_length=200, description="File name, such as report.md.")
@@ -63,16 +64,28 @@ class WriteDeliverable(BuiltIn):
         if found := await find_deliverable(self._deliverables, ctx.job_id, args.filename):
             return found, ""
         name = args.filename
+        if await self._page_in_words(ctx, name):
+            return None, ""
         return (
             await promised(self._deliverables, ctx.job_id, args.kind, name, usual=_USUAL),
             name,
         )
 
     async def _create(self, ctx: ToolContext, args: WriteDeliverableArguments) -> Deliverable:
+        if page := await self._page_in_words(ctx, args.filename):
+            return await self._deliverables.create(
+                ctx.job_id, page.kind, page.title, args.filename, used=page.used
+            )
         title = args.title or PurePosixPath(args.filename).stem.replace("-", " ").capitalize()
         return await self._deliverables.create(
             ctx.job_id, args.kind or _USUAL, title, args.filename
         )
+
+    async def _page_in_words(self, ctx: ToolContext, filename: str) -> Deliverable | None:
+        """The page that this text stands in for, in case it cannot be made right. The person then
+        gets the text under the title of the page, and no other promise is kept by it."""
+        files = await self._deliverables.of_job(ctx.job_id)
+        return next((each for each in files if words_name(each.filename) == filename), None)
 
     async def _write(
         self,

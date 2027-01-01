@@ -81,6 +81,21 @@ async def test_going_back_puts_an_instruction_in_force_again(world, reviewer, cl
     assert len(reviewer.requests) == asked
 
 
+async def test_going_back_brings_the_other_forms_back_into_step(world, reviewer, clock) -> None:
+    letter = await finished(world, clock)
+    words = await world.deliver(LETTER, filename="letter.md")
+    await world.services.deliverables.same(world.job_id, words, letter)
+    await world.decide()
+    await revise(world, clock, "In French.")
+    await world.deliver(FRENCH, filename="letter.txt")
+    behind = [bool(each.stale_reason) for each in (await detail(world)).deliverables]
+    assert behind == [False, True]
+    await world.decide()
+    clock.advance(60)
+    await say(world, CommandKind.REVISE, from_round=1)
+    assert not any(each.stale_reason for each in (await detail(world)).deliverables)
+
+
 @pytest.mark.parametrize("stops", [True, False])
 async def test_what_stands_again_is_nobodys_edit(world, reviewer, clock, stops: bool) -> None:
     """It carries the name of whoever went back. Merged as their wording, it swallowed what the

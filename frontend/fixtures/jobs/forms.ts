@@ -103,6 +103,22 @@ export const forms: readonly JobFixture[] = [
     contents: [content("del_owl", 1, owl, { media_type: "image/svg+xml" }), content("del_owl_pdf", 1, null, { media_type: "application/pdf" })],
   },
   {
+    // The owl was changed, and the agent did not make the PDF again.
+    detail: {
+      ...small("job_red_owl", "An owl for a door", "Draw an owl for my daughter's door.", [
+        deliverable("del_red_owl", "answer", "Owl", "owl.svg", [version(1, "09:06"), version(2, "09:20")], { media_type: "image/svg+xml", used: "paper" }),
+        deliverable("del_red_owl_pdf", "answer", "Owl", "owl.pdf", made, { media_type: "application/pdf", used: "paper", same_as: "del_red_owl", stale_reason: "owl.svg, the same in another form, was changed after it." }),
+      ]),
+      status: "partial",
+      outcome: {
+        ...ended("An owl for a door")!,
+        status: "partial",
+        digest: { ...nothingToDigest, still_to_do: [{ id: "todo_owl", names: ["Owl"], does: "Make sure that every file says the same as the others, with the current figures.", note: "“Owl” is behind the other files.", unchecked: false, may_leave: true, spots: [], clause_ids: [], covers: ["check:ck_facts"] }] },
+      },
+    },
+    contents: [content("del_red_owl", 2, owl.replace("#7a5230", "#b3322b"), { media_type: "image/svg+xml" })],
+  },
+  {
     detail: small("job_bins", "Bin days for the calendar", "The days the paper bin goes out, for the calendar on my phone.", [
       deliverable("del_bins", "answer", "Bin days", "bins.ics", made, { media_type: "text/calendar", used: "elsewhere", beside: "Open it from an e-mail on the phone: the calendar then asks whether to take all 2 dates." }),
     ]),

@@ -1,12 +1,15 @@
 """Pages and sheets as they are handed over: tried, printed, and held against the material."""
 
+import io
 from typing import Any
 
+import pypdf
 import pytest
+from pypdf.generic import DecodedStreamObject, NameObject
 from sqlalchemy import select
 
 from dobby.checks.kinds.pages import MEND_FIRST, FitsThePaper, PageAsItStands, ResultReviewed
-from dobby.contract import Check, CheckStatus, DeliverableKind, JobStatus, Outcome
+from dobby.contract import Check, CheckStatus, DeliverableKind, JobMode, JobStatus, Outcome
 from dobby.store.tables import CheckRow, ClaimRow
 
 from .reviewer import WORKER, ScriptedReviewer
@@ -233,3 +236,43 @@ async def test_words_and_files_of_other_programs_are_not_tried_as_pages(lab: Wor
     await lab.job(REQUEST)
     await lab.deliver("# Steps\n\nTake the steps by the boathouse.")
     assert not {STANDS, PAPER, REVIEWED} & (await lab.run()).keys()
+
+
+# --- What goes with it --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("empty", [False, True])
+async def test_a_drawing_as_a_pdf_has_content_and_an_empty_sheet_has_none(
+    world: World, empty: bool
+) -> None:
+    await world.job("Draw an owl for the door.", mode=JobMode.DIRECT)
+    drawn = b"" if empty else b"0.5 0.3 0.2 rg 100 300 200 200 re f"
+    writer, data = pypdf.PdfWriter(), io.BytesIO()
+    (code := DecodedStreamObject()).set_data(drawn)
+    sheet = writer.add_blank_page(595, 842)
+    sheet[NameObject("/Contents")] = writer._add_object(code)
+    writer.write(data)
+    await world.deliver(data.getvalue(), kind=DeliverableKind.ANSWER, filename="owl.pdf")
+    found = (await world.run())["file_opens"]
+    assert found.status == (CheckStatus.FAILED if empty else CheckStatus.PASSED), found.summary
+
+
+async def test_the_code_of_a_drawing_has_no_links_but_those_to_press(world: World) -> None:
+    """Every SVG names its format with an address, and the person was told to open that one."""
+    drawing = '<svg xmlns="http://www.w3.org/2000/svg">{}<circle r="9"/></svg>'
+    await world.job("Draw an owl for the door.", mode=JobMode.DIRECT)
+    for inside, status in (("", CheckStatus.PASSED), ("<a href='nest.html'/>", CheckStatus.FAILED)):
+        await world.deliver(drawing.format(inside), kind=DeliverableKind.ANSWER, filename="owl.svg")
+        found = (await world.run())["links_lead_somewhere"]
+        assert found.status == status, found.summary
+
+
+async def test_a_hidden_figure_is_not_told_as_a_thing_nobody_could_use(lab: World) -> None:
+    """Its name is the nought that stands there until a value is known."""
+    hidden = "<button hidden>0</button><button hidden>Show more</button>"
+    press = "<button onclick=\"this.after('!')\">Go</button>"
+    checks = await checked(lab, page(press + hidden))
+    told = " ".join((await lab.decide()).not_tried)
+    assert "“Show more” could not be used" in told, about(checks["controls_respond"])
+    assert "“0”" not in told
+    assert "questions" not in told, "nothing hints that it asks any"

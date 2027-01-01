@@ -82,6 +82,8 @@ async def stored(
         "version": version.number,
     }
     text = f"Stored {filename} as version {version.number}."
+    if version.number <= deliverable.current_version:  # as it was before this call
+        text = f"{filename} is the same as version {version.number}: nothing in it has changed."
     if missing := [each.filename for each in now if not each.current_version]:
         text += f" Not written yet: {', '.join(missing)}."
     return ToolResult(text, data)

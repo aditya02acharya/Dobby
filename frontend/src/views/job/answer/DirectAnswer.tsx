@@ -19,7 +19,7 @@ import { Instruct } from "../brief/Instruct";
 import { keptWords } from "../brief/standing";
 import { Decide } from "../digest/Decide";
 import { useDeciding } from "../digest/deciding";
-import { Looks } from "../digest/Looks";
+import { Looks, useBeside } from "../digest/Looks";
 import { TheLine } from "../JobHead";
 import { AllChecks } from "../limits/AllChecks";
 import { Ended } from "../limits/Ended";
@@ -59,7 +59,8 @@ export function DirectAnswer({ answer, asked }: { answer: Deliverable; asked: nu
   const chosen = chosenIn(job, search) ?? (first && { ref: `c${first.number}`, title: first.text, claim: first });
   const current = chosen?.claim;
   const { digest, isPlain, looks } = useDeciding();
-  const hasLooks = digest.look_at.length + digest.minor.length + digest.asks.length > 0;
+  const beside = useBeside();
+  const hasLooks = beside.looks + beside.minor > 0;
   const spots = placesIn(digest, { deliverable_id: answer.id, version: answer.current_version }).flatMap(({ key, spot: { text_start: start, text_end: end } }) => (start !== null && end !== null ? [{ key, start, end }] : []));
   return (
     <div className={styles.answer} data-shape={content.data && shape} data-alone={(!chosen && !hasLooks) || undefined}>

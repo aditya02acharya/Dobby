@@ -17,7 +17,7 @@ from dobby.store.session import Database
 from dobby.store.tables import DeliverableVersionRow, LockedPassageRow
 
 from .exports.markup import pictures as shown_pictures
-from .facts import link_claims, link_new_version
+from .facts import leave_behind, link_claims, link_new_version
 from .formats import MARKDOWN, ending
 from .intake import Draft
 from .locks import new_locks, outdated_locks, released_locks, require_locked
@@ -79,6 +79,7 @@ class Versions:
         for _ in range(_ATTEMPTS):
             current = record.current
             if current and current.sha256 == sha256(writing.draft.data):
+                await self._confirm(record, current)
                 return DeliverableVersion.model_validate(current)
             version = await self._prepared(record, writing)
             stored = await self._store(record, writing, version)
@@ -86,6 +87,17 @@ class Versions:
                 return DeliverableVersion.model_validate(stored)
             record = await self.reload(record)
         raise Conflict(f"{record.row.filename} is being changed by somebody else. Try again.")
+
+    async def _confirm(self, record: Record, current: DeliverableVersionRow) -> None:
+        """Made again, it came out the same: it is not behind another file any more."""
+        if not record.row.stale_reason:
+            return
+        text = await self._blobs.get_text(current.text_sha256) if current.text_sha256 else ""
+        async with self._database.session() as session:
+            await lock_job(session, record.row.job_id)
+            fresh = await load_record(session, record.row.id, lock=True)
+            if fresh.row.current_version == current.number:
+                await link_new_version(session, fresh.row, text)
 
     async def _prepared(self, record: Record, writing: Writing) -> _Prepared:
         filename, data, note = record.row.filename, writing.draft.data, writing.note
@@ -209,7 +221,11 @@ class Versions:
                 if lock.id in version.released:
                     await session.delete(lock)
             fresh.row.current_version = row.number
+            # A file that was behind catches up. A PDF is made from the others and never leads.
+            leads = not fresh.row.stale_reason and ending(fresh.row.filename) != ".pdf"
             await link_new_version(session, fresh.row, version.text)
+            if leads:
+                await leave_behind(session, fresh.row)
             named = claims_in(fresh.row.filename, version.data, version.text)
             await link_claims(session, fresh.row, named)
             await self.announce(session, fresh, version.note, writing.author)

@@ -6,7 +6,7 @@ import { open, test } from "./scene.ts";
 
 const show = (page: Page, job: string, theme: "light" | "dark" = "light") => open(page, `/jobs/${job}`, { scenario: "forms", theme });
 const frame = (page: Page) => page.frameLocator("iframe");
-const JOBS = ["job_letter", "job_tiles", "job_plants", "job_owl", "job_bins", "job_rota"];
+const JOBS = ["job_letter", "job_tiles", "job_plants", "job_owl", "job_red_owl", "job_bins", "job_rota"];
 
 for (const theme of ["light", "dark"] as const) {
   test(`each form of an answer is accessible and fits, ${theme}`, async ({ page }) => {
@@ -75,6 +75,15 @@ test("a picture for a door is shown, and its PDF comes first", async ({ page }) 
   expect((await saving).suggestedFilename()).toBe("owl.pdf");
   await page.getByRole("button", { name: "Other formats" }).click();
   await expect(page.getByRole("link", { name: "owl.svg" })).toBeVisible();
+});
+
+test("a PDF of the picture as it was before is not offered, and what is only to be done opens no empty Why", async ({ page }) => {
+  await show(page, "job_red_owl");
+  await expect(page.getByRole("img", { name: "Owl" })).toBeVisible();
+  await expect(page.getByText(/Make sure that every file says the same/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "PDF to print" })).toHaveCount(0);
+  await expect(page.getByText("owl.pdf")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Why", exact: true })).toHaveCount(0);
 });
 
 test("a file for another program stands line by line, with what it cannot say and the way to take it", async ({ page }) => {

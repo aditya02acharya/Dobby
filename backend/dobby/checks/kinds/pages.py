@@ -69,7 +69,7 @@ class PageAsItStands(FinishedPage):
         "A program opened the finished file on a wide screen and a phone, tried the values of its "
         "fields, left it open, and looked up its source numbers."
     )
-    closes_when = "the program that tries the page finds nothing to mend"
+    closes_when = "nothing goes wrong when it is opened and its values are tried"
     stage = Stage.SANDBOX
     watches = frozenset({Watch.FILE, Watch.CLAIMS})
 

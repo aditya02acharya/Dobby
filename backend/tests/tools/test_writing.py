@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from dobby.contract import DeliverableKind, VersionCreate
+from dobby.contract import DeliverableKind, Used, VersionCreate
 
 PARAGRAPHS = [f"Depot {n} holds {n + 10} buses. It is in town." for n in range(1, 31)]
 
@@ -81,3 +81,25 @@ async def test_in_the_first_round_a_draft_is_simply_written_again(use, report) -
     await use("write_deliverable", filename="report.md", text="One.")
     said = (await use("write_deliverable", filename="report.md", text="Two.")).text
     assert said == "Stored Report.md as version 2."
+
+
+async def test_what_did_not_change_is_not_called_stored(use, report) -> None:
+    await use("write_deliverable", filename="report.md", text="130 buses.")
+    again = await use("write_deliverable", filename="report.md", text="130 buses.")
+    assert "is the same as version" in again.text
+    assert "Stored" not in again.text
+
+
+async def test_the_words_of_a_page_stand_under_its_title_and_keep_no_other_promise(
+    services, job, use
+) -> None:
+    deliverables = services.deliverables
+    page = await deliverables.create(
+        job.id, DeliverableKind.ANSWER, "Ferry or bridge", "ferry.html", used=Used.PAPER
+    )
+    await deliverables.write(job.id, page.id, b"<p>Ferry</p>")
+    await deliverables.create(job.id, DeliverableKind.DOCUMENT, "The story")
+    await use("write_deliverable", filename="ferry-words.md", text="Take the ferry.")
+    _, story, words = await deliverables.of_job(job.id)
+    assert story.current_version == 0
+    assert (words.title, words.used, words.kind) == (page.title, page.used, page.kind)

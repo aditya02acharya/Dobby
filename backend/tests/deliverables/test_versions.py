@@ -70,6 +70,35 @@ async def test_several_forms_of_one_thing_belong_to_one_file(desk: Desk) -> None
         await deliverables.same(job, first, "dlv_none")
 
 
+async def test_a_change_leaves_the_other_forms_behind_until_they_are_made_again(
+    desk: Desk,
+) -> None:
+    """Somebody who prints yesterday's PDF under today's picture would not notice."""
+    deliverables, job = desk.services.deliverables, desk.job.id
+    page, words, other = [
+        await desk.deliver(DRAFT, filename=name) for name in ("a.html", "a-words.md", "b.md")
+    ]
+    printed = (await deliverables.create(job, DeliverableKind.DOCUMENT, "A", "a.pdf")).id
+    await deliverables.write(job, printed, pdf("Buses"))
+    for each in (words, printed):
+        await deliverables.same(job, each, page)
+
+    async def behind() -> list[str]:
+        return [each.filename for each in await deliverables.of_job(job) if each.stale_reason]
+
+    await deliverables.write(job, page, b"<p>130 buses</p>")
+    assert await behind() == ["a-words.md", "a.pdf"]
+    await deliverables.write(job, words, b"130 buses")
+    assert await behind() == ["a.pdf"], "one that catches up leaves nobody behind"
+    await deliverables.write(job, printed, pdf("Buses"))
+    assert await behind() == [], "it was made again and came out the same"
+    await deliverables.write(job, printed, pdf("130 buses"))
+    await deliverables.write(job, other, b"Something else")
+    assert await behind() == [], "a PDF is made from the others"
+    await deliverables.write(job, words, b"131 buses")
+    assert await behind() == ["a.html", "a.pdf"]
+
+
 async def test_versions_stored_at_once_each_get_a_number(desk: Desk) -> None:
     report = await desk.deliver(DRAFT)
 

@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from dobby.contract import Deliverable, DeliverableKind, Used, Verb, WantedKind
+from dobby.contract import Deliverable, DeliverableKind, JobMode, Used, Verb, WantedKind
 from dobby.core.office import DECKS, WORD_FILES
 from dobby.deliverables.formats import MARKDOWN, WEB_PAGES, ending
 from dobby.deliverables.service import Deliverables
@@ -17,6 +17,7 @@ from dobby.sources.material_rows import Item, named
 from dobby.sources.quotable import why_not_read
 from dobby.store.blobs import Blobs
 from dobby.store.session import Database
+from dobby.store.tables import JobRow
 
 from .attempts import home_of
 from .base import ToolContext, ToolFailed, ToolResult
@@ -84,7 +85,7 @@ class RegisterFile(BuiltIn):
         copy = await self._copy(items, args.changes, path)
         name = copy.item.name if copy and _is_named_like(copy) else PurePosixPath(path).name
         says_it_itself = ending(name) in MARKDOWN | WEB_PAGES | {".txt"}
-        deliverable = await self._deliverable(ctx.job_id, args, name, copy)
+        deliverable = await self._deliverable(ctx.job_id, args, name, copy, other)
         if copy is None and deliverable.base:
             readable = {each.letter for each in items if not why_not_read(each.row)}
             if deliverable.base in readable:
@@ -153,7 +154,12 @@ class RegisterFile(BuiltIn):
         return _Copy(candidates[0], path) if letter else None
 
     async def _deliverable(
-        self, job_id: str, args: RegisterFileArguments, name: str, copy: _Copy | None
+        self,
+        job_id: str,
+        args: RegisterFileArguments,
+        name: str,
+        copy: _Copy | None,
+        other: Deliverable | None,
     ) -> Deliverable:
         known = await self._deliverables.of_job(job_id)
         if copy:
@@ -163,14 +169,27 @@ class RegisterFile(BuiltIn):
                 return found
             if len(empty := [each for each in of_it if not each.current_version]) == 1:
                 return empty[0]
+        usual = _usual_kind(name)
+        wanted = args.kind
+        if other and not wanted:  # it is no file of its own, and keeps no promise
+            title = args.title or other.title
+            return named_among(known, name) or await self._deliverables.create(
+                job_id, other.kind, title, name
+            )
+        if (wanted or usual) == DeliverableKind.DESIGN and await self._is_one_answer(job_id):
+            wanted = DeliverableKind.ANSWER  # "Draw me an owl": the picture is what was promised
         deliverable = named_among(known, name) or await promised(
-            self._deliverables, job_id, args.kind, name, usual=_usual_kind(name)
+            self._deliverables, job_id, wanted, name, usual=usual
         )
         if deliverable is None:
-            kind = args.kind or _usual_kind(name)
+            kind = args.kind or usual
             title = args.title or PurePosixPath(name).stem.replace("_", " ").replace("-", " ")
             deliverable = await self._deliverables.create(job_id, kind, title, name)
         return deliverable
+
+    async def _is_one_answer(self, job_id: str) -> bool:
+        async with self._database.session() as session:
+            return (await session.get_one(JobRow, job_id)).mode == JobMode.DIRECT
 
 
 def _is_named_like(copy: _Copy) -> bool:

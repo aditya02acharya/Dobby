@@ -104,6 +104,8 @@ class AnswersHold(PageChecker):
                 "say in one place which are right.",
                 to_do="Try the questions yourself, or tell Dobby to list them with their answers.",
             )
+        if content is None and ctx.deliverable.kind != DeliverableKind.INTERACTIVE:
+            return passed("It has no questions with a right answer.")
         if content is None:
             unchecked = "Its questions, if it has any, were not checked against a key."
             return replace(passed(unchecked), not_tried=(unchecked,))

@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dobby.contract import Fact
@@ -153,6 +153,18 @@ async def link_new_version(session: AsyncSession, row: DeliverableRow, text: str
         if outdated and not current:  # with both, the text tells how the value changed
             reason = f"It still says {outdated} for “{fact.key}”, which is now {fact.value}."
     row.stale_reason = reason
+
+
+async def leave_behind(session: AsyncSession, row: DeliverableRow) -> None:
+    """After a new version of `row`, the same thing in its other files says what was true before."""
+    first = row.same_as or row.id
+    others = select(DeliverableRow).where(
+        DeliverableRow.id != row.id,
+        or_(DeliverableRow.id == first, DeliverableRow.same_as == first),
+        DeliverableRow.current_version > 0,
+    )
+    for other in await session.scalars(others):
+        other.stale_reason = f"{row.filename}, the same in another form, was changed after it."
 
 
 async def link_claims(session: AsyncSession, row: DeliverableRow, numbers: set[int]) -> None:

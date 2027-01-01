@@ -23,6 +23,7 @@ _MEDIA = (".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a")
 _OLD_OFFICE = b"\xd0\xcf\x11\xe0"
 _LARGEST = 1024 * 1024 * 1024  # bytes a package may unpack to
 _MAIN_TYPE = re.compile(r"ContentType=[\"']([^\"']+\.main\+xml)[\"']")
+_PAINTS = re.compile(rb"(?:^|\s)(?:f\*?|F|B\*?|b\*?|S|s|sh|Do|EI)(?=\s|$)")  # operators of a PDF
 _EXPECTED = {
     DeliverableKind.SPREADSHEET: (".xlsx", ".xlsm", ".ods", ".csv", ".tsv"),
     DeliverableKind.SLIDES: (*DECKS, ".md", ".odp", ".pdf", ".html"),
@@ -54,6 +55,14 @@ def trouble(filename: str, data: bytes, kind: DeliverableKind) -> str | None:
         return opener(data) or (_misnamed(ending, data) if ending in OFFICE else None)
     except Exception as error:  # noqa: BLE001 (these libraries raise anything on a broken file)
         return f"The file does not open: {type(error).__name__}."
+
+
+def is_drawn(pdf: bytes) -> bool:
+    """Whether any page of a PDF that opens has lines, shapes or pictures. Slow: run it in a
+    thread."""
+    pages = pypdf.PdfReader(io.BytesIO(pdf)).pages
+    drawings = (page.get_contents() for page in pages)
+    return any(each is not None and _PAINTS.search(each.get_data()) for each in drawings)
 
 
 def _package(data: bytes) -> str | None:

@@ -351,7 +351,7 @@ async def test_a_changed_fact_touches_what_compares_facts(
     assert {key for key, _ in await world.stale()} == {"facts_agree"}
     result = (await world.run())["facts_agree"]
     assert result.status == CheckStatus.FAILED
-    assert "was not updated" in result.summary
+    assert "n.txt was not updated" in result.summary, "two files may have one title"
 
 
 async def test_only_what_is_due_is_made_again(

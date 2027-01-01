@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from dobby.checks.context import CannotCheck, CheckContext
 from dobby.checks.given import added, passed_as_given
 from dobby.checks.nature import PROGRAMS
-from dobby.checks.opening import NothingOpensIt, suffix, trouble
+from dobby.checks.opening import NothingOpensIt, is_drawn, suffix, trouble
 from dobby.checks.pointing import stands_in
 from dobby.checks.records import JobRecords, Subject
 from dobby.checks.registry import Checker, CheckResult, Watch, failed, passed
@@ -70,6 +70,9 @@ class FileOpens(Checker):
             return passed(f"{deliverable.filename} opens.")
         lines = without_markers(await ctx.text()).splitlines()
         words = sum(len(_WORD.findall(line)) for line in lines if not _HEADING.match(line))
+        is_pdf = suffix(deliverable.filename) == ".pdf"
+        if words == 0 and is_pdf and await asyncio.to_thread(is_drawn, data):
+            return passed(f"{deliverable.filename} opens, and something is drawn in it.")
         if words == 0:
             return failed("The file has headings at most, and nothing under them.")
         return passed(f"{deliverable.filename} opens and has {count(words, 'word')} in it.")

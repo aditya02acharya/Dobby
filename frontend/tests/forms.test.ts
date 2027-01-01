@@ -25,6 +25,7 @@ describe("what somebody does with a file first", () => {
     const pdf = deliverable("del_q", "design", "P", "p.pdf", made, { used: "paper", same_as: "del_p" });
     expect(ways(picture, pdf)).toEqual(["PDF to print pdf", ["p.png"]]);
     expect(ways(picture)).toEqual([null, ["png"]]);
+    expect(ways(picture, { ...pdf, stale_reason: "p.png was changed after it." }), "left behind by a change").toEqual([null, ["png"]]);
   });
 
   it("is left to a page that prints itself", () => {

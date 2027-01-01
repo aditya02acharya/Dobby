@@ -101,6 +101,9 @@ class ControlsRespond(PageChecker):
             if name not in idle and not all(u.changed for u in uses if u.by == "keyboard")
         ]
         never = sorted(left - {name for name, _ in by_control})
+        # A figure that opens when it is pressed has no other name, and that one tells nobody what
+        # it is. It is hidden for as long as its value is not known.
+        named = [name for name in never if any(map(str.isalpha, name))]
         lines = [f"{name}: {_told(uses)}" for (name, _), uses in by_control.items()]
         lines += [f"{name}: could not be used" for name in never]
         worked = len(by_control) - len(idle)
@@ -118,7 +121,7 @@ class ControlsRespond(PageChecker):
                 for names, sentence in (
                     (idle, "Pressing {} had no effect that a browser can tell."),
                     (by_mouse, "{} answered to the mouse, and nothing changed with the keyboard."),
-                    (never, "{} could not be used in any state that was tried."),
+                    (named, "{} could not be used in any state that was tried."),
                     (sorted(untried), "There was no time to try {} in every way."),
                 )
                 if names

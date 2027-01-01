@@ -28,7 +28,7 @@ class FactsAgree(Checker):
     key = "facts_agree"
     name = "Shared figures agree everywhere"
     description = "A figure used in several files is the same in all of them."
-    closes_when = "every file has the current value of each shared figure"
+    closes_when = "every file says the same as the others, with the current figures"
     scope = Scope.JOB
     watches = frozenset({Watch.EVERY_FILE, Watch.FACTS})
 
@@ -39,7 +39,7 @@ class FactsAgree(Checker):
     async def run(self, ctx: CheckContext) -> CheckResult:
         records = ctx.records
         late = [each for each in records.deliverables if each.stale_reason]
-        problems = [f"{each.title} was not updated: {each.stale_reason}" for each in late]
+        problems = [f"{each.filename} was not updated: {each.stale_reason}" for each in late]
         plain = [f"“{each.title}” is behind the other files." for each in late]
         places, wrong = 0, dict[str, None]()
         for deliverable in records.deliverables:
